@@ -1,0 +1,130 @@
+/*
+ * readerSelectionSheet.css —— `ui/reader/ReaderSelection.kt` L96-235 的视觉逐行移植。
+ *
+ * Kotlin 源：`novel-reader/app/src/main/java/com/example/ui/reader/ReaderSelection.kt`
+ * 面板外壳由 `ReaderSheet.tsx`（= `WenkuSheetDialog`）承载。
+ *
+ * 数值出处
+ *   L184   `Column(fillMaxWidth, heightIn(max = 610.dp), verticalScroll, padding(horizontal = 20.dp), padding(bottom = 16.dp))`
+ *   L186   `Row(verticalAlignment = CenterVertically)`
+ *   L187-188 `Text(tr(if (editing) "范围批注" else "正文选段"), Modifier.weight(1f), titleLarge)`
+ *   L191-192 `OutlinedTextField(readOnly = true, maxLines = 7, label = "选中文字")`
+ *   L193   `Row(fillMaxWidth, Arrangement.SpaceBetween)`
+ *   L207   `OutlinedTextField(note, …, maxLines = 5, label = "笔记（可选）")`
+ *   L222   `HorizontalDivider(outlineVariant)`
+ *   L230   `CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)`
+ *   L232   `Text(tr("无法生成摘录图片"), color = colors.error)`
+ */
+
+.rsel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  max-height: 610px; /* L184 */
+  padding: 0 20px 16px; /* L184 */
+  box-sizing: border-box;
+  color: var(--rd-on-surface, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
+}
+
+.rsel__head {
+  display: flex;
+  align-items: center; /* L186 */
+  gap: 4px;
+  flex: none;
+}
+
+.rsel__title {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-size: 20px; /* titleLarge */
+  line-height: 26px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rsel__field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+}
+
+.rsel__field-label {
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--rd-on-surface-variant, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
+}
+
+.rsel__field-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 12px;
+  border: 1px solid color-mix(in srgb, var(--rd-on-surface, var(--wenku-ink)) 24%, transparent);   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 22px;
+  resize: none;
+}
+
+.rsel__field-input:focus {
+  outline: 2px solid var(--rd-primary, #059669);
+  outline-offset: 1px;
+}
+
+.rsel__row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rsel__row--between {
+  justify-content: space-between; /* L193 */
+}
+
+.rsel__spacer {
+  flex: 1 1 auto;
+}
+
+.rsel__divider {
+  width: 100%;
+  height: 1px;
+  margin: 4px 0;
+  border: 0;
+  background: var(--rd-outline-variant, var(--wenku-outline)); /* L222 */   /* Kotlin: WenkuTokens.kt:260 outline（亮 #D9D5CA / 暗 #3C3C3C） */
+}
+
+/* L230 `CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)` */
+.rsel__spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid color-mix(in srgb, var(--rd-primary, #059669) 30%, transparent);
+  border-top-color: var(--rd-primary, #059669);
+  border-radius: 50%;
+  animation: rsel-spin 900ms linear infinite;
+}
+
+@keyframes rsel-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rsel__spinner {
+    animation: none;
+  }
+}
+
+.rsel__error {
+  margin: 0;
+  font-size: 12px; /* L232 */
+  line-height: 16px;
+  color: var(--rd-error, #dc2626);
+}

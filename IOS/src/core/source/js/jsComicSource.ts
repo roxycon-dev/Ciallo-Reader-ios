@@ -37,7 +37,7 @@ import { ComicSource } from '../comicSource';
 import { createComicChapter } from '../comicChapter';
 import { createSearchBook, type SearchBook } from '../searchBook';
 import { createSourceCapabilities, type SourceCapabilities } from '../sourceCapabilities';
-import { LoginRequired, ParseError, Unknown } from '../sourceException';
+import { LoginRequired, NetworkError, ParseError, Unknown } from '../sourceException';
 import { validRegistrationUrl } from '../sourceRegistration';
 import { SourceResult } from '../sourceResult';
 import type { DownloadInfo } from '../downloadInfo';
@@ -63,12 +63,17 @@ import {
 } from './jsPlatform';
 import type { DialogHostPort } from './jsUiDialogs';
 import { stripLeadingMxsSpacers } from './mxsSpacerPages';
+import { importedMediaUrl, MEDIA_SCOPE_HEADER } from './importedComicSources';
+import {
+  createImportedMediaReference,
+  IMPORTED_SOURCE_NETWORK_UNAVAILABLE,
+  parseImportedMediaReference,
+} from './importedComicSourceNetwork';
+import { checkSourceUrl } from '../networkCalls';
 
 /** Kotlin `U+0001` chapter/book id separator. */
 const SEP = '\u0001';
 
-const MYCOMIC_USER_AGENT =
-  'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/108.0.5359.128 Mobile Safari/537.36';
 const GODA_USER_AGENT =
   'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/108.0.5359.128 Mobile Safari/537.36';
 
@@ -104,6 +109,8 @@ export function friendlyJsSourceError(raw: string): string {
 
 /** Everything the comic source needs from the platform. */
 export interface JsComicSourceDeps {
+  readonly restrictedSourceHttp?: boolean;
+  readonly readLoggedIn?: () => Promise<boolean>;
   /** Kotlin `context.getSharedPreferences("js_source_website_verification")`. */
   readonly verificationPrefs: KeyValueStorage;
   /** Kotlin `context.cacheDir` for the e-hentai image cache. */
@@ -116,8 +123,6 @@ export interface JsComicSourceDeps {
   readonly verifyWebsite: (url: string, userAgent: string) => Promise<boolean>;
   /** Kotlin `android.os.SystemClock.elapsedRealtime()`. */
   readonly elapsedRealtime: () => number;
-  /** Kotlin `CfWebViewSolver.solveAndSync(context, url, userAgent)`. */
-  readonly solveCloudflare: (url: string, userAgent: string) => Promise<boolean>;
   /** Kotlin `JsCookieJar.cookieHeader(context, url)`. */
   readonly cookieHeader: (url: string) => string;
   /** Kotlin `JsSourceEngine(runtimeJs, sourceJs, sourceKey, context, insecureTls)`. */
@@ -126,6 +131,8 @@ export interface JsComicSourceDeps {
     sourceJs: string,
     sourceKey: string,
     insecureTls: boolean,
+    /** 本地导入源的额外身份（仓库源传 `undefined`）。 */
+    imported?: { readonly className: string; readonly scope: string },
   ) => JsSourceEngine;
   /** Kotlin `VeneraRuntime.get(context)`. */
   readonly veneraRuntime: () => string;
@@ -175,7 +182,8 @@ export class JsComicSource extends ComicSource {
     try {
       const result = await this.callJsWithRetry(`typeof src.discoverMetadata === 'function' ? src.discoverMetadata(${jsonQuote(bookId)}) : src.comic?.loadInfo(${jsonQuote(bookId)})`, signal ?? null);
       if (!result?.optBoolean('ok')) return SourceResult.Error(new ParseError('轻量元数据暂时不可用'));
-      return SourceResult.Success(JsComicMetadata.book(result.optJSONObject('data') ?? new JSONObject(), this.id, bookId, this.deps.dom));
+      const book = JsComicMetadata.book(result.optJSONObject('data') ?? new JSONObject(), this.id, bookId, this.deps.dom);
+      return SourceResult.Success(this.isUserImported ? { ...book, cover: this.coverUrl(book.cover ?? '') } : book);
     } catch (error) { if (isCancellation(error)) throw error; return SourceResult.Error(new ParseError('轻量元数据加载失败')); }
   }
   private discoverCall(request: Record<string, unknown>, signal?: AbortSignal): Promise<JSONObject | null> {
@@ -194,12 +202,19 @@ export class JsComicSource extends ComicSource {
     try {
       const result = await this.discoverCall({ ...query, dimension: query.dimension.toLowerCase() }, signal);
       if (!result?.optBoolean('ok')) return SourceResult.Error(new ParseError(friendlyJsSourceError(result?.optString('error') ?? '书源无响应')));
-      return SourceResult.Success(parseJsDiscoverPage(result.optJSONObject('data') ?? new JSONObject(), this.id, query, this.deps.dom));
+      const page = parseJsDiscoverPage(result.optJSONObject('data') ?? new JSONObject(), this.id, query, this.deps.dom);
+      if (this.isUserImported) {
+        page.entries = page.entries.map((entry) => ({ ...entry,
+          book: { ...entry.book, cover: this.coverUrl(entry.book.cover ?? '') },
+        }));
+      }
+      return SourceResult.Success(page);
     } catch (error) { if (isCancellation(error)) throw error; return SourceResult.Error(new ParseError(`发现加载失败：${error instanceof Error ? error.message : String(error)}`)); }
   }
   private readonly createMutex = new JsMutex();
   private engine: JsSourceEngine | null = null;
   private engineInitialized = false;
+  private retired = false;
   private readonly chapterLoadMutex = new JsMutex();
   private readonly chapterCache = new Map<string, CachedChapters>();
   private readonly detailCache = new Map<string, { at: number; book: SearchBook }>();
@@ -215,8 +230,36 @@ export class JsComicSource extends ComicSource {
     private readonly script: string,
     private readonly insecureTls = false,
     private readonly loginRequired = false,
+    /**
+     * Kotlin `JsComicSource(importedClassName = …, importedAccount = …, importedSearch = …)`：
+     * 本地导入源与仓库源**共用引擎**，但三处行为不同（身份、搜索能力、媒体 URL 策略）。
+     * `null` = 仓库源，与 Kotlin 的 `importedClassName: String? = null` 一致。
+     */
+    private readonly importedClassName: string | null = null,
+    private readonly importedAccount = false,
+    private readonly importedSearch = true,
   ) {
     super();
+  }
+
+  /** Kotlin `val isUserImported: Boolean get() = importedClassName != null`。 */
+  get isUserImported(): boolean {
+    return this.importedClassName !== null;
+  }
+
+  /** Kotlin `val supportsImportedLogin: Boolean get() = isUserImported && importedAccount`。 */
+  get supportsImportedLogin(): boolean {
+    return this.isUserImported && this.importedAccount;
+  }
+
+  /** Stop outstanding work when an imported definition is replaced or removed. */
+  retireImportedSource(): void {
+    if (!this.isUserImported || this.retired) return;
+    this.retired = true;
+    this.engine?.dispose?.();
+    this.invalidateChapterCache();
+    this.imageConfigCache.clear();
+    JsImageProcessor.unregisterScope(this.sourceKey);
   }
 
   /** Kotlin `override val id: String get() = "js_$sourceKey"`. */
@@ -226,7 +269,8 @@ export class JsComicSource extends ComicSource {
 
   override get capabilities(): SourceCapabilities {
     return createSourceCapabilities({
-      supportSearch: true,
+      // Kotlin `supportSearch = importedSearch` —— 仓库源走默认 true。
+      supportSearch: this.isUserImported ? this.importedSearch : true,
       supportDownload: true,
       supportComic: true,
       searchRequiresLogin:
@@ -235,17 +279,71 @@ export class JsComicSource extends ComicSource {
     });
   }
 
+  /**
+   * Kotlin `import fun mediaUrl(url: String): String?` 在 `JsComicSource` 里的三个
+   * 调用点（`getChapterImages` / `resolveImageConfig` / 封面）共用同一个策略：
+   * **本地源的每一个媒体 URL 都必须过 `ImportedComicSources.mediaUrl()`**
+   * （合法 http(s)、过站点策略、不得带 userinfo），否则整条丢弃。
+   */
+  private importedMediaOrNull(url: string): string | null {
+    return importedMediaUrl(url, { check: (parsed) => checkSourceUrl(parsed.toString()) });
+  }
+
+  /** Kotlin `private fun coverUrl(raw: String): String?`。 */
+  private coverUrl(raw: string): string | null {
+    if (!this.isUserImported) return blankToNull(raw);
+    return this.deps.restrictedSourceHttp ? createImportedMediaReference(this.sourceKey, raw) : null;
+  }
+
+  /**
+   * 本源的 cookie jar（`jsSourceAssembly.ts` 里 `JsCookieJar.open(js_source_data.<sourceKey>)`）。
+   *
+   * 在线漫画阅读器（`OnlineReaderRoute` → `ComicReaderOnlinePage`）需要一个
+   * `cookieHeader(url)` 来补图床 Cookie —— Android 1.6.9
+   * `OnlineComicReaderScreen.kt:320-323` 在**任何**源上都问 `JsCookieJar`。iOS 这里
+   * 只暴露**本源**那一个 jar（`deps.cookieHeader` 由装配层按 sourceKey 打开），
+   * 绝不回落到全局 jar：仓库源与本地导入源、以及不同源之间互不可见。
+   */
+  mediaCookieHeader(url: string): string {
+    return this.deps.cookieHeader(url);
+  }
+
+  private mediaHeaders(url: string, headers: Record<string, string>): Record<string, string> {
+    if (!this.isUserImported) {
+      // 仓库源（含内置源）：调用方给的每一个头都原样保留，只**补**本源 jar 的
+      // Cookie —— 判据与 Android 1.6.9 `OnlineComicReaderScreen.kt:320-323` 一致：
+      // 已经带了 Cookie（大小写不敏感）就不补，jar 为空也不补。
+      // 仓库源不加 MEDIA_SCOPE_HEADER：那是本地导入源的传输标记。
+      if (Object.keys(headers).some((key) => key.toLowerCase() === 'cookie')) return headers;
+      const cookie = this.deps.cookieHeader(url);
+      if (cookie === '') return headers;
+      return { ...headers, Cookie: cookie };
+    }
+    const result = Object.fromEntries(Object.entries(headers).filter(([key]) =>
+      key.toLowerCase() !== 'cookie' && key.toLowerCase() !== MEDIA_SCOPE_HEADER.toLowerCase(),
+    ));
+    result[MEDIA_SCOPE_HEADER] = this.sourceKey;
+    const cookie = this.deps.cookieHeader(url);
+    if (cookie !== '') result.Cookie = cookie;
+    return result;
+  }
+
   override async getRegistrationUrl(): Promise<string | null> {
+    if (this.isUserImported && !this.supportsImportedLogin) return null;
     // Literal links (e.g. Picacg) need no JS bootstrap or network request.
     const literal = /registerWebsite\s*:\s*(["'])([^"'\r\n]+)\1/.exec(this.script)?.[2];
-    const fromLiteral = validRegistrationUrl(literal ?? null);
+    const allowed = (raw: string | null | undefined): string | null => {
+      const url = validRegistrationUrl(raw);
+      return url !== null && this.isUserImported ? this.importedMediaOrNull(url) : url;
+    };
+    const fromLiteral = allowed(literal);
     if (fromLiteral !== null) return fromLiteral;
     try {
       const raw = await (await this.getEngine()).call(
         'src.account && src.account.registerWebsite || null',
       );
       if (raw === null) return null;
-      return validRegistrationUrl(new JSONObject(raw).optString('data'));
+      return allowed(new JSONObject(raw).optString('data'));
     } catch (e) {
       if (isCancellation(e)) throw e;
       return null;
@@ -254,8 +352,8 @@ export class JsComicSource extends ComicSource {
 
   /** Kotlin `private suspend fun applyVerifiedUserAgent(runtime, userAgent)`. */
   private async applyVerifiedUserAgent(runtime: JsSourceEngine, userAgent: string): Promise<void> {
-    if (this.sourceKey !== 'mycomic' || userAgent.trim() === '') return;
-    const code = `
+    if (!['mycomic', 'bilimanga'].includes(this.sourceKey) || userAgent.trim() === '') return;
+    const code = this.sourceKey === 'bilimanga' ? `src.headers['User-Agent'] = ${jsonQuote(userAgent)}` : `
             (()=>{
                 if (typeof headers !== 'undefined') {
                     headers['User-Agent'] = ${jsonQuote(userAgent)};
@@ -281,6 +379,7 @@ export class JsComicSource extends ComicSource {
   /** Kotlin `private suspend fun getEngine(): JsSourceEngine`. */
   private async getEngine(): Promise<JsSourceEngine> {
     return this.createMutex.withLock(async () => {
+      if (this.retired) throw new Error('本地漫画源已更新或删除');
       let runtime = this.engine;
       if (runtime === null) {
         // Login-capable sources always keep system certificate verification,
@@ -291,6 +390,9 @@ export class JsComicSource extends ComicSource {
           this.script,
           this.sourceKey,
           insecureTls,
+          this.importedClassName !== null
+            ? { className: this.importedClassName, scope: this.sourceKey }
+            : undefined,
         );
         this.engine = runtime;
       }
@@ -378,6 +480,9 @@ export class JsComicSource extends ComicSource {
       if (!obj.optBoolean('ok')) {
         const err = obj.optString('error', 'JS 执行失败');
         JsLog.w(`JsComic[${this.sourceKey}]`, `call error: ${err}`);
+        if (this.isUserImported && err.includes(IMPORTED_SOURCE_NETWORK_UNAVAILABLE)) {
+          return SourceResult.Error(new NetworkError(IMPORTED_SOURCE_NETWORK_UNAVAILABLE));
+        }
         // 号码牌直达：源搜索接口报错（部分源对纯数字 ID 无搜索结果甚至报错）时，按 ID 直接加载详情
         const direct = await this.numericIdFallback(keyword, signal);
         if (direct !== null) return SourceResult.Success([direct]);
@@ -398,7 +503,7 @@ export class JsComicSource extends ComicSource {
             sourceId: this.id,
             title,
             author: metadata.author,
-            cover: blankToNull(c.optString('cover', '')),
+            cover: this.coverUrl(c.optString('cover', '')),
             description: blankToNull(c.optString('description', '')),
             language: blankToNull(c.optString('language', '')),
             comicId: extractComicId(c),
@@ -447,7 +552,7 @@ export class JsComicSource extends ComicSource {
         sourceId: this.id,
         title,
         author: metadata.author,
-        cover: blankToNull(data.optString('cover')),
+        cover: this.coverUrl(data.optString('cover')),
         description: blankToNull(data.optString('description')),
         comicId: numericId,
         format: '漫画',
@@ -570,6 +675,7 @@ export class JsComicSource extends ComicSource {
   }
 
   override async getChapterImages(chapterId: string): Promise<SourceResultType<string[]>> {
+    if (this.isUserImported && !this.deps.restrictedSourceHttp) return SourceResult.Error(new Unknown(IMPORTED_SOURCE_NETWORK_UNAVAILABLE));
     const pair = splitChapterId(chapterId);
     if (pair === null) return SourceResult.Error(new ParseError('无效章节 ID'));
     try {
@@ -583,11 +689,17 @@ export class JsComicSource extends ComicSource {
         return SourceResult.Error(loginAware(err));
       }
       const images = obj.optJSONObject('data')?.optJSONArray('images') ?? new JSONArray();
-      const rawUrls: string[] = [];
+      const listed: string[] = [];
       for (let i = 0; i < images.length(); i += 1) {
         const value = images.optString(i);
-        if (value.trim() !== '') rawUrls.push(value);
+        if (value.trim() !== '') listed.push(value);
       }
+      // Kotlin `val rawUrls = if (isUserImported) urls.mapNotNull(ImportedComicSources::mediaUrl) else urls`
+      const rawUrls: string[] = this.isUserImported
+        ? listed
+            .map((url) => this.importedMediaOrNull(url))
+            .filter((url): url is string => url !== null)
+        : listed;
       if (rawUrls.length === 0) {
         return SourceResult.Error(new ParseError('该章节没有可读取的图片'));
       }
@@ -602,7 +714,14 @@ export class JsComicSource extends ComicSource {
       let prevNl: string | null = null;
       for (const rawUrl of rawUrls) {
         const config = await this.resolveImageConfig(chapterId, rawUrl, prevNl);
-        resolved.push(config.finalUrl);
+        // Kotlin `val finalUrl = if (isUserImported) ImportedComicSources.mediaUrl(config.finalUrl) else config.finalUrl`
+        const finalUrl = this.isUserImported
+          ? this.importedMediaOrNull(config.finalUrl)
+          : config.finalUrl;
+        const reference = this.isUserImported && finalUrl !== null
+          ? createImportedMediaReference(this.sourceKey, finalUrl)
+          : finalUrl;
+        if (reference !== null) resolved.push(reference);
         prevNl = config.nl;
       }
       const pages =
@@ -656,7 +775,8 @@ export class JsComicSource extends ComicSource {
       return result;
     }
     for (const url of urls) {
-      const headers = this.headersForUrl(url) ?? (await this.resolveImageConfig(chapterId, url)).headers;
+      const original = parseImportedMediaReference(url)?.url ?? url;
+      const headers = this.mediaHeaders(original, this.headersForUrl(original) ?? (await this.resolveImageConfig(chapterId, original)).headers);
       if (Object.keys(headers).length > 0) result[url] = headers;
     }
     return result;
@@ -775,14 +895,21 @@ export class JsComicSource extends ComicSource {
       }
     }
     this.putImageConfig(url, config);
-    if (config.modifyCode !== null) {
+    // Kotlin 1.6.9 `resolveImageConfig`：登记用的 URL 是**过策略后的规范 URL**，
+    // 且 scope 是 `sourceKey.takeIf { isUserImported }`（同一 URL 在导入源与
+    // 仓库源下互不覆盖）。
+    const imageScope = this.isUserImported ? this.sourceKey : null;
+    const canonicalUrl = this.isUserImported
+      ? this.importedMediaOrNull(config.finalUrl)
+      : config.finalUrl;
+    if (config.modifyCode !== null && canonicalUrl !== null) {
       JsLog.i(
         'JsImageProcessor',
         `register ${config.finalUrl.slice(0, 80)} code=${config.modifyCode.slice(0, 40).replace(/\n/g, ' ')}`,
       );
-      JsImageProcessor.register(config.finalUrl, await this.getEngine(), config.modifyCode);
-    } else {
-      JsImageProcessor.unregister(config.finalUrl);
+      JsImageProcessor.register(canonicalUrl, await this.getEngine(), config.modifyCode, imageScope);
+    } else if (canonicalUrl !== null) {
+      JsImageProcessor.unregister(canonicalUrl, imageScope);
     }
     return config;
   }
@@ -819,21 +946,13 @@ export class JsComicSource extends ComicSource {
 
   override async login(credential: LoginCredential): Promise<SourceResultType<boolean>> {
     try {
+      if (this.sourceKey === 'bilimanga' || (this.sourceKey === 'mycomic' && !credential.cookie?.trim())) {
+        const verification = await this.verifyWebsite();
+        if (verification.kind === 'success' && verification.data) await (await this.getEngine()).setLoggedIn(true);
+        return verification;
+      }
       if (this.sourceKey === 'mycomic') {
-        let supplied = (credential.cookie ?? '').trim();
-        if (supplied === '') {
-          // 未粘贴 Cookie 时自动过盾：无头 WebView 加载 mycomic.com 让
-          // Cloudflare JS 挑战自行执行，cf_clearance 同步进共享 Cookie 存储
-          const solved = await this.deps.solveCloudflare('https://mycomic.com/', MYCOMIC_USER_AGENT);
-          if (solved) {
-            supplied = firstCookieStartingWith(
-              this.deps.cookieHeader('https://mycomic.com/'),
-              'cf_clearance=',
-            ).replace(/^cf_clearance=/, '');
-          }
-        }
-        // Kotlin `supplied.ifBlank { credential.cookie.orEmpty() }.substringAfter("cf_clearance=", supplied)`
-        const base = supplied.trim() === '' ? (credential.cookie ?? '') : supplied;
+        const base = credential.cookie?.trim() ?? '';
         const afterMarker = base.split('cf_clearance=')[1];
         const clearance = (afterMarker ?? base).split(';')[0]?.trim() ?? '';
         if (clearance === '') {
@@ -848,7 +967,7 @@ export class JsComicSource extends ComicSource {
           `src.account.loginWithCookies.validate.call(src, [${jsonQuote(clearance)}])`,
         );
         if (cookieResult?.optBoolean('ok') === true && cookieResult.optBoolean('data')) {
-          (await this.getEngine()).setLoggedIn(true);
+          await (await this.getEngine()).setLoggedIn(true);
           this.invalidateChapterCache();
           return SourceResult.Success(true);
         }
@@ -858,7 +977,7 @@ export class JsComicSource extends ComicSource {
         `src.account && typeof src.account.login === 'function' ? src.account.login.call(src, ${jsonQuote(credential.username)}, ${jsonQuote(credential.password)}) : Promise.resolve(false)`,
       );
       if (obj?.optBoolean('ok') === true && obj.optString('data') === 'ok') {
-        (await this.getEngine()).setLoggedIn(true);
+        await (await this.getEngine()).setLoggedIn(true);
         this.invalidateChapterCache();
         return SourceResult.Success(true);
       }
@@ -898,7 +1017,7 @@ export class JsComicSource extends ComicSource {
         "src.account && typeof src.account.register === 'function' ? src.account.register.call(src) : Promise.reject(new Error('该源不支持站内注册'))",
       );
       if (obj?.optBoolean('ok') === true && obj.optString('data') === 'ok') {
-        (await this.getEngine()).setLoggedIn(true);
+        await (await this.getEngine()).setLoggedIn(true);
         this.invalidateChapterCache();
         return SourceResult.Success(true);
       }
@@ -915,10 +1034,13 @@ export class JsComicSource extends ComicSource {
     let url: string;
     switch (this.sourceKey) {
       case 'mycomic':
-        url = 'https://mycomic.com/cn';
+        url = 'https://mycomic.com/cn/comics?sort=-id';
         break;
       case 'nhentai':
         url = 'https://nhentai.net/';
+        break;
+      case 'bilimanga':
+        url = 'https://www.bilimanga.net/search/%E6%BC%AB%E7%95%AB_1.html';
         break;
       default:
         return SourceResult.Error(new Unknown('该源不支持此验证入口'));
@@ -928,7 +1050,7 @@ export class JsComicSource extends ComicSource {
       const userAgent = this.deps.dialogs.defaultUserAgent();
       const verified = await this.deps.verifyWebsite(url, userAgent);
       if (!verified) return SourceResult.Error(new Unknown('站点验证尚未完成'));
-      if (this.sourceKey === 'mycomic') {
+      if (this.sourceKey === 'mycomic' || this.sourceKey === 'bilimanga') {
         await this.applyVerifiedUserAgent(runtime, userAgent);
         this.deps.verificationPrefs.putString(`${this.sourceKey}_user_agent`, userAgent);
       }
@@ -953,6 +1075,9 @@ export class JsComicSource extends ComicSource {
 
   override async isLoggedIn(): Promise<boolean> {
     try {
+      if (this.retired) return false;
+      if (this.engine !== null && this.engineInitialized) return this.engine.isLoggedIn();
+      if (this.deps.readLoggedIn) return await this.deps.readLoggedIn();
       return (await this.getEngine()).isLoggedIn();
     } catch {
       // Kotlin `runCatching { … }.getOrDefault(false)`
@@ -961,13 +1086,14 @@ export class JsComicSource extends ComicSource {
   }
 
   override async getCoverHeaders(url: string): Promise<Record<string, string>> {
+    const original = parseImportedMediaReference(url)?.url ?? url;
     try {
       const obj = await this.callJs(
-        `src.comic && typeof src.comic.onThumbnailLoad === 'function' ? src.comic.onThumbnailLoad.call(src, ${jsonQuote(url)}) : null`,
+        `src.comic && typeof src.comic.onThumbnailLoad === 'function' ? src.comic.onThumbnailLoad.call(src, ${jsonQuote(original)}) : null`,
       );
       if (obj?.optBoolean('ok') === true) {
         const data = obj.optJSONObject('data');
-        if (data === null) return {};
+        if (data === null) return this.mediaHeaders(original, {});
         const merged: Record<string, string> = {};
         const headers = data.optJSONObject('headers');
         if (headers !== null) {
@@ -975,12 +1101,12 @@ export class JsComicSource extends ComicSource {
         }
         const referer = blankToNull(data.optString('referer'));
         if (referer !== null && !('Referer' in merged)) merged['Referer'] = referer;
-        return merged;
+        return this.mediaHeaders(original, merged);
       }
-      return {};
+      return this.mediaHeaders(original, {});
     } catch (e) {
       if (isCancellation(e)) throw e;
-      return {};
+      return this.mediaHeaders(original, {});
     }
   }
 }
@@ -1078,14 +1204,6 @@ export function extractComicId(c: JSONObject): string | null {
   }
   if (id.split('').every((ch) => /[0-9]/.test(ch))) return id;
   return null;
-}
-
-/** Kotlin `String.split(';').map { it.trim() }.firstOrNull { it.startsWith(prefix) }`. */
-function firstCookieStartingWith(header: string, prefix: string): string {
-  for (const item of header.split(';').map((it) => it.trim())) {
-    if (item.startsWith(prefix)) return item;
-  }
-  return '';
 }
 
 /** Kotlin `realUrl.hashCode()` — the JVM string hash, kept for cache filenames. */

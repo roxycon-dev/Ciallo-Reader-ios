@@ -34,7 +34,7 @@
   --wenku-danger: var(--color-danger);
 
   /* 玻璃面：WenkuGlass.kt L154-159 */
-  --wenku-glass-surface: rgba(255, 255, 255, 0.72);
+  --wenku-glass-surface: color-mix(in srgb, var(--wenku-panel) 72%, transparent);   /* Kotlin: WenkuGlass.kt:157 panel@0.72 */
   --wenku-glass-border: rgba(217, 213, 202, 0.42);
   --wenku-glass-blur: 16px;
   --wenku-menu-width: 248px; /* WenkuTokens.MenuWidth */
@@ -335,7 +335,7 @@
   bottom: 0;
   width: 2.4px;
   background: rgba(0, 0, 0, 0.26);
-  border-right: 0.7px solid rgba(255, 255, 255, 0.1);
+  border-right: 0.7px solid color-mix(in srgb, var(--wenku-outline) 10%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline */
   pointer-events: none;
 }
 
@@ -1039,11 +1039,19 @@
 
 .wenku-section-header__title {
   flex: 1 1 auto;
-  min-width: 0;
+  /* `min-width: 0` 是 flex 收缩的**允许**条件，但标题不该真被压到 0 ——
+     一旦上一级 trailing 拒绝收缩（4 颗胶囊挤在 341px 里就是这样），
+     中文会被逐字竖排（实测缺陷：「我 的 书 架」）。这里给两个字宽兜底，
+     超出部分交给 ellipsis：Compose 侧 `WenkuMenuHost.kt` L756 `maxLines = 1`
+     走的是同一条「先裁尾巴、不换行」语义。 */
+  min-width: 2.2em;
   margin: 0;
   font-size: 17px; /* 17.sp */
   font-weight: 600; /* FontWeight.SemiBold */
   line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .wenku-section-header__trailing {

@@ -1,12 +1,21 @@
-# 交接提示词：把 IOS/ 做到与 Android 1.6.4 逐行等价
+# 交接提示词：把 IOS/ 做到与 Android 1.6.9 逐行等价
 
 > 这份文档是给**下一个接手的 AI** 的完整任务书。整段复制过去即可开工，不需要问任何澄清问题。
+>
+> 版本口径（2026-11-28 复核）：现行 pin 是 **Android 1.6.9 / `versionCode = 270` / commit `a9c3baa454`**
+> （`node scripts/android-baseline.mjs verify` → `Android 1.6.9 a9c3baa454 · verified 511 reference files`）。
+> 本文原先通篇写的 `1.6.4 / 264 / 478 文件 / 122,338 行` 是 1.6.4 时代的旧数，已按下面的实测值替换。
 
 ---
 
 ## 一句话目标
 
-`novel-reader/` 是唯一权威。**478 个 Kotlin 文件 / 122,338 行**，每一行都要在 `IOS/` 侧有对应实现，或者有一条带 Kotlin 行号的差异记录。`MISSING` 归零才算交付。
+`novel-reader/` 是唯一权威。**503 个 Kotlin 文件 / 138,774 物理行（128,896 非空行）/ 2,127 个顶层声明**，每一行都要在 `IOS/` 侧有对应实现，或者有一条带 Kotlin 行号的差异记录。`MISSING` 归零才算交付。
+
+> 数字来源：`node scripts/parityLedger.mjs` 的 stdout 与 `tests/fixtures/parityLedger.json` 顶层
+> （`files 503 / lines 138774 / nonBlank 128896 / decls 2127`），并由 `tests/parity/parityLedgerSelfCheck.test.ts`
+> 逐项重算对账。旧口径 `478 文件 / 122,338 行` 与当前树差 25 个文件 / 16,436 行（差额来源本轮**未逐文件核对**，
+> 只知道 1.6.4→1.6.9 之间上游扩了 25 个 `.kt`）。
 
 ---
 
@@ -14,15 +23,22 @@
 
 **已经做到的：**
 
-- iOS 能编译、能装：GitHub Actions `ci` 五个 job 全绿（run #38 / `41b966d`），产出未签名 IPA `CialloReader-1.6.4-264-unsigned.ipa` 27.65 MB，Mach-O `arm64` / `MH_EXECUTE`，`public/` 282 项、`index.html` 引用的 85 个资源全部命中。
-- `npx vitest run` **292 文件 / 5501 用例全绿**；`tsc --noEmit` / `eslint src tests --max-warnings=0` 零诊断。
-- 已登记 **121 条差异**（E1–E112），在 `docs/PARITY_EXCEPTIONS.md`。
+- iOS 能编译、能装：历史证据是 GitHub Actions `ci` run #38 / `41b966d`，产出未签名 IPA `CialloReader-1.6.4-264-unsigned.ipa` 27.65 MB，Mach-O `arm64` / `MH_EXECUTE`，`public/` 282 项、`index.html` 引用的 85 个资源全部命中。**这条是 1.6.4 时代的记录**，现行 pin 已到 1.6.9 / 270，产物名与体积随版本变化，重出包后按新实测值替换。
+- `npx vitest run` **604 文件 / 11417 用例全绿**；`tsc --noEmit` / `eslint src tests --max-warnings=0` 零诊断。
+- 已登记 **238 条差异**（E1–E222），在 `docs/PARITY_EXCEPTIONS.md`。
+
+> 上一条 `604 / 11417` 取自 `docs/PORT_STATUS.md` 最新一节（2026-11-28 第十轮 §1，`Start at 04:44:10`，
+> 逐字 `Test Files  604 passed (604)` / `Tests  11417 passed (11417)`）。本轮只跑了列出的 5 个文件
+> （39 用例），没有重跑全量，所以这里**引用**而不是重测。旧写的 `292 文件 / 5501 用例` 是 1.6.4 时代的基线。
 
 **没做到的（本次任务的全部内容）：**
 
-- 292 个测试文件里，**只有 9 个真正读 Kotlin 原文做断言**（`tests/helpers/androidReference.ts` + 8 个 test），其余按「文档描述的行为」写断言。所以「5501 全绿」证明不了「逐行等价」。
+- 604 个被执行到的测试文件里，**253 个真正 import/调用 `androidReference()` 读 Kotlin 原文**（`tests/**` 下 254 个文件出现该标识符，其中 253 个是 `*.test.*`，第 254 个是 helper 自身），其余按「文档描述的行为」写断言。所以「11417 全绿」证明不了「逐行等价」。
 - **4 个组件零命中、4 个组件用近似品替代**，共 168 处调用点没有逐行对应（见 §3）。
 - 至少 2 个功能 Android 有、iOS 没有（见 §3.3）。
+
+> `253` 是量出来的（`tests/**` 逐文件搜 `androidReference`），不是「9 个样板 + 后来补的」。旧写的
+> 「292 个测试文件里只有 9 个」是 1.6.4 时代的口径：那时 `androidReference()` 只有 9 个调用方。
 
 **⚠ 文档已过期，开工前先复核：**
 
@@ -33,7 +49,7 @@
 | E94 | `setLibraryRuntime()` 全仓零调用方 | 已修 —— `src/core/library/libraryAssembly.ts:434` 有调用 |
 | E83 | 漫蛙图床 AES-CBC 解密原语缺失 | 已修 —— `src/core/platform/web/webCrypto.ts:69` 实现 `decryptAesCbc`，`src/core/library/libraryImageBytes.ts:279` 实际调用 |
 
-**所以第一步不是写代码，是把 121 条 E 记录逐条实测复核**，把已修的降级为「已关闭」，只留真实缺口。
+**所以第一步不是写代码，是把 238 条 E 记录逐条实测复核**，把已修的降级为「已关闭」，只留真实缺口。
 
 ---
 
@@ -41,10 +57,26 @@
 
 | 路径 | 作用 | 权限 |
 |---|---|---|
-| `novel-reader/` | Android 工程。`versionName = "1.6.4"` / `versionCode = 264`（`app/build.gradle.kts`）。478 个 `.kt` / 122,338 行 | **只读。一个字节都不许改** |
-| `IOS/` | 移植目标。655 个 TS/TSX / 189,783 行，292 个测试 | 可改 |
-| `IOS/tests/reference/android/` | Android 权威树快照，559 文件 / 7.0 MB。测试的 `androidReference()` 在找不到 live 树时回落到这里，**CI 靠它跑** | 从 live 树同步，不要手改内容 |
-| `IOS/docs/` | 8 份文档，其中 `PARITY_EXCEPTIONS.md`（151 KB / 121 条）与 `PORT_STATUS.md`（77 KB）是主账本 | 可改 |
+| `novel-reader/` | Android 工程。`versionName = "1.6.9"` / `versionCode = 270`（`app/build.gradle.kts`）。503 个 `.kt` / 138,774 行 | **只读。一个字节都不许改** |
+| `IOS/` | 移植目标。`src/` 844 个 TS/TSX（281,243 行）+ `tests/` 639 个（209,804 行），按 `vitest.config.ts` 收 615 个 `*.test.*`（604 个执行） | 可改 |
+| `IOS/tests/reference/android/` | Android 权威树快照，524 文件 / 7.42 MB（511 份在 `manifest.json` 的 `files[]` 里，另 13 份是 `README.md` / res 资源 / `manifest.json` 自身）。测试的 `androidReference()` 在找不到 live 树时回落到这里，**CI 靠它跑** | 从 live 树同步，不要手改内容 |
+| `IOS/docs/` | 16 份文档，其中 `PARITY_EXCEPTIONS.md`（439 KB / 238 条）与 `PORT_STATUS.md`（498 KB）是主账本 | 可改 |
+
+上表第 3 行的两个数字是**量出来的**，不是估的（2026-11-28，在 `IOS/` 下）：
+
+```powershell
+Get-ChildItem -Recurse -File -Path tests/reference/android | Measure-Object -Property Length -Sum
+# Count : 524   Sum : 7776257   → 7.42 MiB（1 MiB = 1,048,576 B）
+node scripts/android-baseline.mjs verify
+# Android 1.6.9 a9c3baa454 · verified 511 reference files   （exit 0）
+```
+
+这里原先写「559 文件 / 7.0 MB」，两者都偏（文件数多了 35，体积少了 0.42 MB）。
+524 与 511 的差就是那 13 份清单外文件：2 份 `README.md`、6 张 res 图形、4 份
+`res/values/*.xml`、`manifest.json` 自身。旧数字的来源也查清了：`git ls-files -- tests/reference/android`
+数的是 **index 条目 = 559**，其中 61 条（58 份 `README.md` + 2 份 `LICENSE-APACHE2.txt` + `NOTICE`）
+已从工作区删除，所以 559 是索引数不是磁盘数；磁盘上 498 条索引内文件 + 26 条未跟踪的新文件 = **524**。
+按 index blob 复算那 559 条时代也只有 7.24 MiB，`7.0 MB` 没有可复现口径。
 
 **技术栈（不要换）：** TypeScript + Vite 8.3.2 + React 19.3.0 + Capacitor 8.5.2 + Vitest 5.0.3 + Playwright 1.63.0，Node 24.16.0，iOS 部署目标 16.0。
 
@@ -61,7 +93,7 @@
 
 ### 2.1 建 `IOS/docs/PARITY_MATRIX.md`
 
-一行一个 Kotlin 文件，478 行表格：
+一行一个 Kotlin 文件，503 行表格（该文件**已存在**，由 `node scripts/parityMatrix.mjs` 机器生成，当前 `rows=503`）：
 
 ```
 | Kotlin 文件 | 行数 | iOS 对应 | 状态 | 备注 |
@@ -80,7 +112,7 @@
 
 ### 2.2 测试必须读 Kotlin 原文
 
-每个 `PORTED` / `ADAPTED` 的结论都要有测试从 `androidReference()` 读真实 Kotlin，断言常量、行号区间、字符串字面量、枚举序数。参照已有的 8 个样板：
+每个 `PORTED` / `ADAPTED` 的结论都要有测试从 `androidReference()` 读真实 Kotlin，断言常量、行号区间、字符串字面量、枚举序数。全仓现有 **253 个** `*.test.*` 已经这么做（`tests/**` 里出现 `androidReference` 的文件 254 个，其中 1 个是 helper 自身）。下面 8 个是最早的样板，先读它们抄骨架：
 
 ```
 tests/unit/backupKotlinAuthority.test.ts        ← 解析 BackupArchive.kt 重算常量
@@ -134,11 +166,14 @@ iOS 侧**完全没有实现**，`src/` 里 grep 零命中：
 | **E107** | 书架搜索面板（`ShelfSearchPlane` + 双结果分组 + `N 项` 计数） | Kotlin 有完整实现，iOS 未做 |
 | **E109** | PDF 漫画导入 | 需要 PDFKit / pdfjs 移植 |
 | **E72** | 3D 书架「整本飞入阅读器」覆盖层（`@core/wenku/flight`） | 组件存在但零挂载；`suppressRouteMotion` 短路依赖它，所以一直是死代码 |
-| **E74** | 触控区分区手势的翻页预演 | 手势识别有，预演动画没有 |
+| ~~**E74**~~ | ~~触控区分区手势的翻页预演~~ | **已关闭（2026-11-27 复核）**：`PageTurnContainer`（COVER/SLIDE/FADE）的预演本来就有，原描述不成立；真实偏差是取消旧预演漏复位（到边界纸面停在屏幕外）、与原生点按共用 token、未接 reduce-motion、与拖动互踩；`PageCurlReaderContainer`（SIMULATE）此前**确实**完全没有预演。详见 `docs/PARITY_EXCEPTIONS.md` E74 |
 
 ### 3.4 文档过期，需逐条复核
 
-`PARITY_EXCEPTIONS.md` 有 121 条。已确认过期 2 条（E94 / E83）。**其余 119 条逐条实测**，能关的关，关不掉的补上「Kotlin 行号 → iOS 行号」，不要留模糊描述。
+`PARITY_EXCEPTIONS.md` 有 238 条（E1–E222，编号不连续）。已确认过期 2 条（E94 / E83）。**其余 236 条逐条实测**，能关的关，关不掉的补上「Kotlin 行号 → iOS 行号」，不要留模糊描述。
+
+> 旧写的「121 条（E1–E112）」是 1.6.4 时代计数：`Select-String -Pattern '^\| E\d+'` 实测 **238** 行，
+> 编号最大到 **E222**。
 
 重点复核这几条（历史上标记为「未实现」）：
 
@@ -171,7 +206,7 @@ E110 零命中清单定性      E111 PullOutHosts 残留      E112 路由转场
 - `vitest.config.ts` 的 `hookTimeout: 60_000`（不是默认 5s）—— 两个 jsdom + 内存 SQLite 套件 setup 实测 21–30 s。
 - `vitest.config.ts` 的 `maxWorkers: 2`（不是 4）—— `jsSandbox` 的 watchdog、`mangaJaNaiFull` 的吞吐收缩、`transferProtocol` 的断点续传三条按**真实墙钟**判定，4 个 fork 抢 CPU 会误判成失败。
 
-**Playwright：**`workers: 1` 已设。本机 Windows 串行跑完整套 18 项会逐步 renderer OOM，**逐 spec 单独跑全过**；Linux runner 上 18/18 全绿 2m24s。所以 `.github/workflows/ci.yml` 里 e2e 步骤是 `continue-on-error`。
+**Playwright：**`workers: 1` 已设。本机 Windows 串行跑完整套会逐步 renderer OOM，**逐 spec 单独跑全过**（`tests/e2e/` 现有 20 个 `*.spec.ts`；历史口径「18 项」是 1.6.4 时的数量，随 spec 增加会变）。所以 `.github/workflows/ci.yml` 里 e2e 步骤是 `continue-on-error`。
 
 ---
 
@@ -187,9 +222,13 @@ npx vite build
 npx playwright test          # 逐 spec 单跑；整轮受 renderer 内存限制
 ```
 
-**验收基线**（不得低于）：`tsc` 0 error / `eslint` 0 problem / `vitest` 292 文件 5501 用例 / `vite build` 成功 / 单 spec e2e 全过。
+**验收基线**（不得低于）：`tsc` 0 error / `eslint` 0 problem / `vitest` 604 文件 11417 用例 / `vite build` 成功 / 单 spec e2e 全过。
 
-**禁止**为了让门禁变绿而删测试、放宽断言、加 `continue-on-error`（CI 里那两处是历史决策，本地不许再增加）。
+> `604 / 11417` 取自 `docs/PORT_STATUS.md` 最新一节（2026-11-28 第十轮 §1，`Start at 04:44:10`，
+> 逐字 `Test Files  604 passed (604)` / `Tests  11417 passed (11417)`，`Duration 289.31s`）。旧写的
+> `292 文件 / 5501 用例` 是 1.6.4 时代基线。**用例数只增不减**这条纪律不变。
+
+**禁止**为了让门禁变绿而删测试、放宽断言、加 `continue-on-error`。CI 里如今**只剩一处** `continue-on-error`（`.github/workflows/ci.yml:263`，Playwright e2e）；另一处历史遗留的 Ruby 安装步骤已不再是 `continue-on-error`，而是改成 `if: steps.pkgmgr.outputs.mode == 'Cocoapods'` 条件守卫（`ci.yml:342-349`，SPM 模式直接跳过，装不上就真红）。
 
 ---
 
@@ -246,10 +285,10 @@ npx playwright test          # 逐 spec 单跑；整轮受 renderer 内存限制
 
 ## 8. 交付物
 
-1. `IOS/docs/PARITY_MATRIX.md` —— 478 行，`MISSING` 为 0。
+1. `IOS/docs/PARITY_MATRIX.md` —— 503 行（`node scripts/parityMatrix.mjs` 生成，当前 `rows=503 PORTED=282 EQUIVALENT=221 ADAPTED=0 MISSING=0`）。
 2. `IOS/docs/PARITY_EXCEPTIONS.md` —— 每条都带 Kotlin 行号与 iOS 行号；「已关闭」的标明关闭时间与证据。
 3. `IOS/docs/PORT_STATUS.md` —— 每轮的改动与门禁数字。
-4. 测试：读 Kotlin 原文的测试文件从 9 个涨到覆盖全部 478 个 Kotlin 文件的声明。
+4. 测试：读 Kotlin 原文的测试文件已到 253 个，要把覆盖扩到全部 503 个 Kotlin 文件的 2,127 个顶层声明。
 5. 门禁：`tsc` / `eslint` / `vitest` / `vite build` 全绿，用例数只增不减。
 6. 一句结论：**哪些 Kotlin 文件是 PORTED，哪些是 ADAPTED（各附原因），MISSING 为什么是 0。**
 
@@ -260,11 +299,11 @@ npx playwright test          # 逐 spec 单跑；整轮受 renderer 内存限制
 ```bash
 cd IOS
 
-# ① 复核文档真实性：把 E1..E112 逐条实测，标出已修 / 未修
+# ① 复核文档真实性：把 E1..E222（238 条）逐条实测，标出已修 / 未修
 #    已知过期两例：E94（setLibraryRuntime 实际已接线）、E83（AES-CBC 实际已实现）
 
 # ② 建账本
-#    生成 478 行 PARITY_MATRIX.md 骨架，先全部标 MISSING
+#    生成 503 行 PARITY_MATRIX.md 骨架（机器生成：node scripts/parityMatrix.mjs），先全部标 MISSING
 
 # ③ 从 4 个零命中组件开工（最硬、调用点最少、能立刻看到效果）
 #    - ui/wenku/WenkuGlass.kt:503  WenkuSearchField        （3 处调用）

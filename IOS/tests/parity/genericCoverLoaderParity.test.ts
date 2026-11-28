@@ -49,8 +49,16 @@ describe('GenericCoverLoader.kt：配置与 UA', () => {
     expect(GENERIC_COVER_USER_AGENT).not.toContain('Chrome/120');
   });
 
+  /**
+   * 1.6.7 把 failover 收进了 `client(context)`（`GenericCoverLoader.kt:27-33` 的缓存工厂），
+   * `buildLoader` 只写 `.okHttpClient(client(context))`（L56）。
+   * failover 本身仍在 `client()` 内部：L51 `JsSourceProxy.failoverClient(context, clientBuilder.build())`。
+   * 1.6.6 的写法是内联在 `buildLoader` 里的 `.okHttpClient(JsSourceProxy.failoverClient(...))`。
+   */
   it('failover 开关（Kotlin `JsSourceProxy.failoverClient`）保留在描述符上', () => {
-    expect(KT).toContain('.okHttpClient(com.example.source.js.JsSourceProxy.failoverClient(context, clientBuilder.build()))');
+    expect(KT).toContain('.okHttpClient(client(context))');
+    // failover 仍在 client() 里 —— 两个断言一起才证明「没丢掉 failover，只是挪了位置」
+    expect(KT).toContain('JsSourceProxy.failoverClient(context, clientBuilder.build())');
     const loader = buildGenericCoverLoader({ cookies: { getCookie: () => null } });
     expect(loader.failover).toBe(true);
     expect(loader.crossfade).toBe(true);
@@ -59,7 +67,9 @@ describe('GenericCoverLoader.kt：配置与 UA', () => {
 
 describe('GenericCoverLoader.kt：只补缺，不覆盖', () => {
   it('没有 Cookie 才补；已有（大小写任意）就不动', () => {
-    expect(KT).toContain('if (cookie.isNotBlank() && req.header("Cookie").isNullOrBlank()) {');
+    // 1.6.9 L40 把 `isNullOrBlank()` 改成 `== null`：头**存在但为空串**也算「已有」，
+    // 不再补 —— 那是调用方在显式说「这个请求不要 cookie」。
+    expect(KT).toContain('if (cookie.isNotBlank() && req.header("Cookie") == null) {');
     // 无头 → 补
     expect(buildGenericCoverHeaders({ url: 'https://a/1.jpg', cookie: 'sid=1' })).toEqual({
       Cookie: 'sid=1',

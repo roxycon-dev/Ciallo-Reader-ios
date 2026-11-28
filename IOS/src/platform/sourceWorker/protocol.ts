@@ -4,6 +4,13 @@ export interface SourceWorkerBoot {
   initializationCode?: string;
   sourceKey: string; runtimeJs: string; script: string; insecureTls: boolean;
   assets: Record<string, string>; preferences: Record<string, string>;
+  className?: string;
+  /**
+   * 本地导入源的运行期身份（`import_<32hex>`）。非空表示这条引擎属于本地源：
+   * 宿主按这个身份限制导入脚本的网络调用。
+   */
+  importedScope?: string | null;
+  restrictedSourceHttp?: boolean;
 }
 export type SourceWorkerOperation =
   | { method: 'call'; code: string }

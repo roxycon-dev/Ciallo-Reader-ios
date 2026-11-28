@@ -27,6 +27,18 @@ export const DISCOVER_WARNING = 0xf5a524;
 export const DISCOVER_STOPPED = 0x9aa0a6;
 export const DISCOVER_MEDALS: readonly number[] = [0xe8b53a, 0xb8c0cc, 0xc98a5b];
 
+/**
+ * Kotlin 原名（L27-31）的导出。
+ *
+ * `DiscoverRise` 等是 Compose 侧的 `Color` 值；本模块用 `0xRRGGBB` 的纯整数表示，
+ * 因此这些别名与上面的 `DISCOVER_*` 是同一个值，而不是另抄一份。
+ */
+export const DiscoverRise = DISCOVER_RISE;
+export const DiscoverFall = DISCOVER_FALL;
+export const DiscoverWarning = DISCOVER_WARNING;
+export const DiscoverStopped = DISCOVER_STOPPED;
+export const DiscoverMedals = DISCOVER_MEDALS;
+
 /** `Color(0xFF000000)` / `Color(0xFFFFFFFF)` 的打包值。 */
 export const DISCOVER_BLACK = 0x000000;
 export const DISCOVER_WHITE = 0xffffff;
@@ -95,6 +107,94 @@ export function themeText(
 export function discoverTintAlpha(surface: number): number {
   return luminance(surface) < 0.5 ? 0.22 : 0.14;
 }
+
+/** L47 `discoverInk()` 读取的 `MaterialTheme.colorScheme` 子集。 */
+export interface DiscoverInkTheme {
+  readonly onSurface: number;
+}
+
+/** L49 `discoverTint()` 读取的 `MaterialTheme.colorScheme` 子集。 */
+export interface DiscoverTintTheme {
+  readonly primary: number;
+  readonly surface: number;
+}
+
+/** `discoverInk()` 的入参：可传主题对象，也可直接传 `onSurface` 整数。 */
+export type DiscoverInkInput =
+  | number
+  | DiscoverInkTheme
+  | { readonly colorScheme: DiscoverInkTheme };
+
+/** `discoverTint()` 的入参：可传主题对象，也可直接传 `primary` + `surface`。 */
+export type DiscoverTintInput =
+  | number
+  | DiscoverTintTheme
+  | { readonly colorScheme: DiscoverTintTheme };
+
+/**
+ * L47 `discoverInk(): Color = MaterialTheme.colorScheme.onSurface`。
+ *
+ * Compose 的 `@Composable` 读取 CompositionLocal；纯 TS 侧把主题作为参数传入。
+ * 为调用方便同时接受裸色值，避免 UI 层为了取一个颜色再构造主题对象。
+ */
+export function discoverInk(theme: DiscoverInkInput = DISCOVER_BLACK): number {
+  if (typeof theme === 'number') return theme;
+  if ('onSurface' in theme) return theme.onSurface;
+  return theme.colorScheme.onSurface;
+}
+
+/** `discoverTint()` 的纯 TS 返回值：Kotlin `Color` 的 RGB + 独立 alpha。 */
+export interface DiscoverTint {
+  /** `primary` 的 RGB（`0xRRGGBB`）。 */
+  readonly color: number;
+  /** `Color.alpha`，0..1。 */
+  readonly alpha: number;
+}
+
+/**
+ * L49 `discoverTint()`：
+ * `primary.copy(alpha = if (surface.luminance() < .5f) .22f else .14f)`。
+ *
+ * Kotlin 返回的 `Color` 同时含 RGB 与 alpha；本模块的约定是 RGB 用整数、alpha 单独给，
+ * 因此返回 `{ color, alpha }`。
+ */
+export function discoverTint(
+  primaryOrTheme: DiscoverTintInput,
+  surface?: number,
+): DiscoverTint {
+  let primary: number;
+  let backgroundColor: number;
+  if (typeof primaryOrTheme === 'number') {
+    primary = primaryOrTheme;
+    backgroundColor = surface ?? DISCOVER_BLACK;
+  } else if ('primary' in primaryOrTheme) {
+    primary = primaryOrTheme.primary;
+    backgroundColor = primaryOrTheme.surface;
+  } else {
+    primary = primaryOrTheme.colorScheme.primary;
+    backgroundColor = primaryOrTheme.colorScheme.surface;
+  }
+  return { color: primary & 0xffffff, alpha: discoverTintAlpha(backgroundColor) };
+}
+
+/**
+ * L55-58 `DiscoverGlass(modifier, shape, padding, content)` 的纯布局描述。
+ *
+ * 真正的玻璃绘制/内容挂载属于 UI 层；这里只保留 Kotlin 默认值（`padding = 10.dp`）
+ * 与调用方覆盖的 shape，供 React 封装直接消费。
+ */
+export interface DiscoverGlassSpec {
+  readonly padding: number;
+  readonly shape: unknown;
+}
+
+export const DiscoverGlass = (input?: {
+  readonly shape?: unknown;
+  readonly padding?: number;
+}): DiscoverGlassSpec => ({
+  padding: input?.padding ?? DISCOVER_GLASS_PADDING_DP,
+  shape: input?.shape ?? null,
+});
 
 /**
  * L51-52 `discoverAccentText()`：

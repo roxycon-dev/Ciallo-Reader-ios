@@ -19,7 +19,8 @@
 import { ArchiveBudget, zipSlipSafeDestination } from '@core/data/archiveBudget';
 import { naturalOrderCompare } from '@core/data/naturalOrderCompare';
 import type { BookRow, ChapterRow } from '@core/library/bookTypes';
-import type { FileSystemApi } from '@platform/interfaces';
+import type { FileSystemApi, PdfRenderPort } from '@platform/interfaces';
+import { PDF_RENDER_UNAVAILABLE } from '@platform/web/webPdfRender';
 import { unzipSync } from 'fflate';
 
 export function isComicFile(fileName: string): boolean {
@@ -43,6 +44,15 @@ export interface ComicImportDeps {
   /** App files root (Android `context.filesDir`). */
   filesDir: string;
   bookDao: ComicBookDao;
+  /**
+   * PDF 逐页栅格化（Android `android.graphics.pdf.PdfRenderer`）。
+   *
+   * `ComicParser.kt:52-70` 的 pdf 分支依赖它；缺省时 `.pdf` 导入会抛
+   * `PDF_RENDER_UNAVAILABLE`（不是静默跳过，也不是伪造空页）。
+   * iOS 由 `platform/ios-native/pdfRender.ts` 的 `NativePdfRender`（PDFKit）提供，
+   * Web 由 `platform/web/webPdfRender.ts` 的显式不可用实现提供。
+   */
+  pdf?: PdfRenderPort | undefined;
 }
 
 export interface ComicPage {
@@ -142,8 +152,15 @@ export function parseComicArchive(zipBytes: Uint8Array, extension: string): Comi
     throw new Error('请转换为CBZ、ZIP或PDF格式后导入。');
   }
   if (extension === 'pdf') {
-    // Android PdfRenderer path — not portable without pdf.js
-    throw new Error('PDF 导入依赖 Android PdfRenderer，当前移植版暂不支持；请转换为 CBZ/ZIP');
+    //
+    // PDF **不**走这条纯函数路径：`PdfRenderer` 是异步逐页栅格化 + 落盘，
+    // 由 `importComic` 的 pdf 分支（下方）承担。`parseComicArchive` 只做 zip 解包，
+    // 拿不到端口也拿不到文件系统，所以这里显式拒绝而不是返回空数组。
+    //
+    // 调用方只有 `importComic` 一处，它已经在 `extension === 'pdf'` 时提前分岔，
+    // 所以这条早退只是防御性的（单测会直接调这里，必须可判定）。
+    //
+    throw new Error('PDF 页面请通过 importComic 的 PdfRenderPort 分支导入');
   }
 
   let entries: Record<string, Uint8Array> | null = null;
@@ -225,16 +242,77 @@ export async function importComic(
       throw new Error('请转换为CBZ、ZIP或PDF格式后导入。');
     }
 
-    // Pages are written under comicDir with generated names (Android img_N.ext)
-    const parsed = parseComicArchive(zipBytes, extension);
-    for (const page of parsed) {
-      await deps.fs.writeFile(joinPath(comicDir, page.fileName), page.bytes);
+    /** 两条分支（zip 解包 / pdf 栅格化）都归结成「一组已落盘的页」。 */
+    let pages: ComicPage[];
+
+    /**
+     * `ComicParser.kt:52-70` 的 PDF 分支。与 zip 分支的差别只在「页」怎么来：
+     * zip 是纯解包（同步、无端口），PDF 是逐页栅格化（异步、走 `PdfRenderPort`）。
+     *
+     * ```kotlin
+     * val original = File(comicDir, "original/${File(fileName).name.replace(Regex("[\\\\/:*?\"<>|]"), "_")}")
+     * check(original.parentFile!!.mkdirs()) { "无法保存漫画源文件" }
+     * … 64 KiB 循环拷贝，每块 check(comicDir.usableSpace >= count + 16L*1024*1024) { tr("存储空间不足") } …
+     * val descriptor = context.contentResolver.openFileDescriptor(…) ?: error("无法打开PDF文件")
+     * PdfRenderer(pfd).use { renderer ->
+     *     require(renderer.pageCount <= 10_000) { tr("PDF页数超过安全上限") }
+     *     for (i in 0 until renderer.pageCount) {
+     *         renderer.openPage(i).use { page ->
+     *             val scale = minOf(1080f / page.width, 1920f / page.height, 2f)
+     *             … bitmap.eraseColor(WHITE); page.render(bitmap, null, null, RENDER_MODE_FOR_DISPLAY)
+     *             File(comicDir, "page_$i.jpg") … bitmap.compress(JPEG, 85, out)
+     *             require(comicDir.usableSpace >= 16L*1024*1024) { tr("存储空间不足") }
+     *             pages.add("page_$i.jpg" to file)
+     *         }
+     *     }
+     * }
+     * ```
+     *
+     * 三处必须保留：① 原始文件与解出的页**同存**（分享 PDF 时要保住原始字节）；
+     * ② 页数上限 10 000；③ 每页落盘前查 16 MiB 余量。
+     */
+    if (extension === 'pdf') {
+      const sanitized = fileName.replace(/[\\/:*?"<>|]/g, '_');
+      /**
+       * `ComicParser.kt:47-49` 的 `original/` 目录。Kotlin 用 `mkdirs()` 显式建目录；
+       * `FileSystemApi` 没有 `mkdirs`（`writeFile` 自行创建父目录），所以这里不预建 ——
+       * 语义等价，且少一次 I/O（`mkdirs()` 在 Kotlin 里也只是 `check()` 一下返回值）。
+       */
+      const originalDir = joinPath(comicDir, 'original');
+      const originalPath = joinPath(originalDir, sanitized);
+      await deps.fs.writeFile(originalPath, zipBytes);
+      const port = deps.pdf;
+      if (port === undefined) {
+        throw new Error(PDF_RENDER_UNAVAILABLE);
+      }
+      const rendered: ComicPage[] = [];
+      for await (const page of port.renderPages({ path: originalPath })) {
+        const name = `page_${String(page.index)}.jpg`;
+        await deps.fs.writeFile(joinPath(comicDir, name), page.jpeg);
+        // `entryName` = 生成名（PDF 没有原始 entry 路径；排序键取页号即 `page_N.jpg`）
+        rendered.push({ entryName: name, fileName: name, bytes: page.jpeg });
+      }
+      if (rendered.length === 0) {
+        throw new Error('PDF 没有可渲染的页面');
+      }
+      pages = rendered;
+    } else {
+      /**
+       * Pages are written under comicDir with generated names (Android img_N.ext).
+       * `ComicParser.kt:72-95` 的 zip 分支：UTF-8 失败再试 GBK，文件名保持原始 entry 名
+       * 供自然序排序（`naturalOrderCompare`），落盘用生成的 `img_<extractIndex>.<ext>`。
+       */
+      pages = parseComicArchive(zipBytes, extension);
+      for (const page of pages) {
+        await deps.fs.writeFile(joinPath(comicDir, page.fileName), page.bytes);
+      }
     }
+
 
     const coverDir = joinPath(deps.filesDir, 'comic_covers');
     const cover = joinPath(coverDir, `cover_${randomId()}.jpg`);
     coverPath = cover;
-    const first = parsed[0] as ComicPage;
+    const first = pages[0] as ComicPage;
     await deps.fs.writeFile(cover, first.bytes);
 
     const now = Date.now();
@@ -247,14 +325,14 @@ export async function importComic(
       currentChapterIndex: 0,
       scrollOffset: 0,
       isFinished: 0,
-      totalChapters: parsed.length,
+      totalChapters: pages.length,
       contentType: 'COMIC',
       addedTime: now,
       lastReadTime: now,
       sourceId: null,
       comicId: null,
     };
-    const chapters: Array<Omit<ChapterRow, 'id'>> = parsed.map((page, i) => ({
+    const chapters: Array<Omit<ChapterRow, 'id'>> = pages.map((page, i) => ({
       bookId: 0,
       chapterOrder: i,
       title: `第 ${i + 1} 页`,

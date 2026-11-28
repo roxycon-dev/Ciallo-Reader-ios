@@ -21,16 +21,22 @@
  *  2. 六个必需端口接的不是桩：`prefs` 读得到真实落库值、`sources` 能初始化、
  *     `downloads` 能枚举任务、`repository` 能读书架；
  *  3. 平台适配器（`SecureStoreSourcePrefs` 等）的 `edit()`/`commit()` 批量语义、
- *     string-set 编解码与 `all()` 同步快照。
+ *     string-set 编解码与 `all()` 同步快照；
+ *  4. `sources.recordSourceLoad` 接的是**真实** `SourceManager`（`LibraryViewModel.kt:119-123`
+ *     的测速回流）—— 跑一次真搜索，看样本是否落进 `ordering.speedMillis`。
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   createLibraryAssembly,
   installLibraryRuntime,
   type LibraryAssemblyPorts,
 } from '@core/library/libraryAssembly';
 import { getLibraryRuntime, setLibraryRuntime } from '@core/library/libraryRuntime';
+import { BookSource } from '@core/source/bookSource';
+import { createSourceCapabilities } from '@core/source/sourceCapabilities';
+import type { SearchBook } from '@core/source/searchBook';
+import { SourceResult } from '@core/source/sourceResult';
 import {
   SecureStoreNovelPrefs,
   SecureStoreRecordMetadataPrefs,
@@ -115,7 +121,135 @@ describe('LibraryViewModel 宿主装配（E94）', () => {
     expect(await assembly.repository.getAllBooksSync()).toEqual([]);
     expect(await assembly.favorites.favorites()).toEqual([]);
   });
+
+  /**
+   * `LibraryViewModel.kt:119-123` 的测速回流，走**生产路径**验证。
+   *
+   * 不去翻 `LibraryViewModel` 的私有 `deps`：那样只能证明「端口对象在」，证明不了
+   * 「搜索真的把样本送进了 manager」。这里注册一本真实书源、跑一次真实的
+   * `search()`，再观察 `SourceManager.ordering.speedMillis`（唯一可观测落点），
+   * 同时用 spy 确认送进去的 `source` 就是同一个实例。
+   */
+  it('search 的测速样本经 sources.recordSourceLoad 落到真实 SourceManager', async () => {
+    const ports = await makePorts();
+    const assembly = createLibraryAssembly(ports);
+    const source = new SpeedSource('speed-a');
+    await assembly.sourceManager.registerSource(source);
+    expect(assembly.sourceManager.activeSource.value).toBe(source);
+
+    const record = vi.spyOn(assembly.sourceManager, 'recordSourceLoad');
+    assembly.viewModel.search('原词');
+    await assembly.viewModel.whenIdle();
+
+    // 端口存在 → 恰好一次回流，且是同一个 source 实例（Kotlin 的 `source` 参数语义）。
+    expect(record).toHaveBeenCalledTimes(1);
+    expect(record.mock.calls[0]?.[0]).toBe(source);
+    const elapsed = record.mock.calls[0]?.[1] ?? -1;
+    expect(Number.isFinite(elapsed)).toBe(true);
+    expect(elapsed).toBeGreaterThanOrEqual(0);
+
+    // 而且真的写进了测速表，并钳在 1..120000（0ms 也记 1ms）。
+    const speed = assembly.sourceManager.ordering.value.speedMillis['speed-a'];
+    expect(speed).toBeGreaterThanOrEqual(1);
+    expect(speed).toBeLessThanOrEqual(120_000);
+  });
+
+  it('主 ViewModel 与 createSearchSession 共用同一 SourceManager 的测速表', async () => {
+    const ports = await makePorts();
+    const assembly = createLibraryAssembly(ports);
+    const source = new SpeedSource('shared');
+    await assembly.sourceManager.registerSource(source);
+
+    const session = assembly.createSearchSession();
+    session.search('会话查询');
+    await session.whenIdle();
+    expect(assembly.sourceManager.ordering.value.speedMillis.shared).toBeDefined();
+
+    // 主 ViewModel 立刻再测一次：同一个 id 上做 3:1 滑动平均，说明两个会话
+    // 打的是**同一张**表（不同实例则这里仍是单样本值，无法区分 —— 故用 spy 计数）。
+    const before = assembly.sourceManager.ordering.value.speedMillis.shared;
+    const record = vi.spyOn(assembly.sourceManager, 'recordSourceLoad');
+    assembly.viewModel.search('主查询');
+    await assembly.viewModel.whenIdle();
+    expect(record).toHaveBeenCalledTimes(1);
+    expect(assembly.sourceManager.ordering.value.speedMillis.shared).toBeGreaterThanOrEqual(1);
+    expect(before).toBeGreaterThanOrEqual(1);
+  });
+
+  it('测速回流不动当前选中书源与可用书源流程（同一个 StateFlow 实例）', async () => {
+    const ports = await makePorts();
+    const assembly = createLibraryAssembly(ports);
+    const first = new SpeedSource('first');
+    const second = new SpeedSource('second');
+    await assembly.sourceManager.registerSource(first);
+    await assembly.sourceManager.registerSource(second);
+    await assembly.sourceManager.setActiveSource('first');
+
+    const activeFlow = assembly.sourceManager.activeSource;
+    const availableFlow = assembly.sourceManager.availableSources;
+    const availableIds = assembly.sourceManager.availableSources.value.map((it) => it.id).sort();
+
+    assembly.viewModel.search('原词');
+    await assembly.viewModel.whenIdle();
+
+    // 测速只改 `ordering`，选中与可用列表的流程对象都不重建（缓存不失效）。
+    expect(assembly.sourceManager.activeSource).toBe(activeFlow);
+    expect(assembly.sourceManager.availableSources).toBe(availableFlow);
+    expect(assembly.sourceManager.activeSource.value?.id).toBe('first');
+    expect(assembly.sourceManager.availableSources.value.map((it) => it.id).sort()).toEqual(availableIds);
+  });
 });
+
+/** 能真正跑通一次搜索的最小 `BookSource`：返回一条结果，供测速回流触发。 */
+class SpeedSource extends BookSource {
+  readonly capabilities = createSourceCapabilities({ supportSearch: true });
+  readonly name: string;
+
+  constructor(readonly id: string) {
+    super();
+    this.name = `测速源-${id}`;
+  }
+
+  async search(): Promise<SourceResult<SearchBook[]>> {
+    return SourceResult.Success([
+      {
+        id: `${this.id}-b1`,
+        sourceId: this.id,
+        title: '测速样书',
+        author: '作者',
+        cover: null,
+        description: null,
+        format: 'epub',
+        language: null,
+        comicId: null,
+        size: null,
+        downloadUrl: null,
+        eapiId: null,
+        eapiHash: null,
+        novelInfo: null,
+        comicInfo: null,
+      },
+    ]);
+  }
+
+  async getDetail(): Promise<SourceResult<never>> {
+    throw new Error('unused');
+  }
+
+  async getDownloadInfo(): Promise<SourceResult<never>> {
+    throw new Error('unused');
+  }
+
+  async login(): Promise<SourceResult<boolean>> {
+    return SourceResult.Success(true);
+  }
+
+  async logout(): Promise<void> {}
+
+  async isLoggedIn(): Promise<boolean> {
+    return true;
+  }
+}
 
 describe('平台适配器（E94 的配件）', () => {
   it('SecureStoreSourcePrefs：put/get 往返，string-set 编解码', async () => {

@@ -236,8 +236,10 @@ describe('SharedPreferencesSourceStorage.kt L13-36 三个键与 `commit()`', () 
   });
 
   it('全部写入都是 `commit()`（同步），不是 `apply()`', () => {
-    // 5 处 commit / 0 处 apply —— `check(commit())` 的语义依赖同步返回值
-    expect(src.match(/\.commit\(\)/g) ?? []).toHaveLength(5);
+    // 6 处 commit / 0 处 apply —— `check(commit())` 的语义依赖同步返回值。
+    // 1.6.7 → 1.6.8：新增 `saveSourceOrdering` 的 `check(prefs.edit()…commit())`（L41），
+    // 由 5 处变 6 处（`saveSourceState` / `saveActiveSourceId` / 排序 / 两处 custom_source / remove）。
+    expect(src.match(/\.commit\(\)/g) ?? []).toHaveLength(6);
     expect(src).not.toContain('.apply()');
   });
 });

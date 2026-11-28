@@ -26,7 +26,7 @@ import { ReaderTextCoordinates } from './readerTextCoordinates';
  *
  * 从 `chapter.formatting` 解码；开缩进时把每个 span 的两端换算成显示偏移。
  */
-export function layoutBookSpans(chapter: Chapter | null | undefined, indent: boolean): BookTextSpan[] {
+export function layoutBookSpans(chapter: Pick<Chapter, 'content' | 'formatting'> | null | undefined, indent: boolean): BookTextSpan[] {
   const spans = decodeBookSpans(chapter?.formatting);
   const text = chapter?.content ?? '';
   if (!indent || spans.length === 0) return spans;

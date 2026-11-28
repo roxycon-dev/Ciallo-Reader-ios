@@ -1,0 +1,101 @@
+/**
+ * wenkuCoverFlight.css — 2D 书架搜索/筛选「单封面飞行」覆盖层
+ * （`WenkuFlightBridge.kt` L139-198 `WenkuFlightOverlay` + `WenkuCoverFlight.kt` L441-527）
+ *
+ * 为什么单独一份文件
+ * ──────────────────
+ * 这几条规则原先只写在 `styles/mascot.css` 末尾，而 `mascot.css` 在 Web 构建里
+ * **没有任何 importer**（`docs/REACHABILITY_AUDIT.md`；实测产物 `dist/assets/*.css`
+ * 里 `.wenku-flight-overlay` / `.wenku-cover-flight` 各 0 次命中），所以覆盖层在产物里
+ * 既没有 `position: fixed` 也没有 `inset: 0` —— `<div>` 的高度是 0，
+ * `onGloballyPositioned` 的等价物（`getBoundingClientRect`）永远测到 0×0，
+ * `viewport` 为 null，`correct()/arrive()` 一次都不会发生，飞行永远不启动。
+ * 这与刚修好的 3D 整卷飞行（`styles/wenkuVolumeFlight.css`）是**同一个病**，修法相同：
+ * 组件自己 import 这份样式，覆盖层的可用性不再依赖别处是否引用了 mascot.css。
+ * （`mascot.css` 里那几条保留原样，属于那个文件的所有者；两边取值一致。）
+ *
+ * 取值与 Kotlin 的对应
+ * ──────────────────
+ *   `Box(modifier.fillMaxSize())`（WenkuFlightBridge.kt L157-167）
+ *                                                 → `position: fixed; inset: 0`
+ *   `MainActivity.kt:2104` 与 MascotOverlay 同层、在路由层之上
+ *                                                 → `z-index: 1100`（整卷 1101 / 吉祥物 1200）
+ *   `Box` 没有 pointerInput，命中测试不拦截      → `pointer-events: none`
+ *   没有请求时是空盒子（零绘制成本）             → 这里**不能**写 `display: none`：
+ *                                                  隐藏后 `ResizeObserver` 测到 0×0，
+ *                                                  `viewport` 拿不到，飞行就永远不启动。
+ *   `drawWenkuCoverFlight` 的 canvas 绘制         → `.wenku-cover-flight` 铺满 +
+ *                                                  `__alpha`（透明度层）+ `__cover`（几何/贴图）
+ */
+
+.wenku-flight-overlay {
+  position: fixed;
+  inset: 0;
+  /* 与 `.wenku-volume-flight-overlay`（1101）同族：封面飞行在下，整卷飞行在上，
+     吉祥物（1200）最高。同一时刻只会有一个 request 非空。 */
+  z-index: 1100;
+  /* 飞行层不吃手势：书架 / 阅读器 / 搜索结果的点击必须照常穿透。 */
+  pointer-events: none;
+  /* 只做 layout 隔离，**不加 `paint`**：飞行中封面会放大并抬高到视口之外，
+     `contain: paint` 会把它切出直边。 */
+  contain: layout;
+  overflow: visible;
+}
+
+/* `drawWithContent { drawWenkuCoverFlight(...) }` 的绘制层（Kotlin `Box(fillMaxSize)`）。
+ *
+ * `perspective` 必须落在**变换元素的直接父级**：CSS 的 perspective 只作用于直接子元素。
+ * 原先它写在 `.wenku-flight-overlay` 上（而 `.wenku-cover-flight` 夹在中间）——
+ * 于是 `.wenku-cover-flight__cover` 的 `rotateX` 拿不到透视，纸只是被纵向压扁，
+ * Kotlin `drawBitmapMesh` 那种「抬起 → 俯视收缩 → 落下」的观感全丢。
+ * `perspective-origin: 50% 50%` 与 Kotlin `saveLayer(paintBounds)` 的中心一致。
+ */
+.wenku-cover-flight {
+  position: absolute;
+  inset: 0;
+  perspective: 1200px;
+  perspective-origin: 50% 50%;
+  /* 飞行会把封面抬出视口上沿并放大到整屏，不要裁。 */
+  overflow: visible;
+}
+
+/* `drawWenkuCoverFlight` 的 scrim：整页一层 `colorScheme.background` 淡出纱
+   （Kotlin L669-681，色值 = `Theme.kt:82 background` = `--wenku-paper`；透明度逐帧内联）。 */
+.wenku-cover-flight__scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--wenku-paper);
+  pointer-events: none;
+}
+
+/*
+ * 封面本体：位置 / 尺寸 / 圆角 / 变换 / 透明度 / 贴图全部由 `coverFlightCss()`
+ * 每帧内联写入（Kotlin `drawBitmapMesh` 的那一段）。
+ *
+ * 贴图的取景口径（与书架卡片一致，`centerCrop`）：
+ *   Android 在起飞前把快照裁成书架封面比例（`cropCoverToAspect`，WenkuFlightBridge.kt
+ *   L115-136），`drawBitmapMesh` 再把这张**已裁好**的位图铺满矩形；Web 侧不重写像素，
+ *   所以用 `background-size: cover` + `background-position: 50% 50%` 让浏览器做同一件事
+ *   —— 居中裁掉溢出、绝不拉伸。写死 `100% 100%` 会把整张海报压进裁切比例，
+ *   正是 Kotlin 注释里「起飞第一帧封面比卡片小一圈 / 位置对不上」的那个偏差。
+ */
+.wenku-cover-flight__cover {
+  position: absolute;
+  background-position: 50% 50%;
+  background-repeat: no-repeat;
+  background-size: cover;
+  /* 变换每帧变化：提成合成层只有收益。**不写 `opacity` 到 will-change** ——
+     透明度由内联样式逐帧给出，不需要把整层再单独合成一次。 */
+  will-change: transform;
+  /* Kotlin 用 `drawBitmapMesh` 画曲面；CSS 侧靠父级 perspective 近似。 */
+  backface-visibility: hidden;
+  /* 贴图是封面快照，不是可拖拽/可选择的文本。 */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-user-drag: none;
+  /* 封面常被放大到整屏：保持浏览器默认的高质量缩放。 */
+  image-rendering: auto;
+  /* 圆角裁剪（Kotlin L746-754 `clipPath(roundClip)`）：`border-radius` 裁的正是
+     元素自身背景的绘制区域，与 Kotlin「先裁圆角、再整层 alpha」的顺序同构。 */
+  overflow: hidden;
+}

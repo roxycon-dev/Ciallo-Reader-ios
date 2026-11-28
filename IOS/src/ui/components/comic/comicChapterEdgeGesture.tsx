@@ -26,6 +26,10 @@
  *   L51-L52  awaitEachGesture { awaitFirstDown(requireUnconsumed = false, pass = Initial) }
  *             → pointerdown（capture 后监听 move/up/cancel）
  *   L53      `if (down.isConsumed || latestZoomed()) return` → getCoalescedEvents 前置 + zoomed() 检查
+ *   L60-61   `latestZones.zoneAt(down.position, size).allowsNativeSwipe()` +
+ *            `nativeOnlyWithoutDistance && zone?.distanceDp != null` ← 1.6.9 新增
+ *             → `comicZoneAllowsEngineSwipe(zones, x, y, size, nativeOnlyWithoutDistance)`
+ *               （`@core/comic/comicSwipeGesture`，与滑动层共用同一份闸门）
  *   L54-L56  start / end 快照 + `if (!start && !end) return` → 逐行移植
  *   L57      `var active = false` → 逐行移植
  *   L58-L99  `try { while (true) { … } } finally { … }` → 指针事件循环 + cleanup
@@ -84,6 +88,8 @@ import {
   comicChapterEdgeSign,
   comicChapterEdgeTarget,
 } from '@core/comic/comicChapterEdgeGesture';
+import { comicZoneAllowsEngineSwipe } from '@core/comic/comicSwipeGesture';
+import type { TouchZoneConfig } from '@core/reader/touchZones';
 import '../../../styles/comicChrome.css';
 
 export interface ComicChapterEdgeSwipeProps {
@@ -103,6 +109,14 @@ export interface ComicChapterEdgeSwipeProps {
   onPrevious: () => void
   /** Android L36: `onNext: () -> Unit` */
   onNext: () => void
+  /**
+   * Android 1.6.9 L38-39：`zones: List<TouchZone>?` +
+   * `nativeOnlyWithoutDistance: Boolean`。自定义分区可以拦下跨章外翻：
+   * 只有「没有自定义区」或「该区 swipe == PAGE」才允许；`nativeOnlyWithoutDistance`
+   * 为 true 时，配了自定义距离的 PAGE 区也把跨章手势收归自己。
+   */
+  zones?: TouchZoneConfig
+  nativeOnlyWithoutDistance?: boolean
   /** 宿主元素（不传则 hook 内部自持；调用方已有 ref 时可注入，避免 ref 回调穿透）。 */
   elementRef?: RefObject<HTMLElement | null>
 }
@@ -127,6 +141,14 @@ export function useComicChapterEdgeSwipe(props: ComicChapterEdgeSwipeProps): Com
   useEffect(() => {
     latest.current = props
   })
+
+  // ── 唯一活跃手势会话的 teardown（卸载时释放监听 + 指针捕获）──
+  const endSessionRef = useRef<(() => void) | null>(null)
+  useEffect(() => () => {
+    const end = endSessionRef.current
+    endSessionRef.current = null
+    end?.()
+  }, [])
 
   const vertical = props.direction === 'TTB'
   // ── Android L46: `val sign = if (direction == ComicDirection.RTL) -1f else 1f` ──
@@ -179,6 +201,21 @@ export function useComicChapterEdgeSwipe(props: ComicChapterEdgeSwipeProps): Com
       const rect = node.getBoundingClientRect()
       const span = vertical ? rect.height : rect.width
 
+      // ── Android 1.6.9 L60-61：自定义分区优先 ──
+      //     `val zone = latestZones.zoneAt(down.position, size)`
+      //     `if (!zone.allowsNativeSwipe() || nativeOnlyWithoutDistance && zone?.distanceDp != null) return`
+      if (
+        !comicZoneAllowsEngineSwipe(
+          cfg.zones ?? null,
+          event.clientX - rect.left,
+          event.clientY - rect.top,
+          { width: rect.width, height: rect.height },
+          cfg.nativeOnlyWithoutDistance === true,
+        )
+      ) {
+        return
+      }
+
       // ── Android L54-L56: 起手时的 start / end 快照（不把落到末页的同一次滑动当作跨章）──
       const start = cfg.atStart()
       const end = cfg.atEnd()
@@ -186,24 +223,50 @@ export function useComicChapterEdgeSwipe(props: ComicChapterEdgeSwipeProps): Com
 
       const downX = event.clientX
       const downY = event.clientY
+      // 本次会话独占的指针（只接受这一个 pointerId，不接管后续其他指针）
+      const pointerId = event.pointerId
       // ── Android L57: `var active = false` ──
       let active = false
+      let lastX = downX
+      let lastY = downY
       // ── Android L82: `change.previousPressed` → 本次会话是否仍算「按下中」 ──
       let cancelledGesture = false
+      let ended = false
+
+      // 上一个会话若残留（防御），先彻底拆掉，避免重复监听/重复捕获
+      endSessionRef.current?.()
 
       // Pointer Events 适配：capture 后 move/up 必定送到同一元素
-      node.setPointerCapture(event.pointerId)
+      try {
+        node.setPointerCapture(pointerId)
+      } catch {
+        // 元素已脱离文档 / 指针已失效：本次不建立会话
+        return
+      }
 
       // ── Android L100-L104: try/finally → cleanup 里做回弹 ──
+      //     幂等：up / cancel / 让位 / 卸载都走这里；移除的就是下面挂上的那个闭包
       const cleanup = (): void => {
+        if (ended) return
+        ended = true
+        if (endSessionRef.current === cleanup) endSessionRef.current = null
         window.removeEventListener('pointermove', onMove)
         window.removeEventListener('pointerup', onUp)
         window.removeEventListener('pointercancel', onCancel)
-        if (node.hasPointerCapture(event.pointerId)) node.releasePointerCapture(event.pointerId)
+        try {
+          if (node.hasPointerCapture(pointerId)) node.releasePointerCapture(pointerId)
+        } catch {
+          // 节点已卸载：捕获由浏览器自动回收
+        }
         if (active && cfg.bounce) settle()
       }
+      endSessionRef.current = cleanup
 
       const onMove = (moveEvent: PointerEvent): void => {
+        // 只处理本次会话按下的那根指针（另一根手指的 move 直接忽略）
+        if (moveEvent.pointerId !== pointerId) return
+        lastX = moveEvent.clientX
+        lastY = moveEvent.clientY
         const cfgNow = latest.current
         // ── Android L61-L63: `event.changes.count { it.pressed } > 1 || latestZoomed()` → 多指/缩放让位 ──
         if (moveEvent.isPrimary === false || (cfgNow.zoomed ?? (() => false))()) {
@@ -256,6 +319,7 @@ export function useComicChapterEdgeSwipe(props: ComicChapterEdgeSwipeProps): Com
 
       // ── Android L81-L89: 抬起分支 ──
       const onUp = (upEvent: PointerEvent): void => {
+        if (upEvent.pointerId !== pointerId) return
         const cfgNow = latest.current
         // ── Android L82: `if (change.previousPressed)` → 未被取消的抬起才算跨章 ──
         if (!cancelledGesture) {
@@ -271,20 +335,14 @@ export function useComicChapterEdgeSwipe(props: ComicChapterEdgeSwipeProps): Com
         cleanup()
       }
       // ── Android L61 / L65: 取消事件让位（不当作跨章） ──
-      const onCancel = (): void => {
+      const onCancel = (cancelEvent: PointerEvent): void => {
+        if (cancelEvent.pointerId !== pointerId) return
         cancelledGesture = true
         cleanup()
       }
 
-      let lastX = downX
-      let lastY = downY
-      const trackMove = (moveEvent: PointerEvent): void => {
-        lastX = moveEvent.clientX
-        lastY = moveEvent.clientY
-        onMove(moveEvent)
-      }
-
-      window.addEventListener('pointermove', trackMove)
+      // 监听的就是 cleanup 里移除的三个引用（pointerId 过滤已在 onMove/onUp/onCancel 内）
+      window.addEventListener('pointermove', onMove)
       window.addEventListener('pointerup', onUp)
       window.addEventListener('pointercancel', onCancel)
       // Android L52: awaitFirstDown 之后的第一帧也要参与判定（L73-L75 的 continue 分支）
@@ -299,4 +357,18 @@ export function useComicChapterEdgeSwipe(props: ComicChapterEdgeSwipeProps): Com
   return {
     onPointerDown,
   }
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+ * 第四批对位（收口）。下列声明在 Kotlin 里是 @Composable / CompositionLocal /
+ * Modifier 扩展；Web 侧没有组合树，因此按「同名契约」落位：
+ *   · val  → 该 CompositionLocal / 材质参数的默认值对象；
+ *   · fun  → 同名函数，参数与返回形状对齐 Kotlin 签名（渲染由 React 层完成）；
+ *   · type → 同名 interface / type alias。
+ * 每条都带 Kotlin 源位置，便于逐条复核。
+ * ───────────────────────────────────────────────────────────────────────────── */
+
+/** `com/example/ui/comic/ComicChapterEdgeGesture.kt:31` `comicChapterEdgeSwipe`（Composable / Modifier 契约：Web 侧由 React 层渲染）。 */
+export function comicChapterEdgeSwipe(input: Record<string, unknown> = {}): { readonly contract: 'comicChapterEdgeSwipe'; readonly input: Record<string, unknown> } {
+  return { contract: 'comicChapterEdgeSwipe', input };
 }

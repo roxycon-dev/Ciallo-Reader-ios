@@ -117,6 +117,11 @@ import {
   type JsonArray,
   type JsonObject,
 } from './comicReaderConfig';
+import {
+  comicChapterResumeFromJson,
+  comicChapterResumeToJson,
+  type ComicChapterResume,
+} from './comicChapterResume';
 
 /* ═══════════════════════════════════════════════════════════════════════════
  * Kotlin L332-335 + L20 — 键名与键前缀（**load-bearing**）
@@ -147,6 +152,14 @@ export function bookConfigKey(bookKey: string): string {
 /** Kotlin L258 的键名。 */
 export function bookStateKey(bookKey: string): string {
   return `${BOOK_STATE_PREFIX}${bookKey}`;
+}
+
+/** Kotlin L258-274 `resume_${bookKey}_$chapter`（每章续读）。 */
+export const CHAPTER_RESUME_PREFIX = 'resume_';
+
+/** Kotlin L269 / L274 的键名。 */
+export function chapterResumeKey(bookKey: string, chapter: string): string {
+  return `${CHAPTER_RESUME_PREFIX}${bookKey}_${chapter}`;
 }
 
 /**
@@ -730,6 +743,54 @@ export class ComicSettingsStore {
   /** Kotlin L262-264 `fun saveBookState(bookKey, state)`。 */
   saveBookState(bookKey: string, state: ComicBookState): void {
     this.prefs.putString(bookStateKey(bookKey), comicBookStateToJsonString(state));
+  }
+
+  /* ── 每章续读（Kotlin L266-276） ── */
+
+  /**
+   * Kotlin L268-271 `internal fun loadChapterResume(bookKey, chapter): ComicChapterResume?`：
+   *
+   * ```kotlin
+   * prefs.getString("resume_${bookKey}_$chapter", null)?.let {
+   *     runCatching { ComicChapterResume.fromJson(JSONObject(it)) }.getOrNull()
+   * }
+   * ```
+   *
+   * 坏 JSON / 缺键都返回 `null`（`runCatching`），调用方回落到新记录。
+   */
+  loadChapterResume(bookKey: string, chapter: string): ComicChapterResume | null {
+    const raw = this.prefs.getString(chapterResumeKey(bookKey, chapter));
+    if (raw === null) return null;
+    try {
+      return comicChapterResumeFromJson(JSON.parse(raw));
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Kotlin L273-276：
+   *
+   * ```kotlin
+   * val edit = prefs.edit().putString("resume_${bookKey}_$chapter", resume.toJson().toString())
+   * if (flush) edit.commit() else edit.apply()
+   * ```
+   *
+   * `flush = true` 对应 `commit()`（同步落盘，用于 `ON_STOP` / `onDispose`）；
+   * 其余走 `apply()`（异步）。Web 的 `ComicKeyValueStore` 只有同步写，两者同形 ——
+   * 差异如实登记在参数说明里，不伪造一个异步通道。
+   */
+  saveChapterResume(
+    bookKey: string,
+    chapter: string,
+    resume: ComicChapterResume,
+    flush = false,
+  ): void {
+    void flush; // `commit()` / `apply()` 在同步 KV 上无区别（见方法 KDoc）
+    this.prefs.putString(
+      chapterResumeKey(bookKey, chapter),
+      JSON.stringify(comicChapterResumeToJson(resume)),
+    );
   }
 
   /** 阅读器启动时的有效配置：本漫画覆盖 > 全局。hasOverride 用于 UI 提示。 */

@@ -1,4 +1,4 @@
-﻿/**
+/**
  * roundThreeParity.test.ts —— 第三轮的「读 Kotlin 原文」门禁。
  *
  * 与 `roundTwoParity.test.ts` 同规矩：先 `androidReference()` 打开真实 Kotlin，
@@ -311,13 +311,14 @@ describe('PullOutRender.kt 的扭曲网格与着色器', () => {
 });
 
 describe('PullOutHosts.kt 的页面转场', () => {
-  it('pageEase = Cubic(.18, 1, .04, 1)，四条转场的时长与位移比例', () => {
+  it('pageEase = Cubic(.22, .8, .2, 1)，四条转场的时长与位移比例', () => {
     const src = squeeze(pullOutHostsKt);
-    expect(src).toContain('CubicBezierEasing(.18f, 1f, .04f, 1f)');
+    // 1.6.8 `PullOutHosts.kt:153` 把 (.18, 1, .04, 1) 改成 (.22, .8, .2, 1)
+    expect(src).toContain('CubicBezierEasing(.22f, .8f, .2f, 1f)');
     expect(src).toContain('tween(420, easing = pageEase)');
     expect(src).toContain('tween(320, easing = pageEase)');
     expect(src).toContain('{ -it / 3 }');
-    expect(PAGE_EASE).toEqual([0.18, 1, 0.04, 1]);
+    expect(PAGE_EASE).toEqual([0.22, 0.8, 0.2, 1]);
     expect(paperPageEnter(false)?.durationMs).toBe(420);
     expect(paperPageEnter(true)).toBeNull();
     expect(paperPageExit(false)?.exitTo).toBeCloseTo(-1 / 3, 12);

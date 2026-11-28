@@ -97,6 +97,23 @@
  * - The temp dir name `(now ?? Date.now)()` detached `Date.now` the same way. It is a plain
  *   static and never actually threw, but it is bound through a closure here too so no
  *   native method is ever handed out detached from its receiver.
+ *
+ * Android 1.6.9 upgrade — source cover at lines 281-288:
+ * - The port used to write the first page straight into `comic_covers/cover_<uuid>.jpg`.
+ *   Android 1.6.9 first asks `DownloadedCover.betterImage(context, book.cover, firstPage,
+ *   book.sourceId, coverHeaders)` for a strictly wider source cover and only falls back to
+ *   the first page when that returns `null`. `betterSourceCover()` below restores that,
+ *   delegating the selection/budget/cap/policy rules to `findBetterDownloadedCover`
+ *   (`core/library/downloadedCover.ts`) and taking the bytes over the importer's **own**
+ *   approved source transport — no `fetch`, no `DownloadWorker`, no new network stack.
+ *   The already-downloaded first page remains the valid fallback, and `pendingCover`
+ *   rollback is unchanged, so a failed import still leaves no orphan cover.
+ * - `coverHeaders` (`ComicDownloadWorker.kt:47` `source.getCoverHeaders(it)`) is now part
+ *   of the request contract; absent, it behaves like Kotlin's `coverHeaders = null`.
+ * - `isAbortError` now decides by `name` instead of `instanceof Error`: `DOMException`
+ *   does not inherit `Error` on every host (jsdom, older WebKit), and the cover phase sits
+ *   on the cancellation path — mistaking a pause for a failure would drop a fallback
+ *   cover onto a paused task and let the directory be treated as newly created.
  */
 
 import type { AsyncCryptoPort, FileSystemApi, HttpClient, HttpRequest } from '@platform/interfaces';
@@ -104,6 +121,7 @@ import type { SearchBook } from '@core/source/searchBook';
 import type { ComicChapter } from '@core/source/comicChapter';
 import { probeImageSize } from '@core/parser/imageBytes';
 import { abortable, drainAll, throwIfAborted } from '@core/download/abortable';
+import { findBetterDownloadedCover } from './downloadedCover';
 import {
   MhttuImageDecryptor,
   decodeOk,
@@ -231,7 +249,7 @@ export interface ComicChapterImportDeps {
   log?: (tag: string, message: string) => void;
   logError?: (tag: string, message: string, error: unknown) => void;
   /** Android `com.example.data.ContentMutationGate.mutex`. */
-  contentGate?: { lock(): Promise<void>; unlock(): void };
+  contentGate?: { lock(): Promise<() => void> };
 }
 
 export interface ComicChapterImportRequest {
@@ -245,6 +263,12 @@ export interface ComicChapterImportRequest {
   targetDir?: string | null;
   resolveImage?: (url: string) => Promise<string | null>;
   resolveHeaders?: (url: string) => Promise<Record<string, string>>;
+  /**
+   * Android 1.6.9 `importChapter(coverHeaders = …)` — `ComicDownloadWorker.kt:47`
+   * passes `source.getCoverHeaders(it)`. Only feeds the source-cover upgrade below;
+   * a missing hook behaves like Kotlin's `coverHeaders = null` (site defaults only).
+   */
+  coverHeaders?: (url: string) => Promise<Record<string, string>>;
   concurrency?: number;
 }
 
@@ -282,8 +306,15 @@ function hostOf(url: string): string {
   }
 }
 
+/**
+ * Kotlin `catch (e: CancellationException) { throw e }` 的判据。
+ *
+ * 只看 `name`，不看 `instanceof Error`：`DOMException` 在部分宿主（jsdom、旧 WebKit）
+ * 里并不继承 `Error`，用 `instanceof` 会把「暂停」当成「失败」吞掉，章节目录还会被
+ * 当成新目录清理。
+ */
 function isAbortError(e: unknown): boolean {
-  return e instanceof Error && e.name === 'AbortError';
+  return typeof e === 'object' && e !== null && (e as { name?: unknown }).name === 'AbortError';
 }
 
 /**
@@ -567,7 +598,16 @@ export async function importComicChapter(
     const coverFile = `${coverDir}/cover_${(randomId ?? (() => crypto.randomUUID()))()}.jpg`;
     pendingCover = coverFile;
     const firstPage = pageFiles[0] as string;
-    await fs.writeFile(coverFile, await fs.readFile(firstPage));
+    // Android 1.6.9 `ComicLocalImporter.kt:281-288`:
+    //   `val sourceCover = DownloadedCover.betterImage(context, book.cover, firstPage,
+    //                                                     book.sourceId, coverHeaders)`
+    //   `if (sourceCover == null) firstPage.copyTo(coverFile, overwrite = true)
+    //    else coverFile.writeBytes(sourceCover)`
+    // The already-downloaded first page stays the valid fallback: no better candidate
+    // (or any cover-side failure) leaves the cover byte-for-byte the first page.
+    const firstPageBytes = await fs.readFile(firstPage);
+    const sourceCover = await betterSourceCover(firstPageBytes, deps, http);
+    await fs.writeFile(coverFile, sourceCover ?? firstPageBytes);
 
     const cleanTitle =
       `${book.title} · ${chapter.title}`
@@ -586,7 +626,7 @@ export async function importComicChapter(
       sourceId: book.sourceId.trim() === '' ? null : book.sourceId,
       comicId: book.id.trim() === '' ? null : book.id,
     };
-    await contentGate?.lock();
+    const releaseContent = await contentGate?.lock();
     let inserted: ComicImportedBook;
     try {
       throwIfAborted(deps.signal);
@@ -603,7 +643,7 @@ export async function importComicChapter(
           })),
         ));
     } finally {
-      contentGate?.unlock();
+      releaseContent?.();
     }
 
     if (inserted.coverUri === coverFile) pendingCover = null;
@@ -628,6 +668,63 @@ export async function importComicChapter(
     if (pendingCover !== null && await fs.exists(pendingCover)) {
       await fs.delete(pendingCover);
     }
+  }
+}
+
+/**
+ * Android 1.6.9 `ComicLocalImporter.kt:286`
+ * `DownloadedCover.betterImage(context, book.cover, firstPage, book.sourceId, coverHeaders)`.
+ *
+ * Wired through the importer's own approved source transport (`http`, i.e. the same
+ * `requestSourceMedia` / `checkSourceUrl` path the pages use) — no raw `fetch`, no
+ * second network stack. `findBetterDownloadedCover` owns the candidate order, the 5 s
+ * budget, the 12 MiB cap, the SSRF/plaintext-credential gates and the "strictly wider"
+ * rule; this adapter only turns one planned request into one bounded response.
+ *
+ * Returns `null` whenever the source cover is unusable (no URL, non-2xx, empty body,
+ * over the cap, decode failure, budget exhausted) — the caller then keeps the already
+ * downloaded first page, which is the valid fallback. Parent cancellation is rethrown
+ * as `AbortError`, matching Kotlin's `catch (e: CancellationException) { throw e }`.
+ */
+async function betterSourceCover(
+  firstPageBytes: Uint8Array,
+  deps: ComicChapterImportDeps & ComicChapterImportRequest,
+  http: HttpClient,
+): Promise<Uint8Array | null> {
+  const cover = deps.book.cover;
+  if (cover === null || cover.trim() === '') return null;
+  // Android `coverHeaders: (suspend (String) -> Map<String, String>)? = null` — absent
+  // hook means "no caller headers"; `downloadedCoverHeaders` then falls back to the
+  // site defaults (`ixdzs8` / `wenku8_library` Referer) exactly like Kotlin `ifEmpty`.
+  const coverHeaders = deps.coverHeaders;
+  try {
+    return await findBetterDownloadedCover({
+      coverUrl: cover,
+      currentBytes: firstPageBytes,
+      request: async (url, options) => {
+        const response = await http.request({
+          url,
+          headers: { ...options.headers },
+          signal: options.signal,
+          maxResponseBytes: options.maxBytes,
+        });
+        if (response.status < 200 || response.status >= 300) return null;
+        // Kotlin `response.body?.byteStream()?.use { it.readImportBytes(12MB) }` —
+        // a missing body is "no candidate", not an error.
+        const body = response.body as Uint8Array | null | undefined;
+        if (body === undefined || body === null || body.length === 0) return null;
+        return body.length > options.maxBytes ? null : body;
+      },
+      imageSize: (bytes) => probeImageSize(bytes),
+      signal: deps.signal,
+      sourceId: deps.book.sourceId,
+      ...(coverHeaders === undefined ? {} : { sourceHeaders: (url: string) => coverHeaders(url) }),
+    });
+  } catch (e) {
+    // 取消不能被当成「没有更好的封面」——否则任务已暂停却仍会落一张回落封面。
+    if (isAbortError(e)) throw e;
+    // 取不到更好的封面不能打断下载（Kotlin 的 `catch (_: Exception)`）。
+    return null;
   }
 }
 

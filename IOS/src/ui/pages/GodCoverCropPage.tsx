@@ -80,6 +80,13 @@
  *     `animateTo(1f/0f, springMain())`），拖动 / 捏合是 `snapTo`（L162-164，瞬时）。
  *     此前 transition 常开 → 拖动整张图被 380ms 弹簧曲线拖慢。现在只在 `animating`
  *     （旋转后 GOD_SPRING_SPECS.main.durationMs 内）为真时挂 transition。
+ *   - **旋转后的图片布局框**（Kotlin L83-87 rotate → L98-107 fit → L172-184 Image）：
+ *     此前 `<img>` 是 `inset:0 / 100%×100% / object-fit:contain` 再 CSS `rotate()`，
+ *     转的是「按未旋转朝向 contain 过的内容」，画出来的尺寸与 `fit`（按旋转后尺寸
+ *     算的 contain 矩形）不一致 —— 舞台 300×400、图 1000×500 时浏览器画 150×300、
+ *     安卓画 200×400。裁剪框按 `fit` 反算原图坐标（L266-275），于是「旋转 90° 后
+ *     框住的位置与屏幕上的图对不上」。改为 `imageBoxForFit()`：把元素盒按未旋转
+ *     朝向摆好（90/270 时宽高互换），旋转后的包围盒才正好等于 `fit`。
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
@@ -120,10 +127,86 @@ export function rotatedSize(
   height: number,
   rotationDeg: number,
 ): { width: number; height: number } {
-  const norm = ((rotationDeg % 360) + 360) % 360;
-  return norm === 90 || norm === 270
+  return isSwappedRotation(rotationDeg)
     ? { width: height, height: width }
     : { width, height };
+}
+
+/** 归一化到 [0,360)（Kotlin L275 `((degrees % 360f) + 360f) % 360f`）。 */
+export function normalizeRotation(rotationDeg: number): number {
+  return ((rotationDeg % 360) + 360) % 360;
+}
+
+/** 90 / 270 度：宽高互换（Kotlin `Matrix.postRotate` 后的 Bitmap 尺寸）。 */
+export function isSwappedRotation(rotationDeg: number): boolean {
+  const norm = normalizeRotation(rotationDeg);
+  return norm === 90 || norm === 270;
+}
+
+/**
+ * `<img>` 元素的布局框 —— **等价于 Kotlin 先旋位图再 `ContentScale.Fit`**。
+ *
+ * Kotlin 的做法是「把位图真的转过来」：
+ *   L83-87 `display = GodCoverEngine.rotate(source, rotation)`
+ *   L98-107 `fit = contain(display.width, display.height, stage)`
+ *   L172-184 `Image(display, ContentScale.Fit, fillMaxSize)` + graphicsLayer
+ * 所以旋转后参与 contain 的是**旋转后的宽高**（90/270 时互换）。
+ *
+ * 本页不能重采样位图（没有像素，只有 `<img>`），只能用 CSS `rotate()` 表达旋转。
+ * 但 `rotate()` 转的是**元素盒**，所以元素盒必须事先按"未旋转的朝向"摆好：
+ *   盒子 (bw, bh) 绕中心转 90° 后，画出来的包围盒是 (bh, bw)。
+ * 我们要求画出来的包围盒 = `fit`（旋转后朝向的 contain 矩形），于是
+ *   bh = fit.width, bw = fit.height ⇒ 盒子 = (fit.height, fit.width)。
+ * 盒子中心 = fit 中心 = 舞台中心（contain 居中），与 Compose `graphicsLayer`
+ * 默认的 transformOrigin（图层中心 = 舞台中心）一致，`scale` / `translate` 才对得上。
+ *
+ * ⚠️ 此前元素是 `inset: 0 / width: 100% / height: 100%`（铺满舞台、`object-fit:
+ * contain`）再转 90°：转的是"按未旋转朝向 contain 过的内容"，于是画出来的尺寸是
+ * 另一种（例：舞台 300×400、图 1000×500 → 浏览器画 150×300，安卓画 200×400）。
+ * 用户看到的图与 `fit` 不一致 ⇒ 裁剪框（按 fit 换成原图归一化坐标）框住的
+ * 不是屏幕上那块图 —— 「旋转 90° 后裁剪失准」。
+ *
+ * `fit === null`（尺寸未就绪）返回 null，调用方退回铺满舞台的兜底布局，
+ * 保证 `<img>` 始终挂载 —— `naturalWidth/Height` 只能从已挂载的 `<img>`
+ * 的 `onLoad` 里读到，卸载就会死锁。
+ */
+export function imageBoxForFit(
+  fit: Rect | null,
+  rotationDeg: number,
+): { left: number; top: number; width: number; height: number } | null {
+  if (fit === null) return null;
+  const fitW = fit.right - fit.left;
+  const fitH = fit.bottom - fit.top;
+  if (fitW <= 0 || fitH <= 0) return null;
+
+  // 盒子 (bw,bh) 绕中心转 θ 后，画出来的包围盒是
+  //   (bw·|cosθ| + bh·|sinθ|,  bw·|sinθ| + bh·|cosθ|)
+  // 要求它正好等于 fit（旋转后朝向的 contain 矩形）：
+  //   |c|·bw + |s|·bh = fitW
+  //   |s|·bw + |c|·bh = fitH
+  // det = |c|² − |s|² = cos2θ ≠ 0 时有唯一解（θ = 0/90/180/270 都是 det = ±1）。
+  const rad = (normalizeRotation(rotationDeg) * Math.PI) / 180;
+  const c = Math.abs(Math.cos(rad));
+  const s = Math.abs(Math.sin(rad));
+  const det = c * c - s * s;
+  let width: number;
+  let height: number;
+  if (Math.abs(det) > 1e-6) {
+    width = (c * fitW - s * fitH) / det;
+    height = (c * fitH - s * fitW) / det;
+  } else {
+    // θ = 45°/135°…：无解（两条约束共线）。UI 只产出 90° 的整数倍
+    // （L230 `(rotation + 90f) % 360f`），此分支只为异常存量数据兜底。
+    width = fitW;
+    height = fitH;
+  }
+  if (!(width > 0) || !(height > 0)) return null;
+  return {
+    left: (fit.left + fit.right) / 2 - width / 2,
+    top: (fit.top + fit.bottom) / 2 - height / 2,
+    width,
+    height,
+  };
 }
 
 /** Kotlin 96-105：`fit` = contain 适配 + 居中矩形。 */
@@ -605,7 +688,22 @@ export function GodCoverCropPage(props: GodCoverCropPageProps) {
 
   const handles = rect !== null ? cropHandleSpecs(rect) : [];
 
+  // 元素盒 = 「旋转后朝向的 contain 矩形」反推出的未旋转盒子（见 imageBoxForFit）。
+  const imageBox = imageBoxForFit(fit, rotation);
+
   const imageStyle: CSSProperties = {
+    // 位置/尺寸：fit 未就绪时退回铺满舞台（保证 <img> 挂载 → onLoad 能读到
+    // naturalWidth/Height），就绪后按旋转朝向摆放（此前的 bug 见 imageBoxForFit）。
+    ...(imageBox === null
+      ? { left: 0, top: 0, right: 0, bottom: 0, width: '100%', height: '100%' }
+      : {
+          left: imageBox.left,
+          top: imageBox.top,
+          right: 'auto',
+          bottom: 'auto',
+          width: imageBox.width,
+          height: imageBox.height,
+        }),
     // ⚠️ 顺序要紧：Compose `graphicsLayer` 的矩阵是
     //    translate(-pivot) → rotate → translate(pivot) → scale → **translate(offX, offY)**
     //    （`GraphicsLayer.kt` 的 `layerBlock`），也就是平移是**最后**一层、

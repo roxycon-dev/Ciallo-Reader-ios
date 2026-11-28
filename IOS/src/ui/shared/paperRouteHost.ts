@@ -1,5 +1,41 @@
 import { getGlassQualitySnapshot } from '@ui/components/glassAppearanceRuntime';
 import { createPaperPageTransitionController, type PaperPageTransitionController } from './paperPageTransition';
+import type { RouteKey } from '@ui/state/appStore';
+
+/**
+ * `MainActivity.kt` 里用 `paperComposable(route, navController, revealContent = true)` 注册的路由。
+ *
+ * `PullOutHosts.kt:177-188`：
+ * ```kotlin
+ * composable(route = route, arguments = arguments) { entry ->
+ *     if (revealContent) com.example.ui.wenku.WenkuPageEntrance(transition) { content(entry) }
+ *     else content(entry)
+ * }
+ * ```
+ * 也就是**只有这些路由**会拿到 `WenkuContentClock`（逐部件 `wenkuPagePart(order)` 错峰浮现）；
+ * 其余路由直接渲染内容，不播入场时钟。
+ *
+ * 逐条取自 `MainActivity.kt`（行号见每项注释）。`LIBRARY_SEARCH_ROUTE`（:1529）与
+ * `comic_chapters?…`（:1564）是带参数的，由 `revealsPaperContent()` 用前缀判定。
+ */
+export const PAPER_REVEAL_ROUTES: ReadonlySet<RouteKey> = new Set<RouteKey>([
+  'onboarding',        // MainActivity.kt:678
+  /* `MainActivity.kt:1255` 的 `paperComposable("settings")` 在 iOS 侧是 `main` 路由的一个 Tab
+     （`RouteKey` 里没有独立的 'settings'），因此不在此表 —— 它走 `main` 的常规转场。 */
+  'godRanking',        // MainActivity.kt:1316
+  'comicChapters',     // MainActivity.kt:1564
+  'cacheManagement',   // MainActivity.kt:2041
+  'themePalette',      // MainActivity.kt:2045
+  'cardAppearance',    // MainActivity.kt:2055
+  'sourceManagement',  // MainActivity.kt:2066
+  'deviceTransfer',    // MainActivity.kt:2080
+]);
+
+/** `libraySearch/…` 与 `comicChapters/…` 的带参形态也是 `revealContent = true`。 */
+export function revealsPaperContent(route: RouteKey): boolean {
+  return PAPER_REVEAL_ROUTES.has(route) || route.startsWith('librarySearch/') || route.startsWith('comicChapters/');
+}
+
 
 interface MountedPaper {
   route: string;

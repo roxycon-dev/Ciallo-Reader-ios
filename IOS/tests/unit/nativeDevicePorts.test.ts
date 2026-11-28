@@ -13,7 +13,7 @@ const native = vi.hoisted(() => ({
   writeClipboard: vi.fn(async (_value: { text: string }) => {}),
   shareText: vi.fn(async (_value: { title: string; text: string }) => {}),
   volumeStats: vi.fn(async () => ({ freeBytes: 123, totalBytes: 456 })),
-  pickFile: vi.fn(async () => ({
+  pickFile: vi.fn<() => Promise<{ files: Array<{ name: string; mime: string; data?: string; error?: string }> }>>(async () => ({
     files: [{ name: '书籍.epub', mime: 'application/epub+zip', data: 'AP8B' }],
   })),
   saveFile: vi.fn(async (_value: { fileName: string; mime: string; data: string }) => {}),
@@ -54,6 +54,18 @@ describe('iOS device and file capabilities', () => {
     expect(files[0]?.name).toBe('书籍.epub');
     expect(native.pickFile).toHaveBeenCalledWith({ accept: '.epub', multiple: true });
   });
+  it('keeps unreadable selections in the batch with their own errors', async () => {
+    native.pickFile.mockResolvedValueOnce({ files: [
+      { name: 'missing.txt', mime: 'text/plain', error: '文件提供器暂不可用' },
+      { name: 'readable.txt', mime: 'text/plain', data: 'YQ==' },
+    ] });
+    const files = await createNativeDocumentPort().pickFile({ accept: '.txt', multiple: true, allowPartial: true });
+    expect(native.pickFile).toHaveBeenCalledWith({ accept: '.txt', multiple: true, allowPartial: true });
+    expect(files).toEqual([
+      { name: 'missing.txt', mime: 'text/plain', bytes: new Uint8Array(), readError: '文件提供器暂不可用' },
+      { name: 'readable.txt', mime: 'text/plain', bytes: Uint8Array.of(97) },
+    ]);
+  });
   it('exports the complete backup payload and propagates a cancelled save', async () => {
     const port = createNativeDocumentPort();
     await port.saveFile({
@@ -61,9 +73,14 @@ describe('iOS device and file capabilities', () => {
       mime: 'application/zip',
       bytes: new Uint8Array([0, 255, 1]),
     });
+    // 「完整载荷」= Swift 真正读的字段：`fileName` + base64 `data`。
+    //
+    // `mime` **不在**原生契约里：`DocumentPort.saveFile` 的 `mime` 是 Android
+    // `CreateDocument(mime)` 的端口语义，Swift 的 `saveFile` 只读 `fileName` / `data`
+    // （`ReaderDocumentsPlugin.swift:460-462`，见 `documentPort.ts:14-16` 的说明）。
+    // 早先这里断言过 `mime`，等于要求 TS 向外多发一个原生不读的字段 —— 那条断言才是错的。
     expect(native.saveFile).toHaveBeenCalledWith({
       fileName: 'backup.zip',
-      mime: 'application/zip',
       data: 'AP8B',
     });
     native.saveFile.mockRejectedValueOnce(new Error('已取消保存文件'));

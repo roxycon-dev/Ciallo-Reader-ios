@@ -27,24 +27,27 @@
  */
 import { create } from 'zustand';
 import { BookRepository, ProgressSaveCoordinator } from '@core/library/bookRepository';
-import type { BookRow, Bookmark, ChapterRow } from '@core/library/bookTypes';
+import { DEFAULT_CATEGORY, type BookRow, type Bookmark, type ChapterRow } from '@core/library/bookTypes';
+import { resolveShelfCategory } from '@core/home/homeViewModel';
 import type { BootstrapAniListResult } from '@core/startup/bootstrapAnilist';
-import type { CropParams } from '@core/god/godTypes';
 // E50：shared-element 转场（对应 Kotlin `MainActivity.kt:472` 的 `SharedTransitionLayout`）。
 import { closeLibraryPaperRoute } from '@ui/shared/paperRouteHost';
 import { withSharedElementTransition } from '@ui/shared/viewTransitions';
+import { wenkuVolumeFlightBridge } from '@ui/components/wenku/WenkuVolumeFlightBridge';
+import { CLOSE_COVER_IN_MS } from '@core/wenku/volumeRender';
+import { getPrivacyService } from '@platform/privacyRuntime';
 import { type AppLanguage, appLanguageOf, setAppLanguage as applyAppLanguage } from '@core/i18n';
 
 export type RouteKey =
   | 'splash'
   | 'onboarding'
   | 'main'
+  | 'settings'
   | 'reader'
   | 'comicReader'
   | 'sourceManagement'
   | 'godRanking'
   | 'godEditor'
-  | 'godCoverCrop'
   | 'comicChapters'
   | 'novelReaderOnline'
   | 'comicReaderOnline'
@@ -96,43 +99,14 @@ export function librarySessionIdFromRoute(route: RouteKey): string | null {
   return null;
 }
 
-/**
- * 神回封面裁剪信标（对应 Android GodCoverCropScreen 的入参 + 返回值）。
- * 编辑页设置 target → 跳 `godCoverCrop` → 裁剪页回写 result → 编辑页取用。
- */
-export interface GodCropTarget {
-  sourceUrl: string;
-  sourceWidth: number;
-  sourceHeight: number;
-  initialCrop: CropParams;
-}
-
-let godCropTargetValue: GodCropTarget | null = null;
-let godCropResultValue: CropParams | null = null;
-
-export function setGodCropTarget(target: GodCropTarget): void {
-  godCropTargetValue = target;
-  godCropResultValue = null;
-}
-
-export function getGodCropTarget(): GodCropTarget | null {
-  return godCropTargetValue;
-}
-
-export function clearGodCropTarget(): void {
-  godCropTargetValue = null;
-}
-
-export function setGodCropResult(crop: CropParams | null): void {
-  godCropResultValue = crop;
-}
-
-/** 读一次即清空（避免下次进入误用上一次的裁剪结果）。 */
-export function takeGodCropResult(): CropParams | null {
-  const value = godCropResultValue;
-  godCropResultValue = null;
-  return value;
-}
+/* 神回封面裁剪**没有**路由级信标（原 `GodCropTarget` + `setGodCropTarget` /
+ * `getGodCropTarget` / `clearGodCropTarget` / `setGodCropResult` /
+ * `takeGodCropResult` 已于 2026-11-28 删除）：Kotlin 的 `GodCoverCropScreen`
+ * 由 `god/GodMomentSheet.kt:597-607` 的 `if (showCrop)` 内嵌渲染，从来不是
+ * NavHost 目的地；TS 侧同样内嵌在 `GodMomentSheet.tsx`（`showCrop` 状态 +
+ * `<GodCoverCropPage>`）。这组访问器全仓库零调用，对应的 `godCoverCrop`
+ * 路由因此恒走 `target === null → goBack()`，永远渲染 `null` —— 见
+ * `docs/REACHABILITY_AUDIT.md` 组 2.2 收口记录。 */
 
 export type TabKey = 'library' | 'discover' | 'bookshelf' | 'stats' | 'settings';
 
@@ -196,7 +170,9 @@ export function setBookRepository(repo: BookRepository | null): void {
   bookRepository = repo;
   progressCoordinator = repo
     ? new ProgressSaveCoordinator((bookId, chapterIndex, scrollOffset, isFinished) =>
-        repo.saveProgress(bookId, chapterIndex, scrollOffset, isFinished),
+        repo.updateBookProgress(bookId, chapterIndex, scrollOffset, isFinished).catch((error: unknown) => {
+          console.warn('[reader] Could not save the reading position', error);
+        }),
       )
     : null;
 }
@@ -243,6 +219,17 @@ interface AppState {
    * 本项目在 `App.tsx` 里用 `orientationLock` 端口复刻那个 effect。
    */
   screenOrientationLock: number;
+  /**
+   * 触控反馈总开关（Android `MainViewModel.kt:420 updateHapticsEnabled` 的
+   * `_hapticsEnabled` StateFlow + `prefs.hapticsEnabled`，键 `haptics_enabled`，默认 true）。
+   *
+   * 为什么必须挂在 App 层：`MainActivity.kt:436-458` 把同一个值同时写成 ① 进程级镜像
+   * `HapticsGate.enabled`（SideEffect）、② `LocalHapticsEnabled`、③ `LocalHapticFeedback`
+   * 的真/空实现切换 —— 设置页一改，**整棵树的下一次重组**就换闸门。React 侧没有
+   * CompositionLocal 的重组语义，只有把它做成根级 state、由 `App.tsx` 喂给
+   * `MotionProvider`，消费方（`useAppHaptics` / `useMotion`）才会立刻跟着重渲染。
+   */
+  hapticsEnabled: boolean;
   /** 界面语言 — Android `PreferencesManager.appLanguage` (`zh` default / `en`). */
   appLanguage: AppLanguage;
   privacyEnabled: boolean;
@@ -251,17 +238,38 @@ interface AppState {
   currentBookId: number | null;
   books: Book[];
   categories: Category[];
+  /**
+   * 书架当前选中分类。Android `MainActivity.kt:629`
+   * `var shelfCategory by rememberSaveable { mutableStateOf(DEFAULT_CATEGORY) }`
+   * 把它放在 **Activity 这一层**（HomeScreen 之外）—— HomeScreen.kt 里那段注释
+   * 说得很直白：打开书籍是 navigate 到另一个目的地，HomeScreen 会整体离开组合，
+   * 状态放它里面就会被重置成「默认」。所以这里也必须挂在 app 生命周期上：
+   * 切 tab / 进阅读器 / 退出阅读器都保留用户选的分类。
+   * `rememberSaveable` 的进程重建恢复在本项目没有等价物（会话内存态），
+   * 因此**不**落持久化存储，与 Kotlin 的非进程重建语义一致。
+   */
+  shelfCategory: string;
   searchHistory: string[];
   chapters: ChapterRow[];
   bookmarks: Bookmark[];
   libraryReady: boolean;
   ensureAniListSeeded: () => Promise<BootstrapAniListResult>;
-  setRoute: (route: RouteKey) => void;
+  setRoute: (route: RouteKey, options?: { readonly volumeShelfEntry: string }) => void;
   openLibrarySearch: (keyword: string, textMode?: boolean) => string | null;
   pruneLibrarySearchRequests: (retainedSessionIds: ReadonlySet<string>) => void;
   routeHistory: readonly RouteKey[];
+  volumeShelfEntry: string | null;
   goBack: (fallback?: RouteKey) => void;
   setTab: (tab: TabKey) => void;
+  /** Android `onShelfCategoryChange = { shelfCategory = it }`（MainActivity.kt:938）。 */
+  setShelfCategory: (category: string) => void;
+  /**
+   * Android `HomeScreen.kt:255-262` 的 `LaunchedEffect(categories)`：
+   * 分类列表**非空**（= 已到达、权威）且选中分类已不存在时，回退到「默认」
+   * （默认分类也没了则取第一项）。`resolveShelfCategory()` 返回 null 表示无需变更，
+   * 所以重复调用是幂等的 —— 列表未到达时（空数组）永不重置。
+   */
+  reconcileShelfCategory: (categoryNames: ReadonlyArray<string>) => void;
   setReaderTheme: (i: number) => void;
   setPrimaryIndex: (i: number) => void;
   setSecondaryIndex: (i: number) => void;
@@ -278,6 +286,14 @@ interface AppState {
    * 才生效的，调用方（`App.tsx`）照抄同一结构。
    */
   setScreenOrientationLock: (mode: number) => Promise<void>;
+  /**
+   * 触控反馈总开关（Android `MainViewModel.kt:420-423 updateHapticsEnabled(enabled)`）：
+   * `prefs.hapticsEnabled = enabled` + `_hapticsEnabled.value = enabled` —— 先落库、
+   * 再推 state（本端口写 state 后立刻落库，落库失败不回滚，与其余设置项同语义）。
+   * ⚠️ 本端口**不**自己发震动：切换开关那一声确认由设置页在乐观更新之后发一次，
+   * 见 `SettingsPage.tsx` 的 `haptics_enabled` 分支。
+   */
+  setHapticsEnabled: (enabled: boolean) => Promise<void>;
   /** Android `PreferencesManager.appLanguage` — write store + `app_language`. */
   setAppLanguagePreference: (language: AppLanguage) => Promise<void>;
   setPrivacyEnabled: (enabled: boolean) => void;
@@ -285,9 +301,13 @@ interface AppState {
   setSplashPureMode: (pure: boolean) => void;
   setCurrentBookId: (id: number | null) => void;
   loadLibrary: () => Promise<void>;
-  restoreDownloads: () => Promise<void>;
   openBook: (bookId: number) => Promise<void>;
-  saveReaderProgress: (chapterIndex: number, scrollOffset: number, isFinished?: boolean) => void;
+  saveReaderProgress: (
+    chapterIndex: number,
+    scrollOffset: number,
+    isFinished?: boolean,
+    commit?: { bookId: number },
+  ) => void;
   toggleBookmark: (
     chapterIndex: number,
     scrollOffset: number,
@@ -338,6 +358,7 @@ function changePaperRoute(current: RouteKey, next: RouteKey, commit: () => void)
 export const useAppStore = create<AppState>((set, get) => ({
   route: 'splash',
   routeHistory: [],
+  volumeShelfEntry: null,
   librarySearchRequests: {},
   /**
    * BUG 修正：`MainActivity.kt` L418 `var selectedTab by rememberSaveable { mutableIntStateOf(1) }`。
@@ -360,6 +381,9 @@ export const useAppStore = create<AppState>((set, get) => ({
   // 默认 0 = 跟随系统）。`MainActivity.kt:399` 的 `when` 把 0 映射成
   // `SCREEN_ORIENTATION_UNSPECIFIED`，所以 0 必须是默认而不是"竖屏"。
   screenOrientationLock: 0,
+  // Android `PreferencesManager.kt:145` `getBoolean("haptics_enabled", true)` —— 默认开。
+  // 启动水合在 `bootstrapLibrary()` 里用落库值覆盖它，首帧不会跟安卓相反。
+  hapticsEnabled: true,
   appLanguage: 'zh',
   privacyEnabled: false,
   hasSeenOnboarding: false,
@@ -367,6 +391,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   currentBookId: null,
   books: [],
   categories: [],
+  // Android `MainActivity.kt:629` — `mutableStateOf(DEFAULT_CATEGORY)` 初值。
+  shelfCategory: DEFAULT_CATEGORY,
   searchHistory: [],
   chapters: [],
   bookmarks: [],
@@ -404,16 +430,22 @@ export const useAppStore = create<AppState>((set, get) => ({
    * 关键点：必须在 `set({ route })` **同步完成**后再让浏览器抓新旧快照，
    * 所以转场回调里只做这一件事；React 的重渲染由 store 订阅驱动。
    */
-  setRoute: (route) => {
+  setRoute: (route, options) => {
     const { route: current } = get();
     if (current === route) return;
     const commit = () => {
-      const { route: previous, routeHistory } = get();
+      const { route: previous, routeHistory, currentBookId, activeTab } = get();
       if (previous === route) return;
       const returning = routeHistory.lastIndexOf(route);
       const history = route === 'main' || previous === 'splash' || previous === 'onboarding'
         ? [] : returning >= 0 ? routeHistory.slice(0, returning) : [...routeHistory, previous].slice(-24);
-      set({ route, routeHistory: history });
+      const bookKey = options?.volumeShelfEntry;
+      const volumeShelfEntry = route === 'reader' && previous === 'main' && activeTab === 'bookshelf' &&
+        bookKey !== undefined && bookKey === String(currentBookId) ? bookKey : null;
+      if (volumeShelfEntry === null && (previous === 'reader' || previous === 'main')) {
+        wenkuVolumeFlightBridge.cancel();
+      }
+      set({ route, routeHistory: history, volumeShelfEntry });
     };
     changePaperRoute(current, route, commit);
   },
@@ -438,16 +470,38 @@ export const useAppStore = create<AppState>((set, get) => ({
     });
   },
   goBack: (fallback = 'main') => {
-    const { route: current, routeHistory } = get();
+    const { route: current, routeHistory, volumeShelfEntry, currentBookId, activeTab, books, categories } = get();
     const route = routeHistory.at(-1) ?? fallback;
     if (current === route) return;
     const commit = () => {
-      if (get().route === current) set({ route, routeHistory: routeHistory.slice(0, -1) });
+      const state = get();
+      if (state.route === current && state.routeHistory === routeHistory) {
+        set({ route, routeHistory: routeHistory.slice(0, -1), volumeShelfEntry: null });
+      }
     };
+    if (current === 'reader' && volumeShelfEntry !== null) {
+      const request = wenkuVolumeFlightBridge.request;
+      if (request?.returning && request.bookKey === volumeShelfEntry) return;
+      const categoryName = books.find((book) => book.id === currentBookId)?.category ?? DEFAULT_CATEGORY;
+      const category = categories.find((item) => item.name === categoryName);
+      const canShowCover = !category?.isProtected || getPrivacyService().canAccessCategory(category);
+      const reduceMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      if (route === 'main' && activeTab === 'bookshelf' && volumeShelfEntry === String(currentBookId) &&
+          canShowCover && !reduceMotion && wenkuVolumeFlightBridge.reverse(volumeShelfEntry)) {
+        setTimeout(commit, CLOSE_COVER_IN_MS);
+        return;
+      }
+      wenkuVolumeFlightBridge.cancel();
+    }
     if (isLibrarySearchRoute(current) && closeLibraryPaperRoute(current, commit)) return;
     changePaperRoute(current, route, commit);
   },
   setTab: (activeTab) => set({ activeTab }),
+  setShelfCategory: (shelfCategory) => set({ shelfCategory }),
+  reconcileShelfCategory: (categoryNames) => {
+    const next = resolveShelfCategory(get().shelfCategory, categoryNames);
+    if (next !== null) set({ shelfCategory: next });
+  },
   setReaderTheme: (readerTheme) => set({ readerTheme }),
   setPrimaryIndex: (primaryIndex) => set({ primaryIndex }),
   setSecondaryIndex: (secondaryIndex) => set({ secondaryIndex }),
@@ -487,6 +541,23 @@ export const useAppStore = create<AppState>((set, get) => ({
       await settings.setInt('screen_orientation_lock', mode);
     } catch {
       // 落库失败不影响本次会话的方向锁（与 Android 单例 prefs 的失败语义一致：不抛）
+    }
+  },
+  /**
+   * Android `MainViewModel.kt:420-423 updateHapticsEnabled(enabled)`：
+   * `prefs.hapticsEnabled = enabled; _hapticsEnabled.value = enabled`。
+   * 与 `setScreenOrientationLock` 同样的「落库失败不抛」语义（Kotlin 的
+   * SharedPreferences 写失败同样不该崩 UI），乐观更新先上屏，消费方立即跟着换闸门。
+   */
+  setHapticsEnabled: async (enabled) => {
+    set({ hapticsEnabled: enabled });
+    try {
+      const { getPlatform } = await import('@platform/index');
+      const { SettingsRepository } = await import('@core/settings/settingsRepository');
+      const settings = new SettingsRepository(getPlatform().db);
+      await settings.setBoolean('haptics_enabled', enabled);
+    } catch {
+      // 落库失败不影响本次会话的触觉开关（与 Android prefs 失败语义一致：不抛）
     }
   },
   /** Android `PreferencesManager.appLanguage` — 切语言立即生效并落库。 */
@@ -534,23 +605,6 @@ export const useAppStore = create<AppState>((set, get) => ({
     });
   },
 
-  restoreDownloads: async () => {
-    try {
-      const { getPlatform } = await import('@platform/index');
-      const { DownloadTaskRepository } = await import('@core/download/downloadTaskRepository');
-      const { getOrCreateDownloadQueue } = await import('@core/download/downloadQueue');
-      const platform = getPlatform();
-      const queue = getOrCreateDownloadQueue({
-        http: platform.http,
-        maxConcurrent: 2,
-        repository: new DownloadTaskRepository(platform.db),
-      });
-      await queue.restore();
-    } catch {
-      // best-effort restore at bootstrap
-    }
-  },
-
   openBook: async (bookId) => {
     const repo = bookRepository;
     set({ currentBookId: bookId });
@@ -558,17 +612,28 @@ export const useAppStore = create<AppState>((set, get) => ({
       set({ chapters: [], bookmarks: [] });
       return;
     }
+    const filePath = get().books.find((book) => book.id === bookId)?.filePath;
+    if (filePath && /\.epub$/i.test(filePath)) {
+      try {
+        const [{ restoreImportedEpubLayout }, { getPlatform }] = await Promise.all([
+          import('@platform/localBookImport'), import('@platform/index'),
+        ]);
+        await restoreImportedEpubLayout(bookId, filePath, repo, getPlatform());
+      } catch (error) {
+        console.warn('[reader] 无法补算 EPUB 排版，保留原有章节', error);
+      }
+    }
     const chapters = await repo.listChapters(bookId);
     const bookmarks = await repo.getBookmarks(bookId);
-    set({ chapters, bookmarks });
+    if (get().currentBookId === bookId) set({ chapters, bookmarks });
   },
 
-  saveReaderProgress: (chapterIndex, scrollOffset, isFinished = false) => {
-    const bookId = get().currentBookId;
+  saveReaderProgress: (chapterIndex, scrollOffset, isFinished = false, commit) => {
+    const bookId = commit?.bookId ?? get().currentBookId;
     if (bookId == null) {
       return;
     }
-    const chapterTitle = get().chapters[chapterIndex]?.title;
+    const chapterTitle = get().currentBookId === bookId ? get().chapters[chapterIndex]?.title : undefined;
     set((state) => ({
       books: state.books.map((book) =>
         book.id === bookId
@@ -582,10 +647,13 @@ export const useAppStore = create<AppState>((set, get) => ({
           : book,
       ),
     }));
-    if (progressCoordinator) {
+    if (progressCoordinator && commit === undefined) {
       progressCoordinator.request(bookId, chapterIndex, scrollOffset, isFinished);
     } else if (bookRepository) {
-      void bookRepository.saveProgress(bookId, chapterIndex, scrollOffset, isFinished);
+      progressCoordinator?.cancel(bookId);
+      void bookRepository.updateBookProgress(bookId, chapterIndex, scrollOffset, isFinished).catch((error: unknown) => {
+        console.warn('[reader] Could not save the reading position', error);
+      });
     }
   },
 
@@ -725,7 +793,6 @@ export function bootstrapLibrary(): Promise<void> {
       await repository.ensureDefaultCategory();
       setBookRepository(repository);
       await useAppStore.getState().loadLibrary();
-      await useAppStore.getState().restoreDownloads();
       await reportStartup('starting', new Error('library: local records restored'));
       // 夜间模式必须在首帧前就位，否则会闪一下白底（MainActivity 在
       // setContent 之前就把 MyApplicationTheme 包好了）。
@@ -764,6 +831,12 @@ export function bootstrapLibrary(): Promise<void> {
         // `MainActivity.kt:398` 的 `DisposableEffect(orientationLock)` 首次组合时
         // 就会跑一次，所以首帧方向必须来自落库值而不是默认 0。
         screenOrientationLock: await settings.getInt('screen_orientation_lock', 0),
+        // Android `MainActivity.kt:436-438` 的 `SideEffect { HapticsGate.enabled = hapticsEnabled }`
+        // 与 `:452` 的 `LocalHapticsEnabled provides hapticsEnabled` 读的是同一个
+        // `viewModel.hapticsEnabled.collectAsStateWithLifecycle()` 初值 ——
+        // `MainViewModel.kt:876 hapticsEnabled: await prefs.hapticsEnabled()`。
+        // 首帧闸门就必须是落库值，否则「关掉触觉后冷启动」会先震一下再静音。
+        hapticsEnabled: await settings.getBoolean('haptics_enabled', true),
         appLanguage: storedLanguage,
       });
 
@@ -816,7 +889,7 @@ export function bootstrapLibrary(): Promise<void> {
           }),
           platform.http,
         );
-        await registerAppBuiltinSources(sourceManager, platform.http, platform.fs);
+        await registerAppBuiltinSources(sourceManager, platform.http, platform.fs, platform.secure);
         await reportStartup('starting', new Error('sources: builtins registered'));
         performance.mark('app-builtin-sources-ready');
         const { installAppJsSources } = await import('@platform/jsSourceAssembly');

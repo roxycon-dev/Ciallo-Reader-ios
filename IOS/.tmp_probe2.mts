@@ -1,0 +1,10 @@
+﻿import { stripOoxmlTagPrefixes } from "./src/core/parser/docxParser.ts";
+import { docxParagraphs, wordTag } from "./src/core/data/docxBookLayout.ts";
+import { parseHtmlDocument, getAllElements } from "./src/core/source/zlibrary/parser/htmlDocument.ts";
+const doc = `<w:document xmlns:w="m"><w:body><w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>第一章</w:t></w:r></w:p><w:p><w:r><w:t>正文</w:t></w:r></w:p></w:body></w:document>`;
+const stripped = stripOoxmlTagPrefixes(doc);
+console.log("STRIPPED:", stripped);
+const d = parseHtmlDocument(stripped);
+console.log("TAGS:", getAllElements(d).map(e=>e.tagName).join(","));
+const ps = docxParagraphs(stripped, "", "", new Map());
+console.log("PARAS:", ps.length, JSON.stringify(ps.map(p=>({t:p.text.text,h:p.isHeading}))));

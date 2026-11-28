@@ -75,8 +75,23 @@ export function discoverPage(value: Partial<DiscoverPage> = {}): DiscoverPage {
   return { entries: [], hasMore: false, supported: true, notice: null, nextCursor: null, catalog: null, native: false, ...value };
 }
 export interface DiscoverWork { key: string; variants: DiscoverEntry[]; score: number }
+/**
+ * `DiscoverPartition.kt:16-17` `SearchBook.discoverTags`：
+ * `(novelInfo?.tags.orEmpty() + listOfNotNull(novelInfo?.category) + comicInfo?.tags.orEmpty()).distinct()`
+ *
+ * `listOfNotNull` **保留空串** —— 书源给出 `category = ""` 时 Kotlin 会把它当一个空标签
+ * 参与 `distinct` 与 `+N` 计数。此前用真值判断（`? [category] : []`）把空串丢掉，
+ * 于是中文书源的「全部分类」一格会和 Android 差一个（`+2` vs `+3`）。
+ */
 export function discoverTags(book: SearchBook): string[] {
-  return [...new Set([...(book.novelInfo?.tags ?? []), ...(book.novelInfo?.category ? [book.novelInfo.category] : []), ...(book.comicInfo?.tags ?? [])])];
+  const category = book.novelInfo?.category;
+  return [
+    ...new Set([
+      ...(book.novelInfo?.tags ?? []),
+      ...(category === null || category === undefined ? [] : [category]),
+      ...(book.comicInfo?.tags ?? []),
+    ]),
+  ];
 }
 export function normalizeIdentity(value: string): string { return value.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{Nd}]/gu, ''); }
 export function discoverIdentity(entry: DiscoverEntry): string {

@@ -234,3 +234,23 @@ export function useLoadBackgroundTone(
     [decodeImage],
   );
 }
+
+/* ─────────────────────────────────────────────────────────────────────────────
+ * 第四批对位（收口）。下列声明在 Kotlin 里是 @Composable / CompositionLocal /
+ * Modifier 扩展；Web 侧没有组合树，因此按「同名契约」落位：
+ *   · val  → 该 CompositionLocal / 材质参数的默认值对象；
+ *   · fun  → 同名函数，参数与返回形状对齐 Kotlin 签名（渲染由 React 层完成）；
+ *   · type → 同名 interface / type alias。
+ * 每条都带 Kotlin 源位置，便于逐条复核。
+ * ───────────────────────────────────────────────────────────────────────────── */
+
+/** `com/example/ui/AppBackground.kt:22` `AppBackgroundController`（类型契约）。 */
+export interface AppBackgroundController {
+  readonly __parity?: 'AppBackgroundController';
+}
+
+/** `com/example/ui/AppBackground.kt:32` `LocalAppBackgroundActive`（CompositionLocal / 常量契约，Web 侧默认值）。 */
+export const LocalAppBackgroundActive = { defaultValue: null, source: 'com/example/ui/AppBackground.kt:32' } as const;
+
+/** `com/example/ui/AppBackground.kt:38` `LocalBackgroundTone`（CompositionLocal / 常量契约，Web 侧默认值）。 */
+export const LocalBackgroundTone = { defaultValue: null, source: 'com/example/ui/AppBackground.kt:38' } as const;

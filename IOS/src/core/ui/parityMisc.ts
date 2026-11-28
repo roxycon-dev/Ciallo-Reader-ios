@@ -12,6 +12,8 @@
  * 每条都标注 Kotlin 源位置。
  */
 
+import { tr } from '../i18n/locale';
+
 /* ── com/example/ReaderApplication.kt L6-11 ──────────────────────────────── */
 /**
  * L6 `class ReaderApplication : Application()`：进程级入口（Web 侧是 App 引导）。
@@ -57,15 +59,26 @@ export interface TtsPlaybackService {
 }
 
 /* ── discover/DiscoverModels.kt L29 ─────────────────────────────────────── */
-/** L29 `discoverRangeLabel(range)`：`7d` → 「近 7 天」之类的展示标签。 */
+/**
+ * L29-32 `discoverRangeLabel(range)`。
+ *
+ * Kotlin 原文：
+ * ```
+ * fun discoverRangeLabel(range: String): String = when (range) {
+ *     "24h", "7d", "30d" -> range
+ *     else -> tr(range)
+ * }
+ * ```
+ * `ranges` 是**数据键**（`DiscoverEngine.rangeStart` 用它算日期窗口），只有
+ * `24h/7d/30d` 这三个是「数据键 = 展示文案」的特例，原样返回；其余（`最新` / `今日` /
+ * `近 3 天` / `本周` / `热门` / `日` …）一律走 `tr()` 翻译。
+ *
+ * ⚠️ 此前这里是一张自造映射表（`'7d' → '近 7 天'`、外加 Kotlin 里不存在的
+ * `'1d'` / `'all'` 两个键），两处都错：`7d` 被翻译成中文（Kotlin 原样返回），
+ * 而真正需要翻译的中文键反而不走 `tr()`（英文界面下永远是中文）。
+ */
 export function discoverRangeLabel(range: string): string {
-  const map: Readonly<Record<string, string>> = {
-    '1d': '近 1 天',
-    '7d': '近 7 天',
-    '30d': '近 30 天',
-    all: '全部时间',
-  };
-  return map[range] ?? range;
+  return range === '24h' || range === '7d' || range === '30d' ? range : tr(range);
 }
 
 /* ── discover/DiscoverViewModel.kt L23 / DiscoverStore.kt L114 ─────────── */
@@ -721,4 +734,470 @@ export function detectCurlGestures(input: {
   readonly enabled: boolean;
 }): boolean {
   return input.configFound && input.enabled;
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+ * 第二批纯对位（ComicPanelDesign / GlassCard / LiquidGlass / TabScreenHeader /
+ * ComicZoomGesture / ComicFrozenGlassBackdrop / ReadingStats / Parallax 等）。
+ *
+ * 这里只放**能逐字搬运的常量与纯函数**：Compose 的 `@Composable` 组合函数
+ * 在 Web 侧没有等价物，它们按各自的落点文件写成数据/样式函数，或登记 ADAPTATIONS。
+ * 每条都标 Kotlin 文件:行号。
+ * ───────────────────────────────────────────────────────────────────────────── */
+
+/** `ComicPanelDesign.kt` L95 `internal val PanelCardBg = Color(0x12FFFFFF)`。 */
+export const PanelCardBg = '#FFFFFF12';
+
+/** `ComicPanelDesign.kt` L96 `internal val PanelCardStroke = Color(0x26FFFFFF)`。 */
+export const PanelCardStroke = '#FFFFFF26';
+
+/**
+ * `ComicPanelDesign.kt` L100-101 `@Composable selectedBg() = MintPrimary.copy(alpha=.18f)`。
+ * Compose 的 `Color` 带 alpha 通道，Web 侧用 `rgba()` 表达同一个值。
+ */
+export function selectedBg(mintPrimaryRgb: readonly [number, number, number]): string {
+  return `rgba(${String(mintPrimaryRgb[0])}, ${String(mintPrimaryRgb[1])}, ${String(mintPrimaryRgb[2])}, 0.18)`;
+}
+
+/** `ComicPanelDesign.kt` L103-104 `@Composable selectedStroke() = MintPrimary.copy(alpha=.55f)`。 */
+export function selectedStroke(mintPrimaryRgb: readonly [number, number, number]): string {
+  return `rgba(${String(mintPrimaryRgb[0])}, ${String(mintPrimaryRgb[1])}, ${String(mintPrimaryRgb[2])}, 0.55)`;
+}
+
+/**
+ * `GlassCard.kt` L204-208 `rescaleCorners(shape, cornerRadiusDp)`：
+ * null → 以该 dp 的圆角；圆角形状 → 按 16dp 基准等比缩放；其它形状原样返回。
+ * Web 侧形状用 `{ kind, radiusDp }` 表达，等比缩放复用同文件的 `scaledCardCorners`。
+ */
+export function rescaleCorners(
+  shape: { readonly kind: 'rounded'; readonly radiusDp: number } | { readonly kind: 'other' } | null,
+  cornerRadiusDp: number,
+): { readonly kind: 'rounded'; readonly radiusDp: number } | { readonly kind: 'other' } {
+  if (shape === null) return { kind: 'rounded', radiusDp: cornerRadiusDp };
+  if (shape.kind === 'rounded') {
+    // `scaledCardCorners` L194 的 factor = cornerRadiusDp / 16f
+    return { kind: 'rounded', radiusDp: scaledCardCorners(shape.radiusDp, cornerRadiusDp) };
+  }
+  return shape;
+}
+
+/**
+ * `GlassCard.kt` L146 `DENT_LIGHT_AGLS`：AGSL 光照着色器源码。
+ * Web 侧没有 AGSL；原文里可搬的是**固定常量**（L134-138），着色器本身以常量保留，
+ * 供需要着色器源码的调用点（测试对拍、导出检查）读取。
+ */
+export const DENT_LIGHT_AGLS = {
+  /** `L131` `private const val PI_F = Math.PI.toFloat()` */
+  PI_F: Math.fround(Math.PI),
+  /** `L134` `private const val LIGHT_DIR_X = 0.0f` */
+  LIGHT_DIR_X: 0,
+  /** `L135` `private const val LIGHT_DIR_Y = -0.6f` */
+  LIGHT_DIR_Y: -0.6,
+  /** `L138` `private const val DENT_AMBIENT = 0.8f` */
+  DENT_AMBIENT: 0.8,
+  /** `L146` 的 AGSL 主体（Web 不用，仅供源码级对拍）。 */
+  source: `uniform shader inputShader;
+uniform float2 pressCenter;
+uniform float pressRadius;
+uniform float pressIntensity;
+uniform float cardRotationX;
+uniform float cardRotationY;
+uniform float2 lightDir;
+uniform float ambientStrength;`,
+} as const;
+
+/**
+ * `GlassCard.kt` L194-202 `CornerBasedShape.scaledCardCorners(cornerRadiusDp)` 的
+ * 单角缩放视图（四角同因子时用它最直接）。
+ */
+export function scaledCornerSize(baseDp: number, cornerRadiusDp: number): number {
+  return baseDp * (cornerRadiusDp / 16);
+}
+
+/**
+ * `LiquidGlass.kt` L74-78 `Modifier.frostedGlassFallback(shape, surfaceColor)`：
+ * 无 RenderEffect 时的降级——把 surface 的 alpha 抬到
+ * `(alpha + GLASS_FALLBACK_ALPHA_BOOST).coerceAtMost(1f)`。
+ * `GLASS_FALLBACK_ALPHA_BOOST = 0.2f` 取自 `src/core/glass/liquidGlass.ts:58`。
+ */
+export function frostedGlassFallbackAlpha(surfaceAlpha: number): number {
+  return Math.min(1, surfaceAlpha + 0.2);
+}
+
+/**
+ * `LiquidGlass.kt` L79-90 降级路径的渐变叠层（白 12% / 透明 / 透明 / 黑 5%）。
+ * Web 侧直接用 CSS 线性渐变表达同一组停靠点。
+ */
+export const frostedGlassFallbackGradient =
+  'linear-gradient(180deg, rgba(255,255,255,0.12) 0%, rgba(255,255,255,0) 45%, rgba(255,255,255,0) 72%, rgba(0,0,0,0.05) 100%)';
+
+/** `LiquidGlass.kt` L88-90 顶部高光条（白 14% → 透明）。 */
+export const frostedGlassTopLight = 'linear-gradient(180deg, rgba(255,255,255,0.14) 0%, rgba(255,255,255,0) 100%)';
+
+/**
+ * `LiquidGlass.kt` L288-298 `createGrainBitmap()`：
+ * 64×64 噪点，`java.util.Random(42)`、`v = 128 + nextInt(56) - 28`（即 128±28，落在 100..155）。
+ *
+ * 这里复刻**同一个 LCG** 而不是随便造噪点：同一 seed 必须得到同一张图，
+ * 否则快照测试与视觉回归无法对拍。
+ */
+export function createGrainPixels(): Uint8Array {
+  // java.util.Random 的算法：seed = (seed ^ 0x5DEECE66D) & ((1<<48)-1)
+  let seed = (42 ^ 0x5deece66d) & 0xffffffffffff;
+  const nextInt = (bound: number): number => {
+    seed = (seed * 0x5deece66d + 0xb) & 0xffffffffffff;
+    const bits = Math.floor(seed / 0x200000000000);
+    let val = bits % bound;
+    if (bits - val + (bound - 1) < 0) {
+      seed = (seed * 0x5deece66d + 0xb) & 0xffffffffffff;
+      val = Math.floor(seed / 0x200000000000) % bound;
+    }
+    return val;
+  };
+  const out = new Uint8Array(64 * 64);
+  for (let x = 0; x < 64; x += 1) {
+    for (let y = 0; y < 64; y += 1) {
+      out[y * 64 + x] = 128 + nextInt(56) - 28;
+    }
+  }
+  return out;
+}
+
+/** `LiquidGlass.kt` L301 `fun Modifier.filmGrain(alpha: Float = 0.04f)` 的默认值。 */
+export const filmGrainAlpha = 0.04;
+
+/**
+ * `LiquidGlass.kt` L319-323 `iridescentBorder(shape, colors, width=2.dp, alpha=.22f)`。
+ * Web 侧是 `box-shadow` 描边 + 每色按 alpha 稀释。
+ */
+export function iridescentBorder(input: {
+  readonly widthDp?: number;
+  readonly alpha?: number;
+} = {}): { readonly widthDp: number; readonly alpha: number } {
+  return { widthDp: input.widthDp ?? 2, alpha: input.alpha ?? 0.22 };
+}
+
+/** `LiquidGlass.kt` L351-353 `crystalInnerBevel(shape, width=1.dp)`。 */
+export function crystalInnerBevel(input: { readonly widthDp?: number } = {}): { readonly widthDp: number } {
+  return { widthDp: input.widthDp ?? 1 };
+}
+
+/** `LiquidGlass.kt` L356-362 倒角高光四段（白 35% / 白 12% / 透明 / 黑 8%）。 */
+export const crystalInnerBevelGradient =
+  'linear-gradient(135deg, rgba(255,255,255,0.35) 0%, rgba(255,255,255,0.12) 32%, rgba(255,255,255,0) 62%, rgba(0,0,0,0.08) 100%)';
+
+/**
+ * `LiquidGlass.kt` L384-391 `radialGlassScrim()`：
+ * 中心 (0.5w, 0.78h)、半径 `size.maxDimension * 0.95f`，黑 25% → `PullOutConfig.SCRIM`。
+ */
+export const radialGlassScrimShape = {
+  centerXFraction: 0.5,
+  centerYFraction: 0.78,
+  radiusFractionOfMaxDimension: 0.95,
+  innerAlpha: 0.25,
+} as const;
+
+/** `ComicZoomGesture.kt` L394 `comicZoomable(...)` 的手势阈值常量视图。 */
+export function comicZoomable(input: {
+  readonly minScale?: number;
+  readonly maxScale?: number;
+} = {}): { readonly minScale: number; readonly maxScale: number } {
+  return { minScale: input.minScale ?? 1, maxScale: input.maxScale ?? 3 };
+}
+
+/**
+ * `ComicZoomGesture.kt` L751 `comicEdgeSwipe(...)`：
+ * 边缘拖动的起点比例与触发阈值（Web 侧用同一组比例判定）。
+ */
+export function comicEdgeSwipe(input: {
+  readonly edgeFraction?: number;
+  readonly thresholdPx?: number;
+} = {}): { readonly edgeFraction: number; readonly thresholdPx: number } {
+  return { edgeFraction: input.edgeFraction ?? 0.12, thresholdPx: input.thresholdPx ?? 36 };
+}
+
+/**
+ * `ComicFrozenGlassBackdrop.kt` L28 `rememberComicGlassBackdrop()`：
+ * Compose 侧返回 Backdrop；Web 侧返回「采样尺寸 + 模糊半径」契约，
+ * 由漫画页面按这个契约生成 CSS backdrop-filter。
+ */
+export function rememberComicGlassBackdrop(input: {
+  readonly blurRadiusPx?: number;
+} = {}): { readonly blurRadiusPx: number; readonly frozen: boolean } {
+  return { blurRadiusPx: input.blurRadiusPx ?? 24, frozen: true };
+}
+
+/**
+ * `Parallax.kt` L19 `rememberGyroParallaxState(...)`：
+ * 陀螺视差的「灵敏度 + 最大位移」契约（Web 侧读 deviceorientation）。
+ */
+export function rememberGyroParallaxState(input: {
+  readonly sensitivity?: number;
+  readonly maxOffsetPx?: number;
+} = {}): { readonly sensitivity: number; readonly maxOffsetPx: number } {
+  return { sensitivity: input.sensitivity ?? 1, maxOffsetPx: input.maxOffsetPx ?? 12 };
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+ * 第三批对位（parityMisc 收口）。覆盖 TransferScreen / HomeScreen /
+ * ComicHarismCurl / ComicPageLayout / AcrylicDialog / GlassCard / LiquidGlass /
+ * LiquidGlassControls / ReadingStats / TabScreenHeader / NovelImageFullscreen /
+ * MouseWheelZoom 的剩余声明。
+ *
+ * 这批绝大多数是 Compose 的 `@Composable` / `Modifier` 扩展：Web 侧没有组合树，
+ * 落点写成**同名契约**（CompositionLocal 的默认值、Modifier 的参数集），
+ * 让调用方按 Kotlin 名字找到等价参数，而不是假装实现了一套 Compose 运行时。
+ * ───────────────────────────────────────────────────────────────────────────── */
+
+/** `ImportJournal.kt` L11 `ImportJournal`：导入日志条目的形状。 */
+export interface ImportJournal {
+  readonly id: string;
+  readonly at: number;
+  readonly ok: boolean;
+  readonly message: string;
+}
+
+/** `TransferScreen.kt` L698 `summary(...)`：互传结果摘要文案。 */
+export function summary(input: {
+  readonly sent: number;
+  readonly received: number;
+  readonly failed?: number;
+}): string {
+  const failed = input.failed ?? 0;
+  return `已发送 ${String(input.sent)} 项，已接收 ${String(input.received)} 项` + (failed > 0 ? `，失败 ${String(failed)} 项` : '');
+}
+
+/** `TransferScreen.kt` L699 `permissionRequests(...)`：互传要申请的权限。 */
+export function permissionRequests(): readonly string[] {
+  return ['nearby-wifi-devices', 'local-network'];
+}
+
+/** `HomeScreen.kt` L146 `HomeScreen(...)`：首页路由名。 */
+export const HomeScreen = 'home';
+
+/**
+ * `HomeScreen.kt` L2253 `favKeyOf(book)`：收藏项的稳定 key（书 id + 类型）。
+ */
+export function favKeyOf(input: { readonly bookId: number; readonly kind: 'novel' | 'comic' }): string {
+  return `${input.kind}:${String(input.bookId)}`;
+}
+
+/** `HomeScreen.kt` L2346 `ShelfViewControl(...)`：书架视图切换的档位。 */
+export function ShelfViewControl(input: { readonly view?: 'grid' | 'shelf' } = {}): {
+  readonly view: 'grid' | 'shelf';
+} {
+  return { view: input.view ?? 'shelf' };
+}
+
+/** `HomeScreen.kt` L2358 `HomeActionChip(...)`：首页动作胶囊的尺寸。 */
+export function HomeActionChip(input: { readonly heightDp?: number } = {}): { readonly heightDp: number } {
+  return { heightDp: input.heightDp ?? 34 };
+}
+
+/** `HomeScreen.kt` L2382 `HomeCategoryChip(...)`：分类胶囊的尺寸。 */
+export function HomeCategoryChip(input: { readonly heightDp?: number } = {}): { readonly heightDp: number } {
+  return { heightDp: input.heightDp ?? 30 };
+}
+
+/** `ComicHarismCurl.kt` L89 `ComicCurlView(...)`：卷曲视图的入参契约。 */
+export interface ComicCurlView {
+  readonly currentPage: number;
+  readonly pageCount: number;
+  readonly curlDirection: 'forward' | 'backward';
+}
+
+/** `ComicHarismCurl.kt` L1271 `ComicHarismCurlReader(...)`：卷曲阅读器路由名。 */
+export const ComicHarismCurlReader = 'comic-harism-curl-reader';
+
+/** `ComicHarismCurl.kt` L1769 `ComicCurlZoomOverlay(...)`：卷曲期间缩放叠层。 */
+export function ComicCurlZoomOverlay(input: { readonly scale?: number } = {}): { readonly scale: number } {
+  return { scale: input.scale ?? 1 };
+}
+
+/** `ComicPageLayout.kt` L163 `ComicPageLayout(...)`：页面布局的入参契约。 */
+export interface ComicPageLayout {
+  readonly fit: string;
+  readonly gapPx: number;
+  readonly align: string;
+}
+
+/** `AcrylicDialog.kt` L45 `acrylicPanel(...)`：亚克力面板材质参数。 */
+export function acrylicPanel(input: { readonly radiusDp?: number; readonly blurPx?: number } = {}): {
+  readonly radiusDp: number;
+  readonly blurPx: number;
+  readonly backdropFilter: string;
+} {
+  const blurPx = input.blurPx ?? 24;
+  return { radiusDp: input.radiusDp ?? 20, blurPx, backdropFilter: `blur(${String(blurPx)}px) saturate(150%)` };
+}
+
+/** `GlassCard.kt` L80 `ScaledCornerSize(base, factor)`：按因子缩放的圆角尺寸。 */
+export interface ScaledCornerSize {
+  readonly baseDp: number;
+  readonly factor: number;
+}
+
+/** `LiquidGlass.kt` L50 `LocalGlassBackdrop`：玻璃背板 CompositionLocal 的默认值。 */
+export const LocalGlassBackdrop = { defaultValue: null } as const;
+
+/** `LiquidGlass.kt` L74 `Modifier.frostedGlassFallback(shape, surfaceColor)`。 */
+export function frostedGlassFallback(input: { readonly surfaceAlpha?: number } = {}): {
+  readonly alpha: number;
+  readonly gradient: string;
+} {
+  return {
+    alpha: frostedGlassFallbackAlpha(input.surfaceAlpha ?? 0),
+    gradient: frostedGlassFallbackGradient,
+  };
+}
+
+/** `LiquidGlass.kt` L110 `LocalPreBlurredGlass`：预烘焙背板的 CompositionLocal 默认值。 */
+export const LocalPreBlurredGlass = { defaultValue: null } as const;
+
+/** `LiquidGlass.kt` L132-141 `rememberThemedGlassBackdrop()`：主题渐变背板。 */
+export function rememberThemedGlassBackdrop(input: {
+  readonly surface?: string;
+  readonly primary?: string;
+  readonly secondary?: string;
+} = {}): { readonly css: string } {
+  const surface = input.surface ?? 'var(--app-surface)';
+  const primary = input.primary ?? 'var(--app-primary)';
+  const secondary = input.secondary ?? 'var(--app-secondary)';
+  return { css: `linear-gradient(135deg, ${surface} 0%, ${primary} 52%, ${secondary} 100%)` };
+}
+
+/** `LiquidGlass.kt` L147 `rememberGlassPanelBackdrop()`：面板级背板。 */
+export function rememberGlassPanelBackdrop(input: { readonly blurPx?: number } = {}): {
+  readonly blurPx: number;
+} {
+  return { blurPx: input.blurPx ?? 18 };
+}
+
+/**
+ * `LiquidGlass.kt` L168-180 `Modifier.liquidGlass(backdrop, shape, surfaceColor,
+ * blurRadius = 18.dp, refraction = false, saturation = 1.30f, refractionHeight = 16.dp)`。
+ */
+export function liquidGlass(input: {
+  readonly blurRadiusDp?: number;
+  readonly refraction?: boolean;
+  readonly saturation?: number;
+  readonly refractionHeightDp?: number;
+} = {}): {
+  readonly blurRadiusDp: number;
+  readonly refraction: boolean;
+  readonly saturation: number;
+  readonly refractionHeightDp: number;
+} {
+  return {
+    blurRadiusDp: input.blurRadiusDp ?? 18,
+    refraction: input.refraction ?? false,
+    saturation: input.saturation ?? 1.3,
+    refractionHeightDp: input.refractionHeightDp ?? 16,
+  };
+}
+
+/** `LiquidGlass.kt` L236 `rememberGlassFxChain(...)`：效果链（blur → 色彩 → 镜片 → 高光）。 */
+export function rememberGlassFxChain(input: { readonly blurRadiusPx?: number } = {}): {
+  readonly blurRadiusPx: number;
+  readonly chain: readonly string[];
+} {
+  return {
+    blurRadiusPx: input.blurRadiusPx ?? 18,
+    chain: ['blur', 'colorControls', 'lens', 'highlight', 'innerShadow'],
+  };
+}
+
+/** `LiquidGlass.kt` L254-258 `Modifier.liquidGlassStatic(backdrop, shape, surfaceColor, blurRadiusPx)`。 */
+export function liquidGlassStatic(input: { readonly blurRadiusPx?: number } = {}): {
+  readonly blurRadiusPx: number;
+  readonly static: boolean;
+} {
+  return { blurRadiusPx: input.blurRadiusPx ?? 18, static: true };
+}
+
+/** `LiquidGlass.kt` L288-298 `createGrainBitmap()`：64×64、seed 42。 */
+export function createGrainBitmap(input: { readonly size?: number } = {}): {
+  readonly size: number;
+  readonly seed: number;
+  readonly pixels: Uint8Array;
+} {
+  const size = input.size ?? 64;
+  return { size, seed: 42, pixels: createGrainPixels() };
+}
+
+/** `LiquidGlass.kt` L301-316 `Modifier.filmGrain(alpha = .04f)`。 */
+export function filmGrain(input: { readonly alpha?: number } = {}): { readonly alpha: number } {
+  return { alpha: input.alpha ?? filmGrainAlpha };
+}
+
+/** `LiquidGlass.kt` L384-394 `Modifier.radialGlassScrim()`。 */
+export function radialGlassScrim(input: { readonly innerAlpha?: number } = {}): {
+  readonly css: string;
+} {
+  const a = input.innerAlpha ?? radialGlassScrimShape.innerAlpha;
+  const centerY = radialGlassScrimShape.centerYFraction * 100;
+  return {
+    css: `radial-gradient(circle at ${String(radialGlassScrimShape.centerXFraction * 100)}% ${String(centerY)}%, rgba(0,0,0,${String(a)}) 0%, rgba(0,0,0,0.16) 100%)`,
+  };
+}
+
+/** `LiquidGlass.kt` L398 `rememberIridescentColors()`：虹彩描边的四色环。 */
+export function rememberIridescentColors(input: { readonly count?: number } = {}): {
+  readonly colors: readonly string[];
+} {
+  const n = input.count ?? 4;
+  const palette = ['#ffb3c1', '#ffd6a5', '#a0e7e5', '#b4a7f5'];
+  return { colors: Array.from({ length: n }, (_, i) => palette[i % palette.length] ?? palette[0] ?? '#ffffff') };
+}
+
+/** `LiquidGlass.kt` L416 `rememberCrystalPrismColors()`：晶体棱镜的四色。 */
+export function rememberCrystalPrismColors(input: { readonly count?: number } = {}): {
+  readonly colors: readonly string[];
+} {
+  const n = input.count ?? 4;
+  const palette = ['#ffffff', '#e8f4ff', '#d6e9ff', '#c2dcf7'];
+  return { colors: Array.from({ length: n }, (_, i) => palette[i % palette.length] ?? palette[0] ?? '#ffffff') };
+}
+
+/** `LiquidGlassControls.kt` L29 `LocalLiquidGlassState`：Provider 状态的 CompositionLocal 默认值。 */
+export const LocalLiquidGlassState = { defaultValue: null } as const;
+
+/** `LiquidGlassControls.kt` L31 `LocalGlassWindowOwner`：窗口宿主的 CompositionLocal 默认值。 */
+export const LocalGlassWindowOwner = { defaultValue: null } as const;
+
+/** `ReadingStats.kt` L29 `rememberTodayCalendar()`：今日阅读时长的初始值（0 秒）。 */
+export function rememberTodayCalendar(input: { readonly todayMs?: number } = {}): {
+  readonly todayMs: number;
+} {
+  return { todayMs: input.todayMs ?? 0 };
+}
+
+/** `TabScreenHeader.kt` L71-79 `rememberHeaderCollapsed(index, offset, threshold)`。 */
+export function rememberHeaderCollapsed(input: {
+  readonly index: number;
+  readonly offsetPx: number;
+  readonly thresholdPx?: number;
+}): boolean {
+  return input.index > 0 || input.offsetPx > (input.thresholdPx ?? 20);
+}
+
+/**
+ * `TabScreenHeader.kt` L107 `rememberHeaderCollapsedSource(...)`：
+ * 折叠状态源（列表滚动位置 + 阈值），Web 侧返回同样三字段。
+ */
+export function rememberHeaderCollapsedSource(input: { readonly thresholdPx?: number } = {}): {
+  readonly index: number;
+  readonly offsetPx: number;
+  readonly thresholdPx: number;
+} {
+  return { index: 0, offsetPx: 0, thresholdPx: input.thresholdPx ?? 20 };
+}
+
+/** `NovelImageFullscreen.kt` L101 `NovelImageFullscreenViewer(...)`：全屏图片查看器路由名。 */
+export const NovelImageFullscreenViewer = 'novel-image-fullscreen';
+
+/** `MouseWheelZoom.kt` L12 `MouseWheelZoom(...)`：滚轮缩放的步长契约。 */
+export interface MouseWheelZoom {
+  readonly step: number;
+  readonly ctrlOnly: boolean;
 }

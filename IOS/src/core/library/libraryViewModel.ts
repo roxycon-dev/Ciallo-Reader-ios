@@ -295,6 +295,18 @@ export interface LibrarySourceManagerApi {
   getSource(id: string): BookSource | null;
   setActiveSource(id: string): Promise<void>;
   subscribeActiveSource(listener: (source: BookSource | null) => void): () => void;
+  /**
+   * Android `SourceManager.kt:186`
+   * `suspend fun recordSourceLoad(source: BookSource, elapsedMillis: Long)` — folds one
+   * measured load into `SourceOrdering.speedMillis` (a 3:1 running average, clamped to
+   * 1..120_000 ms) and ignores a source that is no longer registered.
+   *
+   * Optional on purpose: the measurement hookup in this file is complete and callable, but
+   * the `SourceManager` port (`core/source/sourceManager.ts`) that would implement it is
+   * owned elsewhere. Until that lands, the hook is a no-op (the Kotlin default lambda
+   * `{ _, _ -> }`) instead of a compile error at every assembly site.
+   */
+  recordSourceLoad?(source: BookSource, elapsedMillis: number): Promise<void>;
 }
 
 export interface LibraryDownloadApi {
@@ -500,7 +512,17 @@ export class LibraryViewModel {
 
   constructor(deps: LibraryViewModelDeps) {
     this.deps = deps;
-    this.sourceSearches = new SourceSearchCoordinator();
+    // LibraryViewModel.kt:119-123
+    //   `SourceSearchCoordinator(onLoaded = { source, elapsed ->
+    //      viewModelScope.launch { sourceManager.recordSourceLoad(source, elapsed) } })`
+    // The coordinator owns the real measurement root (`SourceSearchCoordinator.kt:39-43`):
+    // the monotonic start is sampled after the site cooldown, and only a *real* successful
+    // fetch reaches the hook — cache hits, joined/cancelled searches, failures and thrown
+    // transports all stay silent. `now` is left at its default so this file and the
+    // coordinator share one monotonic clock.
+    this.sourceSearches = new SourceSearchCoordinator(1_100, 60_000, undefined, (source, elapsed) =>
+      this.recordSourceLoad(source, elapsed),
+    );
     this.recordResolver = new ReadingRecordResolver(this.sourceSearches);
     this.comicAggregateSearch = new ComicAggregateSearch({
       searches: this.sourceSearches,
@@ -544,6 +566,27 @@ export class LibraryViewModel {
 
   getSource(id: string): BookSource | null {
     return this.deps.sources.getSource(id);
+  }
+
+  /**
+   * LibraryViewModel.kt:120-122
+   * `onLoaded = { source, elapsed -> viewModelScope.launch { sourceManager.recordSourceLoad(source, elapsed) } }`.
+   *
+   * Fire-and-forget in the view-model scope, exactly like `viewModelScope.launch`: the hook
+   * returns before the write settles, so measuring a load never delays the search that
+   * produced it (the coordinator awaits this hook inside its site lock, as it awaits the
+   * Kotlin suspend lambda). The promise is still registered with {@link launch} synchronously,
+   * so `await vm.whenIdle()` observes the sample without an arbitrary delay.
+   */
+  private recordSourceLoad(source: BookSource, elapsedMillis: number): void {
+    const sources = this.deps.sources;
+    const record = sources.recordSourceLoad;
+    // Kotlin `SourceSearchCoordinator` defaults `onLoaded` to `{ _, _ -> }`; an unbound
+    // manager port keeps that no-op instead of throwing inside a search.
+    if (record === undefined) return;
+    this.launch(async () => {
+      await record.call(sources, source, elapsedMillis);
+    });
   }
 
   /** LibraryViewModel.kt:262-264 `sourceManager.activeSource.collect { checkSourceLoginStatus() }`. */

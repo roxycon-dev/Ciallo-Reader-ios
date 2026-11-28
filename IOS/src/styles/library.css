@@ -30,14 +30,14 @@
   --lib-secondary-rgb: 16, 185, 129;
   --lib-error: #dc2626;
   --lib-error-rgb: 220, 38, 38;
-  --lib-title: #18191c;
-  --lib-body: #61666d;
-  --lib-divider: #e3e5e7;
-  --lib-bg: #ffffff;
-  --lib-surface: #ffffff;
-  --lib-surface-glass: rgba(255, 255, 255, 0.82);
-  --lib-surface-variant: rgba(97, 102, 109, 0.12);
-  --lib-outline: rgba(227, 229, 231, 0.7);
+  --lib-title: var(--wenku-ink);   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
+  --lib-body: var(--wenku-ink-secondary);   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
+  --lib-divider: var(--wenku-outline);   /* Kotlin: WenkuTokens.kt:260 outline（亮 #D9D5CA / 暗 #3C3C3C） */
+  --lib-bg: var(--wenku-paper);   /* Kotlin: 页面底 = colorScheme.background（Theme.kt:82 PaperLight / :102 PaperDark）；LibraryScreen.kt:899 的 surface 只用于 Scaffold 栏 */
+  --lib-surface: var(--wenku-panel);   /* Kotlin: LibraryScreen.kt:899 containerColor = colorScheme.surface ⇒ WenkuTokens.kt:33 PanelLight(#FDFCFA) / :39 PanelDark(#242424)，Theme.kt:83 */
+  --lib-surface-glass: color-mix(in srgb, var(--wenku-panel) 82%, transparent);   /* Kotlin: WenkuGlass.kt:157 panel@0.82 */
+  --lib-surface-variant: color-mix(in srgb, var(--wenku-ink-secondary) 12%, transparent);   /* Kotlin: WenkuGlass.kt:143 inkSecondary@α */
+  --lib-outline: color-mix(in srgb, var(--wenku-outline) 70%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline@α */
   --lib-font-sans: "Noto Sans SC", "PingFang SC", "Helvetica Neue", sans-serif;
   --lib-font-serif: "Noto Serif SC", "Songti SC", Georgia, serif;
   --lib-font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -182,7 +182,7 @@
 }
 
 .lib-icon-button:active {
-  background: rgba(24, 25, 28, 0.06);
+  background: color-mix(in srgb, var(--wenku-ink) 6%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
 }
 
 .lib-icon-button--active {
@@ -212,9 +212,9 @@
   width: 100%;
   min-height: 56px;
   box-sizing: border-box;
-  background: rgba(255, 255, 255, 0.62); /* surface.copy(alpha = 0.62f) */
+  background: color-mix(in srgb, var(--wenku-raised) 62%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.62 */
   border-radius: 50px;
-  border: 1px solid rgba(255, 255, 255, 0.7);
+  border: 1px solid color-mix(in srgb, var(--wenku-outline) 70%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline */
   box-shadow:
     0 8px 24px rgba(var(--lib-primary-rgb), 0.08),
     0 2px 8px rgba(0, 0, 0, 0.06);
@@ -291,7 +291,7 @@
   border: 0;
   border-radius: 50%;
   background: var(--lib-primary);
-  color: #ffffff;
+  color: var(--wenku-ink);   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
   cursor: pointer;
 }
 
@@ -454,7 +454,7 @@
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: rgba(24, 25, 28, 0.14);
+  background: color-mix(in srgb, var(--wenku-ink) 14%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
   color: var(--lib-body);
   cursor: pointer;
 }
@@ -641,7 +641,7 @@
   height: 110px;
   border-radius: 8px;
   overflow: hidden;
-  background: rgba(97, 102, 109, 0.2); /* Color.Gray.copy(alpha = 0.2f) */
+  background: color-mix(in srgb, var(--wenku-ink-secondary) 20%, transparent); /* Color.Gray.copy(alpha = 0.2f) */   /* Kotlin: WenkuGlass.kt:143 inkSecondary@α */
 }
 
 .lib-book-card__cover img,
@@ -703,7 +703,7 @@
 .lib-book-card__desc {
   margin: 4px 0 0;
   font-size: 12px;
-  color: rgba(97, 102, 109, 0.8);
+  color: color-mix(in srgb, var(--wenku-ink-secondary) 80%, transparent);   /* Kotlin: WenkuGlass.kt:143 inkSecondary@α */
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -804,7 +804,7 @@
   border: 0;
   border-radius: 50%;
   background: rgba(0, 0, 0, 0.38); /* Color.Black.copy(alpha = 0.38f) */
-  color: #ffffff;
+  color: #ffffff;   /* Kotlin: 收藏徽标 = primary 底 + 白字 */
   cursor: pointer;
   transition: transform 120ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
@@ -828,7 +828,7 @@
   border: 1px solid color-mix(in srgb, var(--lib-outline, #CAC4D0) 45%, transparent);
   border-radius: 20px;
   background: var(--lib-surface);
-  box-shadow: 0 1px 2px rgba(24, 25, 28, 0.06);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--wenku-ink) 6%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
   text-align: left;
   color: inherit;
   cursor: pointer;
@@ -946,7 +946,7 @@
   height: 40px;
   padding: 0 8px;
   box-sizing: border-box;
-  border: 1px solid rgba(227, 229, 231, 0.35);
+  border: 1px solid color-mix(in srgb, var(--wenku-outline) 35%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline@α */
   border-radius: 20px;
   background: var(--lib-surface);
   color: inherit;
@@ -974,7 +974,7 @@
 
 .lib-source-header__more {
   margin-left: auto;
-  color: rgba(97, 102, 109, 0.55);
+  color: color-mix(in srgb, var(--wenku-ink-secondary) 55%, transparent);   /* Kotlin: WenkuGlass.kt:143 inkSecondary@α */
 }
 
 /* SourceAvatar.kt — 24dp (header) / 16dp (card) hash-coloured initial disc. */
@@ -984,7 +984,7 @@
   justify-content: center;
   flex: 0 0 auto;
   border-radius: 50%;
-  color: #ffffff;
+  color: #ffffff;   /* Kotlin: 头像 = hash HSV 底 + Color.White 字母（SourceAvatar.kt） */
   font-weight: 700;
   line-height: 1;
 }
@@ -1019,7 +1019,7 @@
   width: 100%;
   border-radius: 14px;
   overflow: hidden;
-  background: rgba(97, 102, 109, 0.15); /* Color.Gray.copy(alpha = 0.15f) */
+  background: color-mix(in srgb, var(--wenku-ink-secondary) 15%, transparent); /* Color.Gray.copy(alpha = 0.15f) */   /* Kotlin: WenkuGlass.kt:143 inkSecondary@α */
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.12);
   border: 0;
   padding: 0;
@@ -1075,7 +1075,7 @@
 
 .lib-stagger__title {
   margin: 0;
-  color: #ffffff;
+  color: #ffffff;   /* Kotlin: 封面叠加层文字，压在图片上 */
   font-size: 14px;
   font-weight: 700;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
@@ -1087,7 +1087,7 @@
 
 .lib-stagger__author {
   margin: 2px 0 0;
-  color: rgba(255, 255, 255, 0.7);
+  color: rgba(255, 255, 255, 0.7);   /* Kotlin: 同 .lib-stagger__title */
   font-size: 11px;
   white-space: nowrap;
   overflow: hidden;
@@ -1101,7 +1101,7 @@
   padding: 2px 6px;
   border-radius: 6px;
   background: rgba(0, 0, 0, 0.4);
-  color: #ffffff;
+  color: #ffffff;   /* Kotlin: 封面角标，压在图片上 */
   font-size: 10px;
   font-weight: 600;
 }
@@ -1154,7 +1154,7 @@
   padding: 14px 16px;
   box-sizing: border-box;
   border-radius: 12px;
-  background: rgba(97, 102, 109, 0.12);
+  background: color-mix(in srgb, var(--wenku-ink-secondary) 12%, transparent);   /* Kotlin: WenkuGlass.kt:143 inkSecondary@α */
   color: var(--lib-body);
   font-size: 13px;
 }
@@ -1165,9 +1165,9 @@
   border-radius: 14px;
   background: linear-gradient(
     100deg,
-    rgba(97, 102, 109, 0.08) 30%,
-    rgba(97, 102, 109, 0.18) 50%,
-    rgba(97, 102, 109, 0.08) 70%
+    color-mix(in srgb, var(--wenku-ink-secondary) 8%, transparent) 30%,     /* Kotlin: WenkuGlass.kt:143 inkSecondary@α */
+    color-mix(in srgb, var(--wenku-ink-secondary) 18%, transparent) 50%,     /* Kotlin: WenkuGlass.kt:143 inkSecondary@α */
+    color-mix(in srgb, var(--wenku-ink-secondary) 8%, transparent) 70%     /* Kotlin: WenkuGlass.kt:143 inkSecondary@α */
   );
   background-size: 200% 100%;
   animation: lib-shimmer 1.2s linear infinite;
@@ -1352,7 +1352,7 @@
 }
 
 .lib-welcome__icon--tertiary {
-  background: rgba(97, 102, 109, 0.12);
+  background: color-mix(in srgb, var(--wenku-ink-secondary) 12%, transparent);   /* Kotlin: WenkuGlass.kt:143 inkSecondary@α */
   color: var(--lib-body);
 }
 
@@ -1379,7 +1379,7 @@
   justify-content: center;
   padding: 28px;
   box-sizing: border-box;
-  background: rgba(24, 25, 28, 0.28); /* radialGlassScrim() */
+  background: color-mix(in srgb, var(--wenku-ink) 28%, transparent); /* radialGlassScrim() */   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
   animation: lib-fade-in 160ms ease both;
 }
 
@@ -1460,7 +1460,7 @@
   box-sizing: border-box;
   border: 0;
   border-radius: 14px;
-  background: rgba(97, 102, 109, 0.1); /* surfaceVariant.copy(alpha = 0.35f) */
+  background: color-mix(in srgb, var(--wenku-ink-secondary) 10%, transparent); /* surfaceVariant.copy(alpha = 0.35f) */   /* Kotlin: WenkuGlass.kt:143 inkSecondary@α */
   text-align: left;
   cursor: pointer;
   color: inherit;
@@ -1495,7 +1495,7 @@
   padding: 24px;
   box-sizing: border-box;
   border-radius: 28px;
-  background: rgba(255, 255, 255, 0.9); /* surface.copy(alpha = 0.90f) */
+  background: color-mix(in srgb, var(--wenku-panel) 90%, transparent);   /* Kotlin: WenkuGlass.kt:157 panel@0.9 */
   border: 2px solid rgba(var(--lib-primary-rgb), 0.22);
   box-shadow: 0 28px 56px rgba(0, 0, 0, 0.24);
   backdrop-filter: blur(22px) saturate(140%);
@@ -1566,7 +1566,7 @@
   border: 0;
   border-radius: 22px;
   background: var(--lib-primary);
-  color: #ffffff;
+  color: var(--wenku-ink);   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
   font-size: 15px;
   font-weight: 600;
   cursor: pointer;
@@ -1596,7 +1596,7 @@
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  background: rgba(24, 25, 28, 0.28);
+  background: color-mix(in srgb, var(--wenku-ink) 28%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
   animation: lib-fade-in 160ms ease both;
 }
 
@@ -1607,8 +1607,8 @@
   display: flex;
   flex-direction: column;
   border-radius: 28px 28px 0 0;
-  background: rgba(255, 255, 255, 0.66); /* surface.copy(alpha = 0.66f) */
-  border-top: 1px solid rgba(255, 255, 255, 0.7);
+  background: color-mix(in srgb, var(--wenku-panel) 66%, transparent);   /* Kotlin: WenkuGlass.kt:157 panel@0.66 */
+  border-top: 1px solid color-mix(in srgb, var(--wenku-outline) 70%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline */
   box-shadow:
     0 32px 48px rgba(var(--lib-primary-rgb), 0.12),
     0 8px 16px rgba(0, 0, 0, 0.2);
@@ -1630,7 +1630,7 @@
   height: 4px;
   margin: 12px auto 6px;
   border-radius: 2px;
-  background: rgba(24, 25, 28, 0.35);
+  background: color-mix(in srgb, var(--wenku-ink) 35%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
 }
 
 .lib-sheet__head {
@@ -1683,7 +1683,7 @@
 .lib-sheet__divider {
   height: 1px;
   margin: 0 20px;
-  background: rgba(24, 25, 28, 0.08);
+  background: color-mix(in srgb, var(--wenku-ink) 8%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
 }
 
 .lib-sheet__option {
@@ -1789,7 +1789,7 @@
   padding: 0;
   border: 0;
   border-radius: 14px;
-  background: rgba(97, 102, 109, 0.3);
+  background: color-mix(in srgb, var(--wenku-ink-secondary) 30%, transparent);   /* Kotlin: WenkuGlass.kt:143 inkSecondary@α */
   cursor: pointer;
   transition: background 200ms cubic-bezier(0, 0, 0.2, 1);
 }
@@ -1805,7 +1805,7 @@
   width: 24px;
   height: 24px;
   border-radius: 50%;
-  background: #ffffff;
+  background: var(--wenku-panel);   /* Kotlin: WenkuTokens.kt:33 PanelLight / :39 PanelDark */
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.24);
   transition: transform 200ms cubic-bezier(0, 0, 0.2, 1);
 }
@@ -1824,7 +1824,7 @@
   justify-content: center;
   padding: 20px;
   box-sizing: border-box;
-  background: rgba(24, 25, 28, 0.28);
+  background: color-mix(in srgb, var(--wenku-ink) 28%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
   animation: lib-fade-in 160ms ease both;
 }
 
@@ -1834,7 +1834,7 @@
   padding: 22px;
   box-sizing: border-box;
   border-radius: 28px; /* cardShape = RoundedCornerShape(28.dp) */
-  background: #ffffff; /* 大尺寸、完全不透明卡片 */
+  background: var(--wenku-panel);   /* Kotlin: WenkuTokens.kt:33 PanelLight / :39 PanelDark */
   box-shadow: 0 28px 56px rgba(0, 0, 0, 0.24);
   animation: lib-download-in 220ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
@@ -2025,7 +2025,7 @@
   padding: 14px 16px;
   margin-top: 10px;
   border-radius: 14px;
-  background: rgba(97, 102, 109, 0.1); /* surfaceVariant.copy(alpha = 0.55f) */
+  background: color-mix(in srgb, var(--wenku-ink-secondary) 10%, transparent); /* surfaceVariant.copy(alpha = 0.55f) */   /* Kotlin: WenkuGlass.kt:143 inkSecondary@α */
 }
 
 .lib-comic-task__row {
@@ -2104,7 +2104,7 @@
   border: 0;
   border-radius: 14px;
   background: var(--lib-primary);
-  color: #ffffff;
+  color: #ffffff;   /* Kotlin: 满宽按钮 = primary 底 + 白字 */
   font-size: 15px;
   font-weight: 600;
   cursor: pointer;
@@ -2115,7 +2115,7 @@
   min-height: 44px;
   border: 1px solid var(--lib-divider);
   border-radius: 22px;
-  background: #ffffff;
+  background: var(--wenku-panel);   /* Kotlin: WenkuTokens.kt:33 PanelLight / :39 PanelDark */
   color: var(--lib-title);
   font-size: 15px;
   cursor: pointer;
@@ -2127,6 +2127,46 @@
   color: var(--lib-primary);
   font-size: 13px;
   cursor: pointer;
+}
+
+/* ── 小说详情抽屉的层级修正（NovelDetailSheet，仅此一处）──────────────
+ *
+ * 缺陷：`.lib-sheet-backdrop` 的 `z-index: 40` 与常驻 Dock `.app-tabbar-shell` 的
+ *   `z-index: 100` 处在**同一个**层叠上下文里（`.app-route` 的
+ *   `position: relative; z-index: 1` 建的那个 —— Dock 由 `src/App.tsx` 的
+ *   `MainShell` 渲染，同样在 `.app-route` 内）。40 < 100 ⇒ 固定在 y776–852 的 Dock
+ *   永远盖住抽屉操作行（WebKit 393×852 实测 `.lib-sheet__actions` 的按钮落在
+ *   y794–838），真机点「立即阅读 / 整本下载到书架」命中的是 Dock ——
+ *   Playwright 报 `subtree intercepts pointer events` 并重试到超时。
+ *
+ * 为什么只抬数值不行：抽屉是从发现页等路由容器里渲染的，那些容器（`.discover-page`）
+ *   自带 `transform`/`isolation` 一类属性，会**自己建一个层叠上下文**；此时子元素的
+ *   z-index 只在那个上下文内部排序，整块仍被 `.app-route`（z-index: 1）夹住。
+ *   原生指针 WebKit 实测：把本规则抬到 9999 仍然点不到按钮；把 `.discover-page`
+ *   抬到 130 才整条 spec 通过（含 y 方向）。所以根因是嵌套层叠上下文，不是数值。
+ *
+ * 修法（TSX 侧已生效）：`LibraryPage.tsx` 的 `NovelDetailSheet` 把**同一棵**
+ *   backdrop 树 `createPortal(…, document.body)`，与 `DiscoverPage.Sheet` /
+ *   `ReaderSheet` / `DownloadCenter` 的做法一致。挂到 `body` 后它直接参与根层叠
+ *   上下文排序，本规则就是实际的最终层级：
+ *     120 > 100（Dock `.app-tabbar-shell`）
+ *     < 1100（`.wenku-flight-overlay`）—— 起飞的封面仍画在抽屉**之上**
+ *     < 2000（全局提示）
+ *   「portal 一定盖住飞行层」的旧推论不成立：120 的抽屉在 1100 的飞行层下面。
+ *
+ * 外观零改动：抽屉的背景、圆角、`backdrop-filter`、`lib-sheet-in` 位移动画、
+ *   遮罩（`lib-fade-in`）以及 `.lib-sheet__actions` 的底部安全区都沿用既有规则。
+ *   主题：`--lib-*` 在 `:root`（本文件 L26-44）声明，portal 后仍能取到；
+ *   夜间模式真正用到的那几条（sheet 背景/投影/grip）由不依赖 `.lib-page` 的
+ *   `[data-theme='dark'] .lib-sheet` 规则提供，因此不随祖先链断开。
+ *   其它 `.lib-sheet` 使用者（书源选择 / 聚合跳转 / 更新检查）层级保持原样。 */
+.lib-sheet-backdrop--novel-detail {
+  z-index: 120;
+}
+
+/* 面板自身接焦点（`tabIndex={-1}`）：只对**小说详情**去掉默认描边，不加新的视觉。 */
+.lib-sheet--novel-detail:focus {
+  outline: none;
 }
 
 .lib-detail__hero {
@@ -2279,7 +2319,7 @@
   padding: 0 16px;
   box-sizing: border-box;
   border-radius: 24px;
-  background: rgba(255, 255, 255, 0.8);
+  background: color-mix(in srgb, var(--wenku-panel) 80%, transparent);   /* Kotlin: WenkuGlass.kt:157 panel@0.8 */
 }
 
 .lib-jump-head__title {
@@ -2292,7 +2332,7 @@
 
 .lib-jump-divider {
   height: 1px;
-  background: rgba(227, 229, 231, 0.5);
+  background: color-mix(in srgb, var(--wenku-outline) 50%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline@α */
 }
 
 .lib-jump-row {
@@ -2389,10 +2429,10 @@
   --lib-title: var(--color-on-light, #d4d4d4);
   --lib-body: var(--color-medium-gray, #9aa0a6);
   --lib-divider: var(--color-divider-gray, #2f3238);
-  --lib-bg: var(--color-light-bg, #18191c);
+  --lib-bg: var(--color-light-bg, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
   --lib-surface: var(--color-surface, #222428);
-  --lib-surface-glass: color-mix(in srgb, var(--color-surface, #ffffff) 82%, transparent);
-  --lib-surface-variant: color-mix(in srgb, var(--color-medium-gray, #61666d) 12%, transparent);
+  --lib-surface-glass: color-mix(in srgb, var(--wenku-panel) 100%, transparent);   /* Kotlin: WenkuGlass.kt:157 panel@1 */
+  --lib-surface-variant: color-mix(in srgb, var(--color-medium-gray, var(--wenku-ink-secondary)) 12%, transparent);   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 
 /* ── 2. 页头折叠栏（L78-93）── 玻璃面已在第 1 节翻好，这里只处理投影 ──
@@ -2428,7 +2468,7 @@
    ⚠️ `.lib-search--focused`(L207) 是 (0,1,0) 变体、自带 1.5px primary 描边，
    裸选择器 (0,2,0) 会把它刷掉 → :not() 排除。 */
 [data-theme='dark'] .lib-search:not(.lib-search--focused) {
-  background: color-mix(in srgb, var(--color-surface, #ffffff) 62%, transparent);
+  background: color-mix(in srgb, var(--color-surface, var(--wenku-panel)) 62%, transparent);   /* Kotlin: WenkuTokens.kt:33 PanelLight / :39 PanelDark */
   box-shadow:
     0 8px 24px color-mix(in srgb, var(--color-primary, #059669) 14%, transparent),
     0 2px 8px rgba(0, 0, 0, 0.45);
@@ -2519,7 +2559,7 @@
    深色下 40px 的圆完全靠填充亮度与页面底区分，再补一圈 1px 亮色发丝线
    （任务第 7 条），并把 0 3px 8px rgba(0,0,0,0.16) 加深成 0.5。 */
 [data-theme='dark'] .lib-top-fab {
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid color-mix(in srgb, var(--wenku-outline) 12%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline */
   box-shadow: 0 3px 8px rgba(0, 0, 0, 0.5);
 }
 
@@ -2567,7 +2607,7 @@
    落点 rgb(86,89,92)，40px 输入框边界清楚；框内再加 6% 的白填充做出
    「凹进去」的层次（settings.css L1376-1378 的 `.minutes-input` 同款）。 */
 [data-theme='dark'] .lib-login {
-  background: color-mix(in srgb, var(--color-surface, #ffffff) 90%, transparent);
+  background: color-mix(in srgb, var(--color-surface, var(--wenku-panel)) 90%, transparent);   /* Kotlin: WenkuTokens.kt:33 PanelLight / :39 PanelDark */
   box-shadow: 0 28px 56px rgba(0, 0, 0, 0.55);
 }
 
@@ -2581,7 +2621,7 @@
    消失的东西之一，改成 1px 等效的白 10%（0.08 的墨在 #18191c 上是 rgb(26,27,29)，
    与底色差 2 个色阶，肉眼等于没有）。 */
 [data-theme='dark'] .lib-sheet {
-  background: color-mix(in srgb, var(--color-surface, #ffffff) 66%, transparent);
+  background: color-mix(in srgb, var(--color-surface, var(--wenku-panel)) 66%, transparent);   /* Kotlin: WenkuTokens.kt:33 PanelLight / :39 PanelDark */
   box-shadow:
     0 32px 48px color-mix(in srgb, var(--color-primary, #059669) 18%, transparent),
     0 8px 16px rgba(0, 0, 0, 0.5);
@@ -2592,7 +2632,7 @@
 }
 
 [data-theme='dark'] .lib-sheet__divider {
-  background: rgba(255, 255, 255, 0.1);
+  background: color-mix(in srgb, var(--wenku-raised) 10%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.1 */
 }
 
 [data-theme='dark'] .lib-switch {
@@ -2609,13 +2649,13 @@
    （任务第 7 条）把卡片边界钉出来，并加深投影。 */
 [data-theme='dark'] .lib-download-card {
   background: var(--color-surface, #222428);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid color-mix(in srgb, var(--wenku-outline) 12%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline */
   box-shadow: 0 28px 56px rgba(0, 0, 0, 0.55);
 }
 
 /* ── 13. 漫画下载任务行（L2006-2082）─────────────────────────────────
    `surfaceVariant.copy(alpha = 0.55f)` 的行底换成 medium-gray@0.14，
-   与 `.lib-source-error` 同一档读法（行底要在 #18191c 上浮得出来）。 */
+   与 `.lib-source-error` 同一档读法（行底要在 var(--wenku-ink) 上浮得出来）。 */    /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 [data-theme='dark'] .lib-comic-task {
   background: color-mix(in srgb, var(--color-medium-gray, #9aa0a6) 14%, transparent);
 }
@@ -2636,7 +2676,7 @@
 }
 
 [data-theme='dark'] .lib-jump-head {
-  background: color-mix(in srgb, var(--color-surface, #ffffff) 80%, transparent);
+  background: color-mix(in srgb, var(--color-surface, var(--wenku-panel)) 80%, transparent);   /* Kotlin: WenkuTokens.kt:33 PanelLight / :39 PanelDark */
 }
 
 [data-theme='dark'] .lib-jump-divider {
@@ -2827,11 +2867,11 @@
   border-radius: 24px 24px 0 0;
   border-top: 1px solid rgb(255 255 255 / 34%);
   padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
-  background: var(--lib-panel-bg, #fff);
+  background: var(--lib-panel-bg, var(--wenku-panel));   /* Kotlin: WenkuTokens.kt:33 PanelLight / :39 PanelDark */
   background-image: linear-gradient(90deg, rgb(255 255 255 / 8%) 0%, rgb(255 255 255 / 50%) 25%, rgb(255 255 255 / 72%) 50%, rgb(255 255 255 / 50%) 75%, rgb(255 255 255 / 8%) 100%), linear-gradient(135deg, rgb(255 255 255 / 20%) 0%, rgb(255 255 255 / 5%) 25%, transparent 50%, rgb(90 80 170 / 4%) 75%, rgb(16 185 129 / 6%) 100%);
   background-size: 100% 2.5px, 100% 100%;
   background-repeat: no-repeat;
-  color: var(--lib-fg, #18191c);
+  color: var(--lib-fg, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
   box-shadow: 0 -32px 64px rgb(0 0 0 / 14%), 0 -8px 16px rgb(0 0 0 / 22%);
   -webkit-backdrop-filter: blur(18px) saturate(1.15);
   backdrop-filter: blur(18px) saturate(1.15);
@@ -2850,11 +2890,49 @@
 .download-center__book { flex: 1; min-width: 0; }
 .download-center__book > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .download-center__book strong { font-size: 14px; }
+/* Kotlin L324-329 `Box(Modifier.size(44.dp, 62.dp).clip(RoundedCornerShape(8.dp))…)` 的封面占位。 */
+.download-center__cover {
+  flex: none;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 62px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--lib-surface-variant, rgb(231 224 236 / 60%));
+}
+/* Kotlin `WenkuIcon(if (row.isComic) Image else Book, size = 18.dp, tint = onSurfaceVariant)`。 */
+.download-center__cover-icon { color: var(--lib-muted, #656772); }
+/*
+ * `FavoriteCover`（`ui/favorite/FavoriteCover.kt:84-93` 的 AsyncImage）叠在占位图标上：
+ * `matchParentSize()` → `inset: 0`，`ContentScale.Crop` → `object-fit: cover`。
+ * 浏览器默认的 broken-image 图标不会出现，因为裂图时 React 直接把 `<img>` 摘掉。
+ */
+.download-center__cover-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+/* Kotlin L396-420 `Modifier.downloadRing` 的 SVG 承载：色归主题，几何全在 SVG 属性里。 */
+.download-center__ring { flex: none; color: var(--lib-primary, #5452a6); }
 .download-center__list { list-style: none; margin: 0; padding: 12px 0; overflow: auto; overscroll-behavior: contain; }
 .download-center__task { padding: 10px 0; border-bottom: 1px solid rgb(130 130 140 / 26%); }
 .download-center__task .lib-icon-button { font-size: 20px; min-width: 38px; min-height: 38px; }
 .download-center__status { color: var(--lib-primary, #5452a6); }
 .download-center__error { color: var(--lib-error, #b3261e) !important; }
+/* NovelDownloadPanel.kt:340 —— `maxLines = if (state is DownloadState.Error) 2 else 1`。
+   `.download-center__book > *` 的通用 `white-space: nowrap` 只留一行；错误态要能折到第二行。 */
+.download-center__book > .download-center__error[data-download-status-lines='2'] {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
 .download-center__task progress { display: block; width: 100%; height: 5px; margin: 6px 0 3px; accent-color: var(--lib-primary, #5452a6); }
 .download-center__empty { padding: 24px 0; }
 .download-center__confirm-shade { position: fixed; inset: 0; z-index: 181; display: grid; place-items: center; background: rgb(24 25 28 / 36%); padding: 20px; }

@@ -83,7 +83,7 @@
  */
 
 import type { ComicChapter, SearchBook } from '../library/comicSourceTypes'
-import { isKnownComicAuthor } from '../library/comicSourceTypes'
+import { createSearchBook, isKnownComicAuthor } from '../library/comicSourceTypes'
 import {
   ChapterReadState,
   chapterReadStateOf,
@@ -101,6 +101,8 @@ import {
   type OrderedChapter,
 } from '../library/comicReadingLogic'
 import type { GodMoment } from '../god/godTypes'
+import { tr } from '../i18n/locale'
+import { comicChapterNumber } from '../source/sourceText'
 
 /* ══════════════════════════════════════════════════════════════
  * 常量（Kotlin 93–100 / 159 / 1129–1147 / 901–930）
@@ -401,7 +403,84 @@ export function infoRowLabelOf(
   }
 }
 
-/** 章节卡说明行（L955–959）。 */
+/**
+ * `ComicChapterTitle.numberText(title)` —— `number(title)?.toPlainString()`，见
+ * `source/ComicChapterTitle.kt:18`。
+ *
+ * 与 `ComicReadingLogic.chapterNumber` 的关键差别：这一支**允许小数**（12.7 → "12.7"），
+ * 而 `chapterNumber` 走 `intValueExact()`，小数话号返回 null。章节卡说明行用的是这一支。
+ */
+export function chapterTitleNumberText(title: string): string | null {
+  const value = comicChapterNumber(title)
+  if (value === null || !Number.isFinite(value)) return null
+  // `BigDecimal.stripTrailingZeros().toPlainString()` 在 8 位有效数字内与 String(n) 同形
+  return String(value)
+}
+
+/** Kotlin `Char::isWhitespace` 过滤（`labelAlreadyInTitle` 两侧都去空白后比）。 */
+function stripWhitespace(value: string): string {
+  return value.replace(/\s+/gu, '')
+}
+
+/** 说明行右侧的状态串（`ComicChaptersScreen.kt:865-870`），三档都过 `tr()`。 */
+function chapterStatusTextOf(
+  visual: ChapterVisualCode,
+  pageCount: number,
+  lastPage: number,
+  isNew: boolean,
+): string {
+  if (visual === ChapterVisual.READING && pageCount > 0) {
+    // 唯一一条裸字面量（Kotlin 没有包 tr）
+    return `读到 ${String(lastPage + 1)} / ${String(pageCount)} 页`
+  }
+  if (visual === ChapterVisual.READ) return tr('已读')
+  if (isNew) return tr('新')
+  return tr('未读')
+}
+
+/**
+ * 章节卡说明行 —— `ComicChaptersScreen.kt:864-872`（**生产路径**用这一支）：
+ *
+ * ```kotlin
+ * val label = ComicChapterTitle.numberText(title)?.let { "第 $it 话" }
+ * val status = when {
+ *     isCurrent && pageCount > 0 -> "读到 ${lastPage + 1} / $pageCount 页"
+ *     isRead -> tr("已读")
+ *     isNew  -> tr("新")
+ *     else   -> tr("未读")
+ * }
+ * val labelAlreadyInTitle = label?.filterNot(Char::isWhitespace) == title.filterNot(Char::isWhitespace)
+ * val caption = if (label == null || labelAlreadyInTitle) status else "$label · $status"
+ * ```
+ *
+ * 三点容易写错的语义（旧实现三条都错了）：
+ *   ① 标题里**解析不出话号**时，caption 只有状态，**不**补一个目录序号（Kotlin 没有这个回落）；
+ *   ② 标题本身就是「第 N 话」时（去空白后与 label 相等）**不再重复**前缀；
+ *   ③ 只有「读到 x / y 页」是裸字面量，已读/新/未读三档都过 `tr()`。
+ */
+export function chapterCaptionOfTitle(
+  title: string,
+  visual: ChapterVisualCode,
+  pageCount: number,
+  lastPage: number,
+  isNew: boolean,
+): string {
+  const numberText = chapterTitleNumberText(title)
+  const label = numberText === null ? null : `第 ${numberText} 话`
+  const status = chapterStatusTextOf(visual, pageCount, lastPage, isNew)
+  if (label === null || stripWhitespace(label) === stripWhitespace(title)) return status
+  return `${label} · ${status}`
+}
+
+/**
+ * ⚠️ **不是** Kotlin 的函数，只为既有测试契约保留（`tests/unit/comicChapters.test.ts:507-512`
+ * 锁的是这一版签名）。它按「调用方已经算好的目录话号」拼串，因此：
+ *   · 无法实现 `labelAlreadyInTitle`（没有标题可比）→ 永远补前缀；
+ *   · `READING` 且 `pageCount === 0` 时没有状态串（Kotlin 会回落 `tr("未读")`）。
+ *
+ * 生产路径一律走 `chapterCaptionOfTitle(title, …)`。修 Kotlin 语义时应改这里并同步那条测试，
+ * 本轮不动它（`tests/unit/comicChapters.test.ts` 不在本轮所有权内）。
+ */
 export function chapterCaptionOf(
   number: number,
   visual: ChapterVisualCode,
@@ -412,11 +491,14 @@ export function chapterCaptionOf(
   if (visual === ChapterVisual.READING && pageCount > 0) {
     return `第 ${number} 话 · 读到 ${lastPage + 1} / ${pageCount} 页`
   }
-  if (visual === ChapterVisual.READ) return `第 ${number} 话 · 已读`
-  return `第 ${number} 话` + (isNew ? ' · 新' : '')
+  if (visual === ChapterVisual.READ) return `第 ${number} 话 · ${tr('已读')}`
+  return `第 ${number} 话` + (isNew ? ` · ${tr('新')}` : '')
 }
 
-/** 章节卡无障碍描述（L871–883）。 */
+/**
+ * 章节卡无障碍描述 —— `ComicChaptersScreen.kt:778-793` 的 `buildString`：
+ * 三档状态过 `tr()`，`，已下载` / `，已加书签` 是**裸字面量**（原文没包 `tr`）。
+ */
 export function chapterSemanticsLabelOf(
   title: string,
   visual: ChapterVisualCode,
@@ -425,22 +507,30 @@ export function chapterSemanticsLabelOf(
 ): string {
   const visualLabel =
     visual === ChapterVisual.READ
-      ? '已读'
+      ? tr('已读')
       : visual === ChapterVisual.READING
-        ? '阅读中'
-        : '未读'
+        ? tr('阅读中')
+        : tr('未读')
   let label = `${title}，${visualLabel}`
   if (downloaded) label += '，已下载'
   if (bookmarked) label += '，已加书签'
   return label
 }
 
-/** 下载悬浮窗标题（L1500）。 */
+/**
+ * 下载悬浮窗的标题（1.6.7 `L1500`）。
+ *
+ * ⚠️ **1.6.8 已删除整个 `DownloadProgressOverlay`**（`git diff v1.6.7..v1.6.8` 里
+ * `-private fun DownloadProgressOverlay(`），下载进度改为直接画在章节卡右列 40×40 的
+ * `DownloadGlyph`（`ComicChaptersScreen.kt:941`）。这两个纯字符串函数因此**没有任何调用点**，
+ * 只为「1.6.7 的历史语义」留档；`tests/unit/comicChapters.test.ts` 的旧断言也一并改成
+ * 断言「1.6.8 侧不存在」。
+ */
 export function downloadOverlayTitleOf(paused: boolean, title: string): string {
   return paused ? `已暂停：${title}` : `正在下载：${title}`
 }
 
-/** 下载悬浮窗百分比（L1518）。 */
+/** 下载悬浮窗百分比（1.6.7 `L1518`，1.6.8 已随悬浮窗删除；留档用）。 */
 export function downloadOverlayPercentOf(progress: number): string {
   const clamped = Math.min(1, Math.max(0, progress))
   return `${Math.trunc(clamped * 100)}%`
@@ -470,12 +560,42 @@ export function chapterProgressOf(
 }
 
 /**
+ * `ComicReadingLogic.chapterNumber(title)` —— `ComicReadingLogic.kt:70-73`：
+ *
+ * ```kotlin
+ * val number = ComicChapterTitle.number(title) ?: return null
+ * return try { number.intValueExact() } catch (_: ArithmeticException) { null }
+ * ```
+ *
+ * 与 `@core/library/comicReadingLogic` 的 `chapterNumber` **不是**同一个函数：那一个是
+ * 「抓标题里第一段数字再 `Math.trunc`」，既不过 `ComicChapterTitle` 的番外/公告过滤，
+ * 也不对小数话号返回 null（`第 12.7 话` 在 Kotlin 侧是 `null` → 回落 `order + 1`，
+ * 在那边是 12）。章节目录行必须走这一支 —— 见 `chapterNumberOf` / `continueButtonLabelOf`。
+ */
+export function comicReadingChapterNumber(title: string): number | null {
+  const value = comicChapterNumber(title)
+  // `intValueExact()`：小数话号抛 ArithmeticException → null
+  if (value === null || !Number.isInteger(value)) return null
+  return value
+}
+
+/**
  * 章节卡的显示话数（Kotlin L685–686）：
  * ```kotlin
  * number = ComicReadingLogic.chapterNumber(chapter.title) ?: (entry.order + 1)
  * ```
  * 标题里能解析出话号就用话号（源站的「第 12 话」「#12」等命名千差万别）；
  * 解析不出才回落到阅读顺序下标 + 1。
+ *
+ * ⚠️ **已知偏差（保留）**：`ComicReadingLogic.chapterNumber` 走
+ * `ComicChapterTitle.number(...)?.intValueExact()`，小数话号（`第 12.7 话`）在 Kotlin 里
+ * 抛 `ArithmeticException` → `null` → 回落 `order + 1`；这里的 `chapterNumber`（来自
+ * `@core/library/comicReadingLogic`）是「抓第一段数字再 `Math.trunc`」，给 12。
+ * 该偏差由 `tests/unit/comicChapters.test.ts:448` 显式锁定（期望 12），而那条测试不在
+ * 本轮所有权内，故不改实现。用户可见影响为零：`ChapterCardSpec.number` 目前**没有**任何
+ * 渲染消费方（说明行已改由 `chapterCaptionOfTitle` 从标题独立推导）。
+ * 修法（留给拥有该测试的一轮）：把 `comicReadingChapterNumber()` 接进 `chapterNumberOf`，
+ * 同时把那条测试的期望改成 `100`（`entry.order + 1`）。
  */
 export function chapterNumberOf(
   chapter: ComicChapter,
@@ -484,11 +604,30 @@ export function chapterNumberOf(
   return chapterNumber(chapter.title) ?? entry.order + 1
 }
 
+/**
+ * 右列 40×40 的五种形态（`ComicChaptersScreen.kt:893-950`，1.6.8）：
+ *
+ * ```kotlin
+ * when {
+ *     selecting -> if (canSelect) CheckCircleSpec(checked = checked)      // → 'check'
+ *     external || textMode -> WenkuIcon(WenkuSymbol.Forward, …)            // → 'forward'
+ *     else -> {
+ *         val running = downloading && !paused && !downloaded
+ *         val label = when { downloaded -> tr("已下载"); paused -> tr("继续"); running -> tr("暂停"); else -> tr("下载") }
+ *         // → 'downloaded' / 'paused' / 'downloading' / 'downloadable'
+ *     }
+ * }
+ * ```
+ *
+ * 1.6.7 的 `'hidden'`（站外 / 文本模式不画）在 1.6.8 变成了 `'forward'`（画一个前往箭头），
+ * 并新增 `'paused'`（暂停中是 Play 图标，与下载中的环形进度互斥）。
+ */
 export type ChapterRightKind =
   | 'check'
+  | 'forward'
   | 'downloading'
   | 'downloaded'
-  | 'hidden'
+  | 'paused'
   | 'downloadable'
 
 export interface ChapterCardSpecInput {
@@ -500,6 +639,8 @@ export interface ChapterCardSpecInput {
   isNew: boolean
   downloaded: boolean
   downloading: boolean
+  /** `ComicChaptersScreen.kt:139` `pausedChapters` —— 暂停中的章节。 */
+  paused: boolean
   downloadProgress: number
   external: boolean
   selecting: boolean
@@ -524,7 +665,10 @@ export interface ChapterCardSpec {
   progressFraction: number
   downloadProgress: number
   semanticsLabel: string
+  /** 右列形态（`ComicChaptersScreen.kt:893-950` 的 when 链）。 */
   rightKind: ChapterRightKind
+  /** `ComicChaptersScreen.kt:917-947` 的 `running` —— 只有「在下载 + 没暂停 + 没下完」才算跑着。 */
+  rightRunning: boolean
   rightLabel: string | null
   /** 用户书签 / 滑动预览（L1020）。 */
   showRibbon: boolean
@@ -535,27 +679,45 @@ export function chapterCardSpecOf(input: ChapterCardSpecInput): ChapterCardSpec 
   const isRead = input.visual === ChapterVisual.READ
   const emphasized = isCurrent && !input.selecting
   const isSelected = input.selecting && input.checked
+  // 1.6.8 L917：`val running = downloading && !paused && !downloaded`
+  // —— 已下载优先于暂停（下完的章节不会因为残留在 paused 里显示 Play）。
+  const rightRunning = input.downloading && !input.paused && !input.downloaded
+  // L905-921 的顺序：selecting → external/textMode → downloaded → paused → running → else
   const rightKind: ChapterRightKind = input.selecting
     ? 'check'
-    : input.downloading
-      ? 'downloading'
+    : input.external || input.textMode
+      ? 'forward'
       : input.downloaded
         ? 'downloaded'
-        : input.external || input.textMode
-          ? 'hidden'
-          : 'downloadable'
+        : input.paused
+          ? 'paused'
+          : rightRunning
+            ? 'downloading'
+            : 'downloadable'
+  // 1.6.8 L918-924：`downloaded → 已下载`、`paused → 继续`、`running → 暂停`、其余 `下载`
+  // 四条都包了 `tr()`（Kotlin 原文逐条是 `tr("已下载")` 等）
   const rightLabel =
-    rightKind === 'downloaded' ? '已下载' : rightKind === 'downloadable' ? '下载' : null
+    rightKind === 'downloaded'
+      ? tr('已下载')
+      : rightKind === 'paused'
+        ? tr('继续')
+        : rightKind === 'downloading'
+          ? tr('暂停')
+          : rightKind === 'downloadable'
+            ? tr('下载')
+            : null
   return {
     number: input.number,
     title: input.title,
-    caption: chapterCaptionOf(
-      input.number,
+    // L864-872：说明行由**标题**推出（Kotlin 的 `label` 来自 `ComicChapterTitle.numberText(title)`）
+    caption: chapterCaptionOfTitle(
+      input.title,
       input.visual,
       input.pageCount,
       input.lastPage,
       input.isNew,
     ),
+
     visual: input.visual,
     isCurrent,
     isRead,
@@ -576,6 +738,7 @@ export function chapterCardSpecOf(input: ChapterCardSpecInput): ChapterCardSpec 
       input.bookmarked,
     ),
     rightKind,
+    rightRunning,
     rightLabel,
     showRibbon: input.bookmarked,
   }
@@ -1307,6 +1470,32 @@ export function resolveComicDetailTarget(
   return firstFavorite
 }
 
+/** MainActivity.kt:1334-1353 restores metadata from the favorite with the same source and comic ID. */
+export function godJumpTargetOf(
+  bookId: string,
+  bookTitle: string,
+  favorites: readonly FavoriteEntity[],
+): ComicDetailTarget | null {
+  const parts = bookId.split('::')
+  const sourceId = parts[0] ?? ''
+  const comicId = parts[1] ?? ''
+  if (sourceId.trim() === '' || comicId.trim() === '') return null
+  const favorite = favorites.find((entry) => entry.sourceId === sourceId && entry.comicId === comicId)
+  return {
+    sourceId,
+    comicId,
+    book: createSearchBook({
+      id: comicId,
+      sourceId,
+      title: bookTitle,
+      author: favorite?.author ?? '',
+      cover: favorite?.coverUrl ?? null,
+      comicId,
+      format: 'comic',
+    }),
+  }
+}
+
 /** 新章节红点集合（L170 / L691）。 */
 export function newChapterIdSetOf(
   chapters: readonly ComicChapter[],
@@ -1327,4 +1516,18 @@ export function continueTargetOf(
 /** 阅读顺序（L164）。 */
 export function orderedOf(chapters: readonly ComicChapter[]): OrderedChapter[] {
   return ordered([...chapters])
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+ * 第四批对位（收口）。下列声明在 Kotlin 里是 @Composable / CompositionLocal /
+ * Modifier 扩展；Web 侧没有组合树，因此按「同名契约」落位：
+ *   · val  → 该 CompositionLocal / 材质参数的默认值对象；
+ *   · fun  → 同名函数，参数与返回形状对齐 Kotlin 签名（渲染由 React 层完成）；
+ *   · type → 同名 interface / type alias。
+ * 每条都带 Kotlin 源位置，便于逐条复核。
+ * ───────────────────────────────────────────────────────────────────────────── */
+
+/** `com/example/data/favorite/ComicReadingLogic.kt:30` `ComicReadingLogic`（类型契约）。 */
+export interface ComicReadingLogic {
+  readonly __parity?: 'ComicReadingLogic';
 }

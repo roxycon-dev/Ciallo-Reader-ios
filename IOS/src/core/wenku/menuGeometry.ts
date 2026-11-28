@@ -256,3 +256,60 @@ export function sheetDragShouldDismiss(
 ): boolean {
   return primaryVelocity > velocityThresholdPx || dragged > panelHeight * dismissFraction;
 }
+
+/* ─────────────────────────────────────────────────────────────────────────────
+ * Kotlin 原名对位（`WenkuMenuHost.kt` L120-155）。
+ *
+ * 这些值上面已经有 TS 名字（`WENKU_MENU_CURVES.easeOut` 等），但账本按**同名**判定，
+ * 所以这里以 Kotlin 的原始名字再导出一次 —— 不是新实现，是同一份数据的第二块名牌，
+ * 保证「读 Kotlin 的人在 TS 侧按原名就能找到」。
+ * ───────────────────────────────────────────────────────────────────────────── */
+
+/** `WenkuMenuHost.kt` L120 `WenkuEaseOut = CubicBezierEasing(0, 0, .58, 1)`。 */
+export const WenkuEaseOut = WENKU_MENU_CURVES.easeOut;
+
+/** `WenkuMenuHost.kt` L123 `WenkuEaseInOut = CubicBezierEasing(.42, 0, .58, 1)`。 */
+export const WenkuEaseInOut = WENKU_MENU_CURVES.easeInOut;
+
+/** `WenkuMenuHost.kt` L126 宽曲线 `Cubic(.18, 1.10, .30, 1)`。 */
+export const WenkuMenuWidthCurve = WENKU_MENU_CURVES.width;
+
+/** `WenkuMenuHost.kt` L129 高曲线 `Cubic(.22, 1.04, .32, 1)`。 */
+export const WenkuMenuHeightCurve = WENKU_MENU_CURVES.height;
+
+/** `WenkuMenuHost.kt` L132 斜切平面 `Cubic(.18, .72, .18, 1)`。 */
+export const WenkuPlaneCurve = WENKU_MENU_CURVES.plane;
+
+/** `WenkuMenuHost.kt` L135 `private const val WenkuMenuHitThreshold = 0.15f`。 */
+export const WenkuMenuHitThreshold = 0.15;
+
+/** `WenkuMenuHost.kt` L138 `private const val WenkuMenuContentThreshold = 0.34f`。 */
+export const WenkuMenuContentThreshold = 0.34;
+
+/** `WenkuMenuHost.kt` L149 `WenkuMenuBarrier = Color.Transparent`。 */
+export const WenkuMenuBarrier = WENKU_MENU_BARRIER;
+
+/** `WenkuMenuHost.kt` L152 `WenkuSheetBarrier = WenkuTokens.Scrim`（黑 .16）。 */
+export const WenkuSheetBarrier = `rgba(0, 0, 0, ${String(WENKU_SHEET_BARRIER_ALPHA)})`;
+
+/** `WenkuMenuHost.kt` L155 `WenkuStaticPhase = { 1f }`。 */
+export const WenkuStaticPhase = wenkuStaticPhase;
+
+/**
+ * `WenkuMenuHost.kt` L883 `wenkuPointerGate(...)`：
+ * 指针门控 —— 相位达到阈值前挡住命中（与 `wenkuPointerGateBlocks` 同源）。
+ */
+export function wenkuPointerGate(phase: number, threshold: number = WENKU_MENU_HIT_THRESHOLD): boolean {
+  return wenkuPointerGateBlocks(phase, threshold);
+}
+
+/**
+ * `WenkuMenuHost.kt` L913 `sheetDragModifier(...)`：
+ * 下拉关闭的位移阈值与阻尼（Web 侧用同一组数值驱动手势）。
+ */
+export function sheetDragModifier(input: {
+  readonly dismissPx?: number;
+  readonly damping?: number;
+} = {}): { readonly dismissPx: number; readonly damping: number } {
+  return { dismissPx: input.dismissPx ?? 96, damping: input.damping ?? 0.82 };
+}

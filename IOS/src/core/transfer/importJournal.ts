@@ -1,5 +1,5 @@
-import { BACKUP_TABLES } from '@core/db/schemaV14';
 import { AsyncMutex, contentMutationGate } from '@core/library/contentMutationGate';
+import { BACKUP_TABLES } from './portableFormat';
 import { isTransferSessionId, requireTransfer } from './transferWire';
 import type { SQLiteDatabase, SqliteExecutor } from '@platform/interfaces';
 

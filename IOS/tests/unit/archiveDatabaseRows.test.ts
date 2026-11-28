@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { createV12Database, type MemorySqlite } from '../port/data/support/androidSqlite';
 import { TABLES } from '@core/db/schemaV13';
+import { MIGRATION_14_15 } from '@core/db/roomMigrations';
 import { ArchiveDatabaseRows, RelatedArchiveRows } from '@core/transfer/archiveDatabaseRows';
 import type { PortableRow } from '@core/transfer/portableFormat';
 
@@ -50,6 +51,42 @@ describe('portable dependent row merge on real SQLite', () => {
     await related.merge({ table: 'god_moments', row: row('god_moments', { id: 1, contentType: 'NOVEL', bookId: '9', chapterId: '5', updatedAt: 10 }) });
     await related.merge({ table: 'god_moments', row: row('god_moments', { id: 1, contentType: 'COMIC', bookId: 'source::comic', chapterId: '5', updatedAt: 10 }) });
     expect(await db.query('SELECT bookId,chapterId FROM god_moments ORDER BY id')).toEqual([{ bookId: '90', chapterId: '50' }, { bookId: 'source::comic', chapterId: '5' }]);
+  });
+  it('upgrades a legacy highlight and keeps a distinct occurrence of the same text', async () => {
+    const { db, related } = setup();
+    await MIGRATION_14_15.migrate(db);
+    const highlight = row('highlights', { bookId: 9, chapterIndex: 0, selectedText: '重复文字', note: '相同笔记' });
+    const first = { ...highlight, startOffset: 3, endOffset: 7, markStyle: 'underline' };
+    const second = { ...first, startOffset: 18, endOffset: 22 };
+    expect(await related.merge({ table: 'highlights', row: highlight })).toBe('added');
+    expect(await related.merge({ table: 'highlights', row: first })).toBe('merged');
+    expect(await related.merge({ table: 'highlights', row: second })).toBe('added');
+    expect(await related.merge({ table: 'highlights', row: first })).toBe('skipped');
+    expect(await db.query('SELECT startOffset,endOffset,markStyle FROM highlights ORDER BY id')).toEqual([
+      { startOffset: 3, endOffset: 7, markStyle: 'underline' },
+      { startOffset: 18, endOffset: 22, markStyle: 'underline' },
+    ]);
+  });
+  it('scopes local god-moment identities through the book mapping and keeps unmatched locals out', async () => {
+    const { db, related } = setup();
+    const local = row('god_moments', { id: 1, contentType: 'COMIC', bookId: 'local_9', chapterId: '5', updatedAt: 10 });
+    expect(await related.merge({ table: 'god_moments', row: local })).toBe('added');
+    // Dedupe runs on the remapped identity: the sender row (local_9/5) lands on local_90/50.
+    expect(await related.merge({ table: 'god_moments', row: { ...local, updatedAt: 9, note: '较旧' } })).toBe('skipped');
+    expect(await related.merge({ table: 'god_moments', row: { ...local, updatedAt: 11, note: '较新' } })).toBe('merged');
+    expect(await related.merge({ table: 'god_moments', row: { ...local, chapterId: '9', note: '本地整册' } })).toBe('added');
+    // No book mapping resolved -> the local record is unknown here, never kept on the sender number.
+    expect(await related.merge({ table: 'god_moments', row: { ...local, bookId: 'local_7', chapterId: '5' } })).toBe('skipped');
+    // Source-scoped ids stay byte-identical, and their numeric chapter is not a local primary key.
+    expect(await related.merge({ table: 'god_moments', row: { ...local, bookId: 'source::comic', chapterId: '5' } })).toBe('added');
+    // A non-`local_<integer>` identity is neither local nor numeric: left untouched.
+    expect(await related.merge({ table: 'god_moments', row: { ...local, bookId: 'local_abc', chapterId: '5' } })).toBe('added');
+    expect(await db.query('SELECT bookId,chapterId,note FROM god_moments ORDER BY id')).toEqual([
+      { bookId: 'local_90', chapterId: '50', note: '较新' },
+      { bookId: 'local_90', chapterId: '90', note: '本地整册' },
+      { bookId: 'source::comic', chapterId: '5', note: '' },
+      { bookId: 'local_abc', chapterId: '5', note: '' },
+    ]);
   });
   it('deduplicates renamed local reading sessions by book identity and keeps distinct online titles', async () => {
     const { db, writer, related } = setup(); await writer.insert('reading_sessions', row('reading_sessions', { id: 1, bookId: 90, bookTitle: '旧书名', startTimeMs: 1000, endTimeMs: 10000, durationSeconds: 9 }));

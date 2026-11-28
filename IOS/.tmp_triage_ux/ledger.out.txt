@@ -1,0 +1,20 @@
+﻿node : file:///C:/Users/GuanXingRen/Downloads/novel-reader%20(1)/IOS/scripts/parityLedger.mjs:484
+所在位置 行:1 字符: 129
++ ... TF8Encoding]::new($false); node scripts/parityLedger.mjs 2>&1 | Out-S ...
++                                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (file:///C:/User...yLedger.mjs:484:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+    throw new Error(
+          ^
+
+Error: DECL_ANCHORS: com/example/data/DocxParser.kt::DocxParser -> src/core/parser/docxParser.ts:432 不是代码行（原文："// impor
+tDocx"）
+    at resolveAnchor (file:///C:/Users/GuanXingRen/Downloads/novel-reader%20(1)/IOS/scripts/parityLedger.mjs:484:11)
+    at file:///C:/Users/GuanXingRen/Downloads/novel-reader%20(1)/IOS/scripts/parityLedger.mjs:823:24
+    at ModuleJob.run (node:internal/modules/esm/module_job:439:25)
+    at async node:internal/modules/esm/loader:633:26
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5)
+
+Node.js v24.16.0
+

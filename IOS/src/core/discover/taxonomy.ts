@@ -14,6 +14,19 @@ function visit(node: DiscoverCategory, parents: string[]): void {
   leaves.set(node.id, children);
 }
 for (const root of DISCOVER_CATEGORIES) visit(root, []);
+/**
+ * `raw.substringAfter('：').substringAfter(':')`（`DiscoverTaxonomy.kt:106`）：
+ * **先切第一个 `：`，再在结果里切第一个 `:`**。原来的 `Math.max(indexOf('：'), indexOf(':'))`
+ * 在「两个分隔符都存在且 `:` 在前」时切在更靠后的位置，命中的别名集与 Kotlin 不同。
+ */
+function tailAfterSeparators(raw: string): string {
+  const afterColon = (value: string, separator: string): string => {
+    const index = value.indexOf(separator);
+    return index < 0 ? value : value.slice(index + separator.length);
+  };
+  return afterColon(afterColon(raw, '：'), ':');
+}
+
 const tagKey = (value: string): string => normalizeIdentity([...value].map(foldChar).join(''));
 const index = new Map<string, Set<string>>();
 for (const category of DISCOVER_ALL_CATEGORIES) for (const alias of [...category.aliases, ...((data.extraAliases as Record<string, string[]>)[category.id] ?? [])]) {
@@ -25,7 +38,7 @@ export function classifyTags(tags: readonly string[]): Set<string> {
   const result = new Set<string>();
   for (const raw of tags) {
     if (!isStoryTag(raw)) continue;
-    const tail = raw.slice(Math.max(raw.indexOf('：'), raw.indexOf(':')) + 1);
+    const tail = tailAfterSeparators(raw);
     const tokens = [raw, ...tail.split(/[,，/、;；|]/).flatMap((tag) => /[\u3400-\u9fff]/.test(tag) ? [tag, ...tag.split(/\s+/)] : [tag])];
     for (const token of tokens) for (const id of index.get(tagKey(token)) ?? []) for (const ancestor of ancestors.get(id) ?? []) result.add(ancestor);
   }

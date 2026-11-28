@@ -1,4 +1,4 @@
-/**
+﻿/**
  * genericCoverLoader.ts —— `library/GenericCoverLoader.kt`（49 行）的移植。
  *
  * Kotlin 原文（逐条对应）：
@@ -20,7 +20,7 @@
  *                 val req = chain.request()
  *                 val cookie = JsCookieJar.cookieHeader(context, req.url.toString())
  *                 val builder = req.newBuilder()
- *                 if (cookie.isNotBlank() && req.header("Cookie").isNullOrBlank()) builder.header("Cookie", cookie)
+ *                 if (cookie.isNotBlank() && req.header("Cookie") == null) builder.header("Cookie", cookie)
  *                 if (req.header("User-Agent").isNullOrBlank()) builder.header("User-Agent", "Mozilla/5.0 (Linux; Android 13) … Chrome/108.0.5359.128 Mobile Safari/537.36")
  *                 chain.proceed(builder.build())
  *             }
@@ -105,7 +105,10 @@ export function buildGenericCoverHeaders(
   const hasHeader = (name: string): boolean =>
     Object.keys(headers).some((key) => key.toLowerCase() === name.toLowerCase());
   const cookie = params.cookie ?? '';
-  // Kotlin `if (cookie.isNotBlank() && req.header("Cookie").isNullOrBlank())`
+  // Kotlin 1.6.9 `if (cookie.isNotBlank() && req.header("Cookie") == null)`：
+  // 判据是 `== null`（头**不存在**），不是 `isNullOrBlank`（头为空串也算缺）。
+  // 差别在「请求方显式塞了一个空 Cookie 头」的情况：1.6.8 会补上，1.6.9 不补 ——
+  // 因为显式空头是调用方在说「这个请求不要 cookie」，补上去等于反悔。
   if (cookie.trim() !== '' && !hasHeader('Cookie')) {
     headers['Cookie'] = cookie;
   }

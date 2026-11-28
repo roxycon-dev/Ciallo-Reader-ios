@@ -9,7 +9,7 @@
   position: fixed;
   inset: 0;
   z-index: 90;
-  color: #ffffff;
+  color: var(--wenku-ink);   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
   font-family: var(--font-sans);
   overflow: hidden;
 }
@@ -41,25 +41,41 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-/* Kotlin L111-121 — 区域框：primary 填充 + 3dp 白描边 + 1dp primary 细线。 */
+/* Kotlin L132-134 — 区域框：primary 填充 + 3dp 白描边 + 1dp primary 细线。
+   Compose 的 `drawRoundRect(style = Stroke(3.dp))` 把描边**居中**压在边界上；
+   CSS `border` 是内描边，所以盒子向外长 1.5px 再内缩 1.5px 才能与 Kotlin 同形。 */
 .tze__zone {
   position: absolute;
+  box-sizing: border-box;
   border-style: solid;
-  border-radius: 10px; /* Kotlin L114 `CornerRadius(10f)` */
+  border-radius: 10px; /* Kotlin L132 `CornerRadius(10f)` */
   transition: background-color 220ms var(--ease-out, cubic-bezier(0, 0, 0.58, 1));
   pointer-events: none;
 }
 
-/* Kotlin L117-120 — 四角控制点：surface 底 + primary 3dp 环。 */
-.tze__knob {
+/* Kotlin L136-153 — 八个 `ZoneHandle`：边手柄是 2.5×1.25 药丸，角手柄是圆点
+   （surface 底 + primary 3dp 环 + 63% 半径的 primary 芯）。全部居中在落点，
+   落点由 `zoneHandlePoint()` 从矩形内缩 15dp 算出（DOM 侧用 px 定位）。 */
+.tze__grip {
   position: absolute;
-  width: 8px;
-  height: 8px;
-  border-style: solid;
-  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
   transform: translate(-50%, -50%);
   pointer-events: none;
   animation: tze-knob-in 430ms cubic-bezier(0.34, 1.4, 0.64, 1) both;
+}
+
+.tze__grip--edge {
+  border-radius: 7px; /* Kotlin L147 `CornerRadius(outer)`，outer = 7dp */
+}
+
+/* Kotlin L151 `drawCircle(colors.primary, outer * .63f, point)` —— 圆点内芯。 */
+.tze__grip-core {
+  width: 63%;
+  height: 63%;
+  border-radius: 999px;
 }
 
 @keyframes tze-knob-in {
@@ -162,7 +178,7 @@
   }
 }
 
-/* Kotlin L222-226 / L244-247 — 两块 acrylicPanel(surfaceAlpha .92 / .94, RadiusLg)。 */
+/* Kotlin L249 / L266 — 两块 acrylicPanel(surfaceAlpha .97, RadiusLg)。 */
 .tze__bar {
   position: absolute;
   left: var(--space-2, 8px);
@@ -172,19 +188,12 @@
   box-sizing: border-box;
   padding: 0 var(--space-3, 12px);
   border-radius: var(--radius-lg, 20px);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid color-mix(in srgb, var(--wenku-outline) 14%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline */
+  background: color-mix(in srgb, var(--wenku-panel) 97%, transparent);
   box-shadow: 0 24px 48px rgba(0, 0, 0, 0.28);
   -webkit-backdrop-filter: blur(18px) saturate(1.15);
   backdrop-filter: blur(18px) saturate(1.15);
-  color: var(--color-on-light, #18191c);
-}
-
-.tze__bar--primary {
-  background: rgba(255, 255, 255, 0.92);
-}
-
-.tze__bar--tools {
-  background: rgba(255, 255, 255, 0.94);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 
 .tze__bar--top {
@@ -193,6 +202,40 @@
 
 .tze__bar--bottom {
   bottom: calc(env(safe-area-inset-bottom, 0px) + var(--space-2, 8px));
+}
+
+/* Kotlin L245-257 —— 试读 / 全屏调整时唯一留下的浮条，停在右侧竖直居中
+   （`Alignment.CenterEnd` + `safeDrawingPadding()` + `SpaceSm`）。 */
+.tze__done {
+  position: absolute;
+  top: 50%;
+  right: calc(env(safe-area-inset-right, 0px) + var(--space-sm, 8px));
+  transform: translateY(-50%);
+  z-index: 1;
+}
+
+.tze__done-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1, 4px);
+  box-sizing: border-box;
+  padding: var(--space-compact, 6px) var(--space-2, 8px);
+  border-radius: var(--radius-lg, 20px);
+  border: 1px solid color-mix(in srgb, var(--wenku-outline) 14%, transparent);
+  /* Kotlin L249 `acrylicPanel(…, surfaceAlpha = .97f)` */
+  background: color-mix(in srgb, var(--wenku-panel) 97%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.15);
+  backdrop-filter: blur(18px) saturate(1.15);
+  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.28);
+}
+
+.tze__done-caption {
+  margin: 0;
+  font-size: 12px; /* DesignTokens.TypeCaption */
+  line-height: 16px;
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));
+  white-space: nowrap;
 }
 
 .tze__bar-row {
@@ -204,7 +247,13 @@
 
 .tze__bar-row--actions {
   flex-wrap: wrap;
-  justify-content: flex-start;
+  justify-content: center;
+  gap: var(--space-1, 4px);
+}
+
+.tze__bar-row--actions > .app-button {
+  min-width: 0;
+  padding-inline: 9px;
 }
 
 .tze__bar-titles {
@@ -218,7 +267,7 @@
   font-size: 14px; /* titleSmall */
   line-height: 20px;
   font-weight: 600;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 
 .tze__bar-subtitle {
@@ -230,12 +279,14 @@
 
 .tze__close,
 .tze__swap,
+.tze__expand,
 .tze__delete {
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 
 .tze__close svg,
 .tze__swap svg,
+.tze__expand svg,
 .tze__delete svg {
   width: 24px;
   height: 24px;
@@ -279,14 +330,14 @@
   min-width: 0;
   font-size: 16px; /* titleMedium */
   font-weight: 600;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 
 .tze__label {
   margin: 0;
   font-size: 14px; /* labelLarge */
   font-weight: 500;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 
 .tze__choices {
@@ -299,7 +350,7 @@
   margin: 0;
   font-size: 12px;
   line-height: 16px;
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 
 .tze__range-caption {
@@ -318,6 +369,14 @@
   padding-top: 2px;
 }
 
+/* Kotlin L325 `Row(horizontalArrangement = Arrangement.spacedBy(SpaceSm))` — 校准滑动 + 使用默认距离。 */
+.tze__range-buttons {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: var(--space-sm, 8px);
+  min-height: 0;
+}
+
 /* Kotlin L279 `LiquidSlider(12f..360f)` — 原生 range，透明输入叠在自绘轨道上。 */
 .tze__range-track {
   position: relative;
@@ -334,7 +393,7 @@
   height: 4px;
   transform: translateY(-50%);
   border-radius: 999px;
-  background: rgba(24, 25, 28, 0.12);
+  background: color-mix(in srgb, var(--wenku-ink) 12%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
 }
 
 .tze__range-fill {
@@ -399,7 +458,7 @@
   .tze__demo,
   .tze__flash,
   .tze__success,
-  .tze__knob {
+  .tze__grip {
     animation: none;
   }
 

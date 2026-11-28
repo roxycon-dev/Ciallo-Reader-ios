@@ -1,14 +1,19 @@
-import { TABLES } from '@core/db/schemaV14';
 import { requireTransfer } from './transferWire';
-import type { PortableEnvelope, PortableRow } from './portableFormat';
+import { JOURNAL_TABLES } from './archiveJournalRows';
+import { archiveTables, portableLocalBookId, type PortableEnvelope, type PortableRow } from './portableFormat';
 import type { SqliteExecutor } from '@platform/interfaces';
 
 export type ImportRowOutcome = 'added' | 'merged' | 'skipped';
-const definitions = new Map(TABLES.map((table) => [table.name, table]));
 export class ArchiveDatabaseRows {
   constructor(readonly database: SqliteExecutor) {}
+  /** `ArchiveRows.kt:25`/`:29` guard every statement with
+   * `require(table in journalTables)` and bind only columns that exist in the Room
+   * schema. Without the table guard the helper accepts `download_tasks` /
+   * `anilist_titles` — tables the portable format must never carry — and without the
+   * column guard a sender-supplied key could reach the `INSERT` list. */
   private columns(table: string, names: readonly string[]): void {
-    const definition = definitions.get(table); requireTransfer(definition && names.length > 0 && names.every((name) => definition.columns.some((column) => column.name === name)), '导入数据库字段无效');
+    requireTransfer(JOURNAL_TABLES.includes(table), '包含未知数据表');
+    const definition = archiveTables.get(table); requireTransfer(definition && names.length > 0 && names.every((name) => definition.columnNames.has(name)), '导入数据库字段无效');
   }
   async find(table: string, columns: readonly string[], values: (string | number | null)[]): Promise<PortableRow | null> {
     this.columns(table, columns); requireTransfer(columns.length === values.length, '导入查询参数无效');
@@ -51,15 +56,35 @@ export class RelatedArchiveRows {
     if (table === 'bookmarks' || table === 'highlights') {
       delete row.id;
       const keys = table === 'bookmarks' ? ['bookId', 'chapterIndex'] : ['bookId', 'chapterIndex', 'selectedText', 'note', 'colorHex'];
+      const position = ['startOffset', 'endOffset', 'markStyle'];
+      if (table === 'highlights' && position.some((key) => row[key] != null)) {
+        const precise = [...keys, ...position];
+        if (await this.rows.find(table, precise, precise.map((key) => row[key] ?? null))) return 'skipped';
+        const legacy = await this.rows.find(table, precise, [...keys.map((key) => row[key]!), null, null, null]);
+        if (legacy) row.id = legacy.id!;
+        await this.rows.insert(table, row, legacy !== null);
+        return legacy ? 'merged' : 'added';
+      }
       const existing = await this.rows.find(table, keys, keys.map((key) => row[key]!));
       if (!existing) { await this.rows.insert(table, row); return 'added'; }
       if (table === 'bookmarks' && (row.createdTime as number) > (existing.createdTime as number)) { row.id = existing.id!; await this.rows.insert(table, row, true); return 'merged'; }
       return 'skipped';
     }
     if (table === 'god_moments') {
-      if (/^-?\d+$/.test(row.bookId as string)) {
-        const mapped = this.books.get(Number(row.bookId)); if (mapped === undefined) return 'skipped'; row.bookId = String(mapped);
-        if (/^-?\d+$/.test(row.chapterId as string)) { const chapter = this.chapters.get(Number(row.chapterId)); if (chapter !== undefined) row.chapterId = String(chapter); }
+      const bookKey = row.bookId as string;
+      const localId = portableLocalBookId(bookKey);
+      if (localId !== null) {
+        const mapped = this.books.get(localId);
+        if (mapped === undefined) return 'skipped';
+        const prefixed = bookKey.startsWith('local_');
+        row.bookId = prefixed ? `local_${mapped}` : String(mapped);
+        // The local comic reader treats the whole volume as one entry, keyed by its book ID.
+        if (prefixed && (row.contentType as string).toLowerCase() === 'comic' && row.chapterId === String(localId)) {
+          row.chapterId = String(mapped);
+        } else if (/^-?\d+$/.test(row.chapterId as string)) {
+          const chapter = this.chapters.get(Number(row.chapterId));
+          if (chapter !== undefined) row.chapterId = String(chapter);
+        }
       }
       const existing = await this.rows.find(table, ['bookId', 'chapterId'], [row.bookId!, row.chapterId!]);
       if (existing && (row.updatedAt as number) <= (existing.updatedAt as number)) return 'skipped';

@@ -1,0 +1,64 @@
+/**
+ * wenkuVolumeFlight.css — 整卷飞行覆盖层（`WenkuVolumeFlight.kt` L145-249）的视觉层。
+ *
+ * 为什么单独一份文件
+ * ──────────────────
+ * 这三条规则原先只写在 `styles/mascot.css` 末尾，而 `mascot.css` 在 Web 构建里
+ * **没有任何 importer**（见 `docs/REACHABILITY_AUDIT.md`），所以覆盖层在产物里
+ * 拿不到 `position: fixed; inset: 0` —— `<div>` 的高度是 0，`onGloballyPositioned`
+ * 的等价物（`getBoundingClientRect`）永远测到 0×0，视口为 null，飞行一次都不启动。
+ * 组件自己 import 这份样式，覆盖层的可用性就不再依赖别处是否引用了 mascot.css。
+ * （`mascot.css` 里那几条保留原样，属于那个文件的所有者；两条规则取值一致。）
+ *
+ * 取值与 Kotlin 的对应
+ * ──────────────────
+ *   `Box(modifier.fillMaxSize())`（L197-201）      → `position: fixed; inset: 0`
+ *   与封面飞行同层级、在它之上（MainActivity L2104/L2107）
+ *                                                  → `z-index: 1101`（封面飞行 1100）
+ *   `Box` 没有 `pointerInput`，命中测试不拦截      → `pointer-events: none`
+ *   没有请求时是空盒子（零绘制成本）               → 这里**不能**写 `display: none`：
+ *                                                    隐藏后 `ResizeObserver` 测到 0×0，
+ *                                                    视口拿不到，飞行就永远不启动。
+ *   `Modifier.drawFlightVolume` 的 canvas 绘制     → `.wenku-volume-flight__svg` 铺满
+ */
+
+.wenku-volume-flight-overlay {
+  position: fixed;
+  inset: 0;
+  /* 比封面飞行（1100）高一层：整卷飞行时封面飞行不该盖住它。 */
+  z-index: 1101;
+  /* 飞行层不吃手势：书架 / 阅读器的点击必须照常穿透。 */
+  pointer-events: none;
+  /* 飞行中会出现超出视口的半本书（旋转 + 铺满缩放），不要裁掉。
+     注意只做 `layout` 隔离，**不加 `paint`** —— `contain: paint` 会把超出边框的
+     子孙裁掉，飞行末段那半本书会被切出直边。 */
+  contain: layout;
+  overflow: visible;
+}
+
+.wenku-volume-flight__svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  /* 坐标由 `viewBox` 给出（root 像素）；不要让它参与响应式缩放。 */
+  overflow: visible;
+}
+
+/*
+ * 封面位图（`plan.cover.bitmap` / `plan.spine.wrapSource` 两条 `<image>`）。
+ *
+ * 裁剪**全部**由几何负责，CSS 不参与：
+ *   · 封面面：`<image preserveAspectRatio="xMidYMid slice">` —— Android 在把位图交给
+ *     `drawBitmap` 之前已经把它 `centerCrop` 成封面比例，所以宽高比不一致时是**居中裁剪**
+ *     而不是拉伸；再叠一层 `<clipPath>`（`plan.cover.rect`）挡住 `roundToInt` 多出的 <1px。
+ *   · 书脊包裹：嵌套 `<svg viewBox={wrapSource}>` + `overflow: hidden` —— viewBox 就是
+ *     `drawBitmap` 的 `src` 竖带，落在框外的部分由嵌套 svg 自己裁掉。
+ */
+.wenku-volume-flight__cover-image {
+  -webkit-user-select: none;
+  user-select: none;
+  /* 封面经常被放大到整屏：保持浏览器默认的高质量缩放，不做 `pixelated`。 */
+  image-rendering: auto;
+  /* 拉伸/裁切由 SVG 属性决定，CSS 不得再塞 `object-fit` 之类的第二套语义。 */
+  -webkit-user-drag: none;
+}

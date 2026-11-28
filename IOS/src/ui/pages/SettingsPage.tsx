@@ -27,7 +27,14 @@ import { getPrivacyService } from '@platform/privacyRuntime';
  *   onColorThemeChange        → `setPrimaryIndex` / `setSecondaryIndex` + persist
  *   onAdultSourcesChange      → props.onAdultSourcesChange (L735)
  *   orientationLockVal / onOrientationLockChange → local state + `screen_orientation_lock`
- *   hapticsEnabledVal / onHapticsChange           → local state + `haptics_enabled`
+ *   hapticsEnabledVal / onHapticsChange           → `useAppStore` 的 `hapticsEnabled` /
+ *                                                   `setHapticsEnabled`（**不是**本页 state：
+ *                                                   Kotlin 那 14 个 `remember` 里没有它，
+ *                                                   L113-114 是 MainActivity 注入的
+ *                                                   `viewModel.hapticsEnabled` +
+ *                                                   `viewModel.updateHapticsEnabled`，
+ *                                                   同一个值还驱动 `HapticsGate.enabled` 与
+ *                                                   `LocalHapticsEnabled`）
  *   renderQualityVal / onRenderQualityChange      → local state + `render_quality`
  *   cardTweaksState            → props.sharedCardTweaks / props.onSharedCardTweaksChange
  *   godSettings / onOpenGodRanking → `<GodSettingsSection />` (already owned elsewhere)
@@ -175,11 +182,12 @@ import { getPrivacyService } from '@platform/privacyRuntime';
  *   L605 / 618 / 639 / 657 / 673 / 691 / 717 / 762 / 791 / 830 / 863 / 1024 / 1075 /
  *   1098 / 1126 / 1197 / 1273 / 1321 / 1333 / 1424 — `Icon(Icons.Filled.*)` /
  *   `Icons.Default.ChevronRight` / `Icons.AutoMirrored.Filled.ArrowBack` → the inline
- *   Material SVG paths already present in this file (`IconPalette`, `IconLock`,
- *   `IconScreenRotation`, `IconAutoAwesome`, `IconVibration`, `IconTimer`,
- *   `IconNightlight`, `IconRemoveRedEye`, `IconWifi`, `IconShield`,
- *   `IconCleaningServices`, `IconHelpCenter`, `IconStar`, `IconChevronRight`,
- *   `IconCheck`, `IconArrowBack` — the last one is new, from L337).
+ *   Material SVG paths already present in this file (`IconScreenRotation`,
+ *   `IconAutoAwesome`, `IconVibration`, `IconTimer`, `IconNightlight`,
+ *   `IconRemoveRedEye`, `IconWifi`, `IconShield`, `IconStar`, `IconArrowBack`).
+ *   导航行用的符号（`WenkuSymbol.Brightness` / `Layers` / `Discover` / `Folder` /
+ *   `Sync` / `Help`）不在这里另画：它们走共享的 `WenkuSymbol` art
+ *   （`ui/components/wenku/WenkuIcon.tsx`），与 Kotlin 的 `WenkuIcon(symbol)` 同一出口。
  *   L617    the comment recording that a `colorNames` list used to exist at the primary
  *          swatch row → kept as a comment, nothing to port.
  *   L639    `val colorNames = listOf("蓝", "紫", "绿", "粉", "橙")` — declared inside the
@@ -237,18 +245,19 @@ import { getPrivacyService } from '@platform/privacyRuntime';
  *            "/releases/latest") }.onFailure { toast("无法打开发布页，请检查浏览器。") }`
  *           → try/catch around `updateIo.openUri(`${UPDATE_REPOSITORY}/releases/latest`)`.
  *   L1398   `appUpdate::show` → `updateIo.showAppUpdateSheet()`.
- *   L1402–1403 `Text("检查正式版本，确认后下载并打开系统安装页面。")` → RESTORED.
- *   L1411   `val githubUriHandler = LocalUriHandler.current` (a second, independent read)
- *           → the same `updateIo.openUri`.
- *   L1417–1419 the star row's `clickable { runCatching { githubUriHandler.openUri(
- *            "https://github.com/roxycon-dev/Ciallo-Reader/releases") }.onFailure { … } }`
- *           → `<button>` + `updateIo.openUri(GITHUB_RELEASES_URL).catch(…)`（走
- *           `externalBrowser` 端口：iOS = `SFSafariViewController`），保留 the
- *           `/releases` suffix that the previous port was missing。
  *   L1440–1443 `if (showCacheManager) { CacheManagementScreen(onBack = …); return }`
- *           → SKIPPED. `CacheManagementScreen.kt` is explicitly out of this module's
- *           scope and `CacheManagementPage.tsx` already exists (owned by another
- *           module). The entry row and its toast stay; the screen is not mounted here.
+ *           → `setRoute('cacheManagement')`。`CacheManagementPage.tsx` 是同一个存储管理
+ *           入口的独立路由页（Kotlin 的早退 `return` 在 Web 上就是换路由）。
+ *
+ * ⚠️ 已删除的三段「凭空造出来」的文案（本轮核对 Kotlin 1.6.9 原文后确认不存在）：
+ *   · `Text("检查正式版本，确认后下载并打开系统安装页面。")` —— 旧注释声称来自
+ *     L1402-1403，但当前原文那两行是 `WenkuTextButton(str.t("更新目录"), …)`；
+ *     全仓 grep「检查正式版本」= 0 命中。
+ *   · `"狗修金，给颗 Star 好不好喵～"` / `"点这里，去 GitHub 摸摸小项目"` —— 旧注释
+ *     声称是 L1411-1419 的 star pill，但当前原文 L1412-1429 是「更新目录 / GitHub」
+ *     两个按钮；grep「狗修金」= 0 命中。
+ *   · `"轻量级本地 / 在线小说阅读器"` —— grep「轻量级本地」= 0 命中。
+ *   它们还都不在 `Strings.kt` 的 `EN` 表里，于是英文界面也永远显示中文。
  *   L1445–1451 `LibraryHelpBottomSheet(onDismissRequest, onOpenSourceManager)` →
  *           SKIPPED for the same reason (`ui/help/LibraryHelpBottomSheet.kt` is not an
  *           owned file). The stub dialog below keeps the 书源管理 action and now routes
@@ -295,6 +304,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GlassCard } from '@ui/components/GlassCard';
 import { clearVisualAsset, reloadVisualAssets, replaceVisualAsset, setWallpaperDim, setWallpaperMode, useVisualAssets } from '@ui/lib/appVisualAssets';
 import { TabScreenHeader } from '@ui/components/TabScreenHeader';
+import { SettingsNavigationCard } from '@ui/components/settings/SettingsNavigationCard';
 import { AppButton } from '@ui/components/AppButton';
 import { showToast } from '@ui/toast';
 import { useAppStore } from '@ui/state/appStore';
@@ -319,6 +329,12 @@ import {
 import { GodSettingsSection } from '@ui/components/god/GodSettingsSection';
 import { LibraryHelpBottomSheet } from '@ui/components/help/LibraryHelpBottomSheet';
 import { WenkuSectionHeader } from '@ui/components/wenku/WenkuSectionHeader';
+import {
+  DiscoverSettings,
+  type DiscoverSettingsStorePort,
+} from '@ui/components/discover/DiscoverSettings';
+import { getDiscoverRuntime } from '@platform/discoverRuntime';
+import { getLibraryRuntime } from '@core/library/libraryRuntime';
 import { ReleaseHistoryDialog } from '@ui/components/ReleaseHistoryDialog';
 import { UPDATE_REPOSITORY } from '@ui/components/source/sourceCapabilities';
 // Kotlin SettingsTabScreen.kt L1038 `StartupDiagnosticsExportButton(Modifier.fillMaxWidth())`
@@ -331,6 +347,7 @@ import {
   setRuntimeCardTweaks,
   setRuntimeRenderQuality,
 } from '@ui/components/glassAppearanceRuntime';
+import { useAppHaptics } from '@ui/components/feedback/Motion';
 import '../../styles/settings.css';
 
 /* ── Theme.kt L16–30 `BasePrimaryColors` / `BaseSecondaryColors` ──
@@ -346,12 +363,21 @@ import '../../styles/settings.css';
  */
 export const SECONDARY_COLOR_NAMES = ['蓝', '紫', '绿', '粉', '橙'] as const;
 
-/** Kotlin L1424–L1428: the GitHub release list opened by the About card's star pill. */
-const GITHUB_RELEASES_URL = 'https://github.com/roxycon-dev/Ciallo-Reader/releases';
 /** Kotlin L1392: `UPDATE_REPOSITORY + "/releases/latest"`. */
 const GITHUB_LATEST_URL = `${UPDATE_REPOSITORY}/releases/latest`;
 /** Kotlin L179: `require(total <= 4L * 1024 * 1024 * 1024) { "备份文件过大" }`. */
 const MAX_BACKUP_BYTES = 4 * 1024 * 1024 * 1024;
+
+/**
+ * `SquishyToggleSwitch.flip()` 的那一声确认（`SquishyToggle.kt:129`
+ * `haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)`）。
+ *
+ * `TextHandleMove` 在端口里的唯一映射是 `HAPTIC_TABLE.SELECTION`（8ms / amp 48，最轻一档）
+ * —— 与 `WenkuGlass.tsx:213` 的 `WENKU_TAP_HAPTIC` 同一档。**不要再换成
+ * `navigator.vibrate`**：iOS Safari / WKWebView 从不实现 Vibration API（E28/E47），
+ * 那是「永远不震」，原生侧 `@capacitor/haptics` 才会真的打到 Taptic Engine。
+ */
+const HAPTICS_TOGGLE_TICK = 'SELECTION' as const;
 
 /* ═══════════════════════════════════════════════════════════════════════════
  * Injected update-check surface (Android `GithubUpdateChecker` + `AppUpdateManager`).
@@ -572,15 +598,6 @@ function createServices(): AppServices {
 }
 
 /* ── Material icon SVGs ── */
-function IconPalette() {
-  return (
-    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <path d="M12 3C6.48 3 2 6.92 2 11.74c0 2.7 1.42 5.1 3.63 6.62.2.14.37.34.48.57l.73 1.6c.2.45.79.62 1.23.37 2.05-1.15 3.4-1.55 4.93-1.55.28 0 .55.02.82.06C16.4 18.9 19 16.4 19 12.9 19 7.4 15.52 3 12 3zm-5.5 10.5a1.5 1.5 0 110-3 1.5 1.5 0 010 3zm3-4a1.5 1.5 0 110-3 1.5 1.5 0 010 3zm4 1a1.5 1.5 0 110-3 1.5 1.5 0 010 3zm2.5 4a1.5 1.5 0 110-3 1.5 1.5 0 010 3z" />
-    </svg>
-  );
-}
-
-
 function IconScreenRotation() {
   return (
     <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -645,37 +662,6 @@ function IconShield() {
   );
 }
 
-function IconCleaningServices() {
-  return (
-    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <path d="M19.36 2.72l1.42 1.42-2.2 2.2a8.02 8.02 0 01-1.76 8.36c1.23 1.92.78 4.49-1.06 5.9-1.5 1.17-3.49 1.2-5.02.12l5.1-5.1c.26-.26.4-.61.4-.99s-.14-.73-.4-.99l-2.72-2.72c-.55-.55-1.45-.55-2 0l-2.72 2.72c-.55.55-.55 1.45 0 2l2.72 2.72c.26.26.61.4.99.4s.73-.14.99-.4l5.1-5.1c-1.08-1.53-1.05-3.52.12-5.02 1.36-1.36 3.35-2.01 5.14-1.76l2.2-2.2zM5 20h14v2H5v-2z" />
-    </svg>
-  );
-}
-
-function IconHelpCenter() {
-  return (
-    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 17h-2v-2h2v2zm2.07-7.75l-.9.92C13.45 12.9 13 13.5 13 15h-2v-.5c0-1.1.45-2.1 1.17-2.83l1.24-1.26c.37-.36.59-.86.59-1.41 0-1.1-.9-2-2-2s-2 .9-2 2H8c0-2.21 1.79-4 4-4s4 1.79 4 4c0 .88-.36 1.68-.93 2.25z" />
-    </svg>
-  );
-}
-
-function IconStar() {
-  return (
-    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21 12 17.27z" />
-    </svg>
-  );
-}
-
-function IconChevronRight() {
-  return (
-    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z" />
-    </svg>
-  );
-}
 
 /* ── Icons.AutoMirrored.Filled.ArrowBack — Kotlin L337 (contentDescription "返回") ── */
 function IconArrowBack() {
@@ -964,6 +950,23 @@ export function SettingsPage(props: SettingsPageProps = {}) {
      只有重新渲染才会重新求值。 */
   const appLanguage = useAppStore((s) => s.appLanguage);
   const setAppLanguagePreference = useAppStore((s) => s.setAppLanguagePreference);
+  /* ── 触控反馈总开关 ──
+     Kotlin `SettingsTabScreen.kt:113-114` 的 `hapticsEnabledVal` / `onHapticsChange`
+     由 `MainActivity.kt:1192-1193` 注入 **`viewModel.hapticsEnabled`**
+     （`collectAsStateWithLifecycle()`）+ `viewModel.updateHapticsEnabled(it)` ——
+     不是页面自己的 `remember { mutableStateOf }`（对比同一段里其余 14 个字段确实是
+     `remember`）。这里必须照抄：读 store（= App 根 `MotionProvider` 的同一个值）、
+     写 store，否则设置页会持有一份**只在本页有效**的副本，消费方的闸门永远不跟着变。 */
+  const hapticsEnabled = useAppStore((s) => s.hapticsEnabled);
+  const setHapticsEnabledPreference = useAppStore((s) => s.setHapticsEnabled);
+  /* Kotlin `MainViewModel.kt:411-413 updateScreenOrientationLock` 的等价入口 ——
+     store 是 `App.tsx` 里 `DisposableEffect(orientationLock)` 的唯一数据源。 */
+  const setScreenOrientationLockPreference = useAppStore((s) => s.setScreenOrientationLock);
+  /* 同理：`SplashPage.tsx:87` 读 store 的 `splashPureMode`；只写库的话本次会话不生效。 */
+  const setSplashPureModePreference = useAppStore((s) => s.setSplashPureMode);
+  /* Kotlin `SquishyToggle.kt` L… `val haptics = LocalHapticFeedback.current` ——
+     组合期取一次，本页其余按钮（Kotlin 侧也都不发震）不参与。 */
+  const haptics = useAppHaptics();
 
   const [backupBusy, setBackupBusy] = useState(false);
   const servicesRef = useRef<AppServices | null>(null);
@@ -976,13 +979,33 @@ export function SettingsPage(props: SettingsPageProps = {}) {
   const [splashPureMode, setSplashPureMode] = useState(false);
   const [orientationLock, setOrientationLock] = useState(0);
   const [renderQuality, setRenderQuality] = useState(2);
-  const [hapticsEnabled, setHapticsEnabled] = useState(true);
+  /* `hapticsEnabled` 不在这里 —— Kotlin 那 14 个 `remember` 字段里**不含**它，
+     见上方 `useAppStore` 订阅（`SettingsTabScreen.kt:113` 是注入参数）。 */
   const [restReminderMinutes, setRestReminderMinutes] = useState(30);
   const [autoNightMode, setAutoNightMode] = useState(false);
   const [blueLightFilter, setBlueLightFilter] = useState(false);
   const [blueLightAlpha, setBlueLightAlpha] = useState(0.15);
   const [preloadWifiOnly, setPreloadWifiOnly] = useState(false);
   const [showCustomMinutes, setShowCustomMinutes] = useState(false);
+  /**
+   * Kotlin `SettingsTabScreen.kt:336` `onClick = { showDiscoverSettings = true }`
+   * —— 打开 `discover/DiscoverSettings.kt` 的面板。这里存 `DiscoverStore` 本身
+   * （由 `@platform/discoverRuntime` 单点装配，与 DiscoverPage 共用同一份偏好与缓存），
+   * 而不是另建一个 store，否则设置页的选择不会反映到发现页。
+   */
+  const [discoverSettingsStore, setDiscoverSettingsStore] = useState<DiscoverSettingsStorePort | null>(null);
+  const openDiscoverSettings = useCallback((): void => {
+    const runtime = getLibraryRuntime();
+    if (!runtime?.sourceManager) {
+      showToast('书源尚未就绪，请稍后再试');
+      return;
+    }
+    void getDiscoverRuntime(runtime.sourceManager, 'COMIC')
+      .then((controller) => setDiscoverSettingsStore(controller.store as DiscoverSettingsStorePort))
+      .catch((error: unknown) => {
+        showToast(error instanceof Error ? error.message : '无法打开发现设置');
+      });
+  }, []);
   const [showPinSetup, setShowPinSetup] = useState(false);
   const [showManageVerify, setShowManageVerify] = useState(false);
   const [showManageWindow, setShowManageWindow] = useState(false);
@@ -1102,7 +1125,6 @@ export function SettingsPage(props: SettingsPageProps = {}) {
           splashPure,
           orientation,
           quality,
-          haptics,
           restMinutes,
           night,
           blueFilter,
@@ -1125,7 +1147,6 @@ export function SettingsPage(props: SettingsPageProps = {}) {
           settings.getBoolean('splash_pure_mode', false),
           settings.getInt('screen_orientation_lock', 0),
           settings.getInt('render_quality', 2),
-          settings.getBoolean('haptics_enabled', true),
           settings.getInt('rest_reminder_minutes', 30),
           settings.getBoolean('auto_night_mode', false),
           settings.getBoolean('blue_light_filter', false),
@@ -1145,11 +1166,16 @@ export function SettingsPage(props: SettingsPageProps = {}) {
         if (cancelled) return;
         useAppStore.setState({ primaryIndex: primary, secondaryIndex: secondary, pageTurnMode: turn });
         setSplashPureMode(splashPure);
+        // store 是 `SplashPage.tsx:87` 的读取源；首帧前必须与落库值一致，
+        // 否则「冷启动先进设置页看一眼」会把内存里的 false 留在 store 里。
+        setSplashPureModePreference(splashPure);
         setOrientationLock(orientation);
         const loadedQuality = Math.max(-1, Math.min(3, quality));
         setRenderQuality(loadedQuality);
         setRuntimeRenderQuality(loadedQuality);
-        setHapticsEnabled(haptics);
+        // `haptics_enabled` 的装载不在这里：它是 App 级 state（`appStore.hapticsEnabled`），
+        // 由 `bootstrapLibrary()` 在首帧前水合（Kotlin `MainViewModel.kt:876`）。
+        // 本页再读一次只会产生第二份副本（旧实现正是这么退化成「只在本页有效」的）。
         setRestReminderMinutes(restMinutes);
         setAutoNightMode(night);
         setBlueLightFilter(blueFilter);
@@ -1175,7 +1201,7 @@ export function SettingsPage(props: SettingsPageProps = {}) {
     return () => {
       cancelled = true;
     };
-  }, [getServices]);
+  }, [getServices, setSplashPureModePreference]);
 
   const handleExport = useCallback(async () => {
     if (backupBusy) return;
@@ -1478,7 +1504,7 @@ export function SettingsPage(props: SettingsPageProps = {}) {
 
 
   return (
-    <div className="page settings-page">
+    <div className={props.onBack ? 'page settings-page settings-page--standalone' : 'page settings-page'}>
       {/* ── Kotlin L331–343: `settingsLeading`, shown only when `onBack != null` ── */}
       <TabScreenHeader
         title={tr('设置')}
@@ -1507,6 +1533,54 @@ export function SettingsPage(props: SettingsPageProps = {}) {
             : undefined
         }
       >
+        {/* ── Section: 外观与主题 ── */}
+        {/* Kotlin `SettingsTabScreen.kt:310` `WenkuSectionHeader("01","APPEARANCE",…)` */}
+        <WenkuSectionHeader
+          index="01"
+          latin="APPEARANCE"
+          title={tr('外观与主题')}
+        />
+        {/* Android 1.6.4 SettingsTabScreen L310-328: two entry rows open standalone pages.
+            Kotlin 用的是共享的 `SettingsNavigationCard`（L1237，`WenkuSymbol.Brightness` /
+            `WenkuSymbol.Layers`），不是另画一套 entry row —— 圆角 16 / 内边距 16 / 图标 24 /
+            间距 12 / 标题 15sp SemiBold / 副标题 bodySmall / 箭头 18dp@.6 全部由该组件给出。 */}
+        <SettingsNavigationCard
+          title={tr('主题配色方案')}
+          symbol="Brightness"
+          subtitle={tr('预览和调整主色调与强调色')}
+          onClick={() => setRoute('themePalette')}
+        />
+        <SettingsNavigationCard
+          title={tr('自定义卡片参数')}
+          symbol="Layers"
+          subtitle={tr('调整玻璃、圆角与按压反馈')}
+          onClick={() => setRoute('cardAppearance')}
+        />
+        {/* ── Section: 书库与发现 ── */}
+        {/* Kotlin `SettingsTabScreen.kt:330-339`：
+            `item(key = "discover_settings") { SettingsSection(str.t("书库与发现")) { SettingsNavigationCard(
+                title = str.t("发现设置"), symbol = WenkuSymbol.Discover,
+                subtitle = str.t("浏览布局、推荐偏好与屏蔽管理"),
+                onClick = { showDiscoverSettings = true }) } }`
+            —— 这一节此前在 iOS 侧**整节缺失**（设置页直接跳到开屏海报），
+            与 Android 的分节清单对不上。 */}
+        <SettingsSectionHeader text={tr('书库与发现')} />
+        <SettingsNavigationCard
+          title={tr('发现设置')}
+          symbol="Discover"
+          subtitle={tr('浏览布局、推荐偏好与屏蔽管理')}
+          onClick={openDiscoverSettings}
+        />
+        {/* Kotlin `SettingsTabScreen.kt:330-339` `showDiscoverSettings = true` 打开的面板 ——
+            用已移植的 `discover/DiscoverSettings.kt`（`@ui/components/discover/DiscoverSettings`），
+            不是 DiscoverPage 里的简化内联版。store 与发现页共用（同一份偏好 / 屏蔽 / 缓存）。 */}
+        {discoverSettingsStore !== null ? (
+          <DiscoverSettings
+            store={discoverSettingsStore}
+            onDismissRequest={() => setDiscoverSettingsStore(null)}
+            partition="COMIC"
+          />
+        ) : null}
         {/* ── Section 1: Splash Poster (开屏海报设置) ── */}
         <SettingsSectionHeader text={tr('开屏海报设置')} />
         <GlassCard>
@@ -1548,6 +1622,14 @@ export function SettingsPage(props: SettingsPageProps = {}) {
               checked={splashPureMode}
               onCheckedChange={(next) => {
                 setSplashPureMode(next);
+                /*
+                 * Kotlin `SettingsTabScreen.kt:159/410-414` 只写 `prefs.splashPureMode`，
+                 * 消费方 `SplashScreen.kt:64 val isPureMode = prefs.splashPureMode` 直接读
+                 * **同一份** SharedPreferences（同步）。Web 侧 `SplashPage.tsx:87` 读的是
+                 * `useAppStore(s => s.splashPureMode)`，所以只写库 = 本次会话不生效。
+                 * 这里同步写 store（与触控反馈/方向锁两个开关同一路数）。
+                 */
+                setSplashPureModePreference(next);
                 void persist((settings) => settings.setBoolean('splash_pure_mode', next));
               }}
               ariaLabel={tr('纯净模式')}
@@ -1628,42 +1710,6 @@ export function SettingsPage(props: SettingsPageProps = {}) {
           ) : null}
         </GlassCard>
 
-        {/* ── Section: 外观与主题 ── */}
-        {/* Kotlin `SettingsTabScreen.kt:310` `WenkuSectionHeader("01","APPEARANCE",…)` */}
-        <WenkuSectionHeader
-          index="01"
-          latin="APPEARANCE"
-          title={tr('外观与主题')}
-        />
-        {/* Android 1.6.4 SettingsTabScreen L310-328: two entry rows open standalone pages. */}
-        <GlassCard>
-          <button
-            type="button"
-            className="settings-entry-row"
-            onClick={() => setRoute('themePalette')}
-          >
-            <span className="settings-card-icon"><IconPalette /></span>
-            <span className="settings-entry-row__text">
-              <span className="settings-card-title-row__label">{tr('主题配色方案')}</span>
-              <span className="settings-entry-row__subtitle">{tr('预览和调整主色调与强调色')}</span>
-            </span>
-            <span className="settings-chevron"><IconChevronRight /></span>
-          </button>
-        </GlassCard>
-        <GlassCard>
-          <button
-            type="button"
-            className="settings-entry-row"
-            onClick={() => setRoute('cardAppearance')}
-          >
-            <span className="settings-card-icon"><IconAutoAwesome /></span>
-            <span className="settings-entry-row__text">
-              <span className="settings-card-title-row__label">{tr('自定义卡片参数')}</span>
-              <span className="settings-entry-row__subtitle">{tr('调整玻璃、圆角与按压反馈')}</span>
-            </span>
-            <span className="settings-chevron"><IconChevronRight /></span>
-          </button>
-        </GlassCard>
         {/* ── Section: 屏幕方向 ── */}
         <SettingsSectionHeader text={tr('屏幕方向')} />
         <GlassCard>
@@ -1684,7 +1730,19 @@ export function SettingsPage(props: SettingsPageProps = {}) {
             selected={orientationLock}
             onSelect={(next) => {
               setOrientationLock(next);
-              void persist((settings) => settings.setInt('screen_orientation_lock', next));
+              /*
+               * Kotlin（`SettingsTabScreen.kt:111-112` + `MainActivity.kt:1191`）：
+               *   `orientationLockVal = prefs.screenOrientationLock`
+               *   `onOrientationLockChange = { viewModel.updateScreenOrientationLock(it) }`
+               * 而 `MainViewModel.kt:411-413` 的 update 是 `prefs.set…` + **回写 state**，
+               * `MainActivity.kt:398` 的 `DisposableEffect(orientationLock)` 观察的正是那个 state
+               * —— 所以屏幕方向**当场就转**。
+               *
+               * 旧实现只写本地 state + 落库，store 从不动；而 `App.tsx:493` 的唯一消费方读的是
+               * `useAppStore(s => s.screenOrientationLock)`。于是设置页里点「锁定横屏」毫无反应，
+               * 要等下一次冷启动 `bootstrapLibrary()` 读库才生效 —— 「看起来能点、实际不生效」。
+               */
+              void setScreenOrientationLockPreference(next);
             }}
           />
         </GlassCard>
@@ -1696,8 +1754,15 @@ export function SettingsPage(props: SettingsPageProps = {}) {
             <span className="settings-card-icon">
               <IconAutoAwesome />
             </span>
-            <span className="settings-card-title-row__label settings-card-title-row__label--semibold">
-              {tr('渲染画质')}</span>
+            <div style={{ minWidth: 0 }}>
+              <div className="settings-card-title-row__label settings-card-title-row__label--semibold">
+                {tr('渲染画质')}</div>
+              {/* Kotlin L604-608 `Column { Text(str.t("渲染画质"), SemiBold); Text(tr("极致在实时玻璃上增加边缘折射"),
+                  style = bodySmall, color = onSurfaceVariant) }` —— 这行说明此前整段缺失。 */}
+              <div style={{ fontSize: 11, color: 'var(--color-medium-gray)' }}>
+                {tr('极致在实时玻璃上增加边缘折射')}
+              </div>
+            </div>
           </div>
           <div className="settings-spacer-10" />
           <SettingsSegmentedPillSelector
@@ -1736,11 +1801,35 @@ export function SettingsPage(props: SettingsPageProps = {}) {
             <AppSwitch
               checked={hapticsEnabled}
               onCheckedChange={(next) => {
-                setHapticsEnabled(next);
-                void persist((settings) => settings.setBoolean('haptics_enabled', next));
-                if (next && typeof navigator !== 'undefined' && navigator.vibrate) {
-                  navigator.vibrate(12);
-                }
+                /*
+                 * Kotlin 权威链（两处，缺一不可）：
+                 *  ① `SettingsTabScreen.kt:113-114` `hapticsEnabledVal` / `onHapticsChange`
+                 *     ← `MainActivity.kt:1193 onHapticsChange = { viewModel.updateHapticsEnabled(it) }`
+                 *     ← `MainViewModel.kt:420-423 prefs.hapticsEnabled = enabled; _hapticsEnabled.value = enabled`
+                 *     → 写 store（= `App` 根 `MotionProvider.hapticsEnabled` + `HapticsGate.enabled`），
+                 *       整棵树的下一次渲染就换闸门。
+                 *  ② `SquishyToggleSwitch.flip()`（`SquishyToggle.kt:125-131`）在
+                 *     `onCheckedChange?.invoke(nv)` **之后**紧接一句
+                 *     `haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)`
+                 *     —— 开关自己的那一声确认，**一次翻转一次**，不是每帧。
+                 *
+                 * 为什么是一次而不是两次、为什么走 `useAppHaptics()`：`haptics` 在
+                 * Kotlin 里是 `val haptics = LocalHapticFeedback.current`（`SquishyToggle.kt`
+                 * 组合期取值），而 `MainActivity.kt:456-458` 在 `hapticsEnabled == false` 时
+                 * 提供的是 `MutingHapticFeedback` —— 于是这句话用的是**翻转前**的组合值：
+                 * 关掉时仍会响一声（此刻还是真实现），打开时静音（此刻还是空实现）。
+                 * 本端口用同一个旧值语义：`haptics` 由当前渲染的 `MotionContext.hapticsEnabled`
+                 * 记忆化（`AppHaptics` 内部先看 `HapticsGate.enabled`、再看 `enabled()`），
+                 * 而 store 更新要等本次提交后的 `useEffect` 才落到 `HapticsGate`，
+                 * 所以这里**照抄一次无条件调用**即可，不必也不该自己判 `next`。
+                 *
+                 * `TextHandleMove` → `HAPTIC_TABLE.SELECTION`（8ms / amplitude 48，最轻一档；
+                 * 与 `WenkuGlass.tsx:213` 同一映射）。旧实现在这里直调 `navigator.vibrate(12)`：
+                 * iOS Safari/WKWebView 从不实现 Vibration API（E28/E47），等于**永远不震**；
+                 * 且它挂在 `if (next)` 上，方向也与 Kotlin 相反。
+                 */
+                void setHapticsEnabledPreference(next);
+                haptics.perform(HAPTICS_TOGGLE_TICK);
               }}
               ariaLabel={tr('触控反馈')}
             />
@@ -1961,46 +2050,50 @@ export function SettingsPage(props: SettingsPageProps = {}) {
           </div>
         </GlassCard>
 
-        {/* ── Section: 存储管理 ── */}
+        {/* ── Section: 存储管理（Kotlin `SettingsTabScreen.kt:939-950`）──
+            ```
+            SettingsNavigationCard(
+                title = str.t("缓存管理"),
+                subtitle = str.t("查看存储占用与离线文件"),
+                symbol = WenkuSymbol.Folder,
+                onClick = open
+            )
+            ```
+            —— 副标题是 Kotlin 原文的 `查看存储占用与离线文件`（词表里有对应英文
+            `Storage use and offline files`）；此前 iOS 写的是自造的
+            `查看应用占用，清理缓存与离线数据`（词表里没有，英文界面永远是中文），
+            图标也换成了 `CleaningServices` 而不是 Kotlin 的 `WenkuSymbol.Folder`。 */}
         <SettingsSectionHeader text={tr('存储管理')} />
-        {/* Kotlin L1260–1283 + L1440–1443 — `GlassCard(clickableWithFeedback {
-           showCacheManager = true })` then `if (showCacheManager) {
-           CacheManagementScreen(onBack = { showCacheManager = false }); return }`.
-           FIXED: the port used to pop a placeholder dialog ("完整缓存管理页面…
-           将在后续移植中接入。"). `CacheManagementPage` and the `cacheManagement`
-           route now both exist, so the row navigates there — the same "replace this
-           screen" semantics Kotlin gets from the early `return`. The placeholder
-           dialog and its invented string are gone. */}
-        <GlassCard
-          padding={0}
-          onClick={() => {
-            setRoute('cacheManagement');
-          }}
-        >
-          <button
-            type="button"
-            className="settings-nav-row"
-            onClick={() => {
-              setRoute('cacheManagement');
-            }}
-          >
-            <span className="settings-nav-row__left">
-              <span className="settings-card-icon">
-                <IconCleaningServices />
-              </span>
-              <span>
-                <span className="settings-nav-row__title settings-nav-row__title--15">
-                  {tr('缓存管理')}</span>
-                <span className="settings-nav-row__desc settings-nav-row__desc--12">
-                  查看应用占用，清理缓存与离线数据
-                </span>
-              </span>
-            </span>
-            <span className="settings-chevron">
-              <IconChevronRight />
-            </span>
-          </button>
-        </GlassCard>
+        <SettingsNavigationCard
+          title={tr('缓存管理')}
+          symbol="Folder"
+          subtitle={tr('查看存储占用与离线文件')}
+          onClick={() => setRoute('cacheManagement')}
+        />
+
+        {/* ── Section: 数据管理（Kotlin `SettingsTabScreen.kt:952-960`）──
+            ```
+            item(key = "user_backup") {
+                SettingsSection(str.t("数据管理")) {
+                    SettingsNavigationCard(
+                        str.t("设备互传与备份"), WenkuSymbol.Sync,
+                        modifier = Modifier.testTag("device_transfer_entry"),
+                        onClick = { com.example.transfer.TransferManager.get(context).show() }
+                    )
+                }
+            }
+            ```
+            —— 这一节此前在 iOS 侧**整节缺失**（只有「数据备份」，没有「数据管理」）。
+            Android 里是两节：「数据管理」= 一行导航入口（跳到设备互传），
+            「数据备份」在 iOS 侧承担导出/恢复卡片。这里**新增**导航节，
+            既有的「数据备份」卡片保持不动（它的内容属于设备互传页）。 */}
+        <SettingsSectionHeader text={tr('数据管理')} />
+        <SettingsNavigationCard
+          title={tr('设备互传与备份')}
+          symbol="Sync"
+          testId="device_transfer_entry"
+          onClick={() => setRoute('deviceTransfer')}
+        />
 
         {/* ── Section: 数据备份 ── */}
         <SettingsSectionHeader text="数据备份" />
@@ -2107,46 +2200,24 @@ export function SettingsPage(props: SettingsPageProps = {}) {
         {/* Kotlin L1306–1339 + L1445–1451 — `GlassCard(testTag("library_help_entry_card"),
            clickableWithFeedback { showHelpBottomSheet = true })` then
            `if (showHelpBottomSheet) LibraryHelpBottomSheet(onDismissRequest = …,
-           onOpenSourceManager = { onOpenSourceManager?.invoke() })`.
-           FIXED: the port used to pop a placeholder dialog; the real
-           `LibraryHelpBottomSheet` is a completed port, so it is mounted here with the
-           same two callbacks. */}
-        <GlassCard
-          padding={0}
+           onOpenSourceManager = { onOpenSourceManager?.invoke() })`. */}
+        <SettingsNavigationCard
+          title={tr('书库使用手册')}
+          symbol="Help"
+          testId="library_help_entry_card"
           onClick={() => {
             setShowHelpBottomSheet(true);
           }}
-        >
-          <button
-            type="button"
-            className="settings-nav-row"
-            data-testid="library_help_entry_card"
-            // Kotlin L1332-1336 `Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight,
-            // contentDescription = "打开帮助")` —— Compose 的 contentDescription
-            // 对应 Web 的 aria-label（E85）。
-            aria-label="打开帮助"
-            onClick={() => {
-              setShowHelpBottomSheet(true);
-            }}
-          >
-            <span className="settings-nav-row__left">
-              {/* Kotlin L1320-1324 `Icon(Icons.Filled.HelpCenter,
-                  contentDescription = "书库帮助中心", tint = MintPrimary)`（E85） */}
-              <span className="settings-card-icon" aria-label="书库帮助中心" role="img">
-                <IconHelpCenter />
-              </span>
-              <span>
-                <span className="settings-nav-row__title">{tr('书库使用手册')}</span>
-                <span className="settings-nav-row__desc">书源说明、下载管理与常见问题</span>
-              </span>
-            </span>
-            <span className="settings-chevron">
-              <IconChevronRight />
-            </span>
-          </button>
-        </GlassCard>
+        />
 
-        {/* ── Kotlin L1341–1435: Section 8 — About + 检查更新 ── */}
+        {/* ── Kotlin `SettingsTabScreen.kt:973-975` Section 8 — About ──
+            `item(key = "settings-关于", span = { GridItemSpan(maxLineSpan) }) {
+                SettingsSection(str.t("关于")) { GlassCard(…testTag("software-info")) { … } } }`
+            —— 卡片本体（Ciallo Reader / 版本 / 检查更新 / GitHub 发布页 / Star）早已移植在下面，
+            但**节标题一直没渲染**，所以 Android 的「关于」这一节在 iOS 上整体不可见。
+            这一行就是补上那个缺失的分节头。 */}
+        <SettingsSectionHeader text={tr('关于')} />
+        {/* Kotlin L1341–1435: Section 8 — About + 检查更新 */}
         <GlassCard>
           <div className="settings-about">
             {/* Kotlin L1351–1356 */}
@@ -2203,14 +2274,41 @@ export function SettingsPage(props: SettingsPageProps = {}) {
               </button>
             ) : null}
 
-            {/* Android 1.6.4 SettingsTabScreen L1041 `更新目录` */}
-            <button
-              type="button"
-              className="settings-about__textbtn"
-              onClick={() => setShowReleaseHistory(true)}
-            >
-              {tr('更新目录')}
-            </button>
+            {/* Android 1.6.4 SettingsTabScreen L1040-1048：
+                ```
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    WenkuTextButton(str.t("更新目录"), onClick = { showReleaseHistory = true },
+                        modifier = Modifier.weight(1f), compact = true, wenkuSymbol = WenkuSymbol.Document)
+                    WenkuTextButton("GitHub", onClick = {
+                        runCatching { uriHandler.openUri(UPDATE_REPOSITORY) }
+                            .onFailure { AppToast.makeText(context, tr("无法打开 GitHub"), …).show() }
+                    }, modifier = Modifier.weight(1f), compact = true, wenkuSymbol = WenkuSymbol.External)
+                }
+                ```
+                —— 「更新目录」与「GitHub」是**并排的两个等宽按钮**（此前 iOS 只渲染了前者，
+                GitHub 那个连 `tr("无法打开 GitHub")` 的失败提示一起缺失）。 */}
+            <div style={{ display: 'flex', gap: 12 }}>
+              <button
+                type="button"
+                className="settings-about__textbtn"
+                style={{ flex: 1 }}
+                onClick={() => setShowReleaseHistory(true)}
+              >
+                {tr('更新目录')}
+              </button>
+              <button
+                type="button"
+                className="settings-about__textbtn"
+                style={{ flex: 1 }}
+                onClick={() => {
+                  void updateIo.openUri(updateIo.projectUrl ?? UPDATE_REPOSITORY).catch(() => {
+                    showToast(tr('无法打开 GitHub'));
+                  });
+                }}
+              >
+                GitHub
+              </button>
+            </div>
 
             {/* Kotlin L1397–1401 */}
             {appUpdateState.release !== null ? (
@@ -2237,31 +2335,6 @@ export function SettingsPage(props: SettingsPageProps = {}) {
             <div className="settings-spacer-12" />
             <StartupDiagnosticsExportButton ports={diagnosticsPorts} />
             <div className="settings-spacer-12" />
-
-            {/* Kotlin L1402–1403 */}
-            <p className="settings-about__hint-strong">{updateIo.updateHint ?? '检查正式版本，确认后下载并打开系统安装页面。'}</p>
-            {/* Kotlin L1404–1409: Spacer(2.dp) before the tagline */}
-            <div className="settings-spacer-2" />
-            <p className="settings-about__tagline">轻量级本地 / 在线小说阅读器</p>
-            <div className="settings-spacer-14" />
-
-            {/* Kotlin L1412–1429: the Surface(50) star pill — the URL keeps the
-                `/releases` suffix the previous port was missing. */}
-            <button
-              type="button"
-              className="settings-about__star"
-              onClick={() => {
-                // Kotlin L1417-1419 `runCatching { githubUriHandler.openUri(...) }.onFailure { … }`
-                void updateIo.openUri(updateIo.projectUrl ?? GITHUB_RELEASES_URL).catch(() => {
-                  showToast('暂时打不开 GitHub，稍后再来喵～');
-                });
-              }}
-            >
-              <IconStar />
-              狗修金，给颗 Star 好不好喵～
-            </button>
-            {/* Kotlin L1430–1432: Spacer(5.dp) before the hint */}
-            <p className="settings-about__hint">点这里，去 GitHub 摸摸小项目 ฅ^•ﻌ•^ฅ</p>
           </div>
         </GlassCard>
 
@@ -2483,7 +2556,9 @@ export function SettingsPage(props: SettingsPageProps = {}) {
             void (async () => {
               const { getBookRepository } = await import('@ui/state/appStore');
               const repository = getBookRepository(); if (!repository) throw new Error('分类尚未准备好，请重试');
-              await repository.setCategoryProtectedFlag(id, protectedFlag);
+              // 先持久化；成功后 PrivacyService 只作废这一条分类授权（Android
+              // MainViewModel L1246-1254），让页面/搜索读到的 reacted 快照立即同步。
+              await getPrivacyService().setCategoryProtected(id, () => repository.setCategoryProtectedFlag(id, protectedFlag));
               useAppStore.setState((state) => ({
               categories: state.categories.map((category) =>
                 category.id === id ? { ...category, isProtected: protectedFlag } : category,

@@ -42,8 +42,10 @@
  *   294    `PaddingValues(horizontal = 24.dp,
  *            vertical = if (compact) 14.dp else 24.dp)`
  *                                                 → `PinOverlayMetrics.cardPaddingX/Y`
- *   308-314 标题 `when(currentMode)`              → `PIN_ENTRY_TITLE`
- *   320-324 副标题 `when(currentMode)`            → `PIN_ENTRY_SUBTITLE`
+ *   L166-172 标题 `when(currentMode)`（pinned 快照行号）
+ *                                                 → `PIN_ENTRY_TITLE`
+ *   L174   副标题（**不分模式**，单个字面量）      → `PIN_ENTRY_SUBTITLE` /
+ *                                                 `pinEntrySubtitle()`
  *   329/332/340 `Spacer(10|18 / 3|6 / 3|6)`      → `PinOverlayMetrics.gapBeforeDots /
  *                                                 gapAfterDots / gapBeforeKeys`
  *   333    `Box(Modifier.height(16.dp))`（错误占位）→ `PinOverlayMetrics.errorSlotHeight`
@@ -56,14 +58,14 @@
  *                                                 → `PinOverlayMetrics.labelFontSize /
  *                                                   iconSize`
  *   386-388「进入前提：隐私模式已开启且已验证 PIN」→ `privacyManageEntryAllowed()`
- *   463    说明文案                           → `PRIVACY_MANAGE_LEAD`
+ *   L315    说明文案                           → `PRIVACY_MANAGE_LEAD`
  *   446/451 「隐私模式」/「完成」               → `PRIVACY_MANAGE_TITLE` /
  *                                                 `PRIVACY_MANAGE_DONE`
- *   490-499 无痕浏览开关行（含 L495/496 文案分支）→ `PRIVACY_MANAGE_INCOGNITO_*` +
+ *   L318    无痕浏览开关行（副标题是**常量**）   → `PRIVACY_MANAGE_INCOGNITO_*` +
  *                                                 `incognitoHintText()`
- *   528-538「我喜欢的」开关行（含 L534/535 分支）→ `PRIVACY_MANAGE_FAVORITES_*` +
+ *   L320    「我喜欢的」开关行（副标题是**常量**）→ `PRIVACY_MANAGE_FAVORITES_*` +
  *                                                 `favoritesHintText()`
- *   555-587 分类行（Lock/LockOpen + L577 提示）  → `categoryRowHintVisible()` /
+ *   L331    分类行提示（仅在 isProtected 时渲染）→ `categoryRowHintVisible()` /
  *                                                 `PRIVACY_MANAGE_CATEGORY_HINT`
  *   583-586 `AppSwitch(onCheckedChange = { onToggleProtected(cat, it) })`
  *                                                 → `applyCategoryProtectionToggle()`
@@ -455,17 +457,26 @@ export const PIN_ENTRY_TITLE: Readonly<Record<PinEntryMode, string>> = {
   CHANGE_NEW: '输入新密码',
 };
 
-/** Kotlin L321-322：SETUP / CONFIRM 共用的副标题。 */
-export const PIN_ENTRY_SUBTITLE_SETUP = '6 位数字 · 开启后受保护分类需要密码查看';
+/**
+ * Kotlin L174 —— 副标题**只有一个常量，没有 `when(currentMode)`**：
+ *
+ * ```kotlin
+ * Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+ * Text(tr("6 位数字密码"), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+ * ```
+ *
+ * 标题（L166-172）按模式分支，紧跟在它下面的副标题不分模式。
+ */
+export const PIN_ENTRY_SUBTITLE = '6 位数字密码';
 
-/** Kotlin L323：其余模式共用的副标题。 */
-export const PIN_ENTRY_SUBTITLE_VERIFY = '6 位数字密码';
-
-/** Kotlin L320-324 的副标题 `when(currentMode)`。 */
-export function pinEntrySubtitle(mode: PinEntryMode): string {
-  return mode === 'SETUP' || mode === 'CONFIRM'
-    ? PIN_ENTRY_SUBTITLE_SETUP
-    : PIN_ENTRY_SUBTITLE_VERIFY;
+/**
+ * Kotlin L174 的副标题 —— 五个 `PinEntryMode` 共用同一句。
+ *
+ * `mode` 只为调用点兼容而保留（旧版本把它当成分模式副标题的选择器，
+ * 那是一句 Kotlin 里不存在的文案）；Kotlin 侧没有这个参数的分支。
+ */
+export function pinEntrySubtitle(_mode: PinEntryMode): string {
+  return PIN_ENTRY_SUBTITLE;
 }
 
 /** Kotlin L229：改密码二次确认不一致。 */
@@ -663,38 +674,59 @@ export function settlePinFlow(state: PinFlowState, maxSteps = 8): PinFlowState {
 export const PRIVACY_MANAGE_TITLE = '隐私模式';
 /** Kotlin L451 右上角动作。 */
 export const PRIVACY_MANAGE_DONE = '完成';
-/** Kotlin L463 顶部说明。 */
-export const PRIVACY_MANAGE_LEAD = '开启密码保护的分类需要验证密码查看，其中的阅读不计入统计。';
+/** Kotlin L315 `Text(tr("密码保护与无痕阅读"))` —— 管理窗口顶部说明。 */
+export const PRIVACY_MANAGE_LEAD = '密码保护与无痕阅读';
 /** Kotlin L490 无痕浏览开关标题。 */
 export const PRIVACY_MANAGE_INCOGNITO_LABEL = '无痕浏览';
-/** Kotlin L495 无痕浏览「开」文案。 */
-export const PRIVACY_MANAGE_INCOGNITO_HINT_ON = '已开启 · 全部阅读不计入统计';
-/** Kotlin L496 无痕浏览「关」文案。 */
-export const PRIVACY_MANAGE_INCOGNITO_HINT_OFF = '开启后在线等全部阅读不计入统计';
+/**
+ * Kotlin L318 —— 无痕浏览副标题。Kotlin 传的是**一个常量字面量**：
+ *
+ * ```kotlin
+ * PrivacySwitchRow(com.example.i18n.tr("无痕浏览"), com.example.i18n.tr("所有阅读不计入统计，阅读进度继续保存"),
+ *     WenkuSymbol.EyeOff, incognitoBrowsingEnabled, onToggleIncognito)
+ * ```
+ *
+ * 没有 `if (incognitoBrowsingEnabled)` 分支，所以「开」「关」两态是同一句。
+ * `PRIVACY_MANAGE_INCOGNITO_HINT_OFF` 保留为同值别名，避免调用方按旧名引用时炸。
+ */
+export const PRIVACY_MANAGE_INCOGNITO_HINT_ON = '所有阅读不计入统计，阅读进度继续保存';
+/** Kotlin L318：与 `_ON` 同一个字面量（Kotlin 无开关态分支）。 */
+export const PRIVACY_MANAGE_INCOGNITO_HINT_OFF = PRIVACY_MANAGE_INCOGNITO_HINT_ON;
 /** Kotlin L529「我喜欢的」开关标题（中文引号逐字保留）。 */
 export const PRIVACY_MANAGE_FAVORITES_LABEL = '「我喜欢的」需要密码';
-/** Kotlin L534 收藏保护「开」文案。 */
-export const PRIVACY_MANAGE_FAVORITES_HINT_ON = '已开启 · 进入该板块需验证密码';
-/** Kotlin L535 收藏保护「关」文案。 */
-export const PRIVACY_MANAGE_FAVORITES_HINT_OFF = '开启后查看收藏要先验证密码';
-/** Kotlin L577 受保护分类行的第二行文案。 */
-export const PRIVACY_MANAGE_CATEGORY_HINT = '无痕 · 阅读不计入统计';
+/**
+ * Kotlin L320 —— 「我喜欢的」副标题，同样是一个常量字面量：
+ *
+ * ```kotlin
+ * PrivacySwitchRow(com.example.i18n.tr("「我喜欢的」需要密码"), com.example.i18n.tr("验证密码后显示收藏"),
+ *     WenkuSymbol.Bookmarked, favoritesProtected, onToggleFavoritesProtected)
+ * ```
+ */
+export const PRIVACY_MANAGE_FAVORITES_HINT_ON = '验证密码后显示收藏';
+/** Kotlin L320：与 `_ON` 同一个字面量（Kotlin 无开关态分支）。 */
+export const PRIVACY_MANAGE_FAVORITES_HINT_OFF = PRIVACY_MANAGE_FAVORITES_HINT_ON;
+/** Kotlin L331 `if (category.isProtected) tr("验证密码后显示 · 无痕阅读") else null`。 */
+export const PRIVACY_MANAGE_CATEGORY_HINT = '验证密码后显示 · 无痕阅读';
 /** Kotlin L606 左下动作。 */
 export const PRIVACY_MANAGE_ACTION_CHANGE_PIN = '修改密码';
 /** Kotlin L622 右下动作。 */
 export const PRIVACY_MANAGE_ACTION_DISABLE = '关闭隐私模式';
 
-/** Kotlin L495-496 的 `if (incognitoBrowsingEnabled)` 分支。 */
-export function incognitoHintText(enabled: boolean): string {
-  return enabled ? PRIVACY_MANAGE_INCOGNITO_HINT_ON : PRIVACY_MANAGE_INCOGNITO_HINT_OFF;
+/**
+ * Kotlin L318 的调用形状 —— 副标题**与开关态无关**：Kotlin 把同一个字面量原样
+ * 传给 `PrivacySwitchRow`，所以这里两态返回同一句（保留函数是为了让调用点不必
+ * 关心「曾经有过分支」这件事）。
+ */
+export function incognitoHintText(_enabled: boolean): string {
+  return PRIVACY_MANAGE_INCOGNITO_HINT_ON;
 }
 
-/** Kotlin L534-535 的 `if (favoritesProtected)` 分支。 */
-export function favoritesHintText(enabled: boolean): string {
-  return enabled ? PRIVACY_MANAGE_FAVORITES_HINT_ON : PRIVACY_MANAGE_FAVORITES_HINT_OFF;
+/** Kotlin L320：同上，收藏副标题不随 `favoritesProtected` 变化。 */
+export function favoritesHintText(_enabled: boolean): string {
+  return PRIVACY_MANAGE_FAVORITES_HINT_ON;
 }
 
-/** Kotlin L575-581 `if (cat.isProtected) { Text(…) }`。 */
+/** Kotlin L331 `if (cat.isProtected) { Text(…) }`。 */
 export function categoryRowHintVisible(isProtected: boolean): boolean {
   return isProtected;
 }

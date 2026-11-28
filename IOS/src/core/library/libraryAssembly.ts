@@ -51,7 +51,7 @@ import { createFavoriteRepository } from '@core/library/favoriteRepository';
 import type { FavoriteRepository } from '@core/library/favoriteRepository';
 import type { FavoriteDao } from '@core/library/favoriteDao';
 import type { ComicSourceResolver } from '@core/library/comicSourceTypes';
-import type { BookshelfApi, DownloadWorkerDeps } from '@core/download/downloadWorker';
+import type { BookshelfApi, DownloadedCoverApi, DownloadWorkerDeps } from '@core/download/downloadWorker';
 import type { BackgroundBookDownload, NovelBookImporter } from '@core/download/downloadWorker';
 import { ReadingRecordMetadata } from '@core/library/libraryReadingRecords';
 import type {
@@ -63,7 +63,7 @@ import { createSearchBook } from '@core/source/searchBook';
 import type { BookSource } from '@core/source/bookSource';
 import { LibraryViewModel, type LibraryViewModelDeps } from './libraryViewModel';
 import type { KeywordUpdate } from '@core/source/keyword/keywordModels';
-import { setLibraryRuntime, type LibraryRuntime } from './libraryRuntime';
+import { createBookDeletionDownloadGuard, getLibraryRuntime, setLibraryRuntime, type LibraryRuntime } from './libraryRuntime';
 import type { FileSystemApi, HttpClient, SecureStore, SQLiteDatabase } from '@platform/interfaces';
 
 /**
@@ -180,7 +180,7 @@ export function createLibraryAssembly(ports: LibraryAssemblyPorts): LibraryAssem
     const bookPath = stripFileScheme(book.filePath ?? '');
     return tasks.filter(
       (task) =>
-        stripFileScheme(task.filePath ?? '') === bookPath ||
+        (bookPath !== '' && stripFileScheme(task.filePath ?? '') === bookPath) ||
         (book.sourceId !== null &&
           book.comicId !== null &&
           book.sourceId === task.sourceId &&
@@ -230,6 +230,28 @@ export function createLibraryAssembly(ports: LibraryAssemblyPorts): LibraryAssem
     books: bookshelf,
     broadcaster,
     worker: {
+      /**
+       * Android `db.bookDao()`（`DownloadWorker.kt:332-345`）：
+       *   · `getBookBySourceResource(sourceId, bookId)` 拿刚入库那本书的 id / filePath / coverUri；
+       *   · `@Query("UPDATE books SET coverUri = :cover WHERE id = :id AND filePath = :filePath")`
+       *     必须返回受影响行数，调用方据此判断「这本书还在原处」。
+       *
+       * 只走 `BookRepository` + `ports.db` 这两个已批准的落点，不碰平台 API、不绕书源信任。
+       */
+      covers: {
+        importedBook: async (sourceId, bookId) => {
+          const row = await repository.getBookBySourceResource(sourceId, bookId);
+          if (row === null || row.id === undefined || row.filePath === null) return null;
+          return { id: row.id, filePath: row.filePath, coverUri: row.coverUri };
+        },
+        async updateDownloadedCover(id, filePath, coverPath) {
+          const result = await ports.db.execute(
+            'UPDATE books SET "coverUri" = ? WHERE "id" = ? AND "filePath" = ?',
+            [coverPath, id, filePath],
+          );
+          return result.rowsAffected;
+        },
+      } satisfies DownloadedCoverApi,
       ...(ports.resolveZLibraryChallenge ? { resolveZLibraryChallenge: ports.resolveZLibraryChallenge } : {}),
       recoverZLibraryDownload(task, excluded) {
         const source = sourceManager.getSource(task.sourceId);
@@ -298,6 +320,21 @@ export function createLibraryAssembly(ports: LibraryAssemblyPorts): LibraryAssem
       setActiveSource: (id: string) => sourceManager.setActiveSource(id),
       // `SourceManager.activeSource` 是 `StateFlow`，订阅走它自己的 `subscribe`。
       subscribeActiveSource: (listener) => sourceManager.activeSource.subscribe(listener),
+      // Kotlin L120-122 `onLoaded = { source, elapsed ->
+      //   viewModelScope.launch { sourceManager.recordSourceLoad(source, elapsed) } }`。
+      //
+      // 这是**测速回流**的唯一落点：`SourceSearchCoordinator` 只在真正成功的抓取后
+      // 回调（缓存命中 / 合流 / 取消 / 失败都不算），这里再交给 `SourceManager`
+      // 做 3:1 滑动平均并写进 `SourceOrdering.speedMillis`（排序模式 SPEED 用它）。
+      // 此前该端口缺省 → `libraryViewModel.ts#recordSourceLoad` 恒定 early-return，
+      // iOS 上的测速永远是空表。
+      //
+      // 用箭头函数包一层而不是直接传方法引用：`recordSourceLoad` 内部走
+      // `this.mutex` / `this._ordering`，脱离实例会丢 `this`。
+      // 与 `getSource` / `setActiveSource` 一样只**转发**，不动选中的书源，
+      // 也不重建 `activeSource` / `availableSources` 这两个流程（保持同一个缓存实例）。
+      recordSourceLoad: (source, elapsedMillis) =>
+        sourceManager.recordSourceLoad(source, elapsedMillis),
     },
     downloads: {
       downloadStates: () => new Map(broadcaster.states),
@@ -307,7 +344,7 @@ export function createLibraryAssembly(ports: LibraryAssemblyPorts): LibraryAssem
         broadcaster.subscribe(() => listener(new Map(broadcaster.states))),
       // Android `BackupManager.restoreBackupArchive` L31 读的是 `getAllTasksSync()`；
       // TS 侧的 `DownloadTaskStore.getAllTasks()` 就是它的等价物。
-      allTasks: () => downloadTasks.getAllTasks(),
+      allTasks: async () => (await downloadTasks.getAllTasks()).filter((task) => task.format !== 'comic'),
       enqueueDownload: (request, referer, headers) =>
         downloadManager.enqueueDownload(request, referer, headers),
       pauseDownload: (bookId) => downloadManager.pauseDownload(bookId),
@@ -432,5 +469,6 @@ export function installLibraryRuntime(ports: LibraryAssemblyPorts): LibraryRunti
   };
   if (ports.openSourceLogin) runtime.openZLibraryLoginDialog = ports.openSourceLogin;
   setLibraryRuntime(runtime);
+  registerBookRepositoryDefaults({ withDeletionDownloads: createBookDeletionDownloadGuard(getLibraryRuntime) });
   return runtime;
 }

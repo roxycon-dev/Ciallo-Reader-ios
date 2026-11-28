@@ -1,0 +1,381 @@
+/*
+ * readerListeningPanel.css —— `ui/reader/ReaderListeningPanel.kt` 的视觉逐行移植。
+ *
+ * Kotlin 源：`novel-reader/app/src/main/java/com/example/ui/reader/ReaderListeningPanel.kt`
+ * 面板外壳（Dialog / 遮罩 / 抓手 / 28dp 圆角）由 `ReaderSheet.tsx` 承载，
+ * 这里只负责**面板内部**的排版：全部 dp / sp 按 1:1 转 px。
+ *
+ * 关键数值出处
+ *   L119-120  `heightIn(max = 640.dp)`、`padding(start = 22.dp, end = 22.dp, bottom = 18.dp)`
+ *   L122      `Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)))`
+ *   L126      `Column(Modifier.weight(1f).padding(start = 12.dp))`
+ *   L133/140/144 `Spacer(height 12 / 6 / 4)`
+ *   L134      `Surface(shape = RoundedCornerShape(20.dp), color = surfaceVariant @ .68f)`
+ *   L135      `padding(horizontal = 16.dp, vertical = 14.dp)`
+ *   L167      `padding(top = 8.dp)` + `spacedBy(4.dp, CenterHorizontally)`
+ *   L176-177  `size(62.dp).clip(CircleShape).background(primary)`、字形 27dp
+ *   L184-185  `Modifier.padding(top = 8.dp)` + liveRegion
+ *   L212      `animateContentSize(tween(WenkuMotion.ENTER_MS))`
+ */
+
+.rlp {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-height: 640px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 0 22px 18px;
+  box-sizing: border-box;
+  color: var(--rd-on-surface, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
+}
+
+/* ── L121-132 头部 ── */
+.rlp__head {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  flex: none;
+}
+
+.rlp__badge {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px; /* L122 */
+  height: 42px;
+  border-radius: 14px; /* L122 `RoundedCornerShape(14.dp)` */
+}
+
+.rlp__titles {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-left: 12px; /* L126 */
+}
+
+.rlp__title {
+  margin: 0;
+  font-size: 20px; /* titleLarge */
+  line-height: 26px;
+  font-weight: 600; /* L127 `FontWeight.SemiBold` */
+  color: var(--rd-on-surface, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
+}
+
+.rlp__subtitle {
+  margin: 0;
+  font-size: 12px; /* bodySmall */
+  line-height: 16px;
+  color: var(--rd-on-surface-variant, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis; /* L129 `maxLines = 1, overflow = Ellipsis` */
+}
+
+/* ── L134-166 进度卡片 ── */
+.rlp__card {
+  flex: none;
+  margin-top: 12px; /* L133 `Spacer(12.dp)` */
+  padding: 14px 16px; /* L135 */
+  border-radius: 20px; /* L134 `RoundedCornerShape(20.dp)` */
+  background: color-mix(in srgb, var(--rd-surface-variant, var(--wenku-outline)) 68%, transparent); /* L134 alpha .68f */   /* Kotlin: WenkuTokens.kt:260 outline（亮 #D9D5CA / 暗 #3C3C3C） */
+}
+
+.rlp__chapter {
+  margin: 0;
+  font-size: 14px; /* titleSmall */
+  line-height: 20px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis; /* L136-137 */
+}
+
+.rlp__excerpt {
+  margin: 6px 0 0; /* L140 `Spacer(6.dp)` */
+  font-size: 14px; /* bodyMedium */
+  line-height: 20px;
+  color: var(--rd-on-surface-variant, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
+  /* L142 `minLines = 2, maxLines = 2` */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-height: 40px;
+}
+
+/* L145-157 `WenkuReaderProgressSlider`（见 WenkuMotion.kt L495-525）：
+   thumb / activeTrack 用 tint（primary），inactiveTrack 用 tint @ .20f。 */
+.rlp__progress {
+  width: 100%;
+  margin: 4px 0 0; /* L144 `Spacer(4.dp)` */
+  accent-color: var(--rd-primary, #059669);
+  height: 24px;
+}
+
+.rlp__progress:disabled {
+  opacity: 0.42;
+}
+
+.rlp__progress-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between; /* L158 `Arrangement.SpaceBetween` */
+  gap: 8px;
+}
+
+.rlp__progress-text,
+.rlp__status {
+  font-size: 12px; /* labelMedium */
+  line-height: 16px;
+  color: var(--rd-on-surface-variant, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
+}
+
+/* L163 状态文案用 `colors.primary`，已在 TSX 上内联覆盖。 */
+.rlp__status {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ── L167-182 传输控制 ── */
+.rlp__transport {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center; /* L168 `spacedBy(4.dp, Alignment.CenterHorizontally)` */
+  gap: 4px;
+  padding-top: 8px; /* L167 */
+}
+
+.rlp__skip {
+  min-width: 52px;
+  padding: 0 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* L176-177 `size(62.dp).clip(CircleShape).background(colors.primary)` */
+.rlp__play {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 62px;
+  height: 62px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--rd-primary, #059669);
+  color: #ffffff; /* L177 `tint = colors.onPrimary` */   /* Kotlin: 听书播放键 = primary 底 + 白字（ReaderListeningPanel.kt:177 tint=colors.onPrimary） */
+  cursor: pointer;
+  transition: transform 140ms var(--ease-out, ease-out);
+}
+
+.rlp__play:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.rlp__play:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+
+/* ── L183-192 错误 ── */
+.rlp__error {
+  margin: 8px 0 0; /* L185 `padding(top = 8.dp)` */
+  font-size: 12px; /* bodySmall */
+  line-height: 16px;
+  color: var(--rd-error, #dc2626);
+}
+
+/* ── L193-206 行 / 分隔线 / 摘要 ── */
+.rlp__row {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between; /* L200 `SpaceBetween` */
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.rlp__row--center {
+  justify-content: center; /* L193 `Arrangement.Center` */
+}
+
+.rlp__divider {
+  width: 100%;
+  height: 1px;
+  margin: 8px 0;
+  border: 0;
+  background: var(--rd-outline-variant, var(--wenku-outline)); /* L199 `HorizontalDivider(outlineVariant)` */   /* Kotlin: WenkuTokens.kt:260 outline（亮 #D9D5CA / 暗 #3C3C3C） */
+}
+
+.rlp__summary {
+  font-size: 12px; /* labelMedium */
+  line-height: 16px;
+  color: var(--rd-on-surface-variant, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── L207-336 设置区 ── */
+.rlp__settings {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 4px;
+}
+
+.rlp__section {
+  margin: 8px 0 0; /* L221 / L231 / L240 `labelLarge` + padding(top = 8.dp) */
+  font-size: 14px; /* labelLarge */
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--rd-on-surface, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
+}
+
+.rlp__options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+/* L359-372 `ListeningOption`：选中 10dp 圆角 + h6/v4 + SemiBold。 */
+.rlp-option {
+  min-width: 0;
+  padding: 4px 6px; /* L368 */
+  border-radius: 10px; /* L366 */
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.rlp-option[data-active='true'] {
+  background: var(--md-primary-container, #d7f2e7); /* L362 */
+  color: var(--md-on-primary-container, #052e20); /* L369 */
+  font-weight: 600; /* L370 SemiBold */
+  border-color: transparent;
+}
+
+.rlp-option[data-active='false'] {
+  color: var(--rd-on-surface-variant, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
+  font-weight: 400;
+}
+
+.rlp-option__label {
+  pointer-events: none;
+}
+
+/* L348-357 `ListeningValue`：label 与数值两端对齐 + Slider。 */
+.rlp-slider {
+  display: block;
+  width: 100%;
+}
+
+.rlp-slider__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between; /* L352 `SpaceBetween` */
+}
+
+.rlp-slider__label {
+  font-size: 14px; /* labelLarge */
+  line-height: 20px;
+  font-weight: 500;
+}
+
+.rlp-slider__value {
+  font-size: 12px; /* labelMedium */
+  line-height: 16px;
+  color: var(--rd-on-surface-variant, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
+  font-variant-numeric: tabular-nums;
+}
+
+.rlp-slider__input {
+  width: 100%;
+  height: 24px;
+  accent-color: var(--rd-primary, #059669);
+}
+
+.rlp__hint {
+  margin: 0;
+  font-size: 12px; /* bodySmall */
+  line-height: 16px;
+  color: var(--rd-on-surface-variant, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
+}
+
+.rlp__voices {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 4px;
+}
+
+.rlp__loading {
+  width: 100%;
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--rd-primary, #059669) 50%,
+    transparent 100%
+  );
+  background-size: 40% 100%;
+  background-repeat: no-repeat;
+  animation: rlp-indeterminate 1100ms linear infinite;
+}
+
+@keyframes rlp-indeterminate {
+  from {
+    background-position: -40% 0;
+  }
+  to {
+    background-position: 140% 0;
+  }
+}
+
+/* L382-389 `OutlinedTextField(singleLine = true)` 的 Web 投影。 */
+.rlp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+}
+
+.rlp-field__label {
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--rd-on-surface-variant, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
+}
+
+.rlp-field__input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 12px;
+  border: 1px solid color-mix(in srgb, var(--rd-on-surface, var(--wenku-ink)) 24%, transparent);   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.rlp-field__input:focus {
+  outline: 2px solid var(--rd-primary, #059669);
+  outline-offset: 1px;
+}
+
+.rlp-custom {
+  display: flex;
+  flex-direction: column;
+  gap: 6px; /* L381 `Arrangement.spacedBy(6.dp)` */
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rlp__play,
+  .rlp__loading {
+    transition: none;
+    animation: none;
+  }
+}

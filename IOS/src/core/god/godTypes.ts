@@ -344,3 +344,7 @@ export function parseCropParams(tag: string | null | undefined): CropParams {
     cropB: read(7, 1),
   });
 }
+export function ownedGodAlbumPath(coverSource: string): string | null {
+  const source = parseCoverSource(coverSource);
+  return source.kind === 'album' && /^god_covers\/[\da-f-]{36}\.source$/.test(source.uri) ? source.uri : null;
+}

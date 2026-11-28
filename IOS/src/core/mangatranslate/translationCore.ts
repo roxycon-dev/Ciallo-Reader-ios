@@ -969,6 +969,38 @@ export function detectAndOcrFilter(regions: readonly TranslatedRegion[]): Transl
   return regions.filter((r) => r.lang.trim() !== '' && r.lang !== 'zh');
 }
 
+/**
+ * Kotlin lines 719..727 — `recognizeForTranslation` 的三步后处理（**纯逻辑**）：
+ *
+ * ```kotlin
+ * val ocr = ocrRegions(bitmap, regions, forcedLang)
+ * if (ocr.isEmpty() && regions.any { it.lines.isNotEmpty() }) throw TranslationFailure.Ocr.exception()
+ * // Kanji-only speech bubbles on a Japanese page must not be discarded as Chinese.
+ * val japanesePage = forcedLang == "ja" || (forcedLang == null && ocr.any { it.lang == "ja" })
+ * return ocr.map { if (japanesePage && it.lang == "zh") it.copy(lang = "ja") else it }
+ *     .filter { it.lang.isNotBlank() && it.lang != "zh" }
+ * ```
+ *
+ * 为什么这条不能省（iOS 之前的真实缺口）：`ScriptDetector` 把**纯汉字**判成 `zh`
+ * （中文电子书不能误翻日文的第十九轮修正），于是日语页上「漢字だけの台詞」会被
+ * `detectAndOcrFilter` 整条丢掉 —— 日语漫画里那种气泡就永远不翻。
+ * Kotlin 的做法是：只要这一页是日语页，先把 `zh` 改判成 `ja`，**再**过滤。
+ *
+ * @param forcedLang `config.translationLang` 非 `auto` 时的值，`auto` ⇒ `null`。
+ * @param ocr 识别后的全部区域（未过滤）。
+ * @returns 过滤后的区域；顺序保持，只改 `lang`。
+ */
+export function recognizeForTranslationFilter(
+  ocr: readonly TranslatedRegion[],
+  forcedLang: string | null | undefined,
+): TranslatedRegion[] {
+  const forced = forcedLang ?? null;
+  const japanesePage = forced === 'ja' || (forced === null && ocr.some((r) => r.lang === 'ja'));
+  return ocr
+    .map((region) => (japanesePage && region.lang === 'zh' ? { ...region, lang: 'ja' } : region))
+    .filter((region) => region.lang.trim() !== '' && region.lang !== 'zh');
+}
+
 /** Kotlin lines 695..701 — the `LinkedHashMap<String, MutableList<Int>>` grouping. */
 export function groupRegionsByLang(regions: readonly TranslatedRegion[]): Map<string, number[]> {
   const byLang = new Map<string, number[]>();

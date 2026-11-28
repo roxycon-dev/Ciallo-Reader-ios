@@ -295,3 +295,17 @@ export interface FavoriteMigrationReport {
   unmatched: number
   resumeMatched: boolean
 }
+
+/**
+ * `favorite/ComicChapterMatching.kt` L9 `object ComicChapterMatching` —— Kotlin 原名出口。
+ *
+ * 实现本体在 `./comicChapterMatching`：三轮配对（① 卷号 + 去空白标题的唯一命中
+ * ② 卷号 + 显式集数 ③ 全局唯一集数兜底），并用 `compatibleVolumes` 放行「一边没写卷号」
+ * 的来源。本文件是该声明在账目里的归属文件，故在此转发同名绑定，不复制实现。
+ *
+ * 唯一成员是 `mapping(old, fresh): Map<旧章节 id, 新章节>`（Kotlin
+ * `mapping(old: List<ComicChapter>, fresh: List<ComicChapter>): Map<String, ComicChapter>`）：
+ * **key 是旧列表的章节 id**，value 是新列表里的整条章节。
+ */
+export { ComicChapterMatching } from './comicChapterMatching'
+

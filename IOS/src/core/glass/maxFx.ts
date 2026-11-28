@@ -5,11 +5,12 @@
  * - `ui/components/MaxCardEffects.kt` (130 non-blank lines)
  *
  *   MaxFx.kt lines 35-40  GLASS_SHEEN_COLORS        → GLASS_SHEEN_COLORS
- *   MaxFx.kt lines 47-72  Modifier.glassSheen()     → glassSheenCss()
+ *   MaxFx.kt lines 47-72  Modifier.glassSheen()     → glassSheen()（旧名 glassSheenCss() 继续可用）
  *   MaxFx.kt lines 90-99  AURA_* constants          → AURA_INSET_DP / AURA_WIDTH_DP / AURA_ALPHA_MIN / AURA_ALPHA_MAX
- *   MaxFx.kt lines 135-190 Modifier.maxCardAura()   → maxCardAuraCss()
- *   MaxCardEffects.kt lines 40-88  chromaFlowEdge() → chromaFlowEdgeCss()
- *   MaxCardEffects.kt lines 94-136 shimmerPearl()   → shimmerPearlCss()
+ *   MaxFx.kt lines 135-190 Modifier.maxCardAura()   → maxCardAura()
+ *   MaxCardEffects.kt lines 40-88  chromaFlowEdge() → chromaFlowEdge()
+ *   MaxCardEffects.kt lines 94-136 shimmerPearl()   → shimmerPearl()
+ *   MaxCardEffects.kt lines 138-151 addRoundRect()  → addRoundRect()
  *
  * ADAPTATION — Compose Canvas → CSS gradients
  * ───────────────────────────────────────────
@@ -111,7 +112,7 @@ export function trianglePhase(tMs: number, durationMs: number): number {
  *    `background-position: -110% → 210%`, whose percentage geometry gave a
  *    1.44·w sweep rather than Kotlin's 2w + h.
  */
-export function glassSheenCss(width: number, height: number, phase: number): string {
+export function glassSheen(width: number, height: number, phase: number): string {
   const bandWidth = width * 0.55;
   const x = -width * 0.75 + phase * glassSheenTravel(width, height);
   return (
@@ -130,6 +131,12 @@ export function glassSheenCss(width: number, height: number, phase: number): str
 export function glassSheenTravel(width: number, height: number): number {
   return width * 2 + height;
 }
+
+/**
+ * 旧名（`src/ui/components/MaxFx.tsx` / `MaxCardEffects.tsx` 的既有调用点）。
+ * 与 `glassSheen()` 是**同一个函数对象**，不存在两份实现。
+ */
+export const glassSheenCss = glassSheen;
 
 /** MaxFx.kt line 90 — 虹彩细边中心相对卡片边界向内缩进的距离（dp）。 */
 export const AURA_INSET_DP = 1.0;
@@ -164,7 +171,7 @@ export function auraGlowAlpha(breathe: number): number {
  * The Kotlin guard `if (w <= margin * 2f || h <= margin * 2f) return` is
  * preserved: extremely small cards draw nothing.
  */
-export function maxCardAuraCss(options: {
+export function maxCardAura(options: {
   width: number;
   height: number;
   primary: string;
@@ -196,28 +203,39 @@ export function maxCardAuraCss(options: {
   );
 }
 
+/** 旧名：与 `maxCardAura()` 同一个函数对象。 */
+export const maxCardAuraCss = maxCardAura;
+
 /** MaxCardEffects.kt line 44 — default `durationMillis = 3500`. */
 export const CHROMA_FLOW_DURATION_MS = 3500;
 /** MaxCardEffects.kt line 107 — default `durationMillis = 4000`. */
 export const SHIMMER_PEARL_DURATION_MS = 4000;
 
 /**
- * MaxCardEffects.kt lines 40-88 `Modifier.chromaFlowEdge()` —
+ * MaxCardEffects.kt lines 40-88 `Modifier.chromaFlowEdge()`
+ * （`primary` / `secondary` / `cornerRadiusDp = 24f` / `durationMillis = 3500`）——
  * 边缘彩色光带巡游：沿卡片轮廓画一圈 sweep 描边，亮段沿周长匀速移动。
  * 极低 alpha + 多色过渡 → 柔和虹彩微光（非实色线条）。
+ *
+ * 平台差异：Compose 的 `rotate(degrees = phase * 360f)` 每帧重算 → 这里换成
+ * `@keyframes chroma-flow-spin` 的一圈线性旋转，`durationMillis` 直接写进
+ * `animation-duration`（Kotlin 的默认 3500 与自定义值都走同一条路径）。
  */
-export function chromaFlowEdgeCss(options: {
+export function chromaFlowEdge(options: {
   width: number;
   height: number;
   primary: string;
   secondary: string;
   cornerRadiusDp?: number;
+  /** MaxCardEffects.kt line 44 — default 3500. */
+  durationMillis?: number;
   /** Stroke width in px; Kotlin uses 2.dp (line 62). */
   strokeWidth?: number;
 }): string {
   if (options.width <= 0 || options.height <= 0) return '';
   const strokeW = options.strokeWidth ?? 2;
   const radius = options.cornerRadiusDp ?? 24;
+  const duration = options.durationMillis ?? CHROMA_FLOW_DURATION_MS;
   const colors = [
     'transparent',
     withAlpha(options.primary, 0.12),
@@ -235,9 +253,12 @@ export function chromaFlowEdgeCss(options: {
     `-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);` +
     `mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);` +
     `-webkit-mask-composite:xor;mask-composite:exclude;padding:${strokeW}px;` +
-    `animation:chroma-flow-spin ${CHROMA_FLOW_DURATION_MS}ms linear infinite;`
+    `animation:chroma-flow-spin ${String(duration)}ms linear infinite;`
   );
 }
+
+/** 旧名：与 `chromaFlowEdge()` 同一个函数对象（参数名同形）。 */
+export const chromaFlowEdgeCss = chromaFlowEdge;
 
 /**
  * MaxCardEffects.kt lines 94-96 — 珠光光斑的三个色标：与 phase 无关，组合期常量化。
@@ -267,12 +288,23 @@ export function shimmerPearlPhase(tMs: number): number {
   return trianglePhase(tMs, SHIMMER_PEARL_DURATION_MS);
 }
 
-export function shimmerPearlCss(
-  width: number,
-  height: number,
-  phase: number,
-): string {
+export function shimmerPearl(options: {
+  width: number;
+  height: number;
+  /** Kotlin 形参 `baseColor`；正文里同样**没有**用它（珠光三色是常量表）。 */
+  baseColor?: string;
+  /** MaxCardEffects.kt line 107 — `durationMillis = 4000`（`RepeatMode.Reverse`）。 */
+  durationMillis?: number;
+  /** 0..1 的三角波相位；给 `tMs` 时按 `durationMillis` 现算。 */
+  phase?: number;
+  /** 墙钟毫秒，用于现算相位（`phase` 优先）。 */
+  tMs?: number;
+}): string {
+  const width = options.width;
+  const height = options.height;
   if (width <= 0 || height <= 0) return '';
+  const duration = options.durationMillis ?? SHIMMER_PEARL_DURATION_MS;
+  const phase = options.phase ?? trianglePhase(options.tMs ?? 0, duration);
   const spotR = Math.min(width, height) * 0.55;
   const cx = width * (0.2 + 0.6 * phase);
   const cy = height * (0.3 + 0.15 * Math.sin(phase * Math.PI));
@@ -285,8 +317,16 @@ export function shimmerPearlCss(
   );
 }
 
-/** MaxCardEffects.kt lines 138-151 `Path.addRoundRect` — quadratic-bézier rounded rect. */
-export function addRoundRectPath(w: number, h: number, r: number): string {
+/** 旧名（位置参数形态）：`shimmerPearlCss(w, h, phase)`。 */
+export function shimmerPearlCss(width: number, height: number, phase: number): string {
+  return shimmerPearl({ width, height, phase });
+}
+
+/**
+ * MaxCardEffects.kt lines 138-151 `private fun Path.addRoundRect(w, h, r)` ——
+ * 二次贝塞尔的圆角矩形，`cr = r.coerceAtMost(minOf(w, h) / 2f)`。
+ */
+export function addRoundRect(w: number, h: number, r: number): string {
   const maxR = Math.min(w, h) / 2;
   const cr = Math.min(r, maxR);
   return (
@@ -295,3 +335,6 @@ export function addRoundRectPath(w: number, h: number, r: number): string {
     `Q0,0 ${cr},0 Z`
   );
 }
+
+/** 旧名：与 `addRoundRect()` 同一个函数对象。 */
+export const addRoundRectPath = addRoundRect;

@@ -1,4 +1,4 @@
-import type { FileSystemApi, HttpClient } from '@platform/interfaces';
+import type { FileSystemApi, HttpClient, SecureStore } from '@platform/interfaces';
 import { SourceManager } from '@core/source/sourceManager';
 import type { SourceStorage } from '@core/source/sourceManager';
 import { AutoNovelSource } from '@core/source/impl/autoNovelSource';
@@ -15,6 +15,27 @@ import { importFromJsonString } from '@core/source/importer/sourceImporter';
 import { SourceResult, type SourceResult as SourceResultType } from '@core/source/sourceResult';
 import { ComicSource } from '@core/source/comicSource';
 import { attachComicSourceResolver } from '@core/comic/comicChapters';
+
+const XBOOKCN_VERIFICATION_KEY = 'source.xbookcn.verification.v1';
+
+function xbookcnVerificationStore(secure: SecureStore) {
+  return {
+    async read(): Promise<{ cookie: string; userAgent: string } | null> {
+      const raw = await secure.get(XBOOKCN_VERIFICATION_KEY);
+      if (raw === null) return null;
+      try {
+        const value = JSON.parse(raw) as { cookie?: unknown; userAgent?: unknown } | null;
+        return typeof value?.cookie === 'string' && typeof value.userAgent === 'string'
+          ? { cookie: value.cookie, userAgent: value.userAgent }
+          : null;
+      } catch { return null; }
+    },
+    async write(session: { cookie: string; userAgent: string } | null) {
+      if (session === null) await secure.remove(XBOOKCN_VERIFICATION_KEY);
+      else await secure.set(XBOOKCN_VERIFICATION_KEY, JSON.stringify(session));
+    },
+  };
+}
 
 /** Every source, including restored custom sources, uses the platform HTTP client. */
 export function createAppSourceManager(storage: SourceStorage, http: HttpClient): SourceManager {
@@ -33,6 +54,7 @@ export async function registerAppBuiltinSources(
   manager: SourceManager,
   http: HttpClient,
   fs?: FileSystemApi,
+  secure?: SecureStore,
 ): Promise<void> {
   await manager.initialize();
   for (const source of [
@@ -45,12 +67,18 @@ export async function registerAppBuiltinSources(
     new FanqieSource({ client: http }),
     new MangaDexSource({ client: http }),
     // 书阁（po18 系成人小说）：始终注册，不跟随成人源开关。
-    new XbookcnSource({ client: http, verify: async (url, userAgent, signal) => {
-      const result = await verifySourceWebsite(url, userAgent, false, signal);
+    new XbookcnSource({ client: http,
+      ...(secure === undefined ? {} : { session: xbookcnVerificationStore(secure) }),
+      ...(typeof navigator === 'undefined' ? {} : { userAgent: navigator.userAgent }),
+      verify: async (url, userAgent, signal) => {
+      const result = await verifySourceWebsite(url, userAgent, false, signal, { isolatedCookies: true });
+      if (!result.verified) return { cookie: '' };
       const target = new URL(url);
       return { cookie: result.cookies.filter((cookie) => {
-        const domain = cookie.domain.replace(/^\./, '');
-        return (target.hostname === domain || target.hostname.endsWith(`.${domain}`)) && target.pathname.startsWith(cookie.path || '/')
+        const domain = cookie.domain.toLowerCase().replace(/^\./, '');
+        const path = cookie.path || '/';
+        const appliesToPath = target.pathname === path || target.pathname.startsWith(path.endsWith('/') ? path : `${path}/`);
+        return (target.hostname === domain || target.hostname.endsWith(`.${domain}`)) && appliesToPath
           && (!cookie.secure || target.protocol === 'https:') && (!cookie.expires || cookie.expires > Date.now())
           && !/[;\r\n]/.test(cookie.name + cookie.value);
       }).map((cookie) => `${cookie.name}=${cookie.value}`).join('; ') };

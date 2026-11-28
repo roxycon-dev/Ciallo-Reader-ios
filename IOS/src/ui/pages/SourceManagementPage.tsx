@@ -16,11 +16,11 @@
  *  261–749  ② SourceManagementScreen body:
  *   271–275    the four `collectAsStateWithLifecycle` flows → `useState` + the
  *              `SourceManager` StateFlow subscriptions below.
- *   277–285    the nine local `mutableStateOf` fields (paste/network/import-picker/login
- *              dialogs, `loginSource`, `showNodeManagement`, `pasteJsonText`,
- *              `networkUrl`, `showDebugLog`, `debugLogText`) → same.
- *   287–290    `if (showNodeManagement) { ZLibraryNodeManagementScreen(onBack = …); return }`
- *              → an early branch rendering `<ZLibraryNodeManagementScreen>`.
+ *   300–309    the nine local `mutableStateOf` fields (`showSourceOrder`, paste/network/
+ *              import-picker dialog flags, `loginSource`, `pasteJsonText`, `networkUrl`,
+ *              `showDebugLog`, `debugLogText`) → same.
+ *   —          ⚠️ Kotlin 无 `showNodeManagement`、也没有早返回分支：节点管理是另一条目的地
+ *              （`MainActivity.kt:2077-2081` 的 `paperComposable("source_nodes")`；本页只拿 `onOpenNodeManagement`，L514 转 `onOpenNodeManager`）；下面的内联分支是无返回栈（`src/App.tsx` 差异 ③）下的刻意渲染差异。
  *   292–294    the `contentVisible` appear animation → the `.source-mgmt--enter` class.
  *   296–300    `loggedIn`, `showLoginDialog`, `loginMessage`, `loginLoading`,
  *              `hazeState` → same minus `hazeState`.
@@ -34,7 +34,8 @@
  *   321–323    `snackbarHostState` + `BindAppToastHost` → `showToast` (the app-wide
  *              `@ui/toast` host, already wired in `App.tsx`).
  *   325–337    the `LaunchedEffect(importStatus)` toast routing (失败/错误 → snackbar,
- *              otherwise → toast) then `clearImportStatus()` → `reportImportStatus()`.
+ *              otherwise → toast) then `clearImportStatus()` → `reportImportStatus()`,
+ *              driven by `importLocalSourceFile` (picker) and a mount-time read.
  *   339–358    the explicit type annotation + the group builder → `buildSourceGroups`.
  *   360–362    `collapsedGroupKeys` / `expandedGroupKeys` ("以组标题为 key，旋转屏幕后保留")
  *              → two `Set<string>` states.
@@ -67,9 +68,32 @@
  *     the success/failure toasts match exactly.
  *   - `source.refreshJsSources()` / `importSourceFromUri/JsonString/Url` need the
  *     importer + network layer; they are declared on the injected `SourceManagementIo`
- *     interface and are not implemented here.
+ *     interface. The local-file path additionally has to read the `File` here (the web
+ *     layer has no `Uri`), but the text goes straight back into
+ *     `io.importSourceFromUri` so parsing / script restrictions stay in one place.
+ *   - Android 1.6.9 登录态（L1280-1281 `sourceAuthEpoch`、L1297-1305 每行异步
+ *     `isLoggedIn()`、L1341-1351「需登录/已登录」「需验证/已验证」）→ 页面持有
+ *     `authEpoch` 镜像 `@core/source/sourceViewModel` 的模块计数器；登录 / 注册 /
+ *     验证成功都 +1，`SourceRow` 据此重查真实登录态。行内「登录 / 验证」胶囊的出现
+ *     条件与 Kotlin 一致（含 `supportsImportedLogin` 的导入账号源），且 `onOpenLogin`
+ *     收任意 `BookSource`（xbookcn 这类内置验证源也走同一个弹窗）。
  *   - Adult-source entries stay hidden: the easter egg lives in Module A
  *     (`SettingsTabScreen.kt` L686–702) and this page never renders them.
+ *
+ * REVIEW FIXES (source-management closure pass) —— 逐条按 Kotlin 原文修正：
+ *   1. 导入方式面板的第二条是 `tr("导入小说书源 JSON 文件")`（Kotlin L576），
+ *      不是泛指的「从本地文件导入」；同一面板里上面还有「导入漫画源 JS 文件」。
+ *   2. 内联的 Z-Library 登录弹窗（`library/LibraryLoginDialog.kt`）原来用两个裸
+ *      `<input placeholder>`，没有 label / 圆角 / 密码可见性：现改用与
+ *      `ZLibraryLoginDialog` 同一个 `SourceCredentialFields`（L44），并补上
+ *      `enabled = canSubmit`（L37）、`if (message.isNotBlank())` 的**无过滤**消息行
+ *      （L45-47，旧实现把「登录中… / 登录成功」两条藏掉了）、以及无条件的
+ *      「没有账号？去注册」（L57-69，域名取 `io.zlibraryDomain()`）。
+ *   3. 导入状态文案：失败前缀按来源区分（`导入失败: …` / `网络导入失败: …`，
+ *      Kotlin `SourceViewModel.kt` L150/L164/L179），半角冒号；网络导入发出前先写
+ *      「正在从网络获取书源...」（L176）。见 `sourceManagementRuntime.ts`。
+ *   4. 自定义源分组按 Kotlin L371-374 拆成「自定义漫画源 / 自定义小说源」两张卡，
+ *      见 `SourceManagementParts.buildSourceGroups`。
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -82,6 +106,8 @@ import {
 } from '@core/source/sourceCapabilities';
 import type { BookSource } from '@core/source/bookSource';
 import { createLoginCredential } from '@core/source/loginCredential';
+import { SourceResult } from '@core/source/sourceResult';
+import { sourceAuthEpoch } from '@core/source/sourceViewModel';
 import {
   PRESET_SOURCE_URLS,
   UPDATE_REPOSITORY,
@@ -92,6 +118,8 @@ import {
   ZLibraryLoginDialog,
   type LoginCapableSource,
 } from '@ui/components/source/ZLibraryLoginDialog';
+import { SourceCredentialFields } from '@ui/components/source/SourceCredentialFields';
+import { openExternalUrl } from '@ui/lib/openExternalUrl';
 import {
   ZLibraryNodeManagementScreen,
   type ZLibraryNodeProbe,
@@ -104,6 +132,20 @@ import {
   SourceQuickTilesRow,
   buildSourceGroups,
 } from '@ui/components/source/SourceManagementParts';
+import {
+  ComicSourceImportSheet,
+  type ComicSourceImportPreview,
+} from '@ui/components/source/ComicSourceImportSheet';
+import {
+  SourceOrderEntry,
+  SourceOrderSheet,
+} from '@ui/components/source/SourceOrderSheet';
+import {
+  createSourceOrdering,
+  type SourceOrdering,
+  type SourceSortMode,
+} from '@core/source/sourceOrdering';
+import type { ImportedSourceCandidate } from '@core/source/js/importedComicSources';
 import '../../styles/sources.css';
 import '../../styles/favorite.css';
 
@@ -151,6 +193,45 @@ export interface SourceManagementIo {
   jsComicSource(id: string): LoginCapableSource | null;
   /** Kotlin `(src as? JsComicSource)?.register()` — the vomic in-site registration. */
   registerJsComicSource(id: string): Promise<void>;
+  /**
+   * 书源排序的三个入口（Android `SourceViewModel` L36-44 → `SourceManager`
+   * L177-192）。**可选**：`sourceManager.ts` 的 `ordering` StateFlow /
+   * `setSortMode` / `saveCustomOrder` 由存储层负责落地；装配层把这三个方法接上
+   * 之前，页面用本地 `SourceOrdering` 走同一套 UI（排序只在本次会话生效）。
+   * 有它们时页面只做转发，不在自己这里复制排序语义。
+   */
+  ordering?(): SourceOrdering;
+  setSortMode?(mode: SourceSortMode): Promise<void>;
+  saveCustomOrder?(ids: readonly string[]): Promise<void>;
+}
+
+/**
+ * 本地 Venera 漫画源 JS 批量导入的注入契约 —— Android `SourceViewModel` 的
+ * `previewComicSources` / `dismissComicImport` / `installComicSources` 三个方法
+ * （`SourceViewModel.kt` L55-107）合到这里。
+ *
+ * 拆成两个**显式**步骤而不是「选完文件就装」：
+ *   · `inspect` 只读文件、返回预览 —— 对应 `ImportedComicSources.inspect()`，
+ *     永不执行脚本（AST only），并且**不写任何东西**；
+ *   · `install` 拿到用户勾选的 id 集合才落盘 —— 对应 `ImportedComicSources.install()`，
+ *     已装源按 `replace = candidate.installedVersion != null` 覆盖。
+ *
+ * `overflow` 是 `files.distinct().size - MAX_BATCH` 的部分：被截断、没检查过的文件数。
+ * `install` 的 `failed` 是失败条数（Android 在同一句里还拼了失败源名，这里只有计数，
+ * 因为契约不传名字）。
+ *
+ * 由**父组件**（`App.tsx` / 平台装配层）实现并注入；页面本身不碰文件系统与 JS 引擎。
+ * 未注入时「导入漫画源 JS 文件」这一行整个不渲染 —— 点了必然失败的功能不该露出来。
+ */
+export interface ComicSourceImportIo {
+  readonly availabilityNotice?: string | undefined;
+  inspect(
+    files: readonly File[],
+  ): Promise<{ candidates: readonly ImportedSourceCandidate[]; overflow: number }>;
+  install(
+    candidates: readonly ImportedSourceCandidate[],
+    selectedIds: ReadonlySet<string>,
+  ): Promise<{ installed: number; failed: number }>;
 }
 
 /**
@@ -210,9 +291,40 @@ export const ZLIBRARY_DEFAULT_DOMAIN = 'z.wwkejishe.top';
 
 type ModalKind = 'none' | 'debug' | 'import' | 'paste' | 'network' | 'login' | 'node';
 
-export function SourceManagementPage(props: { io?: SourceManagementIo } = {}) {
+/**
+ * Kotlin L511-513 / L687-703 `loginSource: BookSource?`：
+ *
+ * ```kotlin
+ * onOpenLogin = { source -> loginSource = source }
+ * …
+ * loginSource?.let { src -> ZLibraryLoginDialog(source = src, …) }
+ * ```
+ *
+ * Kotlin 的 `loginSource` 是**任意可登录 `BookSource`**，登录弹窗直接拿它调
+ * `src.login(...)`。iOS 的弹窗契约（`LoginCapableSource`）只要 id / name / login /
+ * getRegistrationUrl 四个成员，所以这里把 `BookSource` 收窄即可 —— 不再要求它必须是
+ * `JsComicSource`：xbookcn 这类**内置**源也走同一个弹窗（它在 Kotlin 里同样成立）。
+ */
+export function loginCapableFor(source: BookSource): LoginCapableSource {
+  return {
+    id: source.id,
+    name: source.name,
+    login: async (credential) =>
+      SourceResult.map(await source.login(credential), () => null),
+    getRegistrationUrl: () => source.getRegistrationUrl(),
+  };
+}
+
+export function SourceManagementPage(
+  props: { io?: SourceManagementIo; comicSourceImportIo?: ComicSourceImportIo } = {},
+) {
   const goBack = useAppStore((s) => s.goBack);
   const io = props.io ?? NULL_SOURCE_IO;
+  /**
+   * Kotlin 的 `SourceViewModel.previewComicSources` / `installComicSources` 由父层注入。
+   * 没注入 = 这台设备没有本地 JS 源平台能力 → 导入面板里**不出现**这一行（见 L566-574）。
+   */
+  const comicIo = props.comicSourceImportIo ?? null;
 
   const [allSources, setAllSources] = useState<BookSource[]>([]);
   const [activeSource, setActiveSource] = useState<BookSource | null>(null);
@@ -229,12 +341,40 @@ export function SourceManagementPage(props: { io?: SourceManagementIo } = {}) {
   const [showDebugLog, setShowDebugLog] = useState(false);
   const [debugLogText, setDebugLogText] = useState('');
 
+  /**
+   * L590-597 `comicImport?.let { ComicSourceImportSheet(preview = it, …) }`。
+   *
+   * `ComicImport(candidates = emptyList(), busy = true, overflow = 0)` 是 Android
+   * `previewComicSources` 的第一步状态（SourceViewModel.kt L66）：**面板先以忙态出现**，
+   * 再异步填候选。这里同样先置 `{candidates: [], busy: true, overflow: 0}`。
+   */
+  const [comicImport, setComicImport] = useState<ComicSourceImportPreview | null>(null);
+  /** 本地 JS 文件选择器（Android `comicFileLauncher` = `OpenMultipleDocuments()`）。 */
+  const comicFileRef = useRef<HTMLInputElement | null>(null);
+  /** 忙态期间禁止再次开预览（Kotlin L65 `if (files.isEmpty() || busy) return`）。 */
+  const comicBusyRef = useRef(false);
+
   const [loggedIn, setLoggedIn] = useState(false);
   const [showLoginDialog, setShowLoginDialog] = useState(false);
   const [loginMessage, setLoginMessage] = useState('');
   const [loginLoading, setLoginLoading] = useState(false);
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPass, setLoginPass] = useState('');
+
+  /**
+   * Kotlin L1280-1281 `sourceAuthEpoch = mutableIntStateOf(0)`：
+   * 登录 / 注册 / 验证成功后 +1，通知所有 `SourceRow` 重新查询 `isLoggedIn()` ——
+   * 静态能力位（`capabilities.requiresLogin`）不会随登录改变，只靠它刷新标签
+   * 会永远停在「需登录」。
+   *
+   * 模块级的 `sourceAuthEpoch` 仍是唯一真值（跨页面挂载保留代数），本地 state 只是
+   * 它的 React 镜像：自增时两边同步，挂载时从模块值起步。
+   */
+  const [authEpoch, setAuthEpoch] = useState(sourceAuthEpoch.intValue);
+  const bumpAuthEpoch = useCallback((): void => {
+    sourceAuthEpoch.intValue += 1;
+    setAuthEpoch(sourceAuthEpoch.intValue);
+  }, []);
 
   // L360–362: 折叠 / 「展开其余」状态：以组标题为 key
   const [collapsedGroupKeys, setCollapsedGroupKeys] = useState<ReadonlySet<string>>(new Set());
@@ -260,32 +400,162 @@ export function SourceManagementPage(props: { io?: SourceManagementIo } = {}) {
               ? 'node'
               : 'none';
 
+  /**
+   * 卸载标记：导入是**异步**链（读文件 → 运行期导入 → 消费状态 → 重载列表），用户可能在
+   * 中途返回上一页。Android 侧这些写操作都活在 `viewModelScope` 里、界面只是不再观察；
+   * 这里对应「卸载后不再弹提示、不再 setState」。
+   */
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
   const loadAll = useCallback(async (): Promise<void> => {
     const [sources, active, states] = await Promise.all([
       io.allSources(),
       io.activeSource(),
       io.enabledStates(),
     ]);
+    if (!mountedRef.current) return;
     setAllSources(sources);
     setActiveSource(active);
     setEnabledStates(states);
     const customFlags = await Promise.all(sources.map((s) => io.isCustomSource(s.id)));
+    if (!mountedRef.current) return;
     setCustomIds(new Set(sources.filter((_, i) => customFlags[i] === true).map((s) => s.id)));
   }, [io]);
+
+  /**
+   * L475-477 / L526-531：书源排序入口与面板。
+   *
+   * `ordering` 的权威来源是 `SourceManager.ordering`（经可选的 `io.ordering()`）；
+   * 装配层还没接上这三个方法时回落到本地副本 —— 面板行为（模式切换 / 草稿排序 /
+   * 保存顺序）完全一致，只是不落盘。`allSources` 已由 manager 按当前模式排好
+   * （Kotlin `SourceManager.kt` L202 `_ordering.value.applyTo(...)`），页面不重复排序。
+   */
+  const [localOrdering, setLocalOrdering] = useState<SourceOrdering>(
+    () => io.ordering?.() ?? createSourceOrdering(),
+  );
+  const [showSourceOrder, setShowSourceOrder] = useState(false);
+  /**
+   * 显示值永远取本地镜像：模式切换要在点击当帧见效，而 `manager.ordering` 是
+   * StateFlow 快照（没有订阅就看不到下一次 emission）。
+   *
+   * 注入契约换人时（`io` 身份变化）在**渲染期**重新对齐一次，与
+   * `ComicSourceImportSheet` 的 `remember(candidates)` 同一模式 —— 放在 effect 里
+   * 会多一帧旧模式，且触发 `set-state-in-effect`。
+   */
+  const [orderingIo, setOrderingIo] = useState(io);
+  if (orderingIo !== io) {
+    setOrderingIo(io);
+    setLocalOrdering(io.ordering?.() ?? createSourceOrdering());
+  }
+  const ordering = localOrdering;
+
+  const changeSortMode = useCallback(
+    (mode: SourceSortMode): void => {
+      setLocalOrdering((prev) => ({ ...prev, mode }));
+      if (io.setSortMode !== undefined) void io.setSortMode(mode).then(loadAll);
+    },
+    [io, loadAll],
+  );
+
+  const saveCustomOrder = useCallback(
+    (ids: readonly string[]): void => {
+      // Kotlin L181-183 `ids.distinct().filter(sourcesMap::containsKey)`。
+      const known = new Set(allSources.map((source) => source.id));
+      const ordered = [...new Set(ids)].filter((id) => known.has(id));
+      // Kotlin `saveCustomOrder` 只改 customIds，不动 mode（mode 由 setSortMode 负责）。
+      setLocalOrdering((prev) => ({ ...prev, customIds: ordered }));
+      if (io.saveCustomOrder !== undefined) void io.saveCustomOrder(ordered).then(loadAll);
+      // 不在这里关面板：面板自己 `closing = true` → 播完退场 → onDismiss（L166-168）。
+    },
+    [allSources, io, loadAll],
+  );
 
   // L325–337: the import-status routing. Declared *before* the effect that calls it
   // so the closure captures a live binding (Android's `LaunchedEffect` has no such
   // ordering requirement, but React hook references must be initialised first).
+  //
+  // Kotlin L342-353：
+  //   `失败 / 错误` → `snackbarHostState.showSnackbar`（错误卡），其余 → 中性 Toast；
+  //   随后 `viewModel.clearImportStatus()` —— 状态**只消费一次**，否则下一次重组还会弹。
+  // 重载列表放在消费之后：Android 侧是 `allSources` StateFlow 自己 emit，这里没有订阅，
+  // 所以必须显式 `loadAll()`，新导入的条目才会出现在分组里。
   const reportImportStatus = useCallback(
     async (status: string | null): Promise<void> => {
       if (status === null) return;
-      // 失败/错误走错误卡，其余走中性 Toast（与主页 SnackbarHost 同一规则）
-      if (status.includes('失败') || status.includes('错误')) showToast(status);
-      else showToast(status);
+      const failure = status.includes('失败') || status.includes('错误');
+      // 卸载后只消费、不弹提示也不再 setState（Android 的宿主已离开组合）。
+      if (mountedRef.current) showToast(status, failure ? { kind: 'error' } : undefined);
       await io.clearImportStatus();
-      await loadAll();
+      if (mountedRef.current) await loadAll();
     },
     [io, loadAll],
+  );
+
+  /**
+   * 导入动作结束后的统一收尾（Kotlin L342-353 的 `LaunchedEffect(importStatus)`）。
+   *
+   * 顺序与 Android 一致：先读运行期状态 → 弹提示（失败/错误走错误卡）→ 清掉状态 →
+   * 重载列表。三条导入路径（本地文件 / 粘贴 / 网络）都走这里，页面不各自复制一套。
+   *
+   * `error` 是动作本身抛出的异常（读文件失败、运行期未装配 / 注册抛错）。运行期正常时
+   * 它会自己写 `_importStatus`（`导入失败: …` 或成功文案），那种情况以状态为准；只有
+   * 状态为空才用异常文案兜底 —— 绝不静默吞掉失败。
+   */
+  const finishImport = useCallback(
+    async (error: unknown = null): Promise<void> => {
+      // 成功 / 运行期自报的失败都由 `_importStatus` 承载（成功文案、部分跳过、`导入失败: …`）。
+      const status = await io.importStatus();
+      if (status !== null) {
+        await reportImportStatus(status);
+        return;
+      }
+      if (error !== null) {
+        if (mountedRef.current) {
+          showToast(
+            error instanceof Error && error.message !== ''
+              ? error.message
+              : tr('导入失败: 无法读取所选文件'),
+            { kind: 'error' },
+          );
+        }
+        await io.clearImportStatus();
+        return;
+      }
+      // 运行期既没失败也没写状态（例如未装配的 I/O）：仍然刷新，条目可能已经变了。
+      if (mountedRef.current) await loadAll();
+    },
+    [io, loadAll, reportImportStatus],
+  );
+
+  /**
+   * 「从本地文件导入」的单文件链路（Kotlin L327-333 + L342-353）。
+   *
+   * Android：`GetContent` → `viewModel.importSourceFromUri(uri)`（自己读文件、自己写
+   * `_importStatus`）→ `LaunchedEffect(importStatus)` 弹提示 + `clearImportStatus()`，
+   * 列表由 `allSources` StateFlow 自行刷新。
+   *
+   * iOS 的 web 层只拿得到 `File`，`file.text()` 这一步必须在页面里完成；之后的解析、
+   * 去重、脚本限制仍全部交给**同一条**运行期路径（`io.importSourceFromUri` →
+   * `importBatchFromJsonString`），页面不复制任何导入语义。
+   */
+  const importLocalSourceFile = useCallback(
+    async (file: File): Promise<void> => {
+      let failure: unknown = null;
+      try {
+        const text = await file.text();
+        await io.importSourceFromUri(text);
+      } catch (error: unknown) {
+        failure = error;
+      }
+      await finishImport(failure);
+    },
+    [io, finishImport],
   );
 
   // L271–275: the four `collectAsStateWithLifecycle` flows. The `setTimeout` keeps
@@ -300,8 +570,8 @@ export function SourceManagementPage(props: { io?: SourceManagementIo } = {}) {
     };
   }, [loadAll]);
 
-  // Kotlin L325–337: the `LaunchedEffect(importStatus)` toast routing — the first
-  // read happens on mount; every mutation re-runs it through `loadAll`.
+  // Kotlin L342-353 `LaunchedEffect(importStatus)`：首次读取发生在挂载时（上一次会话残留
+  // 的状态也要弹出来）。页面**自己发起**的导入则在动作结束后显式取用，见 `finishImport`。
   useEffect(() => {
     let cancelled = false;
     void (async () => {
@@ -314,7 +584,28 @@ export function SourceManagementPage(props: { io?: SourceManagementIo } = {}) {
     };
   }, [io, reportImportStatus]);
 
-  // L307–311: 登录状态检测
+  /**
+   * L317 `val zlibSource = allSources.firstOrNull { it.id == "zlibrary" } as? ZLibrarySource`。
+   * 提到登录态探针之前声明：Kotlin 那个 `LaunchedEffect(Unit, zlibSource)` 以**源实例**为 key。
+   */
+  const zlibSource = allSources.find((it) => it.id === 'zlibrary') ?? null;
+  const hasZLibrary = zlibSource !== null;
+
+  /**
+   * L321-325 登录状态检测：
+   *
+   * ```kotlin
+   * LaunchedEffect(Unit, zlibSource) {
+   *     val cookies = CookieManager.getInstance().getCookie("https://${ZLibraryNodeConfig.domain}/") ?: ""
+   *     loggedIn = cookies.contains("remix_userid") || cookies.contains("remix_userkey") ||
+   *         zlibSource?.credentialStorage?.isLoggedIn() == true
+   * }
+   * ```
+   *
+   * key 里带 `zlibSource` 不是装饰：`allSources` 是**异步**加载的（页面可能先挂载、
+   * 源随后才注册进来 —— 见 `NULL_SOURCE_IO` 的说明），源实例到达 / 被替换时必须重新探一次，
+   * 否则「已登录」会一直停在挂载那一刻（多半是「未登录」）。
+   */
   useEffect(() => {
     let cancelled = false;
     void io
@@ -328,7 +619,7 @@ export function SourceManagementPage(props: { io?: SourceManagementIo } = {}) {
     return () => {
       cancelled = true;
     };
-  }, [io]);
+  }, [io, zlibSource]);
 
   // 折叠进度：给顶栏用（Kotlin `scrollBehavior.state.collapsedFraction`）
   const onScroll = useCallback((): void => {
@@ -338,9 +629,6 @@ export function SourceManagementPage(props: { io?: SourceManagementIo } = {}) {
     const span = Math.max(1, 152 - 48);
     setCollapsedFraction(Math.max(0, Math.min(1, el.scrollTop / span)));
   }, []);
-
-  const zlibSource = allSources.find((it) => it.id === 'zlibrary') ?? null;
-  const hasZLibrary = zlibSource !== null;
 
   // L339–358
   const customSources = useMemo(
@@ -361,15 +649,135 @@ export function SourceManagementPage(props: { io?: SourceManagementIo } = {}) {
 
   const onDelete = useCallback(
     (source: BookSource): void => {
-      void io.removeSource(source.id).then(loadAll);
+      void io.removeSource(source.id).then(loadAll).catch((error: unknown) => {
+        showToast(error instanceof Error ? error.message : tr('删除漫画源失败'));
+      });
     },
     [io, loadAll],
   );
 
-  // L699–730: the inline Z-Library email/password login
+  /* ── 本地 Venera 漫画源 JS 批量导入（Android 1.6.9, SourceManagementScreen.kt L566-597） ── */
+
+  /**
+   * L593 `existing = allSources.associateBy { it.id }`。
+   *
+   * 面板只用到两个信息：**键集合**（默认勾选要排除已占用的 id）与
+   * `existing[id] as? JsComicSource` 的 **version**（详情行 `替换现有版本` 的兜底）。
+   * 所以这里把 `BookSource` 收窄成 `id → version | null` —— 非 JS 源没有 `version`。
+   */
+  const existingComicVersions = useMemo(() => {
+    const map = new Map<string, string | null>();
+    for (const source of allSources) {
+      const version = (source as { version?: unknown }).version;
+      map.set(source.id, typeof version === 'string' ? version : null);
+    }
+    return map;
+  }, [allSources]);
+
+  /** L334-336 `comicFileLauncher = rememberLauncherForActivityResult(OpenMultipleDocuments())`。 */
+  const openComicFilePicker = useCallback((): void => {
+    if (comicIo === null) return;
+    if (comicBusyRef.current) return; // Kotlin L65 `if (files.isEmpty() || busy) return`
+    comicFileRef.current?.click();
+  }, [comicIo]);
+
+  /**
+   * L64-76 `previewComicSources(files)`：
+   *
+   * ```kotlin
+   * if (files.isEmpty() || _comicImport.value?.busy == true) return
+   * _comicImport.value = ComicImport()                 // busy = true, candidates = empty
+   * val candidates = ImportedComicSources.inspect(...)
+   * _comicImport.value = ComicImport(candidates, busy = false, overflow = …)
+   * ```
+   *
+   * 面板先以**忙态**出现（`正在识别 JS 文件…`），识别完成后原地换成候选列表。
+   */
+  const previewComicSources = useCallback(
+    (files: readonly File[]): void => {
+      if (comicIo === null || files.length === 0 || comicBusyRef.current) return;
+      comicBusyRef.current = true;
+      setComicImport({ candidates: [], busy: true, overflow: 0 });
+      void comicIo
+        .inspect(files)
+        .then((result) => {
+          comicBusyRef.current = false;
+          setComicImport({ candidates: result.candidates, busy: false, overflow: result.overflow });
+        })
+        .catch((error: unknown) => {
+          comicBusyRef.current = false;
+          setComicImport(null);
+          // Android 的识别失败只会以 `importStatus` 的 `失败/错误` 文案落地（L342-353）。
+          showToast(
+            error instanceof Error && error.message !== ''
+              ? error.message
+              : tr('漫画源导入失败'),
+            { kind: 'error' },
+          );
+        });
+    },
+    [comicIo],
+  );
+
+  /** L78-80 `dismissComicImport()`：忙态不许关（`if (busy == false) _comicImport.value = null`）。 */
+  const dismissComicImport = useCallback((): void => {
+    if (comicBusyRef.current) return;
+    setComicImport(null);
+  }, []);
+
+  /**
+   * L82-107 `installComicSources(ids)`：
+   *
+   * ```
+   * busy = true → 逐个 install → _comicImport.value = null → _importStatus.value = 汇总文案
+   * ```
+   *
+   * 汇总文案三条分支（L101-105）：全成功 / 全失败 / 部分失败。Kotlin 在失败分支后面还拼了
+   * 失败源名（`failures.joinToString("、")`），注入契约只回失败**条数**，故不带名字。
+   */
+  const installComicSources = useCallback(
+    (selected: ReadonlySet<string>): void => {
+      const preview = comicImport;
+      if (comicIo === null || preview === null || preview.busy || selected.size === 0) return;
+      comicBusyRef.current = true;
+      setComicImport({ ...preview, busy: true });
+      void comicIo
+        .install(preview.candidates, selected)
+        .then((result) => {
+          comicBusyRef.current = false;
+          setComicImport(null);
+          const status =
+            result.failed === 0
+              ? tr('已导入 %d 个漫画源').replace('%d', String(result.installed))
+              : result.installed === 0
+                ? tr('漫画源导入失败')
+                : tr('已导入 %d 个漫画源，%d 个失败')
+                    .replace('%d', String(result.installed))
+                    .replace('%d', String(result.failed));
+          showToast(status, {
+            kind: result.failed === 0 ? 'toast' : 'error',
+          });
+          return loadAll();
+        })
+        .catch((error: unknown) => {
+          comicBusyRef.current = false;
+          setComicImport(null);
+          showToast(
+            error instanceof Error && error.message !== ''
+              ? error.message
+              : tr('漫画源导入失败'),
+            { kind: 'error' },
+          );
+        });
+    },
+    [comicImport, comicIo, loadAll],
+  );
+
+  // L699–730: the inline Z-Library email/password login (`library/LibraryLoginDialog.kt`)
   const submitLibraryLogin = useCallback((): void => {
     setLoginLoading(true);
-    setLoginMessage('登录中…');
+    // Kotlin L660 `loginMessage = tr("登录中…")` —— 过词表，不是裸字面量。
+    setLoginMessage(tr('登录中…'));
     const src = io.zlibraryLoginSource();
     if (src === null) {
       setLoginLoading(false);
@@ -384,8 +792,11 @@ export function SourceManagementPage(props: { io?: SourceManagementIo } = {}) {
       .then((result) => {
         setLoginLoading(false);
         if (result.kind === 'success') {
-          setLoginMessage('登录成功');
+          // Kotlin L671 `loginMessage = tr("登录成功")`
+          setLoginMessage(tr('登录成功'));
           setLoggedIn(true);
+          // Kotlin L673 `sourceAuthEpoch.intValue++`
+          bumpAuthEpoch();
           setShowLoginDialog(false);
         } else {
           setLoginMessage(result.exception.message || tr('登录失败，请检查账号密码'));
@@ -395,10 +806,38 @@ export function SourceManagementPage(props: { io?: SourceManagementIo } = {}) {
         setLoginLoading(false);
         setLoginMessage(e instanceof Error && e.message !== '' ? e.message : tr('登录失败，请检查账号密码'));
       });
-  }, [io, loginEmail, loginPass]);
+  }, [io, loginEmail, loginPass, bumpAuthEpoch]);
+
+  /**
+   * Kotlin `LibraryLoginDialog.kt` L37 `canSubmit = !loading && email.isNotBlank() && password.isNotBlank()`
+   * —— 主按钮的 `enabled` 就是它，不是「只在提交中禁用」。
+   */
+  const libraryLoginCanSubmit =
+    !loginLoading && loginEmail.trim() !== '' && loginPass.trim() !== '';
+
+  /**
+   * `LibraryLoginDialog.kt` L57-69「没有账号？去注册」：
+   *
+   * ```kotlin
+   * val url = "https://${ZLibraryNodeConfig.domain}/registration"
+   * runCatching { startActivity(Intent(ACTION_VIEW, Uri.parse(url))) }
+   *     .onFailure { AppToast.makeText(context, tr("无法打开注册页面"), …) }
+   * ```
+   *
+   * 域名取注入的 `io.zlibraryDomain()`（= `ZLibraryNodeConfig.domain`，即「节点管理」
+   * 里选中的那个节点），**不是**硬编码的默认域 —— 换节点后注册页要跟着换。
+   * `openExternalUrl` 只会 reject，不会同步抛，所以 `.then(noop, toast)`。
+   */
+  const openLibraryRegistration = useCallback((): void => {
+    const url = `https://${io.zlibraryDomain()}/registration`;
+    void openExternalUrl(url).then(
+      () => {},
+      () => showToast(tr('无法打开注册页面'), { kind: 'error' }),
+    );
+  }, [io]);
 
   if (showNodeManagement) {
-    // L287–290: `ZLibraryNodeManagementScreen(onBack = { showNodeManagement = false })`
+    // Kotlin 没有这个状态：节点管理是 MainActivity.kt:2077-2081 的 source_nodes 纸页目的地；iOS 无返回栈，故内联
     return (
       <ZLibraryNodeManagementScreen
         onBack={() => setShowNodeManagement(false)}
@@ -438,6 +877,9 @@ export function SourceManagementPage(props: { io?: SourceManagementIo } = {}) {
           }}
         />
 
+        {/* ── L475-477 书源排序入口（快捷入口卡之后、分组之前） ── */}
+        <SourceOrderEntry mode={ordering.mode} onClick={() => setShowSourceOrder(true)} />
+
         {/* ── B / C（+ 自定义）分组 ── */}
         {groups.map((group) => (
           <SourceGroupCard
@@ -457,10 +899,14 @@ export function SourceManagementPage(props: { io?: SourceManagementIo } = {}) {
             }}
             activeSourceId={activeSource?.id ?? null}
             enabledStates={enabledStates}
+            authEpoch={authEpoch}
             onToggleEnable={onToggleEnable}
             onOpenLogin={(source) => {
-              const cap = io.jsComicSource(source.id);
-              setLoginSource(cap);
+              // Kotlin L511-513 `onOpenLogin = { source -> loginSource = source }` —— 传的是
+              // 行里的 `BookSource` 本身，不限于 `JsComicSource`（xbookcn / js_mycomic 这类
+              // 「验证型」源也要能打开弹窗）。注入的 `jsComicSource` 若给了 JS 源视图就用它，
+              // 没给（内置源或未装配）就把 `BookSource` 收窄成同一契约。
+              setLoginSource(io.jsComicSource(source.id) ?? loginCapableFor(source));
             }}
             onOpenNodeManager={() => setShowNodeManagement(true)}
             onDelete={onDelete}
@@ -480,14 +926,36 @@ export function SourceManagementPage(props: { io?: SourceManagementIo } = {}) {
         aria-label="选择书源文件"
         onChange={(event) => {
           const file = event.target.files?.[0];
+          // 先清空 value：同一个文件连选两次也要触发 change（重试路径）。
           event.target.value = '';
           if (file === undefined) return;
-          void file.text().then((text) => io.importSourceFromUri(text)).then(
-            () => reportImportStatus(null),
-            () => reportImportStatus(null),
-          );
+          void importLocalSourceFile(file);
         }}
       />
+
+      {/*
+        独立的**多选** JS 选择器（Android `OpenMultipleDocuments()`，L334-336）。
+        与上面单文件 JSON 的 `fileLauncher` 完全分开：两条路径的 accept 与后续处理都不同。
+      */}
+      {comicIo === null ? null : (
+        <input
+          ref={comicFileRef}
+          type="file"
+          multiple
+          accept="*/*,.js,text/javascript,application/javascript"
+          className="settings-file-input"
+          aria-label={tr('导入漫画源 JS 文件')}
+          data-testid="comic-source-file-input"
+          onChange={(event) => {
+            const picked = event.target.files;
+            const files = picked === null ? [] : Array.from(picked);
+            // `event.target.value = ''`：同一个文件连选两次也要触发 change。
+            event.target.value = '';
+            if (files.length === 0) return;
+            previewComicSources(files);
+          }}
+        />
+      )}
 
       {/* ── L515–561: 书源调试日志 ── */}
       {modal === 'debug' ? (
@@ -546,6 +1014,30 @@ export function SourceManagementPage(props: { io?: SourceManagementIo } = {}) {
             <p className="source-mgmt-modal-desc">
               支持「阅读」书源 JSON：单源文件、粘贴配置、或直接拉取社区合集。
             </p>
+            {/*
+              L568-574：`导入漫画源 JS 文件` 是 1.6.9 新增的第四条路径，排在第一条
+              （`selected = true` + `WenkuSymbol.FolderOpen`）。它走**独立的**
+              `OpenMultipleDocuments()` 选择器（多选），与下面单文件 JSON 那条互不影响。
+              平台未注入 `comicSourceImportIo` 时整行不渲染。
+            */}
+            {comicIo === null ? null : (
+              <button
+                type="button"
+                className="source-mgmt-modal-option source-mgmt-modal-option--comic"
+                onClick={() => {
+                  setShowImportPicker(false);
+                  openComicFilePicker();
+                }}
+              >
+                {tr('导入漫画源 JS 文件')}
+              </button>
+            )}
+            {/*
+              Kotlin L575-578 —— 第二条导入路径是
+              `WenkuTextButton(tr("导入小说书源 JSON 文件"), { fileLauncher.launch(...) })`：
+              文案不是泛指的「从本地文件导入」。同一个面板里上面还有一条
+              「导入漫画源 JS 文件」，两条都写「本地文件」会让人分不清选哪个。
+            */}
             <button
               type="button"
               className="source-mgmt-modal-option"
@@ -554,7 +1046,7 @@ export function SourceManagementPage(props: { io?: SourceManagementIo } = {}) {
                 fileRef.current?.click();
               }}
             >
-              从本地文件导入
+              {tr('导入小说书源 JSON 文件')}
             </button>
             <button
               type="button"
@@ -614,13 +1106,14 @@ export function SourceManagementPage(props: { io?: SourceManagementIo } = {}) {
                 className="source-mgmt-modal-btn source-mgmt-modal-btn--primary"
                 onClick={() => {
                   if (pasteJsonText.trim() === '') return;
-                  void io
-                    .importSourceFromJsonString(pasteJsonText)
-                    .then(() => {
-                      setPasteJsonText('');
-                      setShowPasteDialog(false);
-                      return loadAll();
-                    });
+                  const text = pasteJsonText;
+                  // Kotlin L609-614：点下即清空输入并关面板，导入本身在 `viewModelScope` 里跑。
+                  setPasteJsonText('');
+                  setShowPasteDialog(false);
+                  void io.importSourceFromJsonString(text).then(
+                    () => finishImport(),
+                    (error: unknown) => finishImport(error),
+                  );
                 }}
               >
                 确定导入
@@ -669,11 +1162,14 @@ export function SourceManagementPage(props: { io?: SourceManagementIo } = {}) {
                 className="source-mgmt-modal-btn source-mgmt-modal-btn--primary"
                 onClick={() => {
                   if (networkUrl.trim() === '') return;
-                  void io.importSourceFromUrl(networkUrl.trim()).then(() => {
-                    setNetworkUrl('');
-                    setShowNetworkDialog(false);
-                    return loadAll();
-                  });
+                  const url = networkUrl.trim();
+                  // Kotlin L643-648：点下即清空地址并关面板，请求在 `viewModelScope` 里跑。
+                  setNetworkUrl('');
+                  setShowNetworkDialog(false);
+                  void io.importSourceFromUrl(url).then(
+                    () => finishImport(),
+                    (error: unknown) => finishImport(error),
+                  );
                 }}
               >
                 开始导入
@@ -691,30 +1187,43 @@ export function SourceManagementPage(props: { io?: SourceManagementIo } = {}) {
             if (!loginLoading) setShowLoginDialog(false);
           }}
         >
-          <div className="source-mgmt-modal" onClick={(e) => e.stopPropagation()}>
+          <div
+            className="source-mgmt-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label={tr('登录 Z-Library')}
+            onClick={(e) => e.stopPropagation()}
+          >
             <h3 className="source-mgmt-modal-title">{tr('登录 Z-Library')}</h3>
-            {loginMessage !== '' && loginMessage !== '登录中…' && loginMessage !== '登录成功' ? (
-              <p className="source-mgmt-modal-desc">{loginMessage}</p>
+            {/*
+              `LibraryLoginDialog.kt` L44 `SourceCredentialFields(email, …, password, …, !loading, submit)`
+              —— 与 `ZLibraryLoginDialog` 共用同一个组件：label「邮箱 / 账号」「密码」、
+              16dp 圆角、12dp 间距、密码可见性切换、密码框 Enter = 提交。
+              原来这里是两个只有 placeholder 的裸 `<input>`，既没有 label（读屏念不出字段名）
+              也没有可见性切换，跟同一个页面里另一个登录弹窗长得不一样。
+            */}
+            <SourceCredentialFields
+              username={loginEmail}
+              onUsernameChange={setLoginEmail}
+              password={loginPass}
+              onPasswordChange={setLoginPass}
+              enabled={!loginLoading}
+              onSubmit={submitLibraryLogin}
+            />
+            {/*
+              L45-47 `if (message.isNotBlank()) Text(message, …)` —— 消息**不按内容过滤**：
+              「登录中…」「登录成功」同样是消息，旧实现在这里把两条都藏掉了。
+            */}
+            {loginMessage !== '' ? (
+              <p className="source-mgmt-modal-desc" role="status">
+                {loginMessage}
+              </p>
             ) : null}
-            <input
-              className="source-mgmt-modal-field"
-              value={loginEmail}
-              onChange={(event) => setLoginEmail(event.target.value)}
-              placeholder={tr('邮箱 / 账号')}
-              autoComplete="username"
-              aria-label={tr('邮箱 / 账号')}
-            />
-            <input
-              className="source-mgmt-modal-field"
-              value={loginPass}
-              onChange={(event) => setLoginPass(event.target.value)}
-              placeholder={tr('密码')}
-              type="password"
-              autoComplete="current-password"
-              aria-label={tr('密码')}
-            />
             {loginLoading ? (
               <div
+                className="source-mgmt-modal-progress"
+                role="progressbar"
+                aria-label={tr('登录中')}
                 style={{
                   height: 4,
                   borderRadius: 2,
@@ -730,6 +1239,7 @@ export function SourceManagementPage(props: { io?: SourceManagementIo } = {}) {
               <button
                 type="button"
                 className="source-mgmt-modal-btn source-mgmt-modal-btn--ghost"
+                disabled={loginLoading}
                 onClick={() => {
                   if (!loginLoading) setShowLoginDialog(false);
                 }}
@@ -739,12 +1249,22 @@ export function SourceManagementPage(props: { io?: SourceManagementIo } = {}) {
               <button
                 type="button"
                 className="source-mgmt-modal-btn source-mgmt-modal-btn--primary"
-                disabled={loginLoading}
+                // L37 `enabled = canSubmit`
+                disabled={!libraryLoginCanSubmit}
                 onClick={submitLibraryLogin}
               >
                 {loginLoading ? tr('登录中') : tr('确认登录')}
               </button>
             </div>
+            {/* `LibraryLoginDialog.kt` L57-69：无条件的「没有账号？去注册」。 */}
+            <button
+              type="button"
+              className="source-mgmt-modal-option source-mgmt-modal-option--link"
+              disabled={loginLoading}
+              onClick={openLibraryRegistration}
+            >
+              没有账号？去注册
+            </button>
           </div>
         </div>
       ) : null}
@@ -754,7 +1274,12 @@ export function SourceManagementPage(props: { io?: SourceManagementIo } = {}) {
         <ZLibraryLoginDialog
           source={loginSource}
           onDismiss={() => setLoginSource(null)}
-          onSuccess={() => setLoginSource(null)}
+          onSuccess={() => {
+            setLoginSource(null);
+            // Kotlin L691 `onSuccess = { loginSource = null; sourceAuthEpoch.intValue++ }`
+            // —— 登录与站内注册（注册成功后会走同一个 onSuccess）都让行重新查询登录态。
+            bumpAuthEpoch();
+          }}
           // vomic 支持站内注册：登录窗口下方出现「注册新账号」（弹窗链驱动）
           onRegister={
             loginSource.id === 'js_vomic'
@@ -780,6 +1305,38 @@ export function SourceManagementPage(props: { io?: SourceManagementIo } = {}) {
           onDismiss={() => setInfoSource(null)}
         />
       ) : null}
+
+      {/*
+        L526-531: `if (showSourceOrder) SourceOrderSheet(ordering, allSources) { … }`
+        —— 与「导入方式」等面板并列，独立于它们出现。
+      */}
+      {showSourceOrder ? (
+        <SourceOrderSheet
+          ordering={ordering}
+          sources={allSources}
+          onDismiss={() => setShowSourceOrder(false)}
+          onMode={changeSortMode}
+          onSave={saveCustomOrder}
+        />
+      ) : null}
+
+      {/*
+        L590-597: `comicImport?.let { ComicSourceImportSheet(preview = it, existing =
+        allSources.associateBy { it.id }, onDismiss = viewModel::dismissComicImport,
+        onInstall = viewModel::installComicSources) }`。
+
+        与导入方式面板**并列**（不是它的子面板）：选完文件后 picker 已经关了，
+        预览面板独立出现；忙态期间它自己禁掉关闭手势。
+      */}
+      {comicImport === null ? null : (
+        <ComicSourceImportSheet
+          preview={comicImport}
+          existing={existingComicVersions}
+          availabilityNotice={comicIo?.availabilityNotice}
+          onDismiss={dismissComicImport}
+          onInstall={installComicSources}
+        />
+      )}
     </div>
   );
 }

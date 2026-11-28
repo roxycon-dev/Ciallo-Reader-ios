@@ -1,7 +1,8 @@
 import { AsyncMutex } from '@core/library/contentMutationGate';
 import type { JsSourceEngineApi } from '@core/source/js/jsSourceEngine';
 import type { CancellationSignal, HttpResponseSpec } from '@core/source/js/jsPlatform';
-import { checkInsecureTlsRequest, checkSourceUrl } from '@core/source/networkCalls';
+import { checkInsecureTlsRequest, checkSourceUrl, CREDENTIAL_HEADER_NAMES } from '@core/source/networkCalls';
+import { IMPORTED_SOURCE_NETWORK_UNAVAILABLE } from '@core/source/js/importedComicSourceNetwork';
 import type { HttpRequest, SecureStore } from '@platform/interfaces';
 import type { PlatformBundle } from '@platform/index';
 import type { SourceWorkerBoot, SourceWorkerOperation, SourceWorkerRequest, SourceWorkerResponse, WorkerBitmap } from './protocol';
@@ -25,9 +26,15 @@ export class EnginePreferences {
   values: Record<string, string> = {};
   private writes: Promise<void> = Promise.resolve();
   private loaded = false;
+  private loading: Promise<void> | null = null;
   constructor(private readonly secure: SecureStore, private readonly key: string) {}
   async load(): Promise<void> {
     if (this.loaded) return;
+    if (this.loading) return this.loading;
+    this.loading = this.loadValues();
+    try { await this.loading; } finally { this.loading = null; }
+  }
+  private async loadValues(): Promise<void> {
     const raw = await this.secure.get(this.key);
     if (raw !== null) {
       const parsed: unknown = JSON.parse(raw);
@@ -127,29 +134,31 @@ export class SourceWorkerEngine implements JsSourceEngineApi {
     if (worker !== this.worker) return;
     const signal = this.hostLifetime.signal;
     try {
+      const imported = this.boot.importedScope != null;
       let value: HttpResponseSpec | string;
       if (message.request.method === 'input') {
         value = await this.input(message.request.title, message.request.image, signal);
       } else if (message.request.method === 'verify') {
+        if (imported) throw new Error('本地漫画源暂不支持站点验证窗口');
         checkSourceUrl(message.request.url);
         value = JSON.stringify(await verifySourceWebsite(message.request.url, message.request.userAgent, false, signal));
       } else {
         const request = message.request.request;
+        if (imported && !this.boot.restrictedSourceHttp) throw new Error(IMPORTED_SOURCE_NETWORK_UNAVAILABLE);
         checkSourceUrl(request.url);
         if (!/^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)$/i.test(request.method)) throw new Error('无效的书源请求方法');
-        // The Worker can request relaxed trust only when its trusted source boot
-        // opted in, and the bridge must repeat that opt-in on this exact request.
-        const insecureTls = this.boot.insecureTls && request.insecureTls === true;
+        if (new URL(request.url).protocol !== 'https:' && Object.keys(request.headers).some((key) =>
+          CREDENTIAL_HEADER_NAMES.some((credential) => key.toLowerCase() === credential),
+        )) throw new Error('非 HTTPS 书源不能发送登录凭据');
+        const insecureTls = !imported && this.boot.insecureTls && request.insecureTls === true;
         if (insecureTls) checkInsecureTlsRequest(request.url, request.headers);
-        // E99：Kotlin 让 mycomic / nhentai / pufei / bilimanga 从不发 h2；iOS 的协议
-        // 由 ALPN 协商，没有「本请求禁用 h2」的开关，故这里做的是「断连分类 →
-        // 标记该源 → 重试一次」，与 core 的 `cronetRequestHttp1` 同一策略。
         const headers: Record<string, string> = { ...request.headers };
         if (needsHttp1(this.boot.sourceKey)) dropPriorityHint(headers);
         const send = (): ReturnType<PlatformBundle['http']['request']> => this.platform.http.request({
           url: request.url, method: request.method.toUpperCase() as NonNullable<HttpRequest['method']>, headers,
           ...(request.body == null ? {} : { body: request.body }), timeoutMs: request.timeouts?.callMs ?? 60_000, signal, maxResponseBytes: 32 * 1024 * 1024,
           ...(insecureTls ? { insecureTls: true } : {}),
+          ...(imported ? { restrictedSource: true } : {}),
         });
         const response = await this.requestWithHttp1Fallback(this.boot.sourceKey, send);
         const cookie = Object.entries(response.headers).find(([name]) => name.toLowerCase() === 'set-cookie')?.[1];
@@ -277,10 +286,14 @@ export class SourceWorkerEngine implements JsSourceEngineApi {
     lifetime.abort(reason);
     this.reset(reason);
   }
-  setLoggedIn(logged: boolean): void {
-    this.logged = logged;
-    this.preferences.update({ ...this.preferences.values, [`logged_${this.boot.sourceKey}`]: String(logged) });
-    if (this.worker) void this.run({ method: 'setLoggedIn', logged }).catch(() => {});
+  async setLoggedIn(logged: boolean): Promise<void> {
+    if (this.worker) {
+      await this.run({ method: 'setLoggedIn', logged });
+    } else {
+      this.logged = logged;
+      this.preferences.update({ ...this.preferences.values, [`logged_${this.boot.sourceKey}`]: String(logged) });
+      await this.preferences.flush();
+    }
   }
   async fetchImageBytes(url: string, headers: Record<string, string>, signal: CancellationSignal = null): Promise<Uint8Array | null> {
     return await this.run({ method: 'imageBytes', url, headers }, signal) as Uint8Array | null;

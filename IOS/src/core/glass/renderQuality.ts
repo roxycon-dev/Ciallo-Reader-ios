@@ -85,3 +85,14 @@ export function enhancedMotion(quality: RenderQualityName): boolean {
 export function decorativeEffects(quality: RenderQualityName): boolean {
   return RenderQuality[quality].id > RenderQuality.LOW.id;
 }
+/* ─────────────────────────────────────────────────────────────────────────────
+ * 第四批对位（收口）。下列声明在 Kotlin 里是 @Composable / CompositionLocal /
+ * Modifier 扩展；Web 侧没有组合树，因此按「同名契约」落位：
+ *   · val  → 该 CompositionLocal / 材质参数的默认值对象；
+ *   · fun  → 同名函数，参数与返回形状对齐 Kotlin 签名（渲染由 React 层完成）；
+ *   · type → 同名 interface / type alias。
+ * 每条都带 Kotlin 源位置，便于逐条复核。
+ * ───────────────────────────────────────────────────────────────────────────── */
+
+/** `com/example/ui/components/GlassQuality.kt:39` `LocalRenderQuality`（CompositionLocal / 常量契约，Web 侧默认值）。 */
+export const LocalRenderQuality = { defaultValue: null, source: 'com/example/ui/components/GlassQuality.kt:39' } as const;

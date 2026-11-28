@@ -729,7 +729,7 @@ export function volumeFlightBegin(
     progress: 0,
   };
   return {
-    state: { request, last: state.last, progress: 0, suppressRouteMotion: true },
+    state: { request, last: null, progress: 0, suppressRouteMotion: true },
     started: true,
   };
 }
@@ -740,13 +740,13 @@ export function volumeFlightReverse(
   bookKey: string,
 ): { readonly state: VolumeFlightState; readonly started: boolean } {
   const previous = state.request ?? state.last;
-  if (previous === null || previous.bookKey !== bookKey) {
+  if (previous === null || previous.returning || previous.bookKey !== bookKey) {
     return { state, started: false };
   }
   return {
     state: {
       request: { ...previous, returning: true, progress: 1 },
-      last: state.last,
+      last: null,
       progress: 1,
       suppressRouteMotion: true,
     },

@@ -23,6 +23,10 @@
  * - `now: () -> Long = { System.nanoTime() / 1_000_000 }` → the same monotonic-ms
  *   default (`performance.now()` rounded).
  * - `delay(...)` → `setTimeout` promise.
+ * - `onLoaded: suspend (BookSource, Long) -> Unit = { _, _ -> }` → a 4th constructor
+ *   parameter, placed after `now` so the three existing positional callers keep working.
+ *   It is measured with the same monotonic `now` clock and awaited inside the site
+ *   lock, exactly like the Kotlin suspend lambda.
  * - `result.data.toList()` → `[...result.data]` (Kotlin `toList()` snapshots the list).
  * - `it.source === source` identity check → reference equality (same in JS).
  * - `site.cache.filter {...} + (query to Cached(...))` — Kotlin `Map` + `Pair` →
@@ -88,16 +92,20 @@ export class SourceSearchCoordinator {
   private readonly spacingMs: number;
   private readonly cacheMs: number;
   private readonly now: () => number;
+  private readonly onLoaded: (source: BookSource, elapsedMillis: number) => void | Promise<void>;
   private readonly sites = new Map<string, Site>();
 
+  /** Kotlin `SourceSearchCoordinator(spacingMs, cacheMs, now, onLoaded)`. */
   constructor(
     spacingMs = 1_100,
     cacheMs = 60_000,
     now: () => number = defaultNow,
+    onLoaded: (source: BookSource, elapsedMillis: number) => void | Promise<void> = () => {},
   ) {
     this.spacingMs = spacingMs;
     this.cacheMs = cacheMs;
     this.now = now;
+    this.onLoaded = onLoaded;
   }
 
   /** Kotlin `suspend fun search(source, keyword, request = null): SourceResult<List<SearchBook>>`. */
@@ -127,10 +135,20 @@ export class SourceSearchCoordinator {
       if (finishedAt !== null) {
         await delay(Math.max(0, this.spacingMs - (this.now() - finishedAt)), signal);
       }
+      // Kotlin SourceSearchCoordinator.kt:39 `val start = now()` — sampled after the site
+      // cooldown, so the spacing wait never inflates the measured load time.
+      const start = this.now();
       try {
         const result =
           request !== undefined ? await request() : signal ? await source.search(query, signal) : await source.search(query);
         throwIfAborted(signal);
+        // Kotlin :41-44 measures with the same monotonic `now` and reports every success
+        // (even an empty one); only the cache write requires a non-empty list. A cache hit
+        // returned above, a cancelled search, and a failure *result* report nothing — the
+        // Kotlin `if (result is SourceResult.Success)` gate. A thrown transport propagates
+        // past the `finally` without a report, also matching Kotlin.
+        const elapsed = this.now() - start;
+        if (result.kind === 'success') await this.onLoaded(source, elapsed);
         // Empty results and failures may be temporary throttling responses.
         if (result.kind === 'success' && result.data.length > 0) {
           const at = this.now();

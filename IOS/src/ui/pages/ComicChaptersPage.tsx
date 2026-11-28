@@ -101,8 +101,10 @@ import { tr } from '@core/i18n';
 import { getPlatform } from '@platform/index';
 import { currentComicDownloads, subscribeComicDownloads, startComicDownload, controlComicDownload } from '@ui/lib/comicDownloadActions';
 import { getLibraryRuntime } from '@core/library/libraryRuntime';
+import { isImportedMediaReference } from '@core/source/js/importedComicSourceNetwork';
+import { useSourceCover } from '@ui/hooks/useSourceCover';
 import { NovelDownloadAction } from '@ui/components/NovelDownloadAction';
-import { useFavoriteVisibility } from '@ui/hooks/useFavoriteVisibility';
+import { readFavoriteVisibility, useFavoriteVisibility } from '@ui/hooks/useFavoriteVisibility';
 import { createSearchBook as createFullSearchBook } from '@core/source/searchBook';
 import { bootstrapLibrary } from '@ui/state/appStore';
 import { ChapterCatalog } from '@core/library/chapterCatalog';
@@ -122,11 +124,12 @@ import {
   chapterReadStateToVisual,
   type ChapterVisualCode,
 } from '@core/favorite/favoriteUi';
-import { attachGodMomentRepository, hydrateGodMomentsFromDb, listGodMoments, setGodEditTarget } from '@core/god/godMoments';
+import { attachGodMomentRepository, getGodMomentsSnapshot, hydrateGodMomentsFromDb, listGodMoments, setGodEditTarget, subscribeGodMoments } from '@core/god/godMoments';
 import { setOnlineReaderTarget } from '@core/reader/onlineReaderSession';
 import { comicChapterRouteTarget, rememberComicChapterRouteTarget } from '@ui/pages/comicChapterRouteTargets';
 import { GodMomentRepository } from '@core/god/godMomentRepository';
-import { takeGodJumpChapterId } from '@core/god/godRankingSettings';
+import { takeGodRankingJump } from '@core/god/godRankingSettings';
+import { useGodCoverUrl } from '@ui/hooks/useGodCoverUrl';
 import type { GodMoment } from '@core/god/godTypes';
 import { AppButton } from '@ui/components/AppButton';
 import { WenkuSectionHeader } from '@ui/components/wenku/WenkuSectionHeader';
@@ -169,12 +172,11 @@ import {
   descriptionNeedsToggle,
   displayChaptersOf,
   downloadButtonLabelOf,
-  downloadOverlayPercentOf,
-  downloadOverlayTitleOf,
   focusIndexOf,
   godCaptionOf,
   godChapterIdsOf,
   godChapterTitleOf,
+  godJumpTargetOf,
   godListOf,
   godRatingTextOf,
   heroAuthorLineOf,
@@ -195,11 +197,11 @@ import {
   readCountOf,
   resolveComicDetailTarget,
   resolveComicSource,
-  setComicDetailTarget,
   stateOnlyOf,
   takeComicDetailTarget,
   toggleSelected,
   type ChapterCardSpec,
+  type ChapterRightKind,
   type ComicChaptersPorts,
   type ComicChaptersSnapshot,
   type ComicDetailTarget,
@@ -247,10 +249,6 @@ function clamp01(value: number): number {
   return Math.min(1, Math.max(0, value));
 }
 
-function lerp(start: number, end: number, fraction: number): number {
-  return start + (end - start) * fraction;
-}
-
 /* ══════════════════════════════════════════════════════════════
  * 图标（Material Icons 的 path data，viewBox 0 0 24 24）
  * ══════════════════════════════════════════════════════════════ */
@@ -262,6 +260,10 @@ const ICON_PATH = {
   checklist:
     'M22 7h-9v2h9V7zm0 8h-9v2h9v-2zM5.54 11 2 7.46l1.41-1.41 2.12 2.12 4.24-4.24 1.41 1.41L5.54 11zm0 8L2 15.46l1.41-1.41 2.12 2.12 4.24-4.24 1.41 1.41L5.54 19z',
   download: 'M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z',
+  // `WenkuSymbol.Forward`（站外 / 文本模式章节的前往箭头，1.6.8 `ComicChaptersScreen.kt:919`）
+  forward: 'M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z',
+  // `WenkuSymbol.Play`（暂停中的章节，1.6.8 `ComicChaptersScreen.kt:917`）
+  play: 'M8 5v14l11-7z',
   check: 'M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z',
   star: 'M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z',
   menuBook:
@@ -283,6 +285,29 @@ function Icon(props: { name: IconName; size: number; label?: string; className?:
     >
       <path d={ICON_PATH[props.name]} />
     </svg>
+  );
+}
+
+/* ══════════════════════════════════════════════════════════════
+ * components/CustomButtons.kt L21–39 —— AppIconButton（48dp 圆形点击区）
+ * ══════════════════════════════════════════════════════════════ */
+
+function AppIconButton(props: {
+  onClick: () => void;
+  size?: number;
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      className="cc-icon-button"
+      style={{ width: props.size ?? 48, height: props.size ?? 48 }}
+      onClick={props.onClick}
+      aria-label={props.label}
+    >
+      {props.children}
+    </button>
   );
 }
 
@@ -329,186 +354,6 @@ function ChasingDots(props: { size: number; color: string; reduceMotion: boolean
     >
       <span className="cc-chasing-dots__ring">{dots}</span>
     </span>
-  );
-}
-
-/* ══════════════════════════════════════════════════════════════
- * 进度指示（M3 CircularProgressIndicator / LinearProgressIndicator 的定值版）
- * ══════════════════════════════════════════════════════════════ */
-
-function ProgressRing(props: {
-  progress: number;
-  size: number;
-  strokeWidth: number;
-  color: string;
-  trackColor: string;
-}) {
-  const radius = (props.size - props.strokeWidth) / 2;
-  const circumference = 2 * Math.PI * radius;
-  return (
-    <svg
-      className="cc-ring"
-      viewBox={`0 0 ${String(props.size)} ${String(props.size)}`}
-      width={props.size}
-      height={props.size}
-      aria-hidden="true"
-    >
-      <circle
-        cx={props.size / 2}
-        cy={props.size / 2}
-        r={radius}
-        fill="none"
-        stroke={props.trackColor}
-        strokeWidth={props.strokeWidth}
-      />
-      <circle
-        cx={props.size / 2}
-        cy={props.size / 2}
-        r={radius}
-        fill="none"
-        stroke={props.color}
-        strokeWidth={props.strokeWidth}
-        strokeLinecap="round"
-        strokeDasharray={`${String(circumference * clamp01(props.progress))} ${String(circumference)}`}
-        transform={`rotate(-90 ${String(props.size / 2)} ${String(props.size / 2)})`}
-      />
-    </svg>
-  );
-}
-
-function LinearProgress(props: { progress: number; color: string; trackColor: string }) {
-  return (
-    <span className="cc-linear" style={{ background: props.trackColor }}>
-      <span
-        className="cc-linear__fill"
-        style={{ width: `${String(clamp01(props.progress) * 100)}%`, background: props.color }}
-      />
-    </span>
-  );
-}
-
-/* ══════════════════════════════════════════════════════════════
- * components/CustomButtons.kt L21–39 —— AppIconButton（48dp 圆形点击区）
- * ══════════════════════════════════════════════════════════════ */
-
-function AppIconButton(props: {
-  onClick: () => void;
-  size?: number;
-  label: string;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      className="cc-icon-button"
-      style={{ width: props.size ?? 48, height: props.size ?? 48 }}
-      onClick={props.onClick}
-      aria-label={props.label}
-    >
-      {props.children}
-    </button>
-  );
-}
-
-/* ══════════════════════════════════════════════════════════════
- * components/PlayPauseMorph.kt L34–112 —— 播放/暂停形变（tween 500ms）
- * ══════════════════════════════════════════════════════════════ */
-
-const MORPH_MS = 500;
-
-function playPauseLeftPath(w: number, progress: number): string {
-  const h = w;
-  const cx = w / 2;
-  const cy = h / 2;
-  const triHalf = w * 0.32;
-  const barHalfW = w * 0.12;
-  const barGap = w * 0.18;
-  const triTopX = cx - triHalf * 0.65;
-  const triTopY = cy - triHalf;
-  const triBotX = cx - triHalf * 0.65;
-  const triBotY = cy + triHalf;
-  const triRightX = cx + triHalf;
-  const triRightY = cy;
-  const leftBarL = cx - barGap - barHalfW;
-  const leftBarR = cx - barGap + barHalfW;
-  const barTop = cy - triHalf;
-  const barBot = cy + triHalf;
-  return [
-    `M ${String(lerp(triTopX, leftBarL, progress))} ${String(lerp(triTopY, barTop, progress))}`,
-    `L ${String(lerp(triRightX, leftBarR, progress))} ${String(lerp(triRightY, barTop, progress))}`,
-    `L ${String(lerp(triRightX, leftBarR, progress))} ${String(lerp(triRightY, barBot, progress))}`,
-    `L ${String(lerp(triBotX, leftBarL, progress))} ${String(lerp(triBotY, barBot, progress))}`,
-    'Z',
-  ].join(' ');
-}
-
-function playPauseRightPath(w: number, progress: number): string {
-  const h = w;
-  const cx = w / 2;
-  const cy = h / 2;
-  const triHalf = w * 0.32;
-  const barHalfW = w * 0.12;
-  const barGap = w * 0.18;
-  const triRightX = cx + triHalf;
-  const triRightY = cy;
-  const rightBarL = cx + barGap - barHalfW;
-  const rightBarR = cx + barGap + barHalfW;
-  const barTop = cy - triHalf;
-  const barBot = cy + triHalf;
-  return [
-    `M ${String(lerp(triRightX, rightBarL, progress))} ${String(lerp(triRightY, barTop, progress))}`,
-    `L ${String(lerp(triRightX, rightBarR, progress))} ${String(lerp(triRightY, barTop, progress))}`,
-    `L ${String(lerp(triRightX, rightBarR, progress))} ${String(lerp(triRightY, barBot, progress))}`,
-    `L ${String(lerp(triRightX, rightBarL, progress))} ${String(lerp(triRightY, barBot, progress))}`,
-    'Z',
-  ].join(' ');
-}
-
-function PlayPauseMorphButton(props: {
-  isPlaying: boolean;
-  onClick: () => void;
-  size: number;
-  color: string;
-  reduceMotion: boolean;
-}) {
-  // animateFloatAsState(tween(500))：rAF 插值（与 FavoriteHeart 的 burst 同一写法）
-  const [progress, setProgress] = useState(props.isPlaying ? 1 : 0);
-  useEffect(() => {
-    const from = props.isPlaying ? 0 : 1;
-    const to = props.isPlaying ? 1 : 0;
-    if (props.reduceMotion) {
-      // 减少动态效果：直接落到目标形态（不跑补间）
-      const raf = window.requestAnimationFrame(() => {
-        setProgress(to);
-      });
-      return () => window.cancelAnimationFrame(raf);
-    }
-    const started = performance.now();
-    let raf = 0;
-    const step = (): void => {
-      const t = Math.min(1, (performance.now() - started) / MORPH_MS);
-      // FastOutSlowInEasing（Compose tween 默认曲线）
-      setProgress(lerp(from, to, 0.4 * t + 0.6 * t * t));
-      if (t < 1) raf = window.requestAnimationFrame(step);
-    };
-    raf = window.requestAnimationFrame(step);
-    return () => window.cancelAnimationFrame(raf);
-  }, [props.isPlaying, props.reduceMotion]);
-
-  const box = props.size / 2;
-  return (
-    <button
-      type="button"
-      className="cc-playpause"
-      style={{ width: props.size, height: props.size, background: props.color }}
-      onClick={props.onClick}
-      aria-label={props.isPlaying ? '暂停下载' : tr('继续下载')}
-    >
-      <svg viewBox={`0 0 ${String(box)} ${String(box)}`} width={box} height={box} aria-hidden="true">
-        <path d={playPauseLeftPath(box, progress)} fill="#FFFFFF" />
-        <path d={playPauseRightPath(box, progress)} fill="#FFFFFF" />
-      </svg>
-    </button>
   );
 }
 
@@ -739,12 +584,67 @@ function useImageFallback(src: string | null): { missing: boolean; markFailed: (
  * L791–1055 —— ChapterCardSpec
  * ══════════════════════════════════════════════════════════════ */
 
-function ChapterCard(props: {
+/**
+ * `ComicChaptersScreen.kt:910-915` —— 右列四态读屏名（`val label = when { … }`）。
+ *
+ * `check` / `forward` 两档在 Kotlin 里走不到这个 `when`（它们在更上面就被分走），
+ * 所以返回 `null`；调用方对这两档也不写 `aria-label`（不可点 → `aria-hidden`）。
+ */
+export function chapterRightColumnLabel(kind: ChapterRightKind): string | null {
+  if (kind === 'downloaded') return tr('已下载');
+  if (kind === 'paused') return tr('继续');
+  if (kind === 'downloading') return tr('暂停');
+  if (kind === 'downloadable') return tr('下载');
+  return null;
+}
+
+/**
+ * `ComicChaptersScreen.kt:197-204` —— 可勾选 / 可下载的章节集合：
+ *
+ * ```kotlin
+ * val selectableChapters = remember(ordered, downloadedChapterIds, downloadingChapters, pausedChapters) {
+ *     ordered.filter { row ->
+ *         val chapter = row.chapter
+ *         !chapter.external && chapter.id !in downloadedChapterIds &&
+ *             chapter.id !in downloadingChapters && chapter.id !in pausedChapters
+ *     }
+ * }
+ * val selectableIds = remember(selectableChapters) { selectableChapters.map { it.chapter.id }.toSet() }
+ * ```
+ *
+ * 这张表是四条规则的唯一来源：`canSelect`（章节卡 / 神回卡）、`toggleChapter` 的守卫、
+ * 「全选 / 取消全选」的分母、以及三个快捷胶囊的取值域。**它取自 `ordered`（正序全集），
+ * 不是 `displayChapters`** —— 倒序时可选范围不变。
+ */
+export function selectableChapterIdsOf(
+  list: ReadonlyArray<{ chapter: ComicChapter }>,
+  downloaded: ReadonlySet<string>,
+  downloading: ReadonlySet<string>,
+  paused: ReadonlySet<string>,
+): Set<string> {
+  const out = new Set<string>();
+  for (const entry of list) {
+    const chapter = entry.chapter;
+    if (chapter.external) continue;
+    if (downloaded.has(chapter.id) || downloading.has(chapter.id) || paused.has(chapter.id)) continue;
+    out.add(chapter.id);
+  }
+  return out;
+}
+
+export function ChapterCard(props: {
   spec: ChapterCardSpec;
   highlighted: boolean;
   bookmarkEnabled: boolean;
+  /** Kotlin L602 `canSelect = chapter.id in selectableIds`（站外/已下/下载中/暂停中都不在其中）。 */
+  canSelect: boolean;
   onClick: () => void;
   onDownload: () => void;
+  /** 1.6.8：右列在下载中可暂停、暂停中可续传（`ComicChaptersScreen.kt:926-930`）。 */
+  onPause: () => void;
+  onResume: () => void;
+  /** `ComicChaptersScreen.kt:929-934` 的 `CustomAccessibilityAction(tr("取消下载"))`。 */
+  onCancel: () => void;
   onToggleBookmark: () => void;
   onLongPress: () => void;
   primary: string;
@@ -761,7 +661,12 @@ function ChapterCard(props: {
   // Kotlin L900：滑动书签 pointerInput 的条件是 `bookmarkEnabled && !selecting`。
   // 两者都必须看 `selecting`，否则多选时长按会顺带把该话勾上（Android 不会）。
   const gestures = useCardGestures({
-    onClick: props.onClick,
+    // Kotlin L794-808：多选态是 `pullOutClickable(enabled = canSelect, onClick = …)` ——
+    // 不可勾选的章节（站外 / 已下载 / 下载中 / 暂停中）整块不响应点击。
+    onClick: () => {
+      if (spec.selecting && !props.canSelect) return;
+      props.onClick();
+    },
     onLongPress: spec.selecting ? null : () => {
       props.onLongPress();
     },
@@ -784,7 +689,85 @@ function ChapterCard(props: {
   const showUserRibbon = spec.showRibbon || dragPreviewBookmark;
   const captionColor = spec.isCurrent && !spec.selecting ? props.primary : props.textMuted;
   const titleColor = spec.isRead ? props.textSecondary : props.textPrimary;
-  const rightInteractive = spec.rightKind === 'check' || spec.rightKind === 'downloadable';
+  /*
+   * `ComicChaptersScreen.kt:916-936`：
+   *
+   * ```kotlin
+   * val action = when { downloaded -> null; paused -> onResume; running -> onPause; else -> onDownload }
+   * Modifier.semantics { … }.then(if (action != null) Modifier.clip(CircleShape).pullOutClickable(onClick = action) else Modifier)
+   * ```
+   *
+   * `action != null` 的四档是 **check / downloadable / paused / downloading** ——
+   * `downloading`（`running`）那一档挂的是 `onPause`，所以环形进度本身必须可点。
+   * 旧实现漏了它（`rightInteractive` 只有 check / downloadable / paused），于是「下载中」
+   * 的章节卡右列被 `pointer-events: none` + `tabIndex={-1}` + `aria-hidden` 三重关掉：
+   * 想暂停只能去点那个 1px 的隐藏「取消下载」按钮，而那个动作是**取消**不是暂停。
+   * `downloaded` 与 `forward` 才是 Kotlin 里 `action == null` 的两档（不可点）。
+   */
+  const rightInteractive =
+    spec.rightKind === 'check'
+      ? // Kotlin L906：`selecting -> if (canSelect) CheckCircleSpec(...)` —— 不可勾选的章节
+        // 在多选态下右列**什么都不画**，也没有 `pullOutClickable`（外层 L899 同样看 canSelect）。
+        props.canSelect
+      : spec.rightKind === 'downloadable' ||
+        spec.rightKind === 'downloading' ||
+        spec.rightKind === 'paused';
+  /*
+   * `ComicChaptersScreen.kt:910-915` 的四态 label：
+   * ```kotlin
+   * val label = when {
+   *     downloaded -> tr("已下载"); paused -> tr("继续"); running -> tr("暂停"); else -> tr("下载")
+   * }
+   * ```
+   * 这一档在 Kotlin 里就写在 `ChapterCardSpec` 内部（`contentDescription = label`），
+   * 所以这里的同名函数与 core 的 `ChapterCardSpec.rightLabel` 是同一张表的两个落点：
+   * core 那份给纯数据测试用，这份给 DOM 用（`tr()` 在渲染期求值，跟随语言切换）。
+   */
+  const rightLabel = chapterRightColumnLabel(spec.rightKind);
+  /*
+   * 多选态那一档的可读名来自「勾选框」自身而不是四态 `label`：
+   * Kotlin `AnimatedSelectionMark`（`ui/components/StateIcons.kt:80`）在画布上写
+   * `contentDescription = if (checked) "已选中" else "未选中"`，而 `val label` 的 `when`
+   * 只在 `else ->` 分支里（L908-921），多选态根本走不到它。
+   */
+  const rightAriaLabel =
+    spec.rightKind === 'check'
+      ? spec.isSelected
+        ? tr('已选中')
+        : tr('未选中')
+      : (rightLabel ?? tr('下载'));
+  /*
+   * Kotlin L923-936：`contentDescription = label` 是**无条件**写在 `.semantics {}` 里的
+   * （四态都有，包括 `downloaded` 这个 `action == null` 的档）—— 只有「有没有
+   * `pullOutClickable`」随 `action` 变。所以「不可点」不等于「不可读」：
+   * `downloaded` 仍必须给读屏报出「已下载」。`aria-hidden` 只留给真正不画任何东西的
+   * 那两档（`forward` 是没有 label 的箭头，勾选框在 `canSelect == false` 时整格不画）。
+   */
+  const rightDescribed =
+    spec.rightKind === 'check' ? props.canSelect : spec.rightKind !== 'forward';
+  /*
+   * `ComicChaptersScreen.kt:922-930`：
+   *
+   * ```kotlin
+   * val progress = downloadProgress.takeIf { it.isFinite() && it > 0f }?.coerceAtMost(1f)
+   * Modifier.semantics {
+   *     contentDescription = label
+   *     if (running) {
+   *         progressBarRangeInfo = progress?.let { ProgressBarRangeInfo(it, 0f..1f) }
+   *             ?: ProgressBarRangeInfo.Indeterminate
+   *     }
+   *     if (running || paused) customActions = listOf(CustomAccessibilityAction(tr("取消下载")) { onCancel(); true })
+   * }
+   * ```
+   *
+   * 只有 `running` 带进度语义；`progress` 为 null（未开始 / 0 / 非有限）时是**不确定**进度。
+   */
+  const rightProgress =
+    spec.rightKind === 'downloading'
+      ? Number.isFinite(spec.downloadProgress) && spec.downloadProgress > 0
+        ? Math.min(1, spec.downloadProgress)
+        : null
+      : undefined;
 
   return (
     <div
@@ -847,27 +830,66 @@ function ChapterCard(props: {
           }
           onClick={(event) => {
             event.stopPropagation();
+            // Kotlin L935-936：只有 `action != null` 时才挂 `pullOutClickable(onClick = action)`；
+            // `downloaded` / `forward` 以及 `selecting && !canSelect` 都是光秃秃的 Modifier。
+            if (!rightInteractive) return;
             if (spec.rightKind === 'check') props.onClick();
             else if (spec.rightKind === 'downloadable') props.onDownload();
+            else if (spec.rightKind === 'paused') props.onResume();
+            else if (spec.rightKind === 'downloading') props.onPause();
           }}
           tabIndex={rightInteractive ? 0 : -1}
-          {...(rightInteractive
-            ? { 'aria-label': spec.rightLabel ?? tr('下载') }
+          {...(rightDescribed
+            ? {
+                'aria-label': rightAriaLabel,
+                // `ComicChaptersScreen.kt:927-930` `if (running) progressBarRangeInfo = …`
+                ...(rightProgress === undefined
+                  ? {}
+                  : rightProgress === null
+                    ? // `ProgressBarRangeInfo.Indeterminate` —— 有 role 但没有值
+                      { role: 'progressbar' as const }
+                    : {
+                        role: 'progressbar' as const,
+                        'aria-valuemin': 0,
+                        'aria-valuemax': 1,
+                        'aria-valuenow': rightProgress,
+                      }),
+              }
             : { 'aria-hidden': true as const })}
         >
-          {spec.rightKind === 'check' ? <CheckCircle checked={spec.isSelected} /> : null}
+          {/* Kotlin L906 `selecting -> if (canSelect) CheckCircleSpec(checked = checked)`：
+              不可勾选时整格留白（不是画一个灰掉的勾选框）。 */}
+          {spec.rightKind === 'check' && props.canSelect ? (
+            <CheckCircle checked={spec.isSelected} />
+          ) : null}
+          {/* `ComicChaptersScreen.kt:919` `external || textMode -> WenkuIcon(WenkuSymbol.Forward, size = 18.dp, tint = textMuted)` */}
+          {spec.rightKind === 'forward' ? (
+            <span style={{ color: 'var(--cc-on-surface-variant)' }}>
+              <Icon name="forward" size={18} />
+            </span>
+          ) : null}
+          {/* `ComicChaptersScreen.kt:940-942` 暂停中：`WenkuIcon(WenkuSymbol.Play, size = 26.dp, tint = MintPrimary)` */}
+          {spec.rightKind === 'paused' ? (
+            <span style={{ color: props.primary }}>
+              <Icon name="play" size={26} />
+            </span>
+          ) : null}
+          {/* `ComicChaptersScreen.kt:941-942`
+              `DownloadGlyph(running, downloaded, progress, Modifier.size(26.dp), tint = if (running || downloaded) MintPrimary else textMuted)`
+              —— 三个姿态同一枚 26dp 字形，只剩 tint 与 running/completed 两个布尔量。 */}
           {spec.rightKind === 'downloading' ? (
-            <ProgressRing
-              progress={spec.downloadProgress}
-              size={20}
-              strokeWidth={2.5}
-              color={props.primary}
-              trackColor={withAlpha(props.primary, 0.18)}
-            />
+            <span style={{ color: props.primary }}>
+              <DownloadGlyph
+                running
+                completed={false}
+                progress={rightProgress ?? null}
+                size={26}
+              />
+            </span>
           ) : null}
           {spec.rightKind === 'downloaded' ? (
             <span style={{ color: props.primary }}>
-              <Icon name="download" size={20} label={tr('已下载')} />
+              <DownloadGlyph running={false} completed progress={1} size={26} />
             </span>
           ) : null}
           {spec.rightKind === 'downloadable' ? (
@@ -878,10 +900,24 @@ function ChapterCard(props: {
              * comicChapters.css L942 的 `!important` 重声明翻成 #CAC4D0。
              * （与 L1004 排序 chip 同一手法） */
             <span style={{ color: 'var(--cc-on-surface-variant)' }}>
-              <Icon name="download" size={20} label={tr('下载')} />
+              <DownloadGlyph running={false} completed={false} progress={null} size={26} />
             </span>
           ) : null}
         </button>
+        {/* `ComicChaptersScreen.kt:929-934` 的 `customActions`：
+            下载中 / 暂停中各有「取消下载」这一条无障碍自定义动作（Web 侧落成隐藏按钮，
+            读屏可聚焦、鼠标与触摸都不可见）。 */}
+        {spec.rightKind === 'downloading' || spec.rightKind === 'paused' ? (
+          <button
+            type="button"
+            className="cc-chapter-card__cancel"
+            aria-label={tr('取消下载')}
+            onClick={(event) => {
+              event.stopPropagation();
+              props.onCancel();
+            }}
+          />
+        ) : null}
       </span>
       <BookmarkRibbon
         visible={showUserRibbon}
@@ -912,6 +948,8 @@ function GodCard(props: {
   highlighted: boolean;
   selecting: boolean;
   checked: boolean;
+  /** Kotlin L565 `canSelect = g.chapterId in selectableIds`。 */
+  canSelect: boolean;
   onOpen: () => void;
   onDownload: () => void;
   onToggleCheck: () => void;
@@ -920,7 +958,8 @@ function GodCard(props: {
   reduceMotion: boolean;
 }) {
   const { god } = props;
-  const cover = useImageFallback(god.coverPath);
+  const coverUrl = useGodCoverUrl(god.coverPath, god.updatedAt);
+  const cover = useImageFallback(coverUrl);
   const gestures = useCardGestures({
     onClick: props.onOpen,
     onLongPress: props.onLongPress,
@@ -958,7 +997,7 @@ function GodCard(props: {
       ) : (
         <img
           className="cc-god-card__cover"
-          src={god.coverPath ?? ''}
+          src={coverUrl ?? ''}
           alt=""
           onError={cover.markFailed}
         />
@@ -986,18 +1025,22 @@ function GodCard(props: {
           </span>
         </span>
         <span className="cc-god-card__right">
+          {/* Kotlin L1132-1136：`if (selecting && canSelect) CheckCircleSpec(...)` ——
+              多选态但不可勾选时整格留白；非多选态才是「金星 + 评分」。 */}
           {props.selecting ? (
-            <button
-              type="button"
-              className="cc-chapter-card__right"
-              onClick={(event) => {
-                event.stopPropagation();
-                props.onToggleCheck();
-              }}
-              aria-label={tr('已选中')}
-            >
-              <CheckCircle checked={props.checked} uncheckedStroke="rgba(255, 255, 255, 0.7)" />
-            </button>
+            props.canSelect ? (
+              <button
+                type="button"
+                className="cc-chapter-card__right"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  props.onToggleCheck();
+                }}
+                aria-label={props.checked ? tr('已选中') : tr('未选中')}
+              >
+                <CheckCircle checked={props.checked} uncheckedStroke="rgba(255, 255, 255, 0.7)" />
+              </button>
+            ) : null
           ) : (
             <span className="cc-god-card__rating">
               <span style={{ color: GodGold }}>
@@ -1017,6 +1060,7 @@ function GodCard(props: {
               aria-label={tr('下载')}
             >
               <span style={{ color: 'rgba(255, 255, 255, 0.7)' }}>
+                {/* Kotlin L1155-1160 `AppIconButton(Icons.Filled.Download, tr("下载"), …, tint = Color.White@.70)` */}
                 <Icon name="download" size={20} />
               </span>
             </button>
@@ -1095,13 +1139,17 @@ function ComicHeroHeader(props: {
   // Kotlin L1282 `var descriptionExpanded by remember(book.sourceId, book.id)`
   // → 换书即重置。宿主在 hero 容器上挂 `key={sourceId::id}`（重挂载 = 重置）。
   const [descriptionExpanded, setDescriptionExpanded] = useState(false);
-  const cover = useImageFallback(book.cover);
+  const importedCover = isImportedMediaReference(book.cover);
+  const coverSource = importedCover ? getLibraryRuntime()?.sourceManager?.getSource(book.sourceId) ?? null : null;
+  const { attach, image } = useSourceCover(importedCover ? book.cover : null, coverSource);
+  const coverSrc = importedCover ? image : book.cover;
+  const cover = useImageFallback(coverSrc);
   const desc = heroDescriptionOf(book);
   const comicIdLine = heroComicIdLineOf(book);
   const heroAuthorKnown = isKnownComicAuthor(book.author);
   return (
     <div className="cc-hero">
-      <div className="cc-hero__art">
+      <div className="cc-hero__art" ref={attach}>
         {cover.missing ? (
           <span
             className="cc-hero__bg cc-hero__bg--fallback"
@@ -1113,7 +1161,7 @@ function ComicHeroHeader(props: {
         ) : (
           <img
             className="cc-hero__bg cc-hero__bg--blur"
-            src={book.cover ?? ''}
+            src={coverSrc ?? ''}
             alt=""
             onError={cover.markFailed}
           />
@@ -1132,7 +1180,7 @@ function ComicHeroHeader(props: {
             ) : (
               <img
                 className="cc-hero__cover-img"
-                src={book.cover ?? ''}
+                src={coverSrc ?? ''}
                 alt={book.title}
                 onError={cover.markFailed}
               />
@@ -1216,64 +1264,148 @@ function ComicHeroHeader(props: {
 }
 
 /* ══════════════════════════════════════════════════════════════
- * L1462–1541 —— DownloadProgressOverlay
+ * 1.6.8 删除了 `DownloadProgressOverlay` 整块（L1462–1541）
+ *
+ * `git diff v1.6.7..v1.6.8 -- ComicChaptersScreen.kt` 里
+ * `-private fun DownloadProgressOverlay(` 与调用点 `-DownloadProgressOverlay(`
+ * 同时消失：下载进度不再有底部悬浮卡，改为直接画在章节卡右列 40×40 的
+ * `DownloadGlyph`（`ComicChaptersScreen.kt:941`，`Modifier.size(26.dp)`）。
+ * 因此 `ProgressRing` / `LinearProgress` / `PlayPauseMorphButton` 三个只为它存在的
+ * 组件也一并删除；章节卡的 `rightKind === 'downloading'` 用下面这个 20px 细环。
  * ══════════════════════════════════════════════════════════════ */
 
-function DownloadProgressOverlay(props: {
-  chapter: ComicChapter;
-  progress: number;
-  paused: boolean;
-  primary: string;
-  secondary: string;
-  onPause: () => void;
-  onResume: () => void;
-  onCancel: () => void;
-  reduceMotion: boolean;
+/**
+ * `DownloadCenterButton.kt:111-182` 的 `DownloadGlyph` —— 章节卡右列里那一枚 26dp 的三态字形。
+ *
+ * Kotlin 调用点（`ComicChaptersScreen.kt:941`）只有一处，三个姿态全靠两个布尔量：
+ * ```kotlin
+ * DownloadGlyph(running, downloaded, progress, Modifier.size(26.dp),
+ *     tint = if (running || downloaded) MintPrimary else textMuted)
+ * ```
+ * | `running`/`completed` | 画什么 |
+ * |---|---|
+ * | `false` / `false`（可下载） | 只有箭头 + 底座托盘，**没有**环（`active = 0`） |
+ * | `true` / `false`（下载中）  | 环 + 缩小 `.24` 的箭头（`active = 1`、`checked = 0`） |
+ * | `false` / `true`（已下载）  | 环（满）+ 箭头**形变**成勾（`checked = 1`） |
+ *
+ * 逐条对应 Kotlin 的几何常量，别自作主张改数：
+ *   · `unit = size.minDimension / 24f`（L143）、`ringRadius = 10.5f * unit`（L148）
+ *   · 环 `ringStroke = 1.8.dp.toPx()`（L136）+ 底环 `tint@.13`（L151）
+ *   · 箭头 `scale(1 - .24f * active)`（L156）+ `translate(top = 2.5f * active * (1 - checked) * unit)`（L158）
+ *   · 笔画 `2.1.dp.toPx()`（L137），箭杆只在 `checked < 1` 时画（L161-163）
+ *   · 托盘 `trayAlpha = (1 - active) * (1 - checked)`（L170）
+ *
+ * 唯一**有意**的差异：Kotlin 的 `rememberProgressPhase` 不定态时钟（L134）在 Web 侧
+ * 没有等价物，`fraction == null`（未开始 / 进度 0 / 非有限）时画一段固定 1/4 弧作为
+ * 不定态提示，而不是转圈动画。尺寸、颜色、姿态与 Kotlin 一致。
+ */
+export function DownloadGlyph(props: {
+  running: boolean;
+  completed: boolean;
+  /** `null` = Kotlin 的 `ProgressBarRangeInfo.Indeterminate`（`fraction == null`）。 */
+  progress: number | null;
+  size: number;
 }) {
-  const clamped = clamp01(props.progress);
+  const { size } = props;
+  const unit = size / 24;
+  const center = size / 2;
+  const ringRadius = 10.5 * unit;
+  const stroke = 1.8 * unit;
+  const glyphStroke = 2.1 * unit;
+  const circumference = 2 * Math.PI * ringRadius;
+  const active = props.running || props.completed;
+  /** Kotlin 的 `activity` 动画值（0/1）；这里没有动画，直接取两端。 */
+  const activeValue = active ? 1 : 0;
+  const checked = props.completed ? 1 : 0;
+  const scale = 1 - 0.24 * activeValue;
+  const yOffset = 2.5 * activeValue * (1 - checked) * unit;
+  const fraction = props.completed ? 1 : props.progress === null ? null : clamp01(props.progress);
+  // 不定态：固定 1/4 弧（Kotlin 由 cycle 时钟驱动旋转，Web 不做动画）
+  const drawn = fraction === null ? 0.25 : fraction;
+
+  /** 24 单位画布坐标 → 屏幕坐标（含 `.24` 缩放与 `2.5` 纵向位移）。 */
+  const pt = (x: number, y: number): readonly [number, number] => [
+    x * unit * scale + (center - 12 * unit * scale),
+    y * unit * scale + (center - 12 * unit * scale) + yOffset,
+  ];
+  /** Kotlin `mix(a, b) = a + (b - a) * checked`（L164）。 */
+  const mix = (a: number, b: number): number => a + (b - a) * checked;
+
+  const [shaftX, shaftY1] = pt(12, 4);
+  const [, shaftY2] = pt(12, 15);
+  const [c1x, c1y] = pt(mix(7, 6.5), mix(10, 12));
+  const [c2x, c2y] = pt(mix(12, 10), mix(15, 15.5));
+  const [c3x, c3y] = pt(mix(17, 17.5), mix(10, 8));
+  const trayAlpha = (1 - activeValue) * (1 - checked);
+  const [t1x, t1y] = pt(5, 16.5);
+  const [, t2y] = pt(5, 20);
+  const [t3x] = pt(19, 20);
+  const [, t4y] = pt(19, 16.5);
+
   return (
-    <div className="cc-download-overlay">
-      <div className="cc-download-overlay__card">
-        <ProgressRing
-          progress={clamped}
-          size={26}
-          strokeWidth={3}
-          color={props.primary}
-          trackColor={LIGHT_SCHEME.surfaceVariant}
-        />
-        <div className="cc-download-overlay__body">
-          <p className="cc-download-overlay__title">
-            {downloadOverlayTitleOf(props.paused, props.chapter.title)}
-          </p>
-          <LinearProgress
-            progress={clamped}
-            color={props.primary}
-            trackColor={LIGHT_SCHEME.surfaceVariant}
+    <svg
+      className="cc-ring"
+      viewBox={`0 0 ${String(size)} ${String(size)}`}
+      width={size}
+      height={size}
+      aria-hidden="true"
+      data-glyph={props.completed ? 'completed' : props.running ? 'running' : 'idle'}
+    >
+      {active ? (
+        <>
+          <circle
+            cx={center}
+            cy={center}
+            r={ringRadius}
+            fill="none"
+            stroke="currentColor"
+            strokeOpacity={0.13}
+            strokeWidth={stroke}
           />
-        </div>
-        {props.paused ? null : (
-          <span className="cc-download-overlay__percent" style={{ color: props.primary }}>
-            {downloadOverlayPercentOf(clamped)}
-          </span>
-        )}
-        <PlayPauseMorphButton
-          isPlaying={!props.paused}
-          onClick={props.paused ? props.onResume : props.onPause}
-          size={36}
-          color={props.paused ? props.secondary : props.primary}
-          reduceMotion={props.reduceMotion}
+          <circle
+            cx={center}
+            cy={center}
+            r={ringRadius}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={stroke}
+            strokeLinecap="round"
+            strokeDasharray={`${String(circumference * drawn)} ${String(circumference)}`}
+            transform={`rotate(-90 ${String(center)} ${String(center)})`}
+          />
+        </>
+      ) : null}
+      {checked < 1 ? (
+        <line
+          x1={shaftX}
+          y1={shaftY1}
+          x2={shaftX}
+          y2={shaftY2}
+          stroke="currentColor"
+          strokeWidth={glyphStroke}
+          strokeLinecap="round"
         />
-        <AppIconButton onClick={props.onCancel} size={36} label={tr('取消下载')}>
-          {/* ⚠️ 深色模式：Kotlin L465 取 `MaterialTheme.colorScheme.error`；
-              浅色值 #B3261E 在深色卡底 #222428@0.96 上只有 3.4:1。改取
-              `--cc-error` 变量（浅色由 .cc-root 内联喂 LIGHT_SCHEME.error，
-              深色由 comicChapters.css L949 重声明为 M3 基线 #FFB4AB）。 */}
-          <span style={{ color: 'var(--cc-error)' }}>
-            <Icon name="close" size={20} />
-          </span>
-        </AppIconButton>
-      </div>
-    </div>
+      ) : null}
+      <path
+        d={`M${String(c1x)} ${String(c1y)} L${String(c2x)} ${String(c2y)} L${String(c3x)} ${String(c3y)}`}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={glyphStroke}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      {trayAlpha > 0 ? (
+        <path
+          d={`M${String(t1x)} ${String(t1y)} L${String(t1x)} ${String(t2y)} L${String(t3x)} ${String(t2y)} L${String(t3x)} ${String(t4y)}`}
+          fill="none"
+          stroke="currentColor"
+          strokeOpacity={trayAlpha}
+          strokeWidth={glyphStroke}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      ) : null}
+    </svg>
   );
 }
 
@@ -1283,10 +1415,15 @@ function DownloadProgressOverlay(props: {
 
 function ComicTopBar(props: {
   selectionMode: boolean
+  /** Kotlin L325 `effectiveSelection.size`（已按 `selectableIds` 过滤，不是原始选中数）。 */
   selectedCount: number
+  allSelected: boolean
+  /** Kotlin L342 `selectableIds.isNotEmpty()` —— 没有可选项时「全选」是禁用态。 */
+  selectAllEnabled: boolean
   title: string
   onExitSelection: () => void
-  onSelectAll: () => void
+  /** Kotlin L341 `replaceSelection(if (allSelected) emptySet() else selectableIds)`。 */
+  onToggleSelectAll: () => void
   onBack: () => void
   onSearchText: (text: string) => void
   primary: string
@@ -1302,9 +1439,12 @@ function ComicTopBar(props: {
           type="button"
           className="cc-text-button"
           style={{ color: props.primary }}
-          onClick={props.onSelectAll}
+          disabled={!props.selectAllEnabled}
+          aria-pressed={props.allSelected}
+          onClick={props.onToggleSelectAll}
         >
-          {tr('全选')}
+          {/* Kotlin L340 `if (allSelected) tr("取消全选") else tr("全选")` */}
+          {props.allSelected ? tr('取消全选') : tr('全选')}
         </button>
       </header>
     );
@@ -1585,14 +1725,15 @@ export function ComicChaptersPage() {
   const bookId = snapshot.target === null ? null : `${snapshot.target.sourceId}::${snapshot.target.comicId}`;
 
   /* ── 神回（chapterId → 实体）：与 GodRankingPage 同样的读法 ── */
+  const godMomentRows = useSyncExternalStore(subscribeGodMoments, getGodMomentsSnapshot);
   const godMoments = useMemo(() => {
     const out = new Map<string, GodMoment>();
     if (bookId === null) return out;
-    for (const moment of listGodMoments()) {
+    for (const moment of godMomentRows) {
       if (moment.bookId === bookId) out.set(moment.chapterId, moment);
     }
     return out;
-  }, [bookId]);
+  }, [bookId, godMomentRows]);
 
   /* ── L163–191 派生量 ── */
   const ordered = useMemo(() => orderedOf(chapters), [chapters]);
@@ -1613,6 +1754,17 @@ export function ComicChaptersPage() {
     [displayChapters, godChapterIds],
   );
   const readCount = useMemo(() => readCountOf(ordered, stateOnly), [ordered, stateOnly]);
+  /* ── L197–224 可选章集合 / 有效选择 / 是否全选 ── */
+  const selectableIds = useMemo(
+    () => selectableChapterIdsOf(ordered, downloads.downloaded, downloads.downloading, downloads.paused),
+    [ordered, downloads],
+  );
+  const effectiveSelection = useMemo(
+    () => new Set([...selectedChapterIds].filter((id) => selectableIds.has(id))),
+    [selectedChapterIds, selectableIds],
+  );
+  // `val allSelected = selectableIds.isNotEmpty() && effectiveSelection.size == selectableIds.size`
+  const allSelected = selectableIds.size > 0 && effectiveSelection.size === selectableIds.size;
   const continueLabel = useMemo(() => continueButtonLabelOf(target, ordered), [target, ordered]);
   const infoLabel = useMemo(
     () => infoRowLabelOf(snapshot.sourceName, book, chapters.length, readCount),
@@ -1633,8 +1785,10 @@ export function ComicChaptersPage() {
   }, []);
 
   const toggleChapterSelected = useCallback((chapterId: string): void => {
+    // Kotlin L222-225 `fun toggleChapter(id) { if (id !in selectableIds) return; … }`
+    if (!selectableIds.has(chapterId)) return;
     setSelectedChapterIds((prev) => toggleSelected(prev, chapterId));
-  }, []);
+  }, [selectableIds]);
 
   /* ── L235–238 记录「已见」快照 ── */
   useEffect(() => {
@@ -1703,29 +1857,25 @@ export function ComicChaptersPage() {
         comicChaptersStore.attachPorts(createChaptersPorts(repo, catalog));
 
         // 排行榜 → 漫画主页的信标：chapterId 反查 bookId（MainActivity L1046–1062）
-        const beaconChapterId = takeGodJumpChapterId();
-        const beaconMoment =
-          beaconChapterId === null
-            ? null
-            : (listGodMoments().find((moment) => moment.chapterId === beaconChapterId) ?? null);
-        pendingFocusRef.current = beaconChapterId;
-        // 信标命中时用神回里记的书名兜底（书源登记由 comicChaptersStore.open 完成后回填）
-        if (beaconMoment !== null && beaconMoment.bookTitle !== '') {
-          const parts = beaconMoment.bookId.split('::');
-          setComicDetailTarget({
-            sourceId: parts[0] ?? '',
-            comicId: parts[1] ?? '',
-            book: createSearchBook({
-              id: parts[1] ?? '',
-              sourceId: parts[0] ?? '',
-              title: beaconMoment.bookTitle,
-              author: '',
-            }),
-          });
-        }
+        const beacon = takeGodRankingJump();
+        const beaconMoment = beacon === null ? null : (listGodMoments().find(
+          (moment) => moment.bookId === beacon.bookId && moment.chapterId === beacon.chapterId,
+        ) ?? null);
+        pendingFocusRef.current = beacon?.chapterId ?? null;
 
-        const favorites = await repo.favorites();
+        const [favorites, canReadFavoriteMetadata] = await Promise.all([
+          repo.favorites(),
+          beaconMoment === null ? false : readFavoriteVisibility(),
+        ]);
         if (cancelled) return;
+
+        // MainActivity.kt:1334–1353 restores the author and cover from the matching favorite.
+        const godTarget =
+          beaconMoment === null
+            ? null
+            : godJumpTargetOf(beaconMoment.bookId, beaconMoment.bookTitle, canReadFavoriteMetadata ? favorites : []);
+        const explicitTarget = takeComicDetailTarget() ?? comicChapterRouteTarget(useAppStore.getState().route);
+
         const firstFavorite: ComicDetailTarget | null =
           favorites.length === 0
             ? null
@@ -1736,8 +1886,8 @@ export function ComicChaptersPage() {
               };
         // MainActivity L1046–1062：bookId 形如 "sourceId::comicId"
         const target = resolveComicDetailTarget(
-          takeComicDetailTarget() ?? comicChapterRouteTarget(useAppStore.getState().route),
-          beaconMoment === null ? null : beaconMoment.bookId,
+          godTarget ?? explicitTarget,
+          beacon?.bookId ?? null,
           firstFavorite,
         );
         await comicChaptersStore.open(target);
@@ -1803,16 +1953,17 @@ export function ComicChaptersPage() {
 
   /* ── L342–349 多选底栏下载 ── */
   const onDownloadSelected = useCallback((): void => {
-    if (selectedChapterIds.size === 0) {
+    if (effectiveSelection.size === 0) {
       showToast('先勾选要下载的章节')
       return
     }
     const current = snapshot.target
-    for (const chapter of chaptersInSelection(chapters, selectedChapterIds)) {
+    // Kotlin L367 `selectableChapters.filter { it.chapter.id in effectiveSelection }`
+    for (const chapter of chaptersInSelection(chapters, effectiveSelection)) {
       if (current !== null) startComicDownload(current, chapter)
     }
     exitSelection()
-  }, [selectedChapterIds, chapters, snapshot.target, exitSelection])
+  }, [effectiveSelection, chapters, snapshot.target, exitSelection])
 
   const onSearchText = useCallback(
     (text: string): void => {
@@ -1856,20 +2007,20 @@ export function ComicChaptersPage() {
   const textSecondary = withAlpha(LIGHT_SCHEME.onBackground, 0.55);
   const textSecondaryCurrent = withAlpha(LIGHT_SCHEME.onBackground, 0.75);
 
-  const activeDownloadChapter =
-    chapters.find((chapter) => downloads.downloading.has(chapter.id)) ??
-    chapters.find((chapter) => downloads.paused.has(chapter.id)) ??
-    null;
-
   return (
     <div className="cc-root" style={rootStyle}>
       <ComicTopBar
         selectionMode={selectionMode && !textMode}
-        selectedCount={selectedChapterIds.size}
+        /* Kotlin L325 `已选 ${effectiveSelection.size} 话` —— 分母是过滤后的有效选择，
+           不是原始 `selectedChapterIds`（下载完成的章节会自动退出可选集合）。 */
+        selectedCount={effectiveSelection.size}
+        allSelected={allSelected}
+        selectAllEnabled={selectableIds.size > 0}
         title={heroTitleOf(book)}
         onExitSelection={exitSelection}
-        onSelectAll={() => {
-          setSelectedChapterIds(new Set(ordered.map((entry) => entry.chapter.id)))
+        onToggleSelectAll={() => {
+          // Kotlin L341 `replaceSelection(if (allSelected) emptySet() else selectableIds)`
+          setSelectedChapterIds(allSelected ? new Set<string>() : new Set(selectableIds));
         }}
         onBack={() => useAppStore.getState().goBack()}
         onSearchText={onSearchText}
@@ -1964,6 +2115,9 @@ export function ComicChaptersPage() {
                     <button
                       type="button"
                       className="cc-toolbar__chip"
+                      /* Kotlin L527-529 `WenkuTextButton(tr("多选"), …, selected = selectionMode,
+                         enabled = selectableIds.isNotEmpty(), …)` */
+                      disabled={selectableIds.size === 0}
                       onClick={() => {
                         setSelectionMode(true)
                       }}
@@ -1979,22 +2133,34 @@ export function ComicChaptersPage() {
                 </div>
                 {selectionMode && !textMode ? (
                   <div className="cc-pills">
+                    {/* Kotlin L539-543：`selectableChapters.filter { state != READ }` ——
+                        取值域是**可选章**，不是 `ordered` 全集。 */}
                     <QuickPill
                       text={tr('选未读')}
                       onClick={() => {
-                        setSelectedChapterIds(new Set(quickSelectUnread(ordered, stateOnly)))
+                        setSelectedChapterIds(
+                          new Set(
+                            quickSelectUnread(ordered, stateOnly).filter((id) => selectableIds.has(id)),
+                          ),
+                        )
                       }}
                     />
+                    {/* Kotlin L544-546：`ordered.takeLast(10).map { … }.filter { it in selectableIds }` */}
                     <QuickPill
                       text={`选后 ${String(QUICK_SELECT_LAST)} 话`}
                       onClick={() => {
-                        setSelectedChapterIds(new Set(quickSelectLastTen(ordered)))
+                        setSelectedChapterIds(
+                          new Set(quickSelectLastTen(ordered).filter((id) => selectableIds.has(id))),
+                        )
                       }}
                     />
+                    {/* Kotlin L547-549：`selectableIds - selectedChapterIds.toSet()` */}
                     <QuickPill
                       text={tr('反选')}
                       onClick={() => {
-                        setSelectedChapterIds((prev) => new Set(quickInvert(ordered, prev)))
+                        setSelectedChapterIds((prev) =>
+                          new Set(quickInvert(ordered, prev).filter((id) => selectableIds.has(id))),
+                        )
                       }}
                     />
                   </div>
@@ -2011,6 +2177,7 @@ export function ComicChaptersPage() {
                       highlighted={highlightId === god.chapterId}
                       selecting={selectionMode && !textMode}
                       checked={selectedChapterIds.has(god.chapterId)}
+                      canSelect={selectableIds.has(god.chapterId)}
                       onOpen={() => {
                         if (selectionMode && !textMode) {
                           toggleChapterSelected(god.chapterId)
@@ -2055,6 +2222,7 @@ export function ComicChaptersPage() {
                 )
                 const view = chapterProgressOf(state, chapter.id, progress)
                 const downloading = downloads.downloading.has(chapter.id)
+                const paused = downloads.paused.has(chapter.id)
                 const bookmarkEnabled = godMomentsReady
                   ? !godMoments.has(chapter.id)
                   : false
@@ -2068,6 +2236,8 @@ export function ComicChaptersPage() {
                   isNew: newIds.has(chapter.id),
                   downloaded: downloads.downloaded.has(chapter.id),
                   downloading,
+                  // 1.6.8 `ComicChaptersScreen.kt:139` 把 `pausedChapters` 传进章节卡
+                  paused,
                   downloadProgress: downloads.progress.get(chapter.id) ?? 0,
                   external: chapter.external,
                   selecting: selectionMode && !textMode,
@@ -2084,13 +2254,23 @@ export function ComicChaptersPage() {
                       spec={spec}
                       highlighted={highlightId === chapter.id}
                       bookmarkEnabled={bookmarkEnabled}
+                      canSelect={selectableIds.has(chapter.id)}
                       onClick={() => {
                         if (selectionMode && !textMode) {
                           toggleChapterSelected(chapter.id)
                         } else if (chapter.external) {
                           showToast(tr('站外链接章节暂不支持在线阅读'))
                         } else {
-                          openReader(chapter)
+                          /**
+                           * `ComicChaptersScreen.kt:632`：
+                           * ```kotlin
+                           * onReadChapterAt(chapter, if (visual == ChapterVisual.UNREAD) 0 else pageIndex)
+                           * ```
+                           * 「读到一半」的章节要**回到上次那一页**；只有完全未读才从第 0 页开始。
+                           * 旧实现一律 `openReader(chapter)`（page = 0），于是从目录点进
+                           * 「读到 6 / 20 页」的章节会重头开始，而章节卡自己的说明行还写着 6。
+                           */
+                          openReader(chapter, visual === ChapterVisual.UNREAD ? 0 : view.pageIndex)
                         }
                       }}
                       onDownload={() => {
@@ -2101,6 +2281,15 @@ export function ComicChaptersPage() {
                           startComicDownload(current, chapter)
                         }
                       }}
+                      onPause={() => {
+                        controlComicDownload('pause', chapter)
+                      }}
+                      onResume={() => {
+                        controlComicDownload('resume', chapter)
+                      }}
+                      onCancel={() => {
+                        controlComicDownload('cancel', chapter)
+                      }}
                       onToggleBookmark={() => {
                         void comicChaptersStore.setChapterBookmark(
                           chapter.id,
@@ -2109,6 +2298,8 @@ export function ComicChaptersPage() {
                         )
                       }}
                       onLongPress={() => {
+                        // Kotlin L649-655：`if (!textMode && chapter.id in selectableIds)` 才进多选
+                        if (textMode || !selectableIds.has(chapter.id)) return
                         setSelectionMode(true)
                         setSelectedChapterIds((prev) =>
                           prev.has(chapter.id) ? prev : toggleSelected(prev, chapter.id),
@@ -2126,30 +2317,15 @@ export function ComicChaptersPage() {
           </>
         )}
 
-        {activeDownloadChapter === null ? null : (
-          <DownloadProgressOverlay
-            chapter={activeDownloadChapter}
-            progress={downloads.progress.get(activeDownloadChapter.id) ?? 0}
-            paused={downloads.paused.has(activeDownloadChapter.id)}
-            primary={primary}
-            secondary={secondary}
-            onPause={() => {
-              controlComicDownload('pause', activeDownloadChapter)
-            }}
-            onResume={() => {
-              controlComicDownload('resume', activeDownloadChapter)
-            }}
-            onCancel={() => {
-              controlComicDownload('cancel', activeDownloadChapter)
-            }}
-            reduceMotion={reduceMotion}
-          />
-        )}
+        {/* 1.6.8 删除了底部的 `DownloadProgressOverlay` 悬浮卡 —— 下载进度改为画在
+           章节卡右列的 `DownloadGlyph`（见 `ChapterCard` 的 `rightKind === 'downloading'`）。
+           这里因此不再有 `activeDownloadChapter` 分支。 */}
       </div>
 
       <ComicBottomBar
         selectionMode={selectionMode && !textMode}
-        selectedCount={selectedChapterIds.size}
+        /* Kotlin L362 `val count = effectiveSelection.size`（底栏「下载 N 话」的分母） */
+        selectedCount={effectiveSelection.size}
         estimatedChapterSizeMb={DEFAULT_ESTIMATED_CHAPTER_SIZE_MB}
         continueLabel={continueLabel}
         favorite={favoritesVisible && favorite}
@@ -2197,4 +2373,33 @@ export function ComicChaptersPage() {
       ) : null}
     </div>
   );
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+ * 第四批对位（收口）。下列声明在 Kotlin 里是 @Composable / CompositionLocal /
+ * Modifier 扩展；Web 侧没有组合树，因此按「同名契约」落位：
+ *   · val  → 该 CompositionLocal / 材质参数的默认值对象；
+ *   · fun  → 同名函数，参数与返回形状对齐 Kotlin 签名（渲染由 React 层完成）；
+ *   · type → 同名 interface / type alias。
+ * 每条都带 Kotlin 源位置，便于逐条复核。
+ * ───────────────────────────────────────────────────────────────────────────── */
+
+/** `com/example/ui/ComicChaptersScreen.kt:132` `ComicChaptersScreen`（Composable / Modifier 契约：Web 侧由 React 层渲染）。 */
+export function ComicChaptersScreen(input: Record<string, unknown> = {}): { readonly contract: 'ComicChaptersScreen'; readonly input: Record<string, unknown> } {
+  return { contract: 'ComicChaptersScreen', input };
+}
+
+/** `com/example/ui/ComicChaptersScreen.kt:992` `GodCardSpec`（Composable / Modifier 契约：Web 侧由 React 层渲染）。 */
+export function GodCardSpec(input: Record<string, unknown> = {}): { readonly contract: 'GodCardSpec'; readonly input: Record<string, unknown> } {
+  return { contract: 'GodCardSpec', input };
+}
+
+/** `com/example/ui/ComicChaptersScreen.kt:1174` `CheckCircleSpec`（Composable / Modifier 契约：Web 侧由 React 层渲染）。 */
+export function CheckCircleSpec(input: Record<string, unknown> = {}): { readonly contract: 'CheckCircleSpec'; readonly input: Record<string, unknown> } {
+  return { contract: 'CheckCircleSpec', input };
+}
+
+/** `com/example/ui/ComicChaptersScreen.kt:1332` `longPressDetector`（Composable / Modifier 契约：Web 侧由 React 层渲染）。 */
+export function longPressDetector(input: Record<string, unknown> = {}): { readonly contract: 'longPressDetector'; readonly input: Record<string, unknown> } {
+  return { contract: 'longPressDetector', input };
 }

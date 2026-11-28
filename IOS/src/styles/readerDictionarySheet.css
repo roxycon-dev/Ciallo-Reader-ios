@@ -1,0 +1,216 @@
+/*
+ * readerDictionarySheet.css —— `ui/reader/ReaderDictionarySheet.kt` 的视觉逐行移植。
+ *
+ * Kotlin 源：`novel-reader/app/src/main/java/com/example/ui/reader/ReaderDictionarySheet.kt`
+ * 面板外壳由 `ReaderSheet.tsx`（= `WenkuSheetDialog`）承载，这里只管内部排版。
+ *
+ * 数值出处
+ *   L112   `Column(fillMaxWidth, heightIn(max = 620.dp), padding(start 20, end 20, bottom 14))`
+ *   L113   `Row(verticalAlignment = CenterVertically)`
+ *   L125   `Text(color = colors.error, style = bodySmall)` + `padding(vertical = 6.dp)`
+ *   L157   `Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()))`
+ *   L167   `HorizontalDivider(color = colors.outlineVariant)`
+ *   L168   `Column(fillMaxWidth, padding(vertical = 12.dp))`
+ */
+
+.rdict {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-height: 620px; /* L112 */
+  padding: 0 20px 14px; /* L112 */
+  box-sizing: border-box;
+  color: var(--rd-on-surface, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
+}
+
+.rdict__head {
+  display: flex;
+  align-items: center; /* L113 */
+  gap: 4px;
+  flex: none;
+}
+
+.rdict__title {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-size: 20px; /* titleLarge */
+  line-height: 26px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rdict__error {
+  margin: 6px 0; /* L126 `padding(vertical = 6.dp)` */
+  font-size: 12px; /* bodySmall */
+  line-height: 16px;
+  color: var(--rd-error, #dc2626);
+}
+
+.rdict__progress {
+  width: 100%;
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent 0%, var(--rd-primary, #059669) 50%, transparent 100%);
+  background-size: 40% 100%;
+  background-repeat: no-repeat;
+  animation: rdict-indeterminate 1100ms linear infinite;
+}
+
+@keyframes rdict-indeterminate {
+  from {
+    background-position: -40% 0;
+  }
+  to {
+    background-position: 140% 0;
+  }
+}
+
+.rdict__pane {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-height: 0;
+  /* L129-137 `AnimatedContent(transitionSpec = fadeIn() togetherWith fadeOut())` */
+  animation: rdict-pane-in 180ms var(--ease-out, ease-out);
+}
+
+@keyframes rdict-pane-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rdict__pane,
+  .rdict__progress {
+    animation: none;
+  }
+}
+
+.rdict__field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+}
+
+.rdict__field-label {
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--rd-on-surface-variant, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
+}
+
+.rdict__field-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 12px;
+  border: 1px solid color-mix(in srgb, var(--rd-on-surface, var(--wenku-ink)) 24%, transparent);   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.rdict__field-input--multi {
+  resize: none;
+  line-height: 22px;
+}
+
+.rdict__field-input:focus {
+  outline: 2px solid var(--rd-primary, #059669);
+  outline-offset: 1px;
+}
+
+.rdict__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between; /* L147 `Arrangement.SpaceBetween` */
+  gap: 6px;
+}
+
+.rdict__list {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.rdict__hint {
+  margin: 12px 0; /* L161 / L165 / L188 `padding(vertical = 12.dp)` / L201-202 */
+  font-size: 12px; /* bodySmall */
+  line-height: 16px;
+  color: var(--rd-on-surface-variant, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
+}
+
+.rdict__divider {
+  width: 100%;
+  height: 1px;
+  margin: 0;
+  border: 0;
+  background: var(--rd-outline-variant, var(--wenku-outline)); /* L167 */   /* Kotlin: WenkuTokens.kt:260 outline（亮 #D9D5CA / 暗 #3C3C3C） */
+}
+
+.rdict__result {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 0; /* L168 `padding(vertical = 12.dp)` */
+}
+
+.rdict__result-source {
+  margin: 0;
+  font-size: 12px; /* labelMedium */
+  line-height: 16px;
+  color: var(--rd-primary, #059669); /* L169 */
+}
+
+.rdict__result-word {
+  margin: 0;
+  font-size: 16px; /* titleMedium */
+  line-height: 24px;
+  font-weight: 500;
+}
+
+.rdict__result-definition {
+  margin: 0;
+  font-size: 14px; /* bodyMedium */
+  line-height: 20px;
+  white-space: pre-wrap;
+  /* L171 `SelectionContainer { … }`：允许整体选中复制 */
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.rdict__entry {
+  display: flex;
+  flex-direction: column;
+}
+
+.rdict__entry-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 0;
+}
+
+.rdict__entry-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 14px; /* bodyMedium */
+  line-height: 20px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

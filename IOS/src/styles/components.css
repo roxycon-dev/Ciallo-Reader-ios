@@ -23,8 +23,8 @@
 /* ══ Glass primitives (GlassCard.kt / LiquidGlass.kt) ══════════════════════ */
 
 .glass-card {
-  background: var(--glass-card-bg, rgba(255, 255, 255, 0.82));
-  border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.45));
+  background: color-mix(in srgb, var(--wenku-panel) 72%, transparent);   /* Kotlin: WenkuGlass.kt:157 colors.panel.copy(alpha = .72f)（亮色主界面玻璃卡） */
+  border: 1px solid var(--glass-border, color-mix(in srgb, var(--wenku-outline) 45%, transparent));   /* Kotlin: WenkuTokens.kt:260 outline */
   box-shadow:
     0 4px 8px rgba(0, 0, 0, 0.08),
     0 4px 8px rgba(0, 0, 0, 0.15);
@@ -63,6 +63,11 @@
   display: block;
   border-radius: inherit;
   pointer-events: none;
+  /* ⚠️ 缺 box-sizing 时，`padding:1.3px` + `border:1.3px` 会把 mask 的
+     `content-box` 边界推到元素外侧，描边被渲染成 5~7px 宽的灰带
+     （实测 iOS 卡顶边 7px 高、色 #8E9A97；Android 只有 1~2px、色 #E6E8E0）。
+     Kotlin 侧 `Stroke(width = 1.3.dp.toPx())` 是严格的 1.3dp，这里必须 border-box。 */
+  box-sizing: border-box;
 }
 
 .glass-card__light-path,
@@ -318,6 +323,11 @@
   pointer-events: none;
 }
 
+.acrylic-dialog-root > .overlay-entrance {
+  position: absolute;
+  inset: 0;
+}
+
 .acrylic-dialog-scrim {
   position: absolute;
   inset: 0;
@@ -443,7 +453,7 @@
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0) 70%);
+  background: radial-gradient(circle, color-mix(in srgb, var(--wenku-ink) 24%, transparent) 0%, color-mix(in srgb, var(--wenku-ink) 0%, transparent) 70%); /* Kotlin: Material3 ripple = Color.White.copy(alpha=.24) 的 ink 等价档 */
   opacity: 0;
   transition: opacity var(--motion-fast, 150ms) ease-out;
 }
@@ -491,7 +501,7 @@
   width: var(--app-switch-knob, 24px);
   height: var(--app-switch-knob, 24px);
   border-radius: 50%;
-  background: #ffffff;
+  background: var(--wenku-panel);   /* Kotlin: WenkuTokens.kt:33 PanelLight / :39 PanelDark */
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.24);
   transform: translateX(0);
   transition: transform var(--motion-normal, 250ms) cubic-bezier(0.34, 1.56, 0.64, 1);
@@ -546,12 +556,12 @@
   width: 100%;
   margin: 8px 16px;
   border-radius: 14px;
-  background: rgba(255, 255, 255, 0.94);
+  background: color-mix(in srgb, var(--wenku-panel) 94%, transparent);   /* Kotlin: WenkuGlass.kt:157 panel@0.94 */
   overflow: hidden;
 }
 
 .app-error-snackbar {
-  background: rgba(255, 255, 255, 0.92);
+  background: color-mix(in srgb, var(--wenku-panel) 92%, transparent);   /* Kotlin: WenkuGlass.kt:157 panel@0.92 */
 }
 
 .app-snackbar__row {
@@ -614,7 +624,7 @@
 .app-snackbar__border {
   position: absolute;
   inset: 0;
-  border: 1px solid var(--color-divider-gray, #e3e5e7);
+  border: 1px solid var(--color-divider-gray, var(--wenku-outline));   /* Kotlin: WenkuTokens.kt:260 outline（亮 #D9D5CA / 暗 #3C3C3C） */
   border-radius: 14px;
   pointer-events: none;
 }
@@ -827,7 +837,7 @@
   cursor: pointer;
   font-size: 12px;
   font-weight: 500;
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
   display: flex;
   align-items: center;
   justify-content: center;
@@ -851,7 +861,7 @@
   width: 100%;
   padding: 12px 14px;
   border-radius: 14px;
-  border: 1px solid rgba(97, 102, 109, 0.35);
+  border: 1px solid color-mix(in srgb, var(--wenku-ink-secondary) 35%, transparent);   /* Kotlin: WenkuGlass.kt:143 inkSecondary@α */
   background: transparent;
   cursor: pointer;
   text-align: left;
@@ -886,7 +896,7 @@
 .settings-pt-row__title {
   font-size: 14px;
   font-weight: 600;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 
 .settings-pt-row--active .settings-pt-row__title {
@@ -896,7 +906,7 @@
 
 .settings-pt-row__desc {
   font-size: 11px;
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 
 .settings-pt-row__check {
@@ -917,7 +927,7 @@
 .settings-dialog__title {
   margin: 0;
   font-weight: 700;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 
 .settings-dialog__body {
@@ -934,7 +944,7 @@
   padding: 10px 12px;
   font-size: 14px;
   background: transparent;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
   outline: none;
 }
 
@@ -943,7 +953,7 @@
 }
 
 .settings-textfield::placeholder {
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 
 .settings-dialog__stepper {
@@ -1004,7 +1014,7 @@
   margin: 0 3.3px;
   border-radius: 50%;
   background: var(--color-primary, #059669);
-  border: 2px solid #ffffff;
+  border: 2px solid color-mix(in srgb, var(--wenku-outline) 42%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline */
   transform: scale(1);
   animation: juno-thumb-in 200ms var(--ease-out, cubic-bezier(0, 0, 0.58, 1));
 }
@@ -1039,13 +1049,13 @@
   margin: 0;
   font-size: 15px;
   font-weight: 700;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 
 .trend-card__subtitle {
   margin: 0;
   font-size: 11px;
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 
 .trend-card__spacer {
@@ -1064,7 +1074,7 @@
 .trend-card__legend-label {
   margin: 0;
   font-size: 11px;
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 
 .trend-card__legend-peak {
@@ -1110,7 +1120,7 @@
   right: 4px;
   margin: 0;
   font-size: 10px;
-  color: rgba(97, 102, 109, 0.7);
+  color: color-mix(in srgb, var(--wenku-ink-secondary) 70%, transparent);   /* Kotlin: WenkuGlass.kt:143 inkSecondary@α */
 }
 
 .trend-card__empty {
@@ -1121,7 +1131,7 @@
   align-items: center;
   justify-content: center;
   font-size: 11px;
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
   text-align: center;
   padding: 0 16px;
 }
@@ -1135,7 +1145,7 @@
   margin: 0;
   font-size: 14px;
   font-weight: 700;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 
 .trend-card__peak-range {
@@ -1148,7 +1158,7 @@
 .trend-card__no-peak {
   margin: 8px 0;
   font-size: 11px;
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 
 .peak-bars {
@@ -1200,13 +1210,13 @@
   margin: 0;
   font-size: 15px;
   font-weight: 700;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 
 .cal-card__subtitle {
   margin: 0;
   font-size: 11px;
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 
 .cal-card__spacer {
@@ -1228,7 +1238,7 @@
   text-align: center;
   font-size: 14px;
   font-weight: 700;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 
 .cal-card__back-today {
@@ -1278,7 +1288,7 @@
   flex: 1 1 0;
   text-align: center;
   font-size: 10px;
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 
 .cal-month__cell-spacer {
@@ -1321,7 +1331,7 @@
 .cal-day__num {
   font-size: 10px;
   font-weight: 400;
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 
 .cal-day__dur {
@@ -1354,7 +1364,7 @@
 
 .cal-year__weekday {
   font-size: 9px;
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 
 .cal-year__months {
@@ -1365,7 +1375,7 @@
 .cal-year__month {
   font-size: 10px;
   white-space: nowrap;
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 
 .cal-year__row {
@@ -1408,7 +1418,7 @@
 
 .cal-year__legend-label {
   font-size: 10px;
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 
 .cal-year__legend-cell {
@@ -1438,7 +1448,7 @@
   position: relative;
   width: 100%;
   border-radius: 24px;
-  background: rgba(255, 255, 255, 0.85);
+  background: color-mix(in srgb, var(--wenku-panel) 85%, transparent);   /* Kotlin: WenkuGlass.kt:157 panel@0.85 */
   overflow: hidden;
 }
 
@@ -1486,7 +1496,7 @@
   text-align: center;
   font-size: 17px;
   font-weight: 700;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 
 .mascot-empty-state__description {
@@ -1496,7 +1506,7 @@
   text-align: center;
   font-size: 12px;
   line-height: 18px;
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 
 /* ══ GlassKit.kt ══════════════════════════════════════════════════════════ */
@@ -1616,7 +1626,7 @@
 
 /* 无边框涟漪（IconButton）：黑涟漪在深色底上看不见 → 白涟漪 */
 [data-theme='dark'] .app-icon-button__ripple {
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0) 70%);
+  background: radial-gradient(circle, color-mix(in srgb, var(--wenku-ink) 16%, transparent) 0%, color-mix(in srgb, var(--wenku-ink) 0%, transparent) 70%);   /* Kotlin: WenkuTokens.kt:44 InkDark(#F2F2F2) 的 alpha 档（深色提亮层） */
 }
 
 /* ── Snackbars ── */
@@ -1626,7 +1636,7 @@
 /* --color-divider-gray 的深色值 #2f3238 贴在 #222428 的 snackbar 上几乎
    等于同色，边框消失 → 换成同 alpha 的白色发丝。 */
 [data-theme='dark'] .app-snackbar__border {
-  border-color: rgba(255, 255, 255, 0.12);
+  border-color: color-mix(in srgb, var(--wenku-outline) 12%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline */
 }
 
 /* ── SettingsControls ──
@@ -1634,11 +1644,11 @@
    深色下要压住的是黑色背景，所以改成白色发丝。
    排除 --active：它的边框是主题绿 + 渐变底，不能被通用边框覆盖。 */
 [data-theme='dark'] .settings-pt-row:not(.settings-pt-row--active) {
-  border-color: rgba(255, 255, 255, 0.14);
+  border-color: color-mix(in srgb, var(--wenku-outline) 14%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline */
 }
 
 /* ── ReadingTrendCard：SVG 旁的满刻度标注 ── */
-[data-theme='dark'] .trend-card__fullscale { color: rgba(154, 160, 166, 0.75); }
+[data-theme='dark'] .trend-card__fullscale { color: color-mix(in srgb, var(--wenku-ink-secondary) 75%, transparent); } /* Kotlin: WenkuGlass.kt:143 inkSecondary@α */
 
 /* ── ReadingCalendarCard ──
    格子的 background 由 ReadingCalendarCard.tsx L281/L507 的内联 style 决定，
@@ -1647,21 +1657,21 @@
    所以给整张网格补一道内嵌发丝边，空白格与有记录格都重新有了轮廓。
    有记录格的 background 是内联的，绿底上这道 8% 白边只做收边、不改色。 */
 [data-theme='dark'] .cal-day {
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--wenku-ink) 8%, transparent);   /* Kotlin: WenkuTokens.kt:44 InkDark(#F2F2F2) 的 alpha 档（深色提亮层） */
 }
 [data-theme='dark'] .cal-year__cell {
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--wenku-ink) 8%, transparent);   /* Kotlin: WenkuTokens.kt:44 InkDark(#F2F2F2) 的 alpha 档（深色提亮层） */
 }
 
 /* ── ReadingRecordCover：封面占位（浅灰 45% → 白 10%）── */
 [data-theme='dark'] .reading-record-cover {
-  background: rgba(255, 255, 255, 0.10);
+  background: color-mix(in srgb, var(--wenku-raised) 10%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.1 */
 }
 
 /* ── MascotEmptyState：白卡 → 玻璃卡 token + 发丝边 ── */
 [data-theme='dark'] .mascot-empty-state {
   background: var(--glass-card-bg, rgba(34, 36, 40, 0.86));
-  border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.08));
+  border: 1px solid var(--glass-border, color-mix(in srgb, var(--wenku-outline) 8%, transparent));   /* Kotlin: WenkuTokens.kt:260 outline */
 }
 
 

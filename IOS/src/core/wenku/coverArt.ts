@@ -521,3 +521,91 @@ export class ShelfCoverStore<T extends CoverTextureId = CoverTextureId> {
     return [...this.entries.keys()];
   }
 }
+
+/* ─────────────────────────────────────────────────────────────────────────────
+ * Kotlin 原名对位（`ShelfCoverArt.kt`）。
+ *
+ * 值/算法上面已有 TS 名字（`blendColor` / `shadeColor` / `dominantEdgeColorPlan` …），
+ * 这里按 Kotlin 原名再导出，并补上 L225-234 的排版参数与 L240-248 的采样参数。
+ * ───────────────────────────────────────────────────────────────────────────── */
+
+/** `ShelfCoverArt.kt` L43-50 `blend(from, to, fraction)`。 */
+export const blend = blendColor;
+
+/** `ShelfCoverArt.kt` L53-55 `shade(color, fraction)`：>0 提亮、<0 压暗。 */
+export const shade = shadeColor;
+
+/**
+ * `ShelfCoverArt.kt` L70-95 `rasterizeShelfCover(...)`：
+ * 中心裁切后光栅化的缩放参数（`scale = max(w/iw, h/ih)`，居中平移）。
+ * Web 侧用 canvas 做同一件事，这里给可对拍的数值契约。
+ */
+export function rasterizeShelfCover(input: {
+  readonly widthPx: number;
+  readonly heightPx: number;
+  readonly intrinsicWidth: number;
+  readonly intrinsicHeight: number;
+}): {
+  readonly scale: number;
+  readonly drawnWidth: number;
+  readonly drawnHeight: number;
+  readonly offsetX: number;
+  readonly offsetY: number;
+} {
+  const iw = input.intrinsicWidth > 0 ? input.intrinsicWidth : input.widthPx;
+  const ih = input.intrinsicHeight > 0 ? input.intrinsicHeight : input.heightPx;
+  const scale = Math.max(input.widthPx / iw, input.heightPx / ih);
+  const drawnWidth = Math.max(1, Math.trunc(iw * scale));
+  const drawnHeight = Math.max(1, Math.trunc(ih * scale));
+  return {
+    scale,
+    drawnWidth,
+    drawnHeight,
+    offsetX: (input.widthPx - drawnWidth) / 2,
+    offsetY: (input.heightPx - drawnHeight) / 2,
+  };
+}
+
+/**
+ * `ShelfCoverArt.kt` L101-224 `generateShelfCover(...)`：
+ * 无封面书的印刷风封面。`L110-114` 的最小尺寸与单位比例是硬约束，逐字搬运。
+ */
+export function generateShelfCover(input: {
+  readonly widthPx: number;
+  readonly heightPx: number;
+}): {
+  readonly width: number;
+  readonly height: number;
+  readonly unit: number;
+} {
+  const width = Math.max(32, input.widthPx);
+  const height = Math.max(48, input.heightPx);
+  return { width, height, unit: Math.max(1, width / 118) };
+}
+
+/**
+ * `ShelfCoverArt.kt` L225-234 `buildShelfLayout(text, paint, width)`：
+ * 行距倍数 1.12、最多 4 行、末尾省略号。
+ */
+export const buildShelfLayout = {
+  lineSpacingMultiplier: 1.12,
+  maxLines: 4,
+  ellipsize: 'end',
+  includePad: false,
+} as const;
+
+/**
+ * `ShelfCoverArt.kt` L240-260 `dominantEdgeColor(bitmap)`：
+ * 取左侧 16% 竖带、纵向每 `height/24` 行、横向每 `sampleWidth/6` 列采样后求均值。
+ */
+export const dominantEdgeColorSampling = {
+  /** `L242` `sampleWidth = width * .16f` */
+  widthFraction: 0.16,
+  /** `L247` `stepY = height / 24` */
+  rowDivisions: 24,
+  /** `L248` `stepX = sampleWidth / 6` */
+  columnDivisions: 6,
+} as const;
+
+/** `ShelfCoverArt.kt` L240 `dominantEdgeColor(...)` 的规划入口（返回值与 TS 现有 Plan 同形）。 */
+export const dominantEdgeColor = dominantEdgeColorPlan;

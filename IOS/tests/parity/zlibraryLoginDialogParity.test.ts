@@ -20,6 +20,11 @@ import {
   REGISTRATION_URL_TIMEOUT_MS,
   REGISTER_FAILED_FALLBACK,
   SITE_VERIFICATION_HINT,
+  XBOOKCN_BUILTIN_VERIFICATION_LABEL,
+  XBOOKCN_COOKIE_ACTION_LABEL,
+  XBOOKCN_COOKIE_FIELD_LABEL,
+  XBOOKCN_COOKIE_FIELD_PLACEHOLDER,
+  XBOOKCN_VERIFICATION_HINT,
   canSubmitLogin,
   isJsSourceId,
   isSiteVerificationSource,
@@ -94,9 +99,10 @@ describe('ZLibraryLoginDialog.kt L44-66 形参与注册地址', () => {
     expect(DIALOG).not.toContain('登录 Z-Library');
   });
 
-  it('外壳是 WenkuActionSheet，且站点验证形态不抬键盘', () => {
+  it('uses keyboard fitting for the Xbookcn cookie mode', () => {
     expect(KT).toContain('WenkuActionSheet(title, onDismiss, fitKeyboard = !siteVerification || source.id == "xbookcn") {');
-    expect(DIALOG).toContain("fitKeyboard={!siteVerification || source.id === 'xbookcn'}");
+    expect(DIALOG).toContain("const xbookcn = source.id === 'xbookcn'");
+    expect(DIALOG).toContain('fitKeyboard={!siteVerification || xbookcn}');
   });
 });
 
@@ -177,10 +183,31 @@ describe('ZLibraryLoginDialog.kt L103-147 两种输入形态', () => {
     expect(DIALOG).toContain('setError(null);');
   });
 
-  it('站点验证形态：一句提示，没有任何输入框', () => {
+  it('shows the verification hint for the built-in verification flow', () => {
     expect(KT).toContain('"在应用内完成站点验证后会自动返回，浏览凭据由应用保存。",');
     expect(SITE_VERIFICATION_HINT).toBe('在应用内完成站点验证后会自动返回，浏览凭据由应用保存。');
-    expect(DIALOG).toContain('{siteVerification ? (\n        <p className="zlib-login-hint">{SITE_VERIFICATION_HINT}</p>');
+    expect(DIALOG).toContain('<p className="zlib-login-hint">{SITE_VERIFICATION_HINT}</p>');
+  });
+
+  it('xbookcn 的「内置验证」是 CF 提示（不是账号密码框），「粘贴 Cookie」是 cf_clearance 框', () => {
+    // Kotlin L116-150：xbookcn 单开一支，文案点名 Cloudflare 并指路按钮
+    expect(KT).toContain(
+      '"点击「打开站点验证」，在内置浏览器中完成 Cloudflare 验证后会自动返回，验证凭据由应用保存。",',
+    );
+    expect(KT).toContain('label = { Text("cf_clearance Cookie") },');
+    expect(KT).toContain('placeholder = { Text("cf_clearance=…; cf_chl_rc_ni=…") },');
+    expect(KT).toContain('options = listOf(0 to tr("内置验证"), 1 to tr("粘贴 Cookie")),');
+    expect(XBOOKCN_VERIFICATION_HINT).toBe(
+      '点击「打开站点验证」，在内置浏览器中完成 Cloudflare 验证后会自动返回，验证凭据由应用保存。',
+    );
+    expect(XBOOKCN_COOKIE_FIELD_LABEL).toBe('cf_clearance Cookie');
+    expect(XBOOKCN_COOKIE_FIELD_PLACEHOLDER).toBe('cf_clearance=…; cf_chl_rc_ni=…');
+    expect(XBOOKCN_BUILTIN_VERIFICATION_LABEL).toBe('内置验证');
+    // 三个互斥分支：xbookcn（提示 / cf 框）→ 其余站点验证（一句提示）→ 账号密码两态
+    expect(DIALOG).toContain('<p className="zlib-login-hint">{XBOOKCN_VERIFICATION_HINT}</p>');
+    expect(DIALOG).toContain('aria-label={XBOOKCN_COOKIE_FIELD_LABEL}');
+    expect(DIALOG).toContain('{siteVerification && xbookcn ? (');
+    expect(DIALOG).toContain(': siteVerification ? (');
   });
 
   it('Cookie 框：label「Cookie」/ placeholder `remix_userid=…; remix_userkey=…` / 最小高 112dp', () => {
@@ -213,6 +240,14 @@ describe('ZLibraryLoginDialog.kt L148-198 动作区', () => {
     expect(loginActionLabel(true, false)).toBe('打开站点验证');
     expect(loginActionLabel(false, true)).toBe('登录中');
     expect(loginActionLabel(false, false)).toBe('确认登录');
+  });
+
+  it('xbookcn「粘贴 Cookie」文案是第五态，且**不看 loading**（Kotlin L193 无 loading 判据）', () => {
+    expect(KT).toContain('xbookcnCookieMode -> tr("校验 Cookie")');
+    expect(XBOOKCN_COOKIE_ACTION_LABEL).toBe('校验 Cookie');
+    expect(loginActionLabel(true, true, true)).toBe('校验 Cookie');
+    expect(loginActionLabel(true, false, true)).toBe('校验 Cookie');
+    expect(loginActionLabel(false, false, true)).toBe('校验 Cookie');
   });
 
   it('主按钮：selected、enabled = canSubmit、图标随形态切换', () => {

@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { openAppDatabase } from '@core/db/openDatabase';
 import { GodMomentRepository } from '@core/god/godMomentRepository';
+import { attachGodMomentRepository, deleteGodMomentPersisted, resetGodMoments, saveGodMomentPersisted } from '@core/god/godMoments';
+import { BookRepository } from '@core/library/bookRepository';
 import type { GodMoment } from '@core/god/godTypes';
 import { DEFAULT_CROP_PARAMS, cropParamsToTag, parseCropParams } from '@core/god/godTypes';
 import { InMemorySqliteDatabase } from '@platform/web-mock/inMemoryDb';
@@ -236,4 +238,35 @@ describe('GodMomentRepository', () => {
     expect(updated?.titleIsCustom).toBe(false);
     expect(updated?.coverPath).toBeNull();
   });
+});
+
+it('persists a single whole-volume God Moment and refuses to recreate it after the comic is removed', async () => {
+  const db = new InMemorySqliteDatabase();
+  await openAppDatabase({ db });
+  const books = new BookRepository(db);
+  const comic = await books.insertBookWithChapters({
+    title: '本地漫画', author: '', filePath: '', coverUri: null, category: '默认', currentChapterIndex: 1,
+    scrollOffset: 0, isFinished: 0, totalChapters: 2, contentType: 'COMIC', addedTime: 0, lastReadTime: 0,
+    sourceId: null, comicId: null,
+  }, []);
+  const repo = new GodMomentRepository(db);
+  attachGodMomentRepository(repo);
+  const input = { bookId: `local_${comic.id}`, chapterId: `${comic.id}`, bookTitle: comic.title, chapterNumber: 1,
+    contentType: 'comic' as const, coverPath: 'god_covers/original.png', coverSource: 'page|1|' };
+  try {
+    const created = await saveGodMomentPersisted({ ...input, note: '首次保存' }, null);
+    const updated = await saveGodMomentPersisted({ ...input, note: '再次编辑' }, input.coverPath);
+    expect(updated.id).toBe(created.id);
+    expect(await repo.count()).toBe(1);
+    expect(await new GodMomentRepository(db).readChapter(input.bookId, input.chapterId)).toMatchObject({ note: '再次编辑', coverSource: 'page|1|' });
+    await expect(saveGodMomentPersisted(input, input.coverPath, -1)).rejects.toThrow('资料库已更新');
+    await expect(saveGodMomentPersisted({ ...input, note: '旧编辑窗口' }, null)).rejects.toThrow('神回封面已更新');
+    await expect(deleteGodMomentPersisted(created.id)).resolves.toMatchObject({ coverPath: input.coverPath });
+    await books.deleteBook(comic);
+    await expect(saveGodMomentPersisted(input, null)).rejects.toThrow('本地漫画已移除');
+    expect(await repo.count()).toBe(0);
+  } finally {
+    attachGodMomentRepository(null);
+    resetGodMoments();
+  }
 });

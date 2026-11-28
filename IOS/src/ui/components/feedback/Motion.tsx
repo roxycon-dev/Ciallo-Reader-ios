@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, type ReactNode } from 'react';
+import { createContext, useContext, useMemo, useSyncExternalStore, type ReactNode } from 'react';
 import {
   AppHaptics,
   AppMotion,
@@ -175,11 +175,53 @@ export function useAppHaptics(backend?: HapticBackend): AppHaptics {
 }
 
 /**
- * Reads the OS-level reduce-motion setting once (MainActivity injected it on
- * Android via `Settings.Global.ANIMATOR_DURATION_SCALE`); on the web this is the
- * live media query.  Useful for the few places that must branch *outside* React
- * (e.g. a rAF loop that would otherwise animate regardless).
+ * Reads the OS-level reduce-motion setting; on the web this is the live media query.
+ * Useful for the few places that must branch *outside* React (e.g. a rAF loop that
+ * would otherwise animate regardless).
+ *
+ * ⚠️ 这是**一次性读取**（`Motion.kt:188-205` 的 `systemReduceMotion()` 原文语义：
+ * Android 在每个 config change 后重新组合，读取点自然重算）。需要在真实媒体查询
+ * **变化时**重新渲染的调用方用下面的 `useSystemReduceMotion()`。
  */
 export function useSystemReduceMotion(): boolean {
   return systemReduceMotion();
+}
+
+/** `(prefers-reduced-motion: reduce)` —— `MainActivity.kt:451` 判定的 web 输入源。 */
+const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
+
+/**
+ * 订阅媒体查询的 `change`。
+ *
+ * Safari 16（WKWebView 的实际下限）两种写法都支持，但项目既有组件
+ * （`WenkuGlass.tsx` / `CategoryPill.tsx` / `GodRankingPage.tsx` …）统一按
+ * 「有 `addEventListener` 就用它，否则退 `addListener`」写，这里保持一致。
+ */
+function subscribeReducedMotion(onChange: () => void): () => void {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return () => {};
+  const query = window.matchMedia(REDUCED_MOTION_QUERY);
+  if (typeof query.addEventListener === 'function') {
+    query.addEventListener('change', onChange);
+    return () => query.removeEventListener('change', onChange);
+  }
+  query.addListener(onChange);
+  return () => query.removeListener(onChange);
+}
+
+function readReducedMotion(): boolean {
+  return systemReduceMotion();
+}
+
+/**
+ * **实时**的系统「减少动态效果」（订阅 `change`，系统设置一改立刻生效）。
+ *
+ * 与 `systemReduceMotion()` 的关系：判定链完全同一条（`core/glass/motion.ts` 走
+ * `getMediaQuerySource()`，兜底 false），差别只在「读一次」与「变更后通知重渲染」。
+ * `MotionProvider` 的 `reduceMotion` 入参就是本 hook —— 对应 Android
+ * `MainActivity.kt:451` 在 `CompositionLocalProvider` 里给出
+ * `LocalReduceMotion provides systemReduceMotion()`：Compose 在系统设置变化时（配置
+ * 变更 / 重新组合）会重算，React 侧必须靠订阅才能等价，否则偏好只在首帧生效。
+ */
+export function useLiveSystemReduceMotion(): boolean {
+  return useSyncExternalStore(subscribeReducedMotion, readReducedMotion, () => false);
 }

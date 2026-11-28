@@ -1,7 +1,7 @@
 /**
  * i18n 的「语言状态 + 文案表类」。
  *
- * 权威源：`novel-reader/app/src/main/java/com/example/i18n/Strings.kt`（1.6.4 / versionCode 264，只读）。
+ * 权威源：`novel-reader/app/src/main/java/com/example/i18n/Strings.kt`（1.6.9 / versionCode 270，只读）。
  *
  * 移植对照：
  * - `enum class AppLanguage(val tag: String)`（Kotlin:24-32）→ `AppLanguage` 类型 + 同名常量对象；
@@ -74,6 +74,24 @@ export function subscribeAppLanguage(listener: AppLanguageListener): () => void 
 }
 
 /**
+ * 平台专有英文（**不在** `EN_PAIRS` 里）。这里的每一条都必须能指着 Kotlin 原文说明「为什么不在权威词表里」，
+ * 否则就是词表漂移 —— `tests/unit/i18nStrings.test.ts` 逐条钉住这张表，含负断言。
+ */
+const iosOnlyEnglish: Readonly<Record<string, string>> = {
+  // Android 侧这条串只在 iOS 端有对应界面能力（原生安全传输），Kotlin `EN` 里没有。
+  '本地漫画源目前仅支持离线执行，联网需要原生安全传输':
+    'Local comic sources can run offline. Network access requires secure native transport.',
+  // 书籍批量导入弹窗。Android 是**裸中文字面量**、不走本地化：
+  // `MainActivity.kt:531` `Text("正在导入书籍 ${progress.completed}/${progress.total}")`、
+  // `MainActivity.kt:547` `Text("导入结果")`；进度条本身没有文案（`LinearProgressIndicator` 无 label，
+  // 所以「导入进度」这条在 Android 上根本不存在）。三者都**不在** `Strings.kt` 的 `EN` mapOf 里，
+  // 因此不能进 `EN_PAIRS` —— 那会让词表比 Kotlin 多 3 条。iOS 侧选择把它们本地化，故落在这张平台表。
+  '正在导入书籍': 'Importing books',
+  '导入进度': 'Import progress',
+  '导入结果': 'Import results',
+};
+
+/**
  * Kotlin `AppLocale.t(source)`（Strings.kt:42）与顶层 `tr(source)`（Strings.kt:54）：
  * 英文查表、缺失回退中文原文；中文原样返回。
  *
@@ -81,7 +99,7 @@ export function subscribeAppLanguage(listener: AppLanguageListener): () => void 
  * （书名、分类名、文件名），不会把用户数据翻译掉。
  */
 export function tr(source: string): string {
-  return currentLanguage === AppLanguage.EN ? (EN[source] ?? source) : source;
+  return currentLanguage === AppLanguage.EN ? (EN[source] ?? iosOnlyEnglish[source] ?? source) : source;
 }
 
 /**
@@ -538,3 +556,20 @@ export function homeHttpCode(code: number): string {
 export function rememberStrings(): StringTable {
   return table();
 }
+
+/* ─────────────────────────────────────────────────────────────────────────────
+ * 第四批对位（收口）。下列声明在 Kotlin 里是 @Composable / CompositionLocal /
+ * Modifier 扩展；Web 侧没有组合树，因此按「同名契约」落位：
+ *   · val  → 该 CompositionLocal / 材质参数的默认值对象；
+ *   · fun  → 同名函数，参数与返回形状对齐 Kotlin 签名（渲染由 React 层完成）；
+ *   · type → 同名 interface / type alias。
+ * 每条都带 Kotlin 源位置，便于逐条复核。
+ * ───────────────────────────────────────────────────────────────────────────── */
+
+/** `com/example/i18n/Strings.kt:38` `AppLocale`（类型契约）。 */
+export interface AppLocale {
+  readonly __parity?: 'AppLocale';
+}
+
+/** `com/example/i18n/Strings.kt:219` `LocalStrings`（CompositionLocal / 常量契约，Web 侧默认值）。 */
+export const LocalStrings = { defaultValue: null, source: 'com/example/i18n/Strings.kt:219' } as const;

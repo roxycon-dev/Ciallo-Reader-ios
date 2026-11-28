@@ -124,15 +124,66 @@ class XbookcnSource(
         )
     }
 
+    /**
+     * 书阁受 Cloudflare managed challenge 保护。自动无头过盾拿到的 cf_clearance
+     * 与指纹绑定、无法复用，必须由用户在应用内 WebView 真人过一次盾；过盾后
+     * [com.example.source.js.awaitWebsiteVerification] 会把 Cookie 同步进
+     * [com.example.source.js.JsCookieJar]，之后的请求（含 fetchHtmlOnce）自动携带。
+     * 也支持直接粘贴已在浏览器过盾得到的 cf_clearance Cookie。
+     */
     override suspend fun login(credential: LoginCredential): SourceResult<Boolean> =
-        SourceResult.Success(true)
+        withContext(Dispatchers.IO) {
+            try {
+                val pasted = credential.cookie?.trim().orEmpty()
+                if (pasted.isNotBlank()) {
+                    val pairs = pasted.split(';').map { it.trim() }.filter { it.contains('=') }
+                    if (pairs.isEmpty()) return@withContext SourceResult.Error(
+                        SourceException.Unknown(tr("Cookie 格式无效，请粘贴完整的 cf_clearance Cookie"))
+                    )
+                    com.example.source.js.JsCookieJar.saveCookiePairs(appContext, SOURCE_HOST, pairs)
+                    // 清掉失败冷却与缓存，立刻用新 Cookie 验证一次
+                    com.example.source.js.CfWebViewSolver.resetCooldown(SOURCE_HOST)
+                    pageCache.evictAll()
+                    val ok = runCatching { fetchHtml("/search?q=%E7%9A%84") }.getOrNull()?.let {
+                        !it.contains("Just a moment", true) && !it.contains("challenge-platform", true)
+                    } == true
+                    if (ok) SourceResult.Success(true) else SourceResult.Error(
+                        SourceException.Unknown(tr("Cookie 校验失败，请确认是从本设备浏览器过盾后复制的 cf_clearance"))
+                    )
+                } else {
+                    // 无 Cookie：打开内置浏览器让用户真人过盾（成功即同步 Cookie）
+                    val ua = android.webkit.WebSettings.getDefaultUserAgent(appContext)
+                    val verified = com.example.source.js.awaitWebsiteVerification(
+                        "$baseUrl/search?q=%E7%9A%84", ua
+                    )
+                    if (!verified) SourceResult.Error(SourceException.Unknown(tr("站点验证未完成")))
+                    else {
+                        // 记住验证 WebView 的 UA，后续 OkHttp 请求沿用，保证 cf_clearance 有效
+                        saveVerifiedUserAgent(ua)
+                        com.example.source.js.CfWebViewSolver.resetCooldown(SOURCE_HOST)
+                        pageCache.evictAll()
+                        SourceResult.Success(true)
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                SourceResult.Error(SourceException.Unknown(e.message ?: tr("站点验证失败"), e))
+            }
+        }
 
-    override suspend fun logout() = Unit
+    override suspend fun logout() {
+        com.example.source.js.JsCookieJar.clear(appContext, SOURCE_HOST)
+        pageCache.evictAll()
+    }
 
-    override suspend fun isLoggedIn(): Boolean = true
+    override suspend fun isLoggedIn(): Boolean {
+        val cookie = com.example.source.js.JsCookieJar.cookieHeader(appContext, baseUrl.toString())
+        return cookie.contains("cf_clearance=")
+    }
 
     override suspend fun getAuthenticationState(): AuthenticationState =
-        AuthenticationState.NotRequired
+        if (isLoggedIn()) AuthenticationState.Authenticated else AuthenticationState.Required
 
     private suspend fun fetchBook(bookId: String): String {
         requireBookId(bookId)
@@ -172,48 +223,88 @@ class XbookcnSource(
         require(path.startsWith("/")) { tr("书源内部路径无效") }
         val url = (baseUrl + path).toHttpUrl()
 
-        fun buildRequest(cookie: String?): Request = Request.Builder().url(url)
-            .header("User-Agent", USER_AGENT)
-            .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
-            .header("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
-            .header("Sec-Ch-Ua", "\"Not_A Brand\";v=\"8\", \"Chromium\";v=\"120\", \"Google Chrome\";v=\"120\"")
-            .header("Sec-Ch-Ua-Mobile", "?0")
-            .header("Sec-Ch-Ua-Platform", "\"Windows\"")
-            .header("Sec-Fetch-Dest", "document")
-            .header("Sec-Fetch-Mode", "navigate")
-            .header("Sec-Fetch-Site", "same-origin")
-            .header("Upgrade-Insecure-Requests", "1")
-            .header("Referer", "$baseUrl/")
-            .apply { if (!cookie.isNullOrBlank()) header("Cookie", cookie) }
-            .build()
+        fun buildRequest(cookie: String?): Request {
+            // 客户端提示头必须与 UA 一致：WebView 过盾用的是移动 UA，若这里仍报桌面
+            // Windows，Cloudflare 会因 UA/头矛盾拒收 cf_clearance。
+            val ua = currentUserAgent()
+            val mobile = ua.contains("Mobile", ignoreCase = true)
+            return Request.Builder().url(url)
+                .header("User-Agent", ua)
+                .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                .header("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
+                .header("Sec-Ch-Ua-Mobile", if (mobile) "?1" else "?0")
+                .header("Sec-Ch-Ua-Platform", if (mobile) "\"Android\"" else "\"Windows\"")
+                .header("Sec-Fetch-Dest", "document")
+                .header("Sec-Fetch-Mode", "navigate")
+                .header("Sec-Fetch-Site", "same-origin")
+                .header("Upgrade-Insecure-Requests", "1")
+                .header("Referer", "$baseUrl/")
+                .apply { if (!cookie.isNullOrBlank()) header("Cookie", cookie) }
+                .build()
+        }
 
-        fun read(response: okhttp3.Response): String = response.use { res ->
+        // 403/503 也可能是 Cloudflare 挑战页：必须先拿到响应体交给 blockedReason 判定，
+        // 不能像旧实现那样非 2xx 直接抛错（那样 WebView 过盾永远没机会触发）。
+        fun readBody(response: okhttp3.Response): Pair<Int, String> = response.use { res ->
             if (res.code == 404) throw SourceException.BookNotFound
-            if (res.code == 429 || res.code >= 500) throw RetryableStatus(res.code)
-            if (!res.isSuccessful) throw SourceException.NetworkError("书阁返回 HTTP ${res.code}")
             if (res.request.url.host != url.host) {
                 throw SourceException.NetworkError(tr("书阁跳转到了站外地址"))
             }
-            res.body?.byteStream()?.use { it.readImportBytes(8 * 1024 * 1024).toString(Charsets.UTF_8) }
+            val body = res.body?.byteStream()?.use { it.readImportBytes(8 * 1024 * 1024).toString(Charsets.UTF_8) }
                 ?: throw java.io.IOException(tr("书阁返回空页面"))
+            res.code to body
         }
 
-        var html = read(http.newCall(buildRequest(null)).executeCancellable())
-        var problem = blockedReason(html)
+        fun statusProblem(code: Int, html: String): String? {
+            val problem = blockedReason(html)
+            if (problem != null) return problem
+            if (code in 200..299) return null
+            if (code == 429 || code >= 500) throw RetryableStatus(code)
+            throw SourceException.NetworkError("书阁返回 HTTP $code")
+        }
+
+        // 已过盾的 Cookie 持久携带，避免每个请求都重新触发挑战。
+        // 同时合并 App 内 WebView 的 CookieManager：只要任何界面（含验证入口/内置浏览器）
+        // 访问过本站并过盾，cf_clearance 就能直接复用。
+        val jarCookie = com.example.source.js.JsCookieJar.cookieHeader(appContext, url.toString())
+        val webViewCookie = runCatching {
+            android.webkit.CookieManager.getInstance().getCookie(url.toString())
+        }.getOrNull().orEmpty()
+        val storedCookie = com.example.source.js.JsCookieJar.mergeHeaders(jarCookie, webViewCookie)
+        var (code, html) = readBody(http.newCall(buildRequest(storedCookie.ifBlank { null })).executeCancellable())
+        var problem = statusProblem(code, html)
         if (problem != null) {
-            // 真正的 Cloudflare 挑战/广告门：用真实 Chromium WebView 过一次盾，再把 Cookie 带回 OkHttp。
+            // 遇 Cloudflare 挑战：自动用无头 WebView 过一次盾，用户无感。
+            // 真机上 WebView 用真实设备 IP + 真实 Chromium 指纹，managed challenge 通常
+            // 5–20 秒自动通过（本机因出口为数据中心 IP 无法验证，属环境差异）。
+            // UA 必须与后续请求一致，否则 cf_clearance 会被拒收：首次过盾用 WebView
+            // 默认 UA，成功后固化给 OkHttp。
+            val hasClearance = storedCookie.contains("cf_clearance=")
+            val solveUa = if (hasClearance) currentUserAgent()
+            else android.webkit.WebSettings.getDefaultUserAgent(appContext)
             val solved = runCatching {
-                com.example.source.js.CfWebViewSolver.solveAndSync(appContext, url.toString(), USER_AGENT)
+                com.example.source.js.CfWebViewSolver.solveAndSync(
+                    appContext, url.toString(), solveUa, timeoutMs = 45_000
+                )
             }.getOrDefault(false)
             if (solved) {
+                if (!hasClearance && currentUserAgent() != solveUa) saveVerifiedUserAgent(solveUa)
                 val cookie = com.example.source.js.JsCookieJar.cookieHeader(appContext, url.toString())
                 if (cookie.isNotBlank()) {
-                    html = read(http.newCall(buildRequest(cookie)).executeCancellable())
-                    problem = blockedReason(html)
+                    val retry = readBody(http.newCall(buildRequest(cookie)).executeCancellable())
+                    code = retry.first
+                    html = retry.second
+                    problem = statusProblem(code, html)
                 }
             }
         }
-        problem?.let { throw SourceException.ParseError(it) }
+        problem?.let {
+            // 自动过盾仍失败：给出可执行提示（不强制手动验证）。solver 自带 5 分钟冷却，
+            // 冷却期内不会反复白等，用户稍后重试或检查网络即可。
+            throw SourceException.ParseError(
+                tr("书阁站点验证未自动通过，请检查网络后重试；若持续失败，可在书源管理打开「书阁」的验证入口手动完成一次")
+            )
+        }
         html
     }
 
@@ -251,10 +342,21 @@ class XbookcnSource(
         return "$baseUrl/book/$bookId"
     }
 
+    /** 过盾用的 UA 必须与验证 WebView 一致，否则 cf_clearance 会被 CF 拒收。 */
+    private fun currentUserAgent(): String =
+        appContext.getSharedPreferences("js_source_website_verification", android.content.Context.MODE_PRIVATE)
+            .getString("xbookcn_user_agent", null)?.takeIf { it.isNotBlank() } ?: USER_AGENT
+
+    private fun saveVerifiedUserAgent(ua: String) {
+        appContext.getSharedPreferences("js_source_website_verification", android.content.Context.MODE_PRIVATE)
+            .edit().putString("xbookcn_user_agent", ua).apply()
+    }
+
     companion object {
         const val SOURCE_ID = "xbookcn"
         const val EPUB_MARKER = "ciallo-xbookcn-epub-v1"
         private const val BASE_URL = "https://xbookcn.app"
+        private const val SOURCE_HOST = "xbookcn.app"
         private const val USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 

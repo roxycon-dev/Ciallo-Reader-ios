@@ -7,8 +7,15 @@ import { detectCenterGutterDetail, process } from '@core/comic/comicImagePipelin
 import { probeImageSize } from '@core/parser/imageBytes';
 import { encode } from 'fast-png';
 import type { PlatformBundle } from '@platform/index';
+import {
+  createMobileMangaJaNaiEnhancer,
+  refreshMangaJaNaiFullAvailability,
+  refreshMangaJaNaiMobileAvailability,
+  type MobileMangaJaNaiEnhancer,
+} from '@platform/ios-native/mangaJaNaiNative';
 import { referencePixOps } from './pixCodec';
 import { RasterProcessor } from './processor';
+import { requestSourceMedia } from '@platform/sourceMediaHttp';
 
 const refOf = (ref: ComicPageRef): CorePage => ref.kind === 'LOCAL'
   ? { ...ref, kind: 'Local' } : { ...ref, kind: 'Remote' };
@@ -46,14 +53,27 @@ function png(image: PixImage): Uint8Array {
 /** Production adapter for the complete geometry/filter/cache pipeline. */
 export function createAppComicLoader(platform: PlatformBundle, options: {
   fetchRemote?: (url: string, headers: Record<string, string>) => Promise<Uint8Array>;
+  /** 覆盖原生增强缝（测试/宿主装配）；默认用 `platform.fs` + `ReaderMangaModels`。 */
+  enhanceFor?: () => MobileMangaJaNaiEnhancer | null;
 } = {}): ComicPageLoaderPort {
-  const processor = new RasterProcessor();
   const ops = referencePixOps();
   const fs = platform.fs;
+  /**
+   * `MANGAJANAI` / `MANGAJANAI_FULL` 两档的增强缝。
+   *
+   * 只有主线程能调 Capacitor 桥，所以真正的桥调用发生在 `RasterProcessor` 里
+   * （worker 把已准备好的位图转回主线程，见 `raster/processor.ts`），而档位由 worker
+   * 消息里的 `mode` 决定 —— 这里是**同一条**闭包，完整档不需要第二个处理器。
+   * `platform.fs` 必须是 iOS 的 `Directory.Data`（== `Documents`），否则原生侧找不到
+   * 作业目录。
+   */
+  const defaultEnhancer = (): MobileMangaJaNaiEnhancer =>
+    createMobileMangaJaNaiEnhancer({ fs });
+  const processor = new RasterProcessor(options.enhanceFor ?? defaultEnhancer);
   const localPath = (path: string): string => path.replace(/^file:\/\//, '');
   const read = (path: string): Promise<Uint8Array> => fs.readFile(localPath(path));
   const fetchRemote = options.fetchRemote ?? (async (url, headers) => {
-    const response = await platform.http.request({ url, headers, method: 'GET', timeoutMs: 30_000 });
+    const response = await requestSourceMedia(platform.http, { url, headers, method: 'GET', timeoutMs: 30_000 });
     if (response.status < 200 || response.status >= 300) throw new Error(`图片加载失败：HTTP ${response.status}`);
     return response.body;
   });
@@ -108,8 +128,28 @@ export function createAppComicLoader(platform: PlatformBundle, options: {
     },
   });
   loader.processor = (image, geometry, tone) => processor.process(image, geometry, tone);
+  /**
+   * 设置面板的小图预览（Kotlin `loader.loadPreview`，同步 `ComicImagePipeline.process`）。
+   *
+   * 刻意**不**接原生增强：预览是 540px 小图、每次拖动滑杆都会重算，走一次
+   * 文件往返 + 推理既慢又会让"预览有 AI 效果"这句话在没有会话的设备上失真。
+   * Kotlin 的 `MANGAJANAI` 预览同样走 `MangaJaNai.enhance` 的降级路径，而本端在
+   * 该档上显式抛错 —— `ComicPageLoader.loadPreview` 已捕获并回落小图原样，
+   * 于是预览仍是真实的几何/滤镜效果，不会假装增强过。
+   */
   loader.previewProcessor = (image, geometry, tone) => process(image, geometry, tone, ops);
   loader.probeGutter = (image) => detectCenterGutterDetail(image, ops);
+  /**
+   * 首次进入阅读器时顺带核对一次两档原生会话
+   * （`ReaderMangaModels.mangaJaNaiMobileStatus` / `.mangaJaNaiFullStatus`），
+   * 让设置面板与加载占位在用户点选前就拿到真实能力。失败静默 —— 可用性会停在
+   * `false`，UI 走"增强不可用 · 已保留原图"，与探测失败语义一致。
+   *
+   * 完整档这一次探测只是**只读 pin 校验**：不下载、不建目录、不碰会话。真正的安装
+   * 是 UI 的显式动作 `prepareMangaJaNaiFull()`。
+   */
+  void refreshMangaJaNaiMobileAvailability().catch(() => false);
+  void refreshMangaJaNaiFullAvailability().catch(() => false);
   const bitmaps = new Map<PixImage, ComicBitmap>();
   let urlBytes = 0;
   const rendered = (image: PixImage | null): ComicBitmap | null => image ? bitmaps.get(image) ?? null : null;

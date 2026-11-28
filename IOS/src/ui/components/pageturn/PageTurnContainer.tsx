@@ -14,6 +14,22 @@ import {
 } from '../../../core/pageturn/pageTurn';
 import { usePaperPalette } from './PaperPalette';
 import { tr } from '@core/i18n';
+import { systemReduceMotion } from '@core/glass/motion';
+import { WENKU_MOTION } from '@core/wenku/tokens';
+import {
+  TouchGestureDecision,
+  type TouchAction,
+  type TouchZoneConfig,
+} from '@core/reader/touchZones';
+import {
+  PAGE_TURN_TAP_EDGE,
+  PagedVelocityTracker,
+  customPageCommit,
+  customZoneSwipeAction,
+  customZoneSwipeThreshold,
+  customZoneTapAction,
+  pagedGestureRoute,
+} from './pagedTouchZones';
 
 /**
  * Kotlin → TS map
@@ -92,9 +108,29 @@ export function pageTurnTypeOf(id: number): PageTurnTypeName {
 /** `viewConfiguration.touchSlop` on Android (8dp, framework default). */
 const TOUCH_SLOP = 8;
 
-/** PageTurnContainer.kt lines 141-142 — `dampingRatio = MediumBouncy`, stiffness Low. */
+/** `SystemClock.uptimeMillis()` 的等价物（用于分区层的 1s 长按与速度采样）。 */
+function clockNow(): number {
+  return typeof performance === 'object' && typeof performance.now === 'function'
+    ? performance.now()
+    : Date.now();
+}
+
+/** `PageTurnContainer.kt` L141-142 — `dampingRatio = MediumBouncy`, stiffness Low. */
 const RETURN_SPRING_BEZIER = 'cubic-bezier(0.25, 1.35, 0.5, 1)';
 const RETURN_SPRING_MS = 520;
+
+/**
+ * `PageTurnContainer.kt` L118-124 —— 分区 `NEXT` / `PREVIOUS` 的整页翻页时长：
+ * `WenkuMotion.PAGE_CLOCK_MS / COVER_TURN_MS / SLIDE_TURN_MS / FADE_TURN_MS`。
+ * （SCROLL 档为 0，但该档在 `onPointerDown` 就整体早退，走不到这里。）
+ */
+export const TURN_DURATION_MS: Readonly<Record<PageTurnTypeName, number>> = {
+  SIMULATE: WENKU_MOTION.pageClockMs,
+  COVER: WENKU_MOTION.coverTurnMs,
+  SLIDE: WENKU_MOTION.slideTurnMs,
+  FADE: WENKU_MOTION.fadeTurnMs,
+  SCROLL: 0,
+};
 
 /** PageTurnContainer.kt line 243 — `StiffnessLow(200) + DampingRatioMediumBouncy`. */
 const PULLBACK_SPRING_BEZIER = RETURN_SPRING_BEZIER;
@@ -127,6 +163,20 @@ export interface PageTurnContainerProps {
   className?: string;
   /** Key that changes whenever a page turn completes (Kotlin `pageKey`). */
   pageKey?: unknown;
+  /**
+   * 自定义触控分区（`ReaderTouchBinding.zones` 的同义物）。
+   *
+   * `null` / `undefined` = 从未自定义 ⇒ 本容器保持既有手势与既有三分区兜底，
+   * 调用方无需改动（Kotlin `touchBinding.zones == null` 的两条早退分支）。
+   */
+  touchZones?: TouchZoneConfig;
+  /**
+   * 分区动作回调（Kotlin `touchBinding.onAction`）。
+   *
+   * `NEXT` / `PREVIOUS` 由本容器播放翻页动画（`PageTurnContainer.kt:185-195`）。
+   * 只在「本次手势归分区层」时分派：点击一次、滑动越过距离一次。
+   */
+  onTouchAction?: (action: TouchAction) => void;
 }
 
 interface DragFrame {
@@ -148,6 +198,17 @@ export function PageTurnContainer(props: PageTurnContainerProps) {
   // the settle tweens write it directly, which is what `Animatable.snapTo` /
   // `animateTo` did on the Compose side.
   const [frame, setFrame] = useState<DragFrame>(ZERO_FRAME);
+  /**
+   * `Animatable.value` 的等价物：**同步**可视的当前偏移。
+   *
+   * `frame` 是 state，一次 `setFrame` 要到下一次渲染才可见；而
+   * `PageTurnContainer.kt` 的补间链读的是 `dragOffset.value`，是**当场**的值
+   * （例如 L187 `zoneTurnJob?.cancel()` 之后 L190 立刻 `animateTo(±zoneWidth)`，
+   * 起点就是取消时的那一帧）。只读 state 会让新补间从**旧的**渲染值起步，
+   * 取消/重播时纸面会跳一下。所有写入点（`push`）同步更新它，渲染期只读
+   * `frame`，因此不违反 React 19 的「渲染期不读 ref」。
+   */
+  const frameRef = useRef<DragFrame>(ZERO_FRAME);
   // touchDownY only matters to the curl geometry, and is read during render too.
   const [touchDownY, setTouchDownY] = useState(0);
   // The pageKey reset (`LaunchedEffect(pageKey) { snapTo(0f) ×3 }`) is React's
@@ -158,8 +219,14 @@ export function PageTurnContainer(props: PageTurnContainerProps) {
     setLastPageKey(props.pageKey);
     setFrame(ZERO_FRAME);
   }
+  // 渲染期改的 state（上面那条 pageKey 复位）同步到 `frameRef`：effect 在绘制后、
+  // 下一次指针事件前跑完，随后任何补间读到的都是复位后的 0。
+  useEffect(() => {
+    frameRef.current = frame;
+  }, [frame]);
 
   const push = useCallback((drag: number, dragY: number, pull: number) => {
+    frameRef.current = { drag, dragY, pull };
     setFrame((prev) =>
       prev.drag === drag && prev.dragY === dragY && prev.pull === pull
         ? prev
@@ -196,10 +263,13 @@ export function PageTurnContainer(props: PageTurnContainerProps) {
     onClickRight: props.onClickRight,
     onToggleBookmark: props.onToggleBookmark ?? null,
     onLongPressCenter: props.onLongPressCenter ?? null,
+    touchZones: props.touchZones ?? null,
+    onTouchAction: props.onTouchAction ?? null,
     containerOffsetInWindow,
     screenWidth: () => size.w,
+    screenHeight: () => size.h,
     push,
-    getFrame: () => frame,
+    getFrame: () => frameRef.current,
     setTouchDownY,
   });
 
@@ -763,8 +833,14 @@ interface GestureConfig {
   onClickRight: () => void;
   onToggleBookmark: (() => void) | null;
   onLongPressCenter: (() => void) | null;
+  /** Kotlin `touchBinding.zones` —— `null` = 从未自定义（legacy 手势 + legacy 三分区）。 */
+  touchZones: TouchZoneConfig;
+  /** Kotlin `touchBinding.onAction`。 */
+  onTouchAction: ((action: TouchAction) => void) | null;
   containerOffsetInWindow: React.RefObject<{ x: number; y: number }>;
   screenWidth: () => number;
+  /** 容器高度（`zoneAt` 用视口比例查矩形，纵向比例需要真实高度）。 */
+  screenHeight: () => number;
   push: (drag: number, dragY: number, pull: number) => void;
   /** Latest committed frame; read from gesture handlers only. */
   getFrame: () => DragFrame;
@@ -775,12 +851,109 @@ interface GestureConfig {
  * PageTurnContainer.kt lines 137-338 — the `pointerInput` gesture loop, ported to
  * the Pointer Events API. The arbitration state machine is preserved verbatim:
  *   activeMode 0 = uncommitted, 1 = horizontal page turn, 2 = pull-down bookmark.
+ *
+ * 1.6.9 自定义触控分区（`touchZones` / `onTouchAction`）
+ * ─────────────────────────────────────────────────────
+ * Android 是在**同一个节点**上叠两层 `pointerInput`：容器自己的翻页手势 +
+ * `Modifier.touchZoneGestures(...)`（L126-129 / L185-196）。Web 没有
+ * Initial / Main 两个 pass，所以这里在 DOWN 时用 `pagedGestureRoute()` 一次定好
+ * 这一笔归谁：
+ *   · `native` —— 命中区 `swipe == PAGE` 或落在空隙 ⇒ 下面的原生状态机照旧，
+ *     只有「抬手的完成判定」多一条 `fastPageCommit(zone?.distanceDp, …)`
+ *     （Kotlin L345）；`distanceDp == null` 时该函数原样返回原生结论。
+ *   · `zone` —— 命中区 `swipe != PAGE`，或自定义区 + 菜单打开（Kotlin L226-228
+ *     / L232-233 的两条 `return@awaitEachGesture`）⇒ 原生拖动整段让位：
+ *     `NONE` 阻断翻页，`CONTROLS` / `SETTINGS` 在抬手越过距离时**只分派一次**。
+ * 点击分派一律走分区层（Kotlin L370 的原生点击分支要求 `customZones == null`）：
+ * 命中区取 `zone.tap`，空隙回落到 `novelPageTap(x, width, .28f)`；
+ * 菜单打开时是 `CONTROLS`；插图命中优先于两者。
  */
 function useGestureHandlers(cfg: GestureConfig) {
   const longPressTimer = useRef(0);
   // PageTurnContainer.kt:147 `var turnJob: kotlinx.coroutines.Job?` —
   // 「上一次翻页动画未结束的快速连点：取消旧动画、即时翻页」。
   const turnToken = useRef(0);
+  /**
+   * `awaitEachGesture` 的「一次 DOWN→UP 独占」语义：手势进行中再落下一根手指
+   * 不开启第二套状态机，而是取消当前这笔（Kotlin `count { it.pressed } > 1`
+   * 之后 `cancelled = true; break`）。
+   */
+  const activeRun = useRef<{ cancel: () => void } | null>(null);
+  /**
+   * `PageTurnContainer.kt:182` `var zoneTurnJob by remember { mutableStateOf<Job?>(null) }`
+   * —— 分区 `NEXT` / `PREVIOUS` 的预演协程句柄。
+   *
+   * 与下面 `turnToken`（原生点按的「快速连点」分支）**是两个独立状态**：Kotlin 的
+   * `zoneTurnJob` 在 `animatedZoneModifier` 里、`turnJob` 在 `pointerInput` 里，
+   * 互不取消。此前 TS 让两者共用一个 token，分区翻页会把原生点击推进「即时翻页」
+   * 分支（少一段推纸动画），与 Kotlin 不符。
+   */
+  const zoneTurnTween = useRef<{ cancel: () => void } | null>(null);
+  /**
+   * `PageTurnContainer.kt:185-196` —— 分区 `NEXT` / `PREVIOUS` 先**预演**整页位移
+   * （`dragOffset.animateTo(±zoneWidth, tween(turnDurationMs))`），播完才提交翻页；
+   * 其余动作原样转交宿主（`touchBinding.onAction(action)`）。
+   *
+   * E74 复核结论（**与登记文案不同**）
+   * ─────────────────────────────────
+   * 逐行核对 + 真实挂载复现后，`docs/PARITY_EXCEPTIONS.md` 的 E74 描述已过期：
+   * 本容器**此前就有**这段预演（`animateNumber(cfg,'drag',±w, turnDurationMs, …)`
+   * 走的就是 COVER/SLIDE/FADE 渲染层，实测半程 -150px、未提交）。真正的偏差是
+   * 下面四条，全部逐条对齐 Kotlin 后修掉：
+   *
+   *   ① **取消旧预演会漏复位**（L187 `zoneTurnJob?.cancel()` + L192 `finally`）。
+   *      旧实现把分区翻页和原生点按**共用** `turnToken`：第二笔分区动作只是让旧
+   *      `onComplete` 失效，旧 rAF 链仍会把 `drag` 写到目标值，且**没有**任何
+   *      `finally` 复位。宿主到边界不换页（`pageKey` 不变）时，纸面就永久停在
+   *      -width。现在 `zoneTurnTween` 独立持有句柄，取消时显式 `push(0,0,pull)`
+   *      复位两条拖轴，等价于 `withContext(NonCancellable) { snapTo(0f) ×2 }`。
+   *   ② **与原生点按的状态耦合**：Kotlin 的 `zoneTurnJob`（`animatedZoneModifier`）
+   *      与 `turnJob`（`pointerInput`）互不取消；共用 token 会让一次分区翻页把
+   *      随后的原生点击推进「即时翻页」分支（少一段推纸动画）。现已拆开。
+   *   ③ **减少动态效果未生效**：整页预演是本轮之前新增的动效，未接
+   *      `reduce-motion`（项目口径见 `WenkuMotion.kt:591`
+   *      `tween(if (a11y.reduceMotion) 0 else …)`）。现关闭动效时按 `tween(0)`
+   *      同帧落值并立刻提交 —— 提交次数与方向不变，只是不播位移。
+   *   ④ **正常拖动 / 下拉书签会被预演踩偏移**：`Animatable` 是互斥的，新写入者
+   *      接管前旧 `animateTo` 必须被打断。`onPointerDown` 现先取消在飞的预演。
+   *
+   * 只复位 `dragOffset` / `dragOffsetY`：Kotlin 的 `finally` 不碰
+   * `pullDownOffset`，正在回弹的下拉书签不该被一次分区点按打断。
+   */
+  const dispatchZoneAction = useCallback(
+    (action: TouchAction, screenWidth: number): void => {
+      if (action !== 'NEXT' && action !== 'PREVIOUS') {
+        cfg.onTouchAction?.(action);
+        return;
+      }
+      // L187 `zoneTurnJob?.cancel()` + L192 `finally { snapTo(0f) ×2 }`
+      zoneTurnTween.current?.cancel();
+      zoneTurnTween.current = null;
+      cfg.push(0, 0, cfg.getFrame().pull);
+
+      const forward = action === 'NEXT';
+      const target = forward ? -screenWidth : screenWidth;
+      // `tween(turnDurationMs)`：SIMULATE 620 / COVER 340 / SLIDE 300 / FADE 300。
+      const durationMs = systemReduceMotion() ? 0 : TURN_DURATION_MS[cfg.mode];
+      zoneTurnTween.current = animateNumber(
+        cfg,
+        'drag',
+        target,
+        durationMs,
+        undefined,
+        undefined,
+        undefined,
+        () => {
+          zoneTurnTween.current = null;
+          if (forward) cfg.onNextPage();
+          else cfg.onPrevPage();
+          // L192 `withContext(NonCancellable) { dragOffset.snapTo(0f); dragOffsetY.snapTo(0f) }`
+          cfg.push(0, 0, cfg.getFrame().pull);
+        },
+      );
+    },
+    [cfg],
+  );
 
   const onPointerDown = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
@@ -788,6 +961,21 @@ function useGestureHandlers(cfg: GestureConfig) {
       if (cfg.mode === 'SCROLL') return;
       const screenWidth = cfg.screenWidth();
       if (screenWidth === 0) return;
+      const screenHeight = cfg.screenHeight();
+      // 上一笔手势还没抬手：这根新手指属于同一次多点触摸 ⇒ 取消它，自己不接管。
+      const running = activeRun.current;
+      if (running !== null) {
+        running.cancel();
+        return;
+      }
+      // 分区预演还在飞：`Animatable` 的互斥语义 —— 新的写入者（拖动）接管前，
+      // 旧 `animateTo` 已被打断，其 `finally { snapTo(0f) ×2 }` 把两条轴归零。
+      // 不做这一步会出现「预演 + 拖动」两个写入者同时写 `drag`，纸面抖。
+      if (zoneTurnTween.current !== null) {
+        zoneTurnTween.current.cancel();
+        zoneTurnTween.current = null;
+        cfg.push(0, 0, 0);
+      }
       // Kotlin L150 `touchDownY = down.position.y` → 组件持有的 touchDownY state
       cfg.setTouchDownY(e.clientY);
 
@@ -795,15 +983,45 @@ function useGestureHandlers(cfg: GestureConfig) {
       let activeMode = 0;
       let longPressFired = false;
       let tapConsumedByChild = false;
+      let cancelled = false;
       const pointerId = e.pointerId;
       // React clears currentTarget after this dispatch. The release handler runs
       // later on window and must retain the element rather than the synthetic event.
       const gestureElement = e.currentTarget;
+      const downTime = clockNow();
 
       // `accum.x` / `accum.y` accumulate across the whole gesture and are read by
       // `finish()` after the pointer lifts, so they live in a ref (mutated from
       // event listeners, never re-assigned during render).
       const accum = { x: 0, y: 0 };
+      // Kotlin `VelocityTracker()` + 每次 move 的 `addPosition(...)`（L229 / L276）。
+      const tracker = new PagedVelocityTracker(e.clientX, e.clientY, downTime);
+
+      // ── 1.6.9 自定义分区：DOWN 时锁定命中矩形与归属（全程不改判）──
+      const rect = gestureElement.getBoundingClientRect();
+      const downX = e.clientX - rect.left;
+      const downY = e.clientY - rect.top;
+      const route = pagedGestureRoute(
+        cfg.touchZones,
+        { x: downX, y: downY },
+        { width: screenWidth, height: screenHeight },
+        cfg.menuVisible,
+      );
+      const zone = route.zone;
+      const zoneOwned = route.owner === 'zone';
+      const zonesActive = route.custom !== null;
+      const decision = new TouchGestureDecision(
+        TOUCH_SLOP,
+        customZoneSwipeThreshold(zone, screenWidth),
+      );
+
+      // 多指：第二根手指落下 ⇒ `cancelled`（Kotlin L277 `count { it.pressed } > 1`）。
+      // 判定在下一笔 `onPointerDown` 里完成，避免 window 上再挂一层监听。
+      const cancelRun = (): void => {
+        cancelled = true;
+        cfg.push(0, 0, 0);
+      };
+      activeRun.current = { cancel: cancelRun };
 
       // 长按触发区扩展到整个页面：任意位置静置 1s 均可唤出串珠快速翻页
       window.clearTimeout(longPressTimer.current);
@@ -827,28 +1045,94 @@ function useGestureHandlers(cfg: GestureConfig) {
         }
       }, 1000);
 
+      /**
+       * 分区层抬手分派（`TouchZoneGestures.kt` L100-130）：
+       * 点击一次、`CONTROLS` / `SETTINGS` 滑动越过距离一次，其余不分派。
+       */
+      const finishZone = (): void => {
+        if (decision.cancelled || cancelled) return;
+        if (decision.isTap()) {
+          if (longPressFired) return;
+          // Kotlin L105：抬手时已静置满 1s（长按计时器被节流时）仍按长按处理。
+          if (clockNow() - downTime >= 1000 && cfg.onLongPressCenter !== null) {
+            cfg.onLongPressCenter();
+            return;
+          }
+          const imageHandled =
+            !cfg.menuVisible &&
+            cfg.onImageTapAt?.({
+              x: downX + cfg.containerOffsetInWindow.current.x,
+              y: downY + cfg.containerOffsetInWindow.current.y,
+            }) === true;
+          const tapAction = customZoneTapAction({
+            zone,
+            menuVisible: cfg.menuVisible,
+            x: downX,
+            width: screenWidth,
+            edge: PAGE_TURN_TAP_EDGE,
+            imageHandled,
+          });
+          if (tapAction !== null) dispatchZoneAction(tapAction, screenWidth);
+          return;
+        }
+        // Kotlin L108 `!currentMenu` —— 菜单打开时滑动不产生动作。
+        if (cfg.menuVisible) return;
+        const action = customZoneSwipeAction(zone, decision);
+        if (action !== null) dispatchZoneAction(action, screenWidth);
+      };
+
       const finish = (): void => {
         window.clearTimeout(longPressTimer.current);
+        if (activeRun.current !== null && activeRun.current.cancel === cancelRun) {
+          activeRun.current = null;
+        }
+
+        // 归分区层：原生拖动 / 下拉书签 / 原生点击整段让位。
+        if (zoneOwned) {
+          finishZone();
+          return;
+        }
 
         if (isDrag) {
-          const cur = cfg.getFrame();
           if (activeMode === 2) {
-            if (cur.pull >= 80 || accum.y >= 160) cfg.onToggleBookmark?.();
+            // Kotlin L319-330：`cancelled` 也照样结算下拉书签（取消只影响翻页提交）。
+            // 下拉书签的充能值就是 `pullDownOffset`（阻尼后的像素），与 Kotlin 同源。
+            if (cfg.getFrame().pull >= 80 || accum.y >= 160) cfg.onToggleBookmark?.();
             // 松手回弹：spring(StiffnessLow, MediumBouncy)
             cfg.push(0, 0, 0);
           } else if (activeMode === 1 && cfg.mode !== 'SCROLL') {
-            const currentVal = cur.drag;
+            // 位移以本笔手势累积的 `accum.x` 为准：`getFrame()` 是本帧渲染快照，
+            // 拖动中是上一帧的值（React 状态更新要到下一次渲染才可见）。
+            // Kotlin 读 `dragOffset.value`，其值恒等于 `accum.x`（每次 snapTo 都是
+            // `value + dragAmount` 的累加），所以两者逐值等价且不会有滞后。
+            const currentVal = accum.x;
             const threshold = screenWidth * 0.15;
             // dragOffsetY 归零（spring MediumLow）—— Kotlin L251 在阈值判定**之前**就启动它
             animateNumber(cfg, 'dragY', 0, RETURN_SPRING_MS, RETURN_SPRING_BEZIER);
-            if (Math.abs(currentVal) > threshold) {
+            // nativeCommit = 本容器自己的完成判定（0.15 × 容器宽，legacy 的
+            // `defaultDistance` 常量）；再由 `fastPageCommit(zone?.distanceDp, …)`
+            // 覆盖：`distanceDp == null` 时它原样返回 nativeCommit ⇒ 未配置距离的
+            // 调用方判定与改造前逐值相同，只有区里显式配了 `distanceDp` 的快甩才改判。
+            // 多指取消（Kotlin L345 `!cancelled && fastPageCommit(...)`）⇒ 一律回弹。
+            const commit =
+              !cancelled &&
+              customPageCommit(
+                zone,
+                { x: accum.x, y: accum.y },
+                tracker.velocity(),
+                Math.abs(currentVal) > threshold,
+              );
+            if (commit) {
               // 甩出：先补满剩余位移（tween 180ms），**动画播完**才分派翻页。
               // Kotlin L258-263 是 `animateTo(target, tween(180))` 之后才 onNextPage()；
               // 此前 TS 在动画开始前就同步翻页，宿主立刻换页 + pageKey 重置把动画抹掉，
               // 结果是「点按无动画」。
               const target = currentVal < 0 ? -screenWidth : screenWidth;
-              turnToken.current += 1;
+              const token = turnToken.current + 1;
+              turnToken.current = token;
               animateNumber(cfg, 'drag', target, 180, undefined, undefined, undefined, () => {
+                if (turnToken.current !== token) return;
+                turnToken.current = 0;
                 if (currentVal < 0) cfg.onNextPage();
                 else cfg.onPrevPage();
               });
@@ -861,16 +1145,22 @@ function useGestureHandlers(cfg: GestureConfig) {
 
         if (cfg.menuVisible || longPressFired) return;
 
+        // 自定义分区存在：点击由分区层分派（Kotlin L370 要求 `customZones == null`），
+        // 即便这一笔归原生拖动（命中 `PAGE` 区 / 空隙）。
+        if (zonesActive) {
+          finishZone();
+          return;
+        }
+
         // 插图命中优先（按屏幕矩形注册表）：命中即打开全屏
-        const rect = gestureElement.getBoundingClientRect();
         const screenPoint = {
-          x: e.clientX - rect.left + cfg.containerOffsetInWindow.current.x,
-          y: e.clientY - rect.top + cfg.containerOffsetInWindow.current.y,
+          x: downX + cfg.containerOffsetInWindow.current.x,
+          y: downY + cfg.containerOffsetInWindow.current.y,
         };
         const imageHandled = cfg.onImageTapAt?.(screenPoint) === true;
         if (imageHandled || tapConsumedByChild) return;
 
-        const tapX = e.clientX - rect.left;
+        const tapX = downX;
         const leftZone = screenWidth * 0.35;
         const rightZone = screenWidth * 0.65;
         void pointerId;
@@ -933,6 +1223,8 @@ function useGestureHandlers(cfg: GestureConfig) {
 
       const onMove = (ev: PointerEvent): void => {
         if (ev.pointerId !== pointerId) return;
+        if (cancelled) return;
+        tracker.add(ev.clientX, ev.clientY);
         const dx = ev.clientX - e.clientX;
         const dy = ev.clientY - e.clientY;
         accum.x += dx;
@@ -950,9 +1242,18 @@ function useGestureHandlers(cfg: GestureConfig) {
           }
         }
 
+        // 分区层同时跟踪位移 / 多指 / 已完成距离（`TouchGestureDecision.update`）。
+        decision.update(accum.x, accum.y, 1, false);
+        if (cancelled) {
+          cfg.push(0, 0, 0);
+          return;
+        }
+
         if (isDrag) {
+          // 归分区层时原生拖动不参与：只消费事件，位置不动（`NONE` 阻断翻页）。
           ev.preventDefault();
           ev.stopPropagation();
+          if (zoneOwned) return;
           const cur = cfg.getFrame();
           if (activeMode === 1) {
             cfg.push(cur.drag + dx, cur.dragY + dy, cur.pull);
@@ -973,11 +1274,22 @@ function useGestureHandlers(cfg: GestureConfig) {
         finish();
       };
 
+      /** `pointercancel`（系统接管 / 来电等）：只回位，不分派任何动作。 */
+      const onCancel = (ev: PointerEvent): void => {
+        if (ev.pointerId !== pointerId) return;
+        cancelled = true;
+        cfg.push(0, 0, 0);
+        window.removeEventListener('pointermove', onMove, true);
+        window.removeEventListener('pointerup', onUp, true);
+        window.removeEventListener('pointercancel', onCancel, true);
+        finish();
+      };
+
       window.addEventListener('pointermove', onMove, true);
       window.addEventListener('pointerup', onUp, true);
-      window.addEventListener('pointercancel', onUp, true);
+      window.addEventListener('pointercancel', onCancel, true);
     },
-    [cfg],
+    [cfg, dispatchZoneAction],
   );
 
   // Kotlin L142-144 measured the container rect inside `onSizeChanged`; the web
@@ -999,6 +1311,11 @@ function useGestureHandlers(cfg: GestureConfig) {
  * A tiny numeric tween used for the settle/turn animations. Compose used
  * `Animatable.animateTo(tween(180))` / `spring(...)`; the web equivalent is a rAF
  * interpolation over the same duration with the mapped bezier.
+ *
+ * Returns a handle whose `cancel()` is the web equivalent of `Animatable` 的协程
+ * 取消：**不再写这一路的帧，也不再触发 `onComplete`**。
+ * `PageTurnContainer.kt:187 zoneTurnJob?.cancel()` 依赖它 —— 旧补间若还能写
+ * `drag`，就会与新的预演互相踩偏移（纸面停在半路 / 连点翻两页）。
  */
 function animateNumber(
   cfg: GestureConfig,
@@ -1018,30 +1335,65 @@ function animateNumber(
    * **after** the tween chain has finished, never synchronously.
    */
   onComplete?: () => void,
-): void {
-  const start0 = cfg.getFrame();
-  const from = channel === 'drag' ? start0.drag : channel === 'dragY' ? start0.dragY : start0.pull;
-  const start = typeof performance !== 'undefined' ? performance.now() : 0;
-  const ease = bezierEasing(bezier);
-  const step = (): void => {
-    const now = typeof performance !== 'undefined' ? performance.now() : 0;
-    const t = Math.min(1, (now - start) / durationMs);
-    const v = from + (target - from) * ease(t);
+): { readonly cancel: () => void } {
+  /**
+   * 一次补间链的取消状态。`child` 用来接管链式第二段：Compile 里两段
+   * `animateTo` 在同一个协程中，`cancel()` 会一并中断 —— 这里用同一个 token
+   * 让第二段也看 `cancelled`，取消链条不会漏掉后半程。
+   */
+  let cancelled = false;
+  let raf = 0;
+  let child: { readonly cancel: () => void } | null = null;
+  const cancel = (): void => {
+    cancelled = true;
+    if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(raf);
+    child?.cancel();
+    child = null;
+  };
+
+  /** 单帧写值：`Animatable.snapTo` 的等价物（直接落值，不经过缓动）。 */
+  const write = (v: number): void => {
     const cur = cfg.getFrame();
     if (channel === 'drag') cfg.push(v, cur.dragY, cur.pull);
     else if (channel === 'dragY') cfg.push(cur.drag, v, cur.pull);
     else cfg.push(cur.drag, cur.dragY, v);
+  };
+  const start0 = cfg.getFrame();
+  const from = channel === 'drag' ? start0.drag : channel === 'dragY' ? start0.dragY : start0.pull;
+  // `tween(0)`（减少动态效果）在 Compose 里就是同帧落值 + 立刻完成。
+  if (durationMs <= 0) {
+    write(target);
+    onComplete?.();
+    return { cancel: () => {} };
+  }
+  const start = typeof performance !== 'undefined' ? performance.now() : 0;
+  const ease = bezierEasing(bezier);
+  const step = (): void => {
+    if (cancelled) return;
+    const now = typeof performance !== 'undefined' ? performance.now() : 0;
+    const t = Math.min(1, (now - start) / durationMs);
+    write(from + (target - from) * ease(t));
     if (t < 1) {
-      requestAnimationFrame(step);
+      raf = requestAnimationFrame(step);
       return;
     }
     if (nextTarget !== undefined && nextDurationMs !== undefined) {
-      animateNumber(cfg, channel, nextTarget, nextDurationMs, 'linear', undefined, undefined, onComplete);
+      child = animateNumber(
+        cfg,
+        channel,
+        nextTarget,
+        nextDurationMs,
+        'linear',
+        undefined,
+        undefined,
+        onComplete,
+      );
       return;
     }
     onComplete?.();
   };
-  requestAnimationFrame(step);
+  raf = requestAnimationFrame(step);
+  return { cancel };
 }
 
 function bezierEasing(bezier: string): (t: number) => number {

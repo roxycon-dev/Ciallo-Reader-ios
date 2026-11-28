@@ -336,11 +336,29 @@ describe('GuestNovelCheckpoint.kt L12-28 目标目录与身份文件', () => {
     expect([...fs.files.keys()].filter((p) => /chapter\d+\.json$/.test(p))).toEqual([]);
   });
 
-  it('§L28 `chapter[0-9]+\\.json` 是「已完章」的判据（`listFiles().count { matches }`）', () => {
-    expect(src).toContain('get() = directory.listFiles()?.count { it.name.matches(Regex("chapter[0-9]+\\\\.json")) } ?: 0');
-    // 端口：`initialize` 返回的计数用同一个正则
+  it('§L28-40 `completedChapters` 是**连续前缀长度**（1.6.7 改口径：`while (isFile) index++`）', async () => {
+    expect(src).toContain('while (File(directory, "chapter$index.json").isFile) index++');
+    expect(src).toContain('Length of the contiguous verified prefix, not the number of files on disk.');
+    // 端口：同一条规则，用 exists 逐号推进而不是 count 正则
     const ts = repoText('src/core/download/guestNovelCheckpoint.ts');
-    expect(ts).toContain('/^chapter\\d+\\.json$/');
+    expect(ts).toContain("while (await this.fs.exists(this.path('chapter' + index + '.json'))) index += 1;");
+    expect(ts).toContain('async hasChapter(index: number): Promise<boolean>');
+
+    // 行为：0、1、2 都在 → 3；洞（缺 index 1）→ 只报 1，不是盘上文件数 3
+    const fs = memoryFs();
+    const checkpoint = new GuestNovelCheckpoint(fs, TARGET);
+    await checkpoint.initialize(TARGET, 'src-1', 'https://x/book', TOC);
+    fs.files.set('files/downloads/book.chapters/chapter0.json', new TextEncoder().encode('{}'));
+    fs.files.set('files/downloads/book.chapters/chapter1.json', new TextEncoder().encode('{}'));
+    fs.files.set('files/downloads/book.chapters/chapter2.json', new TextEncoder().encode('{}'));
+    expect(await checkpoint.completedChapters()).toBe(3);
+    fs.files.delete('files/downloads/book.chapters/chapter1.json');
+    expect(await checkpoint.completedChapters()).toBe(1);
+    // 盘上仍有 2 个章文件，但连续前缀只有 1 —— 这正是 1.6.7 要修的「谎报进度」
+    expect([...fs.files.keys()].filter((p) => /chapter\d+\.json$/.test(p)).length).toBe(2);
+    // hasChapter 允许洞
+    expect(await checkpoint.hasChapter(2)).toBe(true);
+    expect(await checkpoint.hasChapter(1)).toBe(false);
   });
 });
 
@@ -570,9 +588,12 @@ describe('GuestNovelCheckpoint 的五处有意偏差（E213 逐条登记）', ()
     expect(await fs.exists(`files/downloads/book.chapters/${key}.image`)).toBe(true);
   });
 
-  it('⑤ `initialize`：Kotlin 的 `completedChapters` 是裸计数；端口钳到 `toc.length`', () => {
-    expect(src).toContain('get() = directory.listFiles()?.count { it.name.matches(Regex("chapter[0-9]+\\\\.json")) } ?: 0');
-    expect(ts).toContain('Math.min(toc.length, (await this.fs.list(this.root)).filter((name) => /^chapter\\d+\\.json$/.test(name)).length)');
+  it('⑤ `initialize`：Kotlin 1.6.7 的 `completedChapters` 是连续前缀；端口逐号推进（同一条规则，不再钳 `toc.length`）', () => {
+    expect(src).toContain('while (File(directory, "chapter$index.json").isFile) index++');
+    // 端口已改成与 Kotlin 等价的连续前缀（原偏差「钳到 toc.length」随 1.6.7 一并消除）
+    expect(ts).toContain("while (await this.fs.exists(this.path('chapter' + index + '.json'))) index += 1;");
+    expect(ts).toContain('return this.completedChapters();');
+    expect(ts).not.toContain('Math.min(toc.length');
   });
 
   it('六、构造形态：Kotlin 在构造函数里做 init；端口拆成 `initialize()` 显式调用', () => {

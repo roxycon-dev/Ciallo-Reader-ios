@@ -42,7 +42,7 @@ interface StateSnapshot {
 interface WhereCond {
   column: string;
   op: string;
-  value: SqlValue | { param: true };
+  value: SqlValue | { param: true } | { count: number };
 }
 
 interface Cursor {
@@ -527,15 +527,18 @@ export class InMemorySqliteDatabase implements SQLiteDatabase {
     }
     const setTokens = splitTopLevel(m[2] ?? '', ',');
     const cursor: Cursor = { i: 0 };
-    const assignments: Array<{ column: string; value: SqlValue }> = setTokens.map((token) => {
+    const assignments = setTokens.map((token) => {
       const sm = /^("(?:[^"]|"")+"|[A-Za-z_][A-Za-z0-9_]*)\s*=\s*([\s\S]+)$/.exec(token.trim());
       if (!sm) {
         throw new Error(`cannot parse SET clause: ${token}`);
       }
-      return {
-        column: unquoteIdent((sm[1] ?? '').trim()),
-        value: parseValueToken(sm[2] ?? '', params, cursor),
-      };
+      const column = unquoteIdent((sm[1] ?? '').trim());
+      const expression = (sm[2] ?? '').trim();
+      const or = /^(\w+)\s+OR\s+\?$/i.exec(expression);
+      if (or?.[1] === column) {
+        return { column, value: parseValueToken('?', params, cursor), booleanOr: true };
+      }
+      return { column, value: parseValueToken(expression, params, cursor), booleanOr: false };
     });
     const whereSql = m[3];
     const conds = whereSql ? parseWhere(whereSql) : null;
@@ -546,7 +549,7 @@ export class InMemorySqliteDatabase implements SQLiteDatabase {
         continue;
       }
       for (const a of assignments) {
-        row[a.column] = a.value;
+        row[a.column] = a.booleanOr ? Number(Boolean(row[a.column]) || Boolean(a.value)) : a.value;
       }
       affected += 1;
     }
@@ -805,6 +808,10 @@ function parseWhere(whereSql: string): WhereCond[] {
     if (isNull) {
       return { column: unquoteIdent((isNull[1] ?? '').trim()), op: 'IS NULL', value: null };
     }
+    const inList = /^(.+?)\s+IN\s*\((\?\s*(?:,\s*\?\s*)*)\)$/i.exec(clause);
+    if (inList?.[1] && inList[2]) {
+      return { column: unquoteIdent(inList[1].trim()), op: 'IN', value: { count: inList[2].split(',').length } };
+    }
     const cmp = /^(.+?)\s*(=|!=|<>|<=|>=|<|>)\s*([\s\S]+)$/s.exec(clause);
     if (!cmp) {
       throw new Error(`cannot parse WHERE clause: ${clause}`);
@@ -837,6 +844,14 @@ function resolveCondValue(cond: WhereCond, params: SqlValue[] | undefined, curso
 function matchesWhere(row: Row, conds: WhereCond[], params: SqlValue[] | undefined, cursor: Cursor): boolean {
   for (const cond of conds) {
     const rowVal = row[cond.column];
+    if (cond.op === 'IN' && typeof cond.value === 'object' && cond.value !== null && 'count' in cond.value) {
+      const end = cursor.i + cond.value.count;
+      const values = params?.slice(cursor.i, end);
+      if (values?.length !== cond.value.count) throw new Error('missing bind parameter');
+      cursor.i = end;
+      if (rowVal == null || !values.some((value) => value !== null && valueEquals(rowVal, value))) return false;
+      continue;
+    }
     if (cond.op === 'IS NULL') {
       if (rowVal !== null && rowVal !== undefined) {
         return false;

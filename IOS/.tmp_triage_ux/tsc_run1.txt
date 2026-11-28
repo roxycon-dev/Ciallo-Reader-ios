@@ -1,0 +1,4 @@
+﻿src/ui/pages/CacheManagementPage.tsx(133,3): error TS6133: 'StringTable' is declared but its value is never read.
+tests/unit/ttsClipReleaseOnce.test.ts(171,36): error TS2339: Property 'emit' does not exist on type 'FakeAudio'.
+tests/unit/ttsClipReleaseOnce.test.ts(374,6): error TS2304: Cannot find name 'path'.
+

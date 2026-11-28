@@ -21,26 +21,38 @@
  *             → Success 弹「登录成功 / 验证成功」并 `closeAfterSuccess()`
  *             → Error 落 `error = result.exception.message ?: "登录失败"`（loading 复位）
  *             → `CancellationException` 原样抛，其余 `Exception` 同样落 `error`
- *   L103-110  `if (!isJsSource) SegmentedPillSelector(0 账号密码 / 1 粘贴 Cookie, fontSp = 14f)`
+ *   L103-110  `if (!isJsSource && !siteVerification) SegmentedPillSelector(0 账号密码 / 1 粘贴 Cookie, fontSp = 14f)`
  *             —— 切模式时 `error = null`，loading 中不可切
- *   L111-116  `siteVerification` → 提示文案「在应用内完成站点验证后会自动返回，浏览凭据由应用保存。」
- *   L117-147  否则 `AnimatedContent(loginMode)`：0 → `SourceCredentialFields`；
+ *   L116-150  `xbookcn` → 又一个 SegmentedPillSelector（内置验证 / 粘贴 Cookie）+
+ *             `AnimatedContent(loginMode)`：0 → CF 提示文案；1 → `cf_clearance` 粘贴框
+ *   L151-156  `siteVerification`（其余）→ 提示文案「在应用内完成站点验证后会自动返回，浏览凭据由应用保存。」
+ *   L157-187  否则 `AnimatedContent(loginMode)`：0 → `SourceCredentialFields`；
  *             1 → Cookie 多行框（label「Cookie」、placeholder
  *             `remix_userid=…; remix_userkey=…`、`heightIn(min = 112.dp)`、`enabled = !loading`）
- *   L148-150  `error` 内联红字（`bodySmall`），**不是** toast
- *   L151      `if (loading) LinearProgressIndicator(fillMaxWidth)`
- *   L152-162  四态动作文案 + `WenkuTextButton(selected = true, enabled = canSubmit,
+ *   L188-190  `error` 内联红字（`bodySmall`），**不是** toast
+ *   L191      `if (loading) LinearProgressIndicator(fillMaxWidth)`
+ *   L192-203  五态动作文案 + `WenkuTextButton(selected = true, enabled = canSubmit,
  *             wenkuSymbol = if (siteVerification) Shield else Check)`
- *   L164-186  `onRegister != null` → 「没有账号？注册新账号」（`enabled = !loading`、compact、PersonAdd）
- *   L187-198  `registrationUrl != null` → 「没有账号？去注册」（`enabled = !loading`、compact、External）
- *   L202-245  `SourceCredentialFields` → 独立文件 `./SourceCredentialFields.tsx`
+ *   L205-227  `onRegister != null` → 「没有账号？注册新账号」（`enabled = !loading`、compact、PersonAdd）
+ *   L228-239  `registrationUrl != null` → 「没有账号？去注册」（`enabled = !loading`、compact、External）
+ *   L243-286  `SourceCredentialFields` → 独立文件 `./SourceCredentialFields.tsx`
  *
  * 逐字保留的**裸字面量**（Kotlin 这几处没包 `tr()`，英文界面也显示中文，照抄）：
  *   `"没有账号？注册新账号"`（L166）、`"没有账号？去注册"`（L189）、`"Cookie"` /
  *   `"remix_userid=…; remix_userkey=…"`（L139-140）、`"登录失败"`（L90/L97）、
  *   `"注册失败"`（L179）、`title`（L64）。
- * 包了 `tr()` 的：`账号密码` / `粘贴 Cookie` / `等待站点验证` / `打开站点验证` / `登录中` /
- *   `确认登录` / `登录成功` / `验证成功` / `注册成功，已自动登录` / `无法打开注册页面`。
+ * 包了 `tr()` 的：`账号密码` / `粘贴 Cookie` / `内置验证` / `校验 Cookie` / `等待站点验证` /
+ *   `打开站点验证` / `登录中` / `确认登录` / `登录成功` / `验证成功` / `注册成功，已自动登录` /
+ *   `无法打开注册页面`。
+ *
+ * REVIEW FIXES (this pass) —— 三处与 L116-150 / L192-198 的原文不符：
+ *   1. `xbookcn` 的 mode 0（内置验证）此前落进账号密码分支，渲染出两个输入框。Kotlin 那一支
+ *      是**一句 CF 提示**（`XBOOKCN_VERIFICATION_HINT`），与其余站点验证的文案不同。
+ *   2. 内容区判据 `siteVerification && !xbookcnCookieMode` 把「书阁 + 内置验证」误判成
+ *      「其余站点验证」，一并吞掉了 `cf_clearance` 粘贴框的 label / placeholder。
+ *      现按 Kotlin 的 `if (xbookcn) … else if (siteVerification) … else …` 三段重排。
+ *   3. `loginActionLabel` 的 `xbookcnCookieMode` 一支此前多加了 `!loading`：提交中（按钮已
+ *      禁用）会显示「等待站点验证」，Kotlin 显示「校验 Cookie」。
  *
  * ADAPTATION：
  *   - `Intent(ACTION_VIEW, Uri.parse(url))` → `openExternalUrl` 端口（iOS
@@ -86,6 +98,22 @@ export const LOGIN_MODE_COOKIE = 1;
 
 /** L113 站点验证提示（裸字面量，Kotlin 未包 `tr()`）。 */
 export const SITE_VERIFICATION_HINT = '在应用内完成站点验证后会自动返回，浏览凭据由应用保存。';
+/**
+ * L135 `xbookcn` 的「内置验证」提示（裸字面量，Kotlin 未包 `tr()`）。
+ *
+ * ⚠️ 与本文件上方 `SITE_VERIFICATION_HINT` **不是同一条**：书阁走 Cloudflare managed
+ * challenge，文案点名「Cloudflare 验证」并指路按钮「打开站点验证」。此前端口漏了这一支，
+ * 于是 `xbookcn` 的「内置验证」（mode 0）落进了账号密码分支，渲染出两个输入框。
+ */
+export const XBOOKCN_VERIFICATION_HINT =
+  '点击「打开站点验证」，在内置浏览器中完成 Cloudflare 验证后会自动返回，验证凭据由应用保存。';
+/** L143-144 书阁「粘贴 Cookie」形态的 label / placeholder（裸字面量）。 */
+export const XBOOKCN_COOKIE_FIELD_LABEL = 'cf_clearance Cookie';
+export const XBOOKCN_COOKIE_FIELD_PLACEHOLDER = 'cf_clearance=…; cf_chl_rc_ni=…';
+/** L120 / L284 `tr("内置验证")`。 */
+export const XBOOKCN_BUILTIN_VERIFICATION_LABEL = '内置验证';
+/** L193 `tr("校验 Cookie")`。 */
+export const XBOOKCN_COOKIE_ACTION_LABEL = '校验 Cookie';
 /** L139 `label = { Text("Cookie") }`。 */
 export const COOKIE_FIELD_LABEL = 'Cookie';
 /** L140 `placeholder = { Text("remix_userid=…; remix_userkey=…") }`。 */
@@ -157,8 +185,22 @@ export function loginCredentialFor(state: LoginFormState): LoginCredential {
     : createLoginCredential({ username: state.username, password: state.password });
 }
 
-/** L152-157 `val action = when { … }` 的四态。 */
-export function loginActionLabel(siteVerification: boolean, loading: boolean): string {
+/**
+ * L192-198 `val action = when { … }` —— 五态，顺序即优先级：
+ *
+ * ```kotlin
+ * xbookcnCookieMode -> tr("校验 Cookie")
+ * siteVerification && loading -> tr("等待站点验证")
+ * siteVerification -> tr("打开站点验证")
+ * loading -> tr("登录中")
+ * else -> tr("确认登录")
+ * ```
+ *
+ * ⚠️ 第一条**不看 loading**。端口曾写成 `xbookcnCookieMode && !loading`，于是提交中的
+ * （已禁用）按钮在书阁 Cookie 形态下显示「等待站点验证」而不是「校验 Cookie」。
+ */
+export function loginActionLabel(siteVerification: boolean, loading: boolean, xbookcnCookieMode = false): string {
+  if (xbookcnCookieMode) return tr(XBOOKCN_COOKIE_ACTION_LABEL);
   if (siteVerification) return loading ? tr('等待站点验证') : tr('打开站点验证');
   return loading ? tr('登录中') : tr('确认登录');
 }
@@ -208,6 +250,7 @@ export function ZLibraryLoginDialog(props: {
   // L56-57
   const isJsSource = isJsSourceId(source.id);
   const siteVerification = isSiteVerificationSource(source.id);
+  const xbookcn = source.id === 'xbookcn';
   // L58-63
   const [loginMode, setLoginMode] = useState(LOGIN_MODE_PASSWORD);
   const [modeDirection, setModeDirection] = useState(1);
@@ -217,7 +260,9 @@ export function ZLibraryLoginDialog(props: {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const state: LoginFormState = { loading, siteVerification, loginMode, username, password, cookie };
+  const xbookcnCookieMode = xbookcn && loginMode === LOGIN_MODE_COOKIE;
+  const state: LoginFormState = { loading, siteVerification, loginMode, username, password,
+    cookie: xbookcn && !xbookcnCookieMode ? '' : cookie, xbookcnCookieMode };
   const canSubmit = canSubmitLogin(state);
   const title = loginDialogTitle(siteVerification, source.name); // L64
 
@@ -272,11 +317,14 @@ export function ZLibraryLoginDialog(props: {
   };
 
   return (
-        <WenkuActionSheet title={title} onDismiss={props.onDismiss} fitKeyboard={!siteVerification || source.id === 'xbookcn'}>
+    <WenkuActionSheet title={title} onDismiss={props.onDismiss} fitKeyboard={!siteVerification || xbookcn}>
       {/* L103-110 */}
-        {isJsSource || siteVerification ? null : (
+      {isJsSource || (siteVerification && !xbookcn) ? null : (
         <SegmentedPillSelector
-          options={loginModeOptions()}
+          options={xbookcn ? [
+            { value: LOGIN_MODE_PASSWORD, label: tr(XBOOKCN_BUILTIN_VERIFICATION_LABEL) },
+            { value: LOGIN_MODE_COOKIE, label: tr('粘贴 Cookie') },
+          ] : loginModeOptions()}
           value={loginMode}
           onChange={(mode) => {
             if (loading) return;
@@ -287,8 +335,24 @@ export function ZLibraryLoginDialog(props: {
         />
       )}
 
-      {/* L111-147 */}
-      {siteVerification ? (
+      {/* L116-150 三个互斥分支，顺序与 Kotlin 的 `if / else if / else` 一致：
+          xbookcn（内置验证提示 / cf_clearance 粘贴框）→ 其余站点验证（一句提示）→
+          账号密码 / Cookie 两态（带滑入淡入）。 */}
+      {siteVerification && xbookcn ? (
+        loginMode === LOGIN_MODE_COOKIE ? (
+          <textarea
+            className="zlib-login-cookie"
+            aria-label={XBOOKCN_COOKIE_FIELD_LABEL}
+            placeholder={XBOOKCN_COOKIE_FIELD_PLACEHOLDER}
+            value={cookie}
+            disabled={loading}
+            style={{ minHeight: COOKIE_FIELD_MIN_HEIGHT_DP }}
+            onChange={(event) => setCookie(event.currentTarget.value)}
+          />
+        ) : (
+          <p className="zlib-login-hint">{XBOOKCN_VERIFICATION_HINT}</p>
+        )
+      ) : siteVerification ? (
         <p className="zlib-login-hint">{SITE_VERIFICATION_HINT}</p>
       ) : (
         <div
@@ -331,7 +395,7 @@ export function ZLibraryLoginDialog(props: {
       {/* L158-162 + L164-186 + L187-198 */}
       <div className="zlib-login-actions">
         <WenkuTextButton
-          text={loginActionLabel(siteVerification, loading)}
+          text={loginActionLabel(siteVerification, loading, xbookcnCookieMode)}
           onClick={submit}
           selected
           enabled={canSubmit}

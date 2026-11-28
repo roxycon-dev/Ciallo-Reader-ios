@@ -133,7 +133,10 @@ function generatePaper(key: number): string {
   // ── L51-L56 ──
   const size = 256
   const base = [0xf3ecdf, 0xf1e9db]
-  const amp = 2 + intDiv(key * 9, 20)
+  // ── L53: `val amp = if (key == 0) 0 else 2 + key * 9 / 20` ──
+  // key == 0（强度 0~4）是「零强度」档：Kotlin 特判 amp = 0，纹理退化为纯色底。
+  // 少了这个特判，最低档反而会有 ±2 的抖动 —— 与 Android 逐像素不一致。
+  const amp = key === 0 ? 0 : 2 + intDiv(key * 9, 20)
   // Kotlin 是 `IntArray(size * size)`（每个元素一个 ARGB int）；Canvas 的 `ImageData` 是
   // RGBA 字节流，所以长度必须是 `size * size * 4`。写成 `size * size` 会让
   // `new ImageData(pixels, size, size)` 在 WebKit 抛
@@ -150,8 +153,9 @@ function generatePaper(key: number): string {
     const n = (noise & 0xff) - 128
     // ── L61: 横向纤维：x 相关微扰 → val fiber = ((i % size) % 37 - 18) / 6 ──
     const fiber = intDiv(intDiv(i % size, 1) % 37 - 18, 6)
-    // ── L62: val c = base[abs(i / size) % 2] ──
-    const c = base[Math.abs(intDiv(i, size)) % 2] as number
+    // ── L62: `val c = base[if (key == 0) 0 else abs(i / size) % 2]` ──
+    // key == 0 时两行用同一个底色（0xFFF3ECDF），否则偶数行 base[0] / 奇数行 base[1]
+    const c = base[key === 0 ? 0 : Math.abs(intDiv(i, size)) % 2] as number
     // ── L63-L65: 三通道各自的噪声/纤维权重 ──
     const r = Math.min(Math.max((((c >>> 16) & 0xff) + intDiv(n * amp, 128) + intDiv(fiber * amp, 24)) | 0, 0), 255)
     const g = Math.min(Math.max((((c >>> 8) & 0xff) + intDiv(n * amp, 128) + intDiv(fiber * amp, 26)) | 0, 0), 255)

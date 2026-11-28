@@ -1,0 +1,522 @@
+{
+  "schema": "ciallo.mangajanai.full.parity/1",
+  "description": "Pinned Android 1.6.9 MangaJaNai Full (ESRGAN full.onnx) CPU tile contract on Windows: one real 80x80 = 48 + 16*2 halo input from a synthetic page, the actual 2x network core cropped at halo*2, and the 8-bit strength blend at 0.6. This is a different model from the 128/24 mobile SPAN fixture; compare with tolerance, not bitwise. No weights are stored.",
+  "android": {
+    "version": "1.6.9",
+    "reference": "tests/reference/android",
+    "sources": {
+      "tests/reference/android/app/src/main/java/com/example/ui/comic/MangaJaNaiFull.kt": "f23604dbfa74d9795d29434b1df0bea1a5e661618723d69004b82f2c483e7c97",
+      "tests/reference/android/app/src/main/java/com/example/ui/comic/MangaJaNaiFullRuntime.kt": "6a05b1ee5f157d936b7532a412ec0293ec2c1a06022e3995078f2167d90feeac",
+      "tests/reference/android/app/src/main/java/com/example/ui/comic/MangaJaNaiTiles.kt": "6de99f9e46d9c99192e0f06279d8d3bf1ae4f7c0c4c732afa33589a1032a58ee"
+    },
+    "packerSymbol": "MangaJaNaiFull.pack (local fun inside enhance)",
+    "haloReplication": "MangaJaNaiTiles.readMangaJaNaiTile (clamped edge replication)",
+    "cropSource": "MangaJaNaiFull.kt L193-196 (core at halo*2, stride side*2)",
+    "blendSource": "MangaJaNaiFull.kt L202-209",
+    "strength": {
+      "value": 0.6,
+      "source": "ComicImagePipeline.enhanceStrength default 60 -> 60/100 = 0.6f"
+    }
+  },
+  "model": {
+    "asset": "full.onnx",
+    "bytes": 67191396,
+    "sha256": "c985d6b78ed1a659867cd5697ce80743ad9ddd73868f463e69c824f15f169eb0",
+    "url": "https://huggingface.co/haesslerian/MangaJaNai_V1_ONNX/resolve/2f67ff30209f2e0c75b7c55e6f3ffc3adbc960f7/2x_MangaJaNai_1200p_V1_ESRGAN_70k.onnx",
+    "input": {
+      "name": "input",
+      "dims": [
+        "batch_size",
+        3,
+        "width",
+        "height"
+      ],
+      "type": "tensor(float)"
+    },
+    "output": {
+      "name": "output",
+      "dims": [
+        "batch_size",
+        3,
+        "width",
+        "height"
+      ],
+      "type": "tensor(float)"
+    },
+    "graph": {
+      "opset": 17,
+      "producer": "pytorch 2.9.0"
+    }
+  },
+  "contract": {
+    "layout": "NCHW",
+    "channelOrder": [
+      "R",
+      "G",
+      "B"
+    ],
+    "normalize": "uint8 / 255.0 as float32",
+    "dtype": "float32",
+    "scale": 2,
+    "tile": 48,
+    "halo": 16,
+    "side": 80,
+    "coreSide": 96,
+    "haloOffsetInOutput": 32,
+    "pixelFormat": "ARGB8888 little-endian uint32; alpha forced 0xFF",
+    "composition": "output is 2x; Android reads the core at offset 32 per axis, clamps to [0,1], scales by 255, then rounds; blend = round(original + (ai - original) * strength)"
+  },
+  "page": {
+    "generator": {
+      "algorithm": "splitmix64",
+      "byteExtraction": "high byte (bits 56..63) of each 64-bit output, little-endian sequence",
+      "order": "row-major HWC: y (top-down), then x, then channel R, G, B",
+      "quantize": "raw uint8 channel value; packInput divides by 255.0 per plane"
+    },
+    "seed": 1592590577,
+    "width": 48,
+    "height": 48,
+    "encoding": "splitmix64 high bytes -> HWC RGB uint8, 6912 bytes",
+    "bytes": 6912,
+    "sha256": "2df7a3124e7bb8bd508ed3854c88da6377baaa2651e2c477e63660cf6b350bf0",
+    "output": {
+      "width": 96,
+      "height": 96,
+      "scale": 2
+    },
+    "grid": {
+      "columns": 1,
+      "rows": 1,
+      "inferences": 1
+    }
+  },
+  "tile": {
+    "x": 0,
+    "y": 0,
+    "read": {
+      "left": 0,
+      "top": 0,
+      "right": 48,
+      "bottom": 48,
+      "dx": 16,
+      "dy": 16,
+      "width": 48,
+      "height": 48,
+      "replicatedLeft": 16,
+      "replicatedTop": 16,
+      "replicatedRight": 16,
+      "replicatedBottom": 16
+    },
+    "input": {
+      "shape": [
+        1,
+        3,
+        80,
+        80
+      ],
+      "encoding": "float32 little-endian NCHW, R/G/B planes, /255",
+      "sha256": "21576eacee0598be83d285951f1027dbee6421259e617594d4f039fb875a16de",
+      "bytes": 76800,
+      "regenerate": "page HWC RGB uint8 from page.seed; readMangaJaNaiTile(0,0,tile=48,halo=16, clamped replication); divide each channel by 255.0 as float32"
+    },
+    "expected": {
+      "shape": [
+        1,
+        3,
+        160,
+        160
+      ],
+      "dtype": "float32",
+      "repeatMaxDelta": 0.0
+    }
+  },
+  "core": {
+    "crop": {
+      "planeStride": 25600,
+      "rowStride": 160,
+      "offsetRow": 32,
+      "offsetColumn": 32
+    },
+    "shape": [
+      3,
+      96,
+      96
+    ],
+    "samples": [
+      {
+        "channel": 0,
+        "row": 0,
+        "column": 0,
+        "value": 0.279472977
+      },
+      {
+        "channel": 0,
+        "row": 0,
+        "column": 95,
+        "value": 0.926847935
+      },
+      {
+        "channel": 0,
+        "row": 95,
+        "column": 0,
+        "value": 0.71552825
+      },
+      {
+        "channel": 0,
+        "row": 95,
+        "column": 95,
+        "value": 0.119147554
+      },
+      {
+        "channel": 0,
+        "row": 48,
+        "column": 48,
+        "value": 0.845490813
+      },
+      {
+        "channel": 1,
+        "row": 0,
+        "column": 0,
+        "value": 0.287539393
+      },
+      {
+        "channel": 1,
+        "row": 95,
+        "column": 95,
+        "value": 0.12238352
+      },
+      {
+        "channel": 1,
+        "row": 48,
+        "column": 48,
+        "value": 0.844144702
+      },
+      {
+        "channel": 2,
+        "row": 0,
+        "column": 0,
+        "value": 0.2894499
+      },
+      {
+        "channel": 2,
+        "row": 95,
+        "column": 95,
+        "value": 0.126968026
+      },
+      {
+        "channel": 2,
+        "row": 48,
+        "column": 48,
+        "value": 0.847873211
+      }
+    ],
+    "stats": {
+      "min": -0.0868862271,
+      "max": 1.07765806,
+      "mean": 0.55152471
+    }
+  },
+  "blend": {
+    "strength": 0.6,
+    "samples": [
+      {
+        "x": 0,
+        "y": 0,
+        "channel": "R",
+        "source": 49,
+        "to": 71.2656097,
+        "ai8": 71,
+        "unrounded": 62.359367,
+        "value": 62
+      },
+      {
+        "x": 0,
+        "y": 0,
+        "channel": "G",
+        "source": 53,
+        "to": 73.3225479,
+        "ai8": 73,
+        "unrounded": 65.193527,
+        "value": 65
+      },
+      {
+        "x": 0,
+        "y": 0,
+        "channel": "B",
+        "source": 119,
+        "to": 73.8097229,
+        "ai8": 74,
+        "unrounded": 91.885834,
+        "value": 92
+      },
+      {
+        "x": 95,
+        "y": 0,
+        "channel": "R",
+        "source": 236,
+        "to": 236.346222,
+        "ai8": 236,
+        "unrounded": 236.207733,
+        "value": 236
+      },
+      {
+        "x": 95,
+        "y": 0,
+        "channel": "G",
+        "source": 167,
+        "to": 236.356827,
+        "ai8": 236,
+        "unrounded": 208.614105,
+        "value": 209
+      },
+      {
+        "x": 95,
+        "y": 0,
+        "channel": "B",
+        "source": 76,
+        "to": 236.64711,
+        "ai8": 237,
+        "unrounded": 172.388275,
+        "value": 172
+      },
+      {
+        "x": 0,
+        "y": 95,
+        "channel": "R",
+        "source": 78,
+        "to": 182.459702,
+        "ai8": 182,
+        "unrounded": 140.675827,
+        "value": 141
+      },
+      {
+        "x": 0,
+        "y": 95,
+        "channel": "G",
+        "source": 159,
+        "to": 181.636353,
+        "ai8": 182,
+        "unrounded": 172.581818,
+        "value": 173
+      },
+      {
+        "x": 0,
+        "y": 95,
+        "channel": "B",
+        "source": 203,
+        "to": 181.182571,
+        "ai8": 181,
+        "unrounded": 189.909546,
+        "value": 190
+      },
+      {
+        "x": 95,
+        "y": 95,
+        "channel": "R",
+        "source": 8,
+        "to": 30.3826256,
+        "ai8": 30,
+        "unrounded": 21.429577,
+        "value": 21
+      },
+      {
+        "x": 95,
+        "y": 95,
+        "channel": "G",
+        "source": 236,
+        "to": 31.207798,
+        "ai8": 31,
+        "unrounded": 113.124672,
+        "value": 113
+      },
+      {
+        "x": 95,
+        "y": 95,
+        "channel": "B",
+        "source": 136,
+        "to": 32.3768463,
+        "ai8": 32,
+        "unrounded": 73.826111,
+        "value": 74
+      },
+      {
+        "x": 48,
+        "y": 48,
+        "channel": "R",
+        "source": 144,
+        "to": 215.600159,
+        "ai8": 216,
+        "unrounded": 186.960098,
+        "value": 187
+      },
+      {
+        "x": 48,
+        "y": 48,
+        "channel": "G",
+        "source": 145,
+        "to": 215.256897,
+        "ai8": 215,
+        "unrounded": 187.154144,
+        "value": 187
+      },
+      {
+        "x": 48,
+        "y": 48,
+        "channel": "B",
+        "source": 58,
+        "to": 216.207672,
+        "ai8": 216,
+        "unrounded": 152.924606,
+        "value": 153
+      },
+      {
+        "x": 47,
+        "y": 47,
+        "channel": "R",
+        "source": 9,
+        "to": 194.528122,
+        "ai8": 195,
+        "unrounded": 120.316879,
+        "value": 120
+      },
+      {
+        "x": 47,
+        "y": 47,
+        "channel": "G",
+        "source": 38,
+        "to": 190.7211,
+        "ai8": 191,
+        "unrounded": 129.63266,
+        "value": 130
+      },
+      {
+        "x": 47,
+        "y": 47,
+        "channel": "B",
+        "source": 185,
+        "to": 194.882507,
+        "ai8": 195,
+        "unrounded": 190.929504,
+        "value": 191
+      },
+      {
+        "x": 48,
+        "y": 47,
+        "channel": "R",
+        "source": 90,
+        "to": 219.663574,
+        "ai8": 220,
+        "unrounded": 167.798157,
+        "value": 168
+      },
+      {
+        "x": 48,
+        "y": 47,
+        "channel": "G",
+        "source": 235,
+        "to": 224.187317,
+        "ai8": 224,
+        "unrounded": 228.51239,
+        "value": 229
+      },
+      {
+        "x": 48,
+        "y": 47,
+        "channel": "B",
+        "source": 163,
+        "to": 219.017487,
+        "ai8": 219,
+        "unrounded": 196.610489,
+        "value": 197
+      },
+      {
+        "x": 47,
+        "y": 48,
+        "channel": "R",
+        "source": 149,
+        "to": 202.225082,
+        "ai8": 202,
+        "unrounded": 180.935059,
+        "value": 181
+      },
+      {
+        "x": 47,
+        "y": 48,
+        "channel": "G",
+        "source": 37,
+        "to": 198.979996,
+        "ai8": 199,
+        "unrounded": 134.188004,
+        "value": 134
+      },
+      {
+        "x": 47,
+        "y": 48,
+        "channel": "B",
+        "source": 87,
+        "to": 204.558472,
+        "ai8": 205,
+        "unrounded": 157.535095,
+        "value": 158
+      }
+    ],
+    "stats": {
+      "min": 0,
+      "max": 255,
+      "mean": 135.17032
+    },
+    "digests": {
+      "neural": "ab0955541c188b6c433eb17f65a3a6dbb07ea990ce2a15f8bc20d7f0f9a15c85",
+      "combined": "55950238f0b79a7bba816ad0735bca639be5e6c8f1d96b4659fffa40b12fde84",
+      "note": "reference fingerprints of the CPU run; reported, not gated"
+    }
+  },
+  "evidence": {
+    "modelAvailable": true,
+    "modelSource": "pre-existing offline file",
+    "downloadUsed": false,
+    "digestVerifiedBeforeOpen": true,
+    "candidateLabel": "developer temp cache",
+    "inferenceRuns": 2,
+    "checkPassed": true,
+    "note": "facts from this Windows CPU run; no samples are invented"
+  },
+  "tolerance": {
+    "coreSamples": {
+      "atol": 0.0001,
+      "rtol": 0.001,
+      "note": "|bridge - expected| <= atol + rtol * |expected|"
+    },
+    "blendUnrounded": {
+      "atol": 0.001,
+      "rtol": 0.001,
+      "note": "float32 arithmetic on both sides"
+    },
+    "blendValues": {
+      "atol": 0,
+      "rtol": 0.0,
+      "note": "8-bit composite is integer-exact; gate is equality"
+    },
+    "digests": "reference only; onnxruntime builds may move the last bit"
+  },
+  "runtime": {
+    "provider": "CPUExecutionProvider",
+    "intraOpThreads": 1,
+    "numpy": "2.4.1",
+    "onnxruntime": "1.29.0",
+    "python": "3.13.11",
+    "platform": "win32",
+    "note": "versions identify the reference run; no wall clock is stored"
+  },
+  "bridge": {
+    "howToRun": [
+      "regenerate the page from page.seed with splitmix64 high bytes (HWC RGB uint8, verify page.sha256)",
+      "readMangaJaNaiTile at (0,0) with tile 48 / halo 16 and pack R,G,B /255",
+      "run the model, read the 96x96 core at rows/cols 32..127 of the 160x160 output",
+      "compare core.samples within tolerance and the blend values exactly",
+      "python scripts/mangajanai-full-parity-fixture.py --check"
+    ],
+    "noWeightsCopied": "the model is read in place; only samples and digests are stored",
+    "distinctFromMobile": "mobile SPAN: 128/24 tile, 1,673,288 B sha256 718b8670…; this fixture: full ESRGAN 48/16, 67,191,396 B sha256 c985d6b7…"
+  }
+}

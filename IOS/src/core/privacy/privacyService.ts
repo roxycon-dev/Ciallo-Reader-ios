@@ -55,10 +55,87 @@ export class PrivacyService {
     });
   }
   async verify(pin: string): Promise<boolean> { const epoch = this.lockEpoch; const ok = await this.run((store) => verifyPin(pin, { store, now: this.now })); return ok && epoch === this.lockEpoch; }
-  async unlockCategory(id: number, pin: string): Promise<boolean> { if (!Number.isSafeInteger(id)) return false; const epoch = this.lockEpoch; const ok = await this.verify(pin); if (ok && this.record && epoch === this.lockEpoch) { this.unlockedCategories.add(id); this.publish(this.record); return true; } return false; }
-  async unlockFavorites(pin: string): Promise<boolean> { const epoch = this.lockEpoch; const ok = await this.verify(pin); if (ok && this.record && epoch === this.lockEpoch) { this.favoritesUnlocked = true; this.publish(this.record); return true; } return false; }
+  /**
+   * 会话解锁（分类 / 收藏）的 PIN 校验。
+   *
+   * Android `MainViewModel.unlockCategory` L1089-1093：
+   *
+   *   if (!_privacyModeEnabled.value) return false                     // L1090 先看总开关
+   *   if (!withContext(...) { privacy.verifyPin(pin) }) return false    // L1091
+   *   _unlockedCategoryIds.value = _unlockedCategoryIds.value + categoryId
+   *
+   * 关键点是**顺序**：总开关关闭时连 `verifyPin` 都不会跑。所以这里不能用
+   * `this.verify()`（它不看 enabled），否则「隐私模式关闭 + 连输错 PIN」会累计
+   * `pin_failures`，重新开启后第一次验证就直接吃 30s 冷却 —— Kotlin 不会。
+   * 校验与 `enabled` 读取放在同一个串行任务里，`lock()`（切后台）仍由 epoch 兜住。
+   */
+  private verifyForSessionUnlock(pin: string): Promise<boolean> {
+    return this.run((store) => (store.isEnabled() ? verifyPin(pin, { store, now: this.now }) : Promise.resolve(false)));
+  }
+  async unlockCategory(id: number, pin: string): Promise<boolean> {
+    if (!Number.isSafeInteger(id)) return false;
+    const epoch = this.lockEpoch;
+    const ok = await this.verifyForSessionUnlock(pin);
+    if (!ok || epoch !== this.lockEpoch || !this.record) return false;
+    this.unlockedCategories.add(id);
+    this.publish(this.record);
+    return true;
+  }
+  async unlockFavorites(pin: string): Promise<boolean> {
+    const epoch = this.lockEpoch;
+    const ok = await this.verifyForSessionUnlock(pin);
+    if (!ok || epoch !== this.lockEpoch || !this.record) return false;
+    this.favoritesUnlocked = true;
+    this.publish(this.record);
+    return true;
+  }
+  /**
+   * 分类保护开关落库 + 会话解锁记录的核对（Android `MainViewModel.setCategoryProtected`
+   * L1077-1086：隐私模式关闭时直接早退；否则先持久化，成功后把该分类从
+   * `unlockedCategoryIds` 里摘掉）。
+   *
+   *   if (!_privacyModeEnabled.value) return                    // L1078
+   *   repository.setCategoryProtected(categoryId, isProtected)  // L1080
+   *   if (!isProtected) _unlockedCategoryIds.value -= categoryId // L1081-1084
+   *
+   * Kotlin 的 `_privacyModeEnabled` 是构造期就从 SharedPreferences 水合好的
+   * StateFlow（L354），所以这里的早退判据必须落在 `load()` **之后** —— 否则
+   * 首次调用（`state.loaded === false`）会被当成「隐私模式关闭」而静默丢弃。
+   *
+   * 解锁授权的前提是「这个分类此刻受保护」，所以 `persist()` 一旦成功，就只把
+   * `categoryId` 这一条一次性授权丢掉：之后同一分类再被加锁时必须重新验证 PIN，
+   * 不能继承上一次的解锁。其他分类与收藏授权不碰；`persist()` 抛错时授权保持不变
+   * （错误由调用方的既有 toast 通道上报）。写库与授权清理在同一串行任务里，因此
+   * 后到的「重新加锁」不会把旧授权又捡回来。
+   *
+   * `persist` 不得回调本服务（串行队列不可重入）。
+   */
+  async setCategoryProtected(categoryId: number, persist: () => Promise<void>): Promise<void> {
+    if (!Number.isSafeInteger(categoryId)) return;
+    await this.serial(async () => {
+      const record = await this.load();
+      if (!record.enabled) return;
+      await persist();
+      this.dropCategoryGrant(categoryId);
+    });
+  }
+  /** 分类已被删除：删掉它那一条一次性授权（其余分类、收藏授权不动）。 */
+  async revokeCategoryAccess(categoryId: number): Promise<void> {
+    if (!Number.isSafeInteger(categoryId)) return;
+    await this.serial(async () => { await this.load(); this.dropCategoryGrant(categoryId); });
+  }
+  private dropCategoryGrant(categoryId: number): void {
+    if (!this.record || !this.unlockedCategories.delete(categoryId)) return;
+    this.publish(this.record);
+  }
   lock(): void { this.lockEpoch++; this.favoritesUnlocked = false; this.unlockedCategories.clear(); if (this.record) this.publish(this.record); }
   enable(pin: string): Promise<boolean> { return this.run((store) => store.isEnabled() ? Promise.resolve(false) : enableWithPin(pin, store)); }
-  async change(oldPin: string, pin: string): Promise<boolean> { const ok = await this.run((store) => changePin(oldPin, pin, store, this.now)); if (ok) this.lock(); return ok; }
+  /**
+   * Android `MainViewModel.changePrivacyPin` L1074 只是 `privacy.changePin(oldPin, newPin)`：
+   * 改密成功后**不**清 `_unlockedCategoryIds`，也不碰收藏的会话解锁 —— 换密码不是
+   * 「上锁」。此前这里额外调了 `lock()`，改完密码当前正在读的受保护分类会立刻被
+   * 重新拦回 PIN 层（收藏同理），Kotlin 没有这个行为。
+   */
+  change(oldPin: string, pin: string): Promise<boolean> { return this.run((store) => changePin(oldPin, pin, store, this.now)); }
   disable(pin: string): Promise<boolean> { return this.run((store) => disable(pin, store, this.now)); }
 }

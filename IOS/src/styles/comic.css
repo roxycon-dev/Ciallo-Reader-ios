@@ -50,7 +50,7 @@
   inset: 0;
   z-index: 1;
   overflow: hidden;
-  color: #ffffff;
+  color: #ffffff;   /* Kotlin: 漫画阅读器核心层 = 深色底 + 白字（ComicReaderCore.kt 自带深色主题） */
   font-family: var(--font-sans, system-ui, sans-serif);
   background: #000000;
 }
@@ -93,7 +93,20 @@
   will-change: auto;
 }
 
-/* ── 分页阅读（Kotlin L1055-1069 HorizontalPager / VerticalPager） ── */
+/* ── 分页阅读（Kotlin L1055-1069 HorizontalPager / VerticalPager） ──
+ *
+ * `gestureSwipe = false`（单指滑动翻页关闭）时，Kotlin 只把
+ * `userScrollEnabled` 置 false（L1296 / L1305）——不逐页吸附、不接受触摸拖动，
+ * 但 `scrollToPage` / `animateScrollToPage` 这条**程序化**通道必须保持（目录跳转、
+ * 进度条、章节切换后的锚点恢复全靠它）。对应的 Web 落点因此是：
+ *   · `.comic-pager-scroll` 内联 `scroll-snap-type: none`（吸附只为原生拖动存在）；
+ *   · 内联 `touch-action: pan-y`（横向）/ `pan-x`（纵向）—— 只锁引擎轴的原生平移；
+ *   · **不动 `overflow`**：`.comic-pager-scroll` 必须保持 `auto` 才能程序化定位，
+ *     也才能让 `.comic-spread-cell` 的缩放层拿到完整滚动视口。
+ *
+ * `.comic-pager-host` 的 `overflow: hidden` 是**滚动容器之外**的一层（host 只是
+ * padding/透视的画布，`scroll` 是它的子节点），与 `scrollLeft` 赋值无关。
+ */
 .comic-pager-host {
   position: absolute;
   inset: 0;
@@ -139,7 +152,16 @@
     opacity 200ms linear;
 }
 
-/* ── 磁吸模式（Kotlin L1162-1283 三窗口 offset + spring 回弹） ── */
+/* ── 磁吸模式（Kotlin L1162-1283 三窗口 offset + spring 回弹） ──
+ *
+ * `touch-action: pan-y`（既有值，本次未改）：横向磁吸下它允许纵向平移
+ * （页面/双指），把横向平移交给引擎自己的 pointer 拖动；同时**不含 `none`**，
+ * 缩放层的双指捏合与点按区继续工作 —— 这正是 `ComicReaderCore.kt` L1420-1524
+ * 的引擎拖动与 `comicChapterEdgeSwipe`（L1409-1419）能叠加在同一宿主上的前提。
+ *
+ * 已知边界（记录，不在本次改动内）：纵向（TTB）磁吸沿用同一 `pan-y`，
+ * 浏览器可能把纵向手势认作页面平移并 `pointercancel` 掉引擎拖动。
+ */
 .comic-magnetic-host {
   position: absolute;
   inset: 0;
@@ -307,7 +329,7 @@
 
 /* Kotlin L1980: Color(0x14FFFFFF) */
 .comic-double-fail {
-  background: rgba(255, 255, 255, 0.08);
+  background: color-mix(in srgb, var(--wenku-raised) 8%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.08 */
 }
 
 /* ── 加载反馈（Kotlin L2089-2114） ── */
@@ -371,7 +393,7 @@
   width: 144px;
   height: 4px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.16);
+  background: color-mix(in srgb, var(--wenku-raised) 16%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.16 */
   overflow: hidden;
 }
 
@@ -386,14 +408,14 @@
 .comic-loading-label {
   margin: 0;
   font-size: 12px;
-  color: rgba(255, 255, 255, 0.73);
+  color: color-mix(in srgb, var(--wenku-ink) 73%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@0.73 */
 }
 
 /* Kotlin L2012 / L2072: Color(0xAAFFFFFF) 12sp */
 .comic-hint {
   margin: 0;
   font-size: 12px;
-  color: rgba(255, 255, 255, 0.67);
+  color: color-mix(in srgb, var(--wenku-ink) 67%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@0.67 */
   text-align: center;
 }
 
@@ -409,7 +431,7 @@
   appearance: none;
   border: none;
   background: transparent;
-  color: rgba(255, 255, 255, 0.8);
+  color: rgba(255, 255, 255, 0.8);   /* Kotlin: 漫画文字按钮，压在深色 chrome 上 */
   font: inherit;
   font-size: 12px;
   padding: 4px 8px;
@@ -418,7 +440,7 @@
 }
 
 .comic-text-button:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: color-mix(in srgb, var(--wenku-raised) 8%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.08 */
 }
 
 /* ── 占位与反馈层（Kotlin L2009-2015） ── */
@@ -454,7 +476,7 @@
 .comic-refinement-text {
   margin: 0;
   font-size: 12px;
-  color: #ffffff;
+  color: var(--wenku-ink);   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 
 /* ── 场景特效层（Kotlin L659-661；ComicSceneFx.kt 的 CSS 近似） ── */
@@ -591,13 +613,18 @@
   background: rgba(20, 20, 22, 0.7);
   z-index: 4;
   pointer-events: none;
+  width: max-content;
+  max-width: calc(100% - 48px);
+  text-align: center;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.9);
 }
 
-.comic-translate-badge p {
-  margin: 0;
-  font-size: 12px;
-  /* Kotlin L673: Color(0xE6FFFFFF) */
-  color: rgba(255, 255, 255, 0.9);
+button.comic-translate-badge {
+  min-height: 44px;
+  border: 0;
+  pointer-events: auto;
+  cursor: pointer;
 }
 
 /* ── 控制层（Kotlin L694-748 ComicReaderChrome 的接线面） ── */
@@ -624,7 +651,7 @@
   gap: 8px;
   padding: calc(8px + env(safe-area-inset-top)) 12px 8px;
   background: linear-gradient(180deg, rgba(0, 0, 0, 0.72), rgba(0, 0, 0, 0));
-  color: #ffffff;
+  color: #ffffff;   /* Kotlin: 漫画顶栏，压在深色 chrome 上 */
 }
 
 .comic-chrome-titles {
@@ -644,7 +671,7 @@
 .comic-chrome-subtitle {
   margin: 0;
   font-size: 12px;
-  color: rgba(255, 255, 255, 0.7);
+  color: color-mix(in srgb, var(--wenku-ink) 70%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@0.7 */
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -656,8 +683,8 @@
   height: 32px;
   border: none;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.12);
-  color: #ffffff;
+  background: color-mix(in srgb, var(--wenku-raised) 12%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.12 */
+  color: #ffffff;   /* Kotlin: 漫画 chrome 按钮 */
   font-size: 16px;
   line-height: 1;
   cursor: pointer;
@@ -715,14 +742,14 @@
   border-radius: 18px;
   padding: 12px;
   pointer-events: auto;
-  background: rgba(24, 25, 28, 0.86);
-  color: #ffffff;
+  background: color-mix(in srgb, var(--wenku-ink) 86%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
+  color: #ffffff;   /* Kotlin: 漫画面板，深色 chrome 内 */
   overflow: hidden;
 }
 
 /* CURL 引擎下 panelGlassSamplingActive == false → 纯半透明 PanelBg（Kotlin L136-141） */
 .comic-glass {
-  background: rgba(24, 25, 28, 0.55);
+  background: color-mix(in srgb, var(--wenku-ink) 55%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
   backdrop-filter: blur(18px) saturate(140%);
   -webkit-backdrop-filter: blur(18px) saturate(140%);
 }
@@ -757,7 +784,7 @@
 .comic-panel-note {
   margin: 0;
   font-size: 12px;
-  color: rgba(255, 255, 255, 0.6);
+  color: color-mix(in srgb, var(--wenku-ink) 60%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@0.6 */
 }
 
 .comic-field,
@@ -768,7 +795,7 @@
   justify-content: space-between;
   gap: 10px;
   font-size: 12px;
-  color: rgba(255, 255, 255, 0.85);
+  color: color-mix(in srgb, var(--wenku-ink) 85%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@0.85 */
 }
 
 .comic-field select {
@@ -776,7 +803,7 @@
   min-width: 0;
   border-radius: 10px;
   border: 1px solid rgba(232, 201, 122, 0.25);
-  background: rgba(24, 25, 28, 0.6);
+  background: color-mix(in srgb, var(--wenku-ink) 60%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
   color: inherit;
   font: inherit;
   padding: 6px 8px;
@@ -803,7 +830,7 @@
   appearance: none;
   border: none;
   background: transparent;
-  color: rgba(255, 255, 255, 0.82);
+  color: color-mix(in srgb, var(--wenku-ink) 82%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@0.82 */
   font: inherit;
   font-size: 13px;
   text-align: left;

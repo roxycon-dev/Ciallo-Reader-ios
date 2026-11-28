@@ -11,7 +11,12 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { readFileSync } from 'node:fs';
+import { URL as FileURL } from 'node:url';
+import { unzipSync } from 'fflate';
 import { ComicReaderPage } from '@ui/pages/ComicReaderPage';
+import { TRANSLATION_CONFIG, TRANSLATION_NETWORK, translationFailureException } from '@core/mangatranslate/translationFailure';
+import { getMangaTranslationRuntime, type MangaTranslationRuntime } from '@platform/ios-native/mangaTranslationRuntime';
 import {
   DEFAULT_COMIC_READER_CONFIG,
   type ComicBitmap,
@@ -19,6 +24,10 @@ import {
   type ComicPageRef,
   type ComicReaderConfig,
 } from '@core/comic/comicReaderCore';
+
+vi.mock('@platform/ios-native/mangaTranslationRuntime', () => ({
+  getMangaTranslationRuntime: vi.fn(() => null),
+}));
 
 // React 19 要求显式声明 act 环境
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -39,8 +48,7 @@ function localPages(count: number): ComicPageRef[] {
 }
 
 /** 立即返回 1×1 位图的解码器端口（跳过真实解码时序） */
-function fastLoader(): ComicPageLoaderPort {
-  const bitmap: ComicBitmap = { src: PIXEL, width: 1, height: 1 };
+function fastLoader(bitmap: ComicBitmap = { src: PIXEL, width: 1, height: 1 }): ComicPageLoaderPort {
   return {
     peekProcessed: () => bitmap,
     peekReadingPreview: () => null,
@@ -513,6 +521,51 @@ describe('ComicReaderPage — 控制层与面板', () => {
 });
 
 describe('ComicReaderPage — 翻译角标与注入端口', () => {
+  it('retries the visible page and opens the translation tab for configuration failures', async () => {
+    const book = readFileSync(new FileURL('../../parity/fixtures/manga-translation-parity.cbz', import.meta.url));
+    const image = unzipSync(book)['001.png'];
+    if (image === undefined) throw new Error('Missing manga translation fixture image');
+    const src = `data:image/png;base64,${Buffer.from(image).toString('base64')}`;
+    const ready = { kind: 'ready' } as const;
+    const translateWithStatus = vi.fn()
+      .mockRejectedValueOnce(translationFailureException(TRANSLATION_NETWORK))
+      .mockRejectedValueOnce(translationFailureException(TRANSLATION_CONFIG));
+    const runtime = {
+      translateWithStatus,
+      refresh: async () => {},
+      models: {
+        ready: true,
+        statusSnapshot: () => ready,
+        subscribeStatus: () => () => {},
+        closeSessions: async () => {},
+      },
+      config: { apiUrl: '', apiKey: '', modelName: '', geminiFormat: false },
+      totalCacheBytes: 0,
+    } as unknown as MangaTranslationRuntime;
+    vi.mocked(getMangaTranslationRuntime).mockReturnValueOnce(runtime);
+    const mounted = await mount(
+      <ComicReaderPage
+        pages={[{ id: 'manga-translation-fixture', kind: 'LOCAL', path: src }]}
+        bookKey={null}
+        loader={fastLoader({ src, width: 720, height: 1000 })}
+        store={storeWithConfig({ translationEnabled: true })}
+      />,
+    );
+    try {
+      const badge = () => mounted.host.querySelector<HTMLButtonElement>('button.comic-translate-badge');
+      expect(badge()?.textContent).toContain('点按重试');
+      expect([...mounted.host.querySelectorAll<HTMLImageElement>('.comic-engine-layer img')].some((img) => img.src === src)).toBe(true);
+      await act(async () => { badge()?.click(); });
+      expect(translateWithStatus).toHaveBeenCalledTimes(2);
+      expect(badge()?.textContent).toContain('点按检查设置');
+      await act(async () => { badge()?.click(); });
+      expect(badge()).toBeNull();
+      expect(mounted.host.querySelector('[role="dialog"]')?.textContent).toContain('翻译引擎');
+    } finally {
+      await unmount(mounted);
+    }
+  });
+
   it('未启用翻译时不显示角标（Kotlin L664 门控）', async () => {
     const m = await mount(
       <ComicReaderPage

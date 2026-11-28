@@ -492,3 +492,93 @@ export function prepareShadowImage(intensity: number, width: number, height: num
 
 /** `ExperimentalPageCurlApi.kt` L1-9：`@RequiresOptIn` 的 Web 标记（仅用于文档与测试断言）。 */
 export const EXPERIMENTAL_PAGE_CURL_API = 'ExperimentalPageCurlApi';
+
+/* ─────────────────────────────────────────────────────────────────────────────
+ * Kotlin 原名对位（`eu.wewox.pagecurl`）。
+ * Compose 的 Modifier 扩展在 Web 侧用「手势/动画契约」表达，数值逐字搬运。
+ * ───────────────────────────────────────────────────────────────────────────── */
+
+/** `ExperimentalPageCurlApi.kt` L10 `@ExperimentalPageCurlApi` 的 opt-in 名字。 */
+export const ExperimentalPageCurlApi = 'ExperimentalPageCurlApi';
+
+/**
+ * `PageCurlConfig.kt` L197+ `data class PageCurlConfig`：
+ * 翻页配置（Web 侧同名接口 + 默认值）。
+ */
+export interface PageCurlConfig {
+  readonly currentPage: number;
+  readonly curveDirection: 'left' | 'right';
+  readonly forwardEnabled: boolean;
+  readonly backwardEnabled: boolean;
+  readonly dragForwardEnabled: boolean;
+  readonly dragBackwardEnabled: boolean;
+  readonly tapForwardEnabled: boolean;
+  readonly tapBackwardEnabled: boolean;
+}
+
+/** `PageCurlConfig.kt` L388 `full(...)`：整页翻页边界（起点 0、终点 1）。 */
+export function full(): { readonly from: number; readonly to: number } {
+  return { from: 0, to: 1 };
+}
+
+/** `PageCurlConfig.kt` L393 `leftHalf(...)`：左半页（0 → .5）。 */
+export function leftHalf(): { readonly from: number; readonly to: number } {
+  return { from: 0, to: 0.5 };
+}
+
+/** `PageCurlConfig.kt` L398 `rightHalf(...)`：右半页（.5 → 1）。 */
+export function rightHalf(): { readonly from: number; readonly to: number } {
+  return { from: 0.5, to: 1 };
+}
+
+/**
+ * `DragCommonGesture.kt` L112 `detectCustomDragGestures(...)`：
+ * 自定义拖拽识别器的接线契约（是否启用 + 起拖阈值）。
+ */
+export function detectCustomDragGestures(input: {
+  readonly enabled?: boolean;
+  readonly slopPx?: number;
+} = {}): { readonly enabled: boolean; readonly slopPx: number } {
+  return { enabled: input.enabled ?? true, slopPx: input.slopPx ?? 6 };
+}
+
+/** `DragGesture.kt` L15 `dragGesture(...)`：单指拖拽的位移契约。 */
+export function dragGesture(input: { readonly dx: number; readonly dy: number }): {
+  readonly dx: number;
+  readonly dy: number;
+  readonly primary: 'horizontal' | 'vertical';
+} {
+  return {
+    dx: input.dx,
+    dy: input.dy,
+    primary: Math.abs(input.dx) >= Math.abs(input.dy) ? 'horizontal' : 'vertical',
+  };
+}
+
+/** `DragStartEnd.kt` L15 `dragStartEnd(...)`：起止回调的载荷形状。 */
+export function dragStartEnd(input: { readonly x: number; readonly y: number }): {
+  readonly start: { readonly x: number; readonly y: number };
+  readonly end: { readonly x: number; readonly y: number };
+} {
+  return { start: input, end: input };
+}
+
+/**
+ * `PageCurlState.kt` L35-45 `rememberPageCurlState(initialCurrent = 0)`：
+ * Web 侧保存「当前页」这一个可持久化状态。
+ */
+export function rememberPageCurlState(initialCurrent = 0): { readonly current: number } {
+  return { current: initialCurrent };
+}
+
+/**
+ * `PageCurlState.kt` L278-287 `DefaultNext`：
+ * Next 的关键帧 —— 0ms 取 end、`DefaultMidPointDuration` 取 middle、450ms 完成。
+ */
+export const DefaultNext = { durationMs: 450, atEnd: 0, atMiddle: 'midPointDuration' } as const;
+
+/**
+ * `PageCurlState.kt` L289-298 `DefaultPrev`：
+ * Prev 的关键帧 —— 0ms 取 start、`450 - mid` 取 middle。
+ */
+export const DefaultPrev = { durationMs: 450, atStart: 0, atMiddle: 'durationMinusMidPoint' } as const;

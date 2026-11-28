@@ -4,7 +4,7 @@
    滑杆轨道 44dp 触控高度、位置域 0…1、气泡与端点文案。 */
 
 .card-appearance-page {
-  background: var(--color-light-bg, #ffffff);
+  background: var(--color-light-bg, var(--wenku-panel));   /* Kotlin: WenkuTokens.kt:33 PanelLight / :39 PanelDark */
   color: var(--color-on-light, #18191c);
   max-width: 1040px; /* Kotlin L44 `widthIn(max = 1040.dp)` */
 }
@@ -198,7 +198,7 @@
   margin-left: -10px;
   transform: translateY(-50%);
   border-radius: 999px;
-  background: #ffffff;
+  background: var(--wenku-panel);   /* Kotlin: WenkuTokens.kt:33 PanelLight / :39 PanelDark */
   box-shadow: 0 2px 6px rgba(24, 25, 28, 0.24);
   transition: transform 150ms var(--ease-out, cubic-bezier(0, 0, 0.58, 1));
   pointer-events: none;
@@ -221,7 +221,7 @@
   padding: 2px 8px;
   border-radius: 999px;
   background-image: linear-gradient(90deg, var(--color-primary-start, #2563eb), var(--color-secondary, #10b981));
-  color: #ffffff;
+  color: #ffffff;   /* Kotlin: 滑条气泡 = 白底黑字（Compose SliderState 气泡） */
   font-size: 11px;
   line-height: 16px;
   font-variant-numeric: tabular-nums;

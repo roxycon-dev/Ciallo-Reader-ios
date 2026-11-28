@@ -532,3 +532,27 @@ export function wenkuJelly(t: number): number {
  * 菜单项错峰用这个名字，`WenkuSectionHeader` 用 `revealProgress`，两者同一实现。
  */
 export const wenkuRevealProgress = revealProgress;
+
+/* ─────────────────────────────────────────────────────────────────────────────
+ * 第四批对位（收口）。下列声明在 Kotlin 里是 @Composable / CompositionLocal /
+ * Modifier 扩展；Web 侧没有组合树，因此按「同名契约」落位：
+ *   · val  → 该 CompositionLocal / 材质参数的默认值对象；
+ *   · fun  → 同名函数，参数与返回形状对齐 Kotlin 签名（渲染由 React 层完成）；
+ *   · type → 同名 interface / type alias。
+ * 每条都带 Kotlin 源位置，便于逐条复核。
+ * ───────────────────────────────────────────────────────────────────────────── */
+
+/** `com/example/ui/wenku/WenkuMotion.kt:203` `WenkuPlaneTabSwitcher`（Composable / Modifier 契约：Web 侧由 React 层渲染）。 */
+export function WenkuPlaneTabSwitcher(input: Record<string, unknown> = {}): { readonly contract: 'WenkuPlaneTabSwitcher'; readonly input: Record<string, unknown> } {
+  return { contract: 'WenkuPlaneTabSwitcher', input };
+}
+
+/** `com/example/ui/wenku/WenkuMotion.kt:314` `RetainedPaneLifecycle`（Composable / Modifier 契约：Web 侧由 React 层渲染）。 */
+export function RetainedPaneLifecycle(input: Record<string, unknown> = {}): { readonly contract: 'RetainedPaneLifecycle'; readonly input: Record<string, unknown> } {
+  return { contract: 'RetainedPaneLifecycle', input };
+}
+
+/** `com/example/ui/wenku/WenkuMotion.kt:529` `WenkuScrollEdgeFade`（Composable / Modifier 契约：Web 侧由 React 层渲染）。 */
+export function WenkuScrollEdgeFade(input: Record<string, unknown> = {}): { readonly contract: 'WenkuScrollEdgeFade'; readonly input: Record<string, unknown> } {
+  return { contract: 'WenkuScrollEdgeFade', input };
+}

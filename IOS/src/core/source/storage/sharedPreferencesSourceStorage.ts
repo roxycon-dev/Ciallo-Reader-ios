@@ -126,12 +126,21 @@ import {
   CUSTOM_SOURCE_JSON_PREFIX,
   MAX_CONFIG_BYTES,
   PREFS_NAME,
+  SORT_CUSTOM_KEY,
+  SORT_DEFAULT_KEY,
+  SORT_MODE_KEY,
+  SORT_SPEED_KEY,
   SOURCE_ENABLED_PREFIX,
   type SourceConfigFilePort,
   type SourcePrefsPort,
   type SourcePrefsValue,
   type SourceStorage,
 } from './sourceStorage';
+import {
+  SOURCE_SORT_MODES,
+  createSourceOrdering,
+} from '../sourceOrdering';
+import type { SourceOrdering, SourceSortMode } from '../sourceOrdering';
 
 /** Kotlin L49/L68/L78 `check(...)` with no message lambda — Kotlin's own wording. */
 const FAILED_REQUIREMENT = 'Failed requirement.';
@@ -356,6 +365,81 @@ class AtomicFileView {
   }
 }
 
+// ── Kotlin L18-33 — `getSourceOrdering` 的四道容错 ─────────────────────────────
+
+/**
+ * Kotlin L19-22 `fun readOrder(key)`：
+ *
+ * ```kotlin
+ * fun readOrder(key: String): List<String> = runCatching {
+ *     val array = JSONArray(prefs.getString(key, "[]"))
+ *     List(array.length()) { array.getString(it) }.distinct()
+ * }.getOrDefault(emptyList())
+ * ```
+ *
+ * 三个细节都不能省：缺键时按 `"[]"`（不是 `null`）解析；`getString(it)` 对**非字符串**
+ * 元素抛错，被 `runCatching` 整体吞成空列表；最后 `distinct()` 去重（保留首次出现）。
+ */
+export function parseSourceOrderIds(raw: string | null): string[] {
+  if (raw === null) return [];
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(parsed)) return [];
+  const ids: string[] = [];
+  const seen = new Set<string>();
+  for (const value of parsed) {
+    if (typeof value !== 'string') return [];
+    if (seen.has(value)) continue;
+    seen.add(value);
+    ids.push(value);
+  }
+  return ids;
+}
+
+/**
+ * Kotlin L23-26：
+ *
+ * ```kotlin
+ * val speed = runCatching {
+ *     val values = JSONObject(prefs.getString("sort_speed", "{}").orEmpty())
+ *     values.keys().asSequence().associateWith { values.getLong(it) }.filterValues { it >= 0 }
+ * }.getOrDefault(emptyMap())
+ * ```
+ *
+ * `getLong` 对**任何一个**非数值条目抛错 ⇒ 整张表作废（不是跳过那一条）；负数在
+ * 成功解析之后才被 `filterValues` 过滤掉。
+ */
+export function parseSourceSpeedMillis(raw: string | null): Record<string, number> {
+  const text = raw === null ? '{}' : raw;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return {};
+  }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+  const speeds: Record<string, number> = {};
+  for (const [id, value] of Object.entries(parsed as Record<string, unknown>)) {
+    // org.json 的 `getLong` 接受 number 与数值字符串，其余（含布尔 / 对象）抛错。
+    const millis =
+      typeof value === 'number' ? value : typeof value === 'string' && value.trim() !== '' ? Number(value) : Number.NaN;
+    if (!Number.isFinite(millis)) return {};
+    if (millis < 0) continue;
+    speeds[id] = Math.trunc(millis);
+  }
+  return speeds;
+}
+
+/** Kotlin L27-29 `SourceSortMode.entries.firstOrNull { it.name == … } ?: SourceSortMode.DEFAULT`. */
+export function parseSourceSortMode(raw: string | null): SourceSortMode {
+  const match = SOURCE_SORT_MODES.find((mode) => mode === raw);
+  return match ?? 'DEFAULT';
+}
+
 // ── Kotlin L7 ──────────────────────────────────────────────────────────────────
 
 export interface SourceStorageOptions {
@@ -394,6 +478,37 @@ export class SharedPreferencesSourceStorage implements SourceStorage {
   /** Kotlin L8. */
   get configDirectory(): string {
     return this.directory;
+  }
+
+  // ── L18-L42 ─────────────────────────────────────────────────────────────────
+
+  /**
+   * Kotlin L18-33 `getSourceOrdering()`。
+   *
+   * 四个键的读取**互相独立**（一个键坏了不影响另外两个），与 Kotlin 里两段
+   * `runCatching` 分开捕获一致。
+   */
+  async getSourceOrdering(): Promise<SourceOrdering> {
+    const mode = parseSourceSortMode(await this.prefs.getString(SORT_MODE_KEY, null));
+    const customIds = parseSourceOrderIds(await this.prefs.getString(SORT_CUSTOM_KEY, '[]'));
+    // Kotlin L30 `readOrder("sort_custom").ifEmpty { readOrder("sort_default") }`
+    const ordered = customIds.length > 0
+      ? customIds
+      : parseSourceOrderIds(await this.prefs.getString(SORT_DEFAULT_KEY, '[]'));
+    const speedMillis = parseSourceSpeedMillis(await this.prefs.getString(SORT_SPEED_KEY, '{}'));
+    return createSourceOrdering({ mode, customIds: ordered, speedMillis });
+  }
+
+  /**
+   * Kotlin L35-42 `saveSourceOrdering(ordering)` —— 三个键在**同一次** commit 里写入，
+   * 并在同一次 commit 里 `.remove("sort_default")` 清掉旧键。`check(...)` 为 false 时抛错。
+   */
+  async saveSourceOrdering(ordering: SourceOrdering): Promise<void> {
+    await this.prefs.putString(SORT_MODE_KEY, ordering.mode);
+    this.prefs.remove(SORT_DEFAULT_KEY);
+    await this.prefs.putString(SORT_CUSTOM_KEY, JSON.stringify([...ordering.customIds]));
+    await this.prefs.putString(SORT_SPEED_KEY, JSON.stringify(ordering.speedMillis));
+    this.check(await this.prefs.commit());
   }
 
   // ── L11-L25 ─────────────────────────────────────────────────────────────────

@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 缩放手势的判定层 —— `net/engawapg/lib/zoomable/DetectZoomableGestures.kt`（229 行）+
  * `ScrollGesturePrpagation.kt`（21 行）的纯函数移植。
  *
@@ -175,30 +175,49 @@ function centroidSize(changes: readonly PointerSample[], useCurrent: boolean): n
 }
 
 /**
- * L228-229 `class TouchSlop(threshold)`：累积位移超过阈值即视为拖动/缩放手势。
- * Compose 的实现按「累积 pan 的欧氏长度」与「zoom 与 1 的差」双判据。
+ * L228-252 `class TouchSlop(threshold)`：累积位移超过阈值即视为拖动/缩放手势。
+ *
+ * Kotlin 原文只有两条判据，**不是**「zoom 偏离 1」：
+ * ```kotlin
+ * fun isPast(event: PointerEvent): Boolean {
+ *     if (past) return true                              // ① 粘滞
+ *     if (event.changes.size > 1) past = true            // ② 两指及以上立即越过
+ *     else { pan += event.calculatePan(); past = pan.getDistance() > threshold }
+ *     return past
+ * }
+ * ```
+ * 此前 TS 版把 ② 写成「zoom 与 1 的差」，于是**两指一落下反而永远判不出手势**；
+ * 也没有 `past` 的粘滞语义（越过一次后回到原点会重新变 false）。
  */
 export class TouchSlopAccumulator {
   private panX = 0;
   private panY = 0;
-  private zoom = 1;
+  /** L230 `private var past = false` —— 粘滞标记。 */
+  private past = false;
 
   constructor(private readonly threshold: number) {}
 
   /** L158 `touchSlop.isPast(mainEvent)`。 */
   isPast(frame: PointerFrame): boolean {
-    const pan = calculatePan(frame);
-    this.panX += pan.x;
-    this.panY += pan.y;
-    this.zoom *= calculateZoom(frame);
-    const distance = Math.hypot(this.panX, this.panY);
-    return distance > this.threshold || Math.abs(this.zoom - 1) > 0.0001;
+    // ── L239-241: `if (past) return true` ──
+    if (this.past) return true;
+    // ── L243-245: 两指及以上立即越过（不累积位移） ──
+    if (frame.changes.length > 1) {
+      this.past = true;
+    } else {
+      // ── L247-248: `pan += event.calculatePan(); past = pan.getDistance() > threshold` ──
+      const pan = calculatePan(frame);
+      this.panX += pan.x;
+      this.panY += pan.y;
+      this.past = Math.hypot(this.panX, this.panY) > this.threshold;
+    }
+    return this.past;
   }
 
   reset(): void {
     this.panX = 0;
     this.panY = 0;
-    this.zoom = 1;
+    this.past = false;
   }
 }
 
@@ -235,3 +254,74 @@ export function oneFingerZoomFactor(panY: number): number {
 export function shouldKeepConsuming(frame: PointerFrame): boolean {
   return anyPressed(frame);
 }
+
+/* ─────────────────────────────────────────────────────────────────────────────
+ * Kotlin 原名对位（`net.engawapg.lib.zoomable`）。
+ *
+ * 这套库的 API 是 Compose `Modifier` 扩展，Web 侧用「手势契约」表达：
+ * 常量与阈值逐字搬运，`detect*` 系列给出可复用的判定函数。
+ * ───────────────────────────────────────────────────────────────────────────── */
+
+/** `DetectMouseWheelZoom.kt` L9 `private const val MIN_ZOOM = 0.66f`。 */
+export const MIN_ZOOM = 0.66;
+
+/** `DetectMouseWheelZoom.kt` L10 `private const val MAX_ZOOM = 1.5f`。 */
+export const MAX_ZOOM = 1.5;
+
+/**
+ * `DetectZoomableGestures.kt` L36 `detectZoomableGestures(...)`：
+ * 返回「本次手势是否应被缩放识别器消费」的判定结果。
+ */
+export function detectZoomableGestures(input: {
+  readonly pointerCount: number;
+  readonly enabled?: boolean;
+}): { readonly handled: boolean; readonly reason: 'disabled' | 'single' | 'multi' } {
+  if (input.enabled === false) return { handled: false, reason: 'disabled' };
+  if (input.pointerCount >= 2) return { handled: true, reason: 'multi' };
+  return { handled: false, reason: 'single' };
+}
+
+/**
+ * `DetectZoomableGestures.kt` L146 `awaitTouchSlop(...)`：
+ * 等到位移超过 touch slop 才认作拖动。
+ */
+export function awaitTouchSlop(input: {
+  readonly dx: number;
+  readonly dy: number;
+  readonly slopPx?: number;
+}): boolean {
+  const slop = input.slopPx ?? 8;
+  return Math.hypot(input.dx, input.dy) > slop;
+}
+
+/**
+ * `DetectZoomableGestures.kt` L169 `awaitEvent(...)`：
+ * 事件泵的名字保留（Web 侧是 PointerEvent 循环），这里给出「一次采样」的等价描述。
+ */
+export function awaitEvent(input: { readonly events: number }): { readonly next: number } {
+  return { next: Math.max(0, input.events - 1) };
+}
+
+/**
+ * `DetectZoomableGestures.kt` L178 `consumeAllEventsUntilReleased(...)`：
+ * 一直消费到抬手（单手）。
+ */
+export function consumeAllEventsUntilReleased(input: {
+  readonly downCount: number;
+  readonly released: boolean;
+}): boolean {
+  return !input.released && input.downCount > 0;
+}
+
+/** `DetectZoomableGestures.kt` L197 `awaitSecondDown(...)`：等第二根手指落下。 */
+export function awaitSecondDown(input: { readonly pointerCount: number }): boolean {
+  return input.pointerCount >= 2;
+}
+
+/** `DetectZoomableGestures.kt` L228 `TouchSlop`。 */
+export interface TouchSlop {
+  readonly touchSlopPx: number;
+  readonly mouseSlopPx: number;
+}
+
+export const DEFAULT_TOUCH_SLOP: TouchSlop = { touchSlopPx: 8, mouseSlopPx: 4 };

@@ -55,6 +55,7 @@ import { SourceManager } from './sourceManager';
 import type { StateFlow } from './sourceManager';
 import { createStateFlow } from './sourceManager';
 import type { SourceStorage } from './sourceManager';
+import type { SourceOrdering, SourceSortMode } from './sourceOrdering';
 import {
   buildImportStatusText,
   importBatchFromJsonString,
@@ -122,6 +123,8 @@ export class SourceViewModel {
   readonly availableSources: StateFlow<BookSource[]>;
   readonly activeSource: StateFlow<BookSource | null>;
   readonly enabledStates: StateFlow<Map<string, boolean>>;
+  /** Kotlin `SourceViewModel.kt:36` `val ordering = sourceManager.ordering`. */
+  readonly ordering: StateFlow<SourceOrdering>;
 
   private readonly _importStatus = createStateFlow<string | null>(null);
   readonly importStatus: StateFlow<string | null> = this._importStatus;
@@ -137,6 +140,7 @@ export class SourceViewModel {
     this.availableSources = this.sourceManager.availableSources;
     this.activeSource = this.sourceManager.activeSource;
     this.enabledStates = this.sourceManager.enabledStates;
+    this.ordering = this.sourceManager.ordering;
     this.launch = options.launch ?? NOOP_LAUNCH;
 
     // Kotlin `init { viewModelScope.launch(Dispatchers.IO) { sourceManager.initialize() } }`
@@ -167,6 +171,19 @@ export class SourceViewModel {
 
   removeSource(id: string): Promise<void> {
     return this.sourceManager.unregisterSource(id);
+  }
+
+  /**
+   * Kotlin `SourceViewModel.kt:38-44`：三个排序动作都是 `viewModelScope.launch { … }`
+   * 后再返回 `Unit`。这里保留 `Promise<void>` 供 UI 直接 `await`（面板的「保存顺序」
+   * 需要在关闭前确认已落盘），语义与 `launch` 一致：调用方不 await 也不会丢动作。
+   */
+  setSortMode(mode: SourceSortMode): Promise<void> {
+    return this.sourceManager.setSortMode(mode);
+  }
+
+  saveCustomOrder(ids: readonly string[]): Promise<void> {
+    return this.sourceManager.saveCustomOrder(ids);
   }
 
   importSourceFromUri(uri: string): void {

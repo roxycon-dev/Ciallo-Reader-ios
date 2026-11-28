@@ -1,7 +1,7 @@
 /**
  * tabScreenHeaderParity.test.ts —— 折叠头部的判定状态机（`ui/components/TabScreenHeader.kt`，283 行）。
  *
- * 本轮补的真缺口：iOS 侧此前只有折叠**视觉**（6/10、7/12、19/24、220ms），
+ * iOS 折叠头部包含视觉参数与滚动阈值。此前只有折叠视觉，
  * 判定逻辑（单阈值 20dp + 双阈值迟滞 32/8）**没有任何实现** ——
  * `parityMisc.ts` 里的 `HeaderCollapseGate` 只是个 `{ collapsed: boolean }` 接口占位。
  *
@@ -136,9 +136,11 @@ describe('TabScreenHeader.kt：lambda 版折叠信号', () => {
 describe('TabScreenHeader.kt：折叠视觉参数', () => {
   it('密度无关的尺寸与时长（与 TabScreenHeader.tsx 的视觉层一致）', () => {
     const tsx = readFileSync('src/ui/components/TabScreenHeader.tsx', 'utf8');
-    // outer/inner 垂直内边距、标题字号、动画时长
-    expect(tsx).toContain('collapsed ? 6 : 10');
-    expect(tsx).toContain('collapsed ? 7 : 12');
+    // CollapsingTabScreenHeader uses these endpoints for the outer and inner insets.
+    expect(KT).toContain('val outerV = (4 * (1f - collapse) * (1f - collapse)).dp');
+    expect(KT).toContain('val innerV = (8 - 4 * compact).dp');
+    expect(tsx).toContain('collapsed ? 0 : 4');
+    expect(tsx).toContain('collapsed ? 4 : 8');
     expect(tsx).toContain('collapsed ? 19 : 24');
     // Kotlin 侧的动画时长（220ms 高度 / 180ms 透明度）也在 TSX 里
     expect(KT).toContain('220ms');

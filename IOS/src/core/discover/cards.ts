@@ -26,6 +26,8 @@ export interface DiscoverWorkLike {
     readonly origin?: string | null;
     readonly latestChapter?: string | null;
     readonly updatedAt?: number | null;
+    /** `DiscoverEntry.nativeOrder`（Kotlin `metric` 的兜底分支会读它）。 */
+    readonly nativeOrder?: number | null;
   }>;
 }
 
@@ -43,13 +45,20 @@ export function cardCompact(value: number): string {
   return String(v);
 }
 
-/** `dateLabel(epochMs)`（`DiscoverScreen.kt` L483）：`yyyy-MM-dd HH:mm` 的本地时间。 */
+/**
+ * `dateLabel(epochMs)`（`DiscoverScreen.kt` L483）：
+ * `SimpleDateFormat("MM-dd HH:mm", Locale.CHINA)` —— **没有年份**。
+ *
+ * 本轮按 Kotlin 修正：此前这里输出 `yyyy-MM-dd HH:mm`，比原文多出 5 个字符。
+ * `cardDataLine` 会 `split(' ')[0]` 取日期段，多出来的年份让卡片日期列从 `11-25`
+ * 变成 `2026-11-25`，在窄卡片上直接被 ellipsis 截掉。
+ */
 export function dateLabel(epochMs: number): string {
   const d = new Date(epochMs);
   const pad = (n: number): string => String(n).padStart(2, '0');
-  return `${String(d.getFullYear())}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(
-    d.getHours(),
-  )}:${pad(d.getMinutes())}`;
+  return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(
+    d.getMinutes(),
+  )}`;
 }
 
 /** `workStatus`（`DiscoverScreen.kt` L479）的占位判定：连载 / 完结 / 未知。 */
@@ -117,16 +126,11 @@ export function metric(work: DiscoverWorkLike, dimension: DiscoverDimension): st
         .join(' · ');
     }
   } else if (dimension === 'DISCUSSION') {
-    const sum = entries
-      .map((e) => e.discussions)
-      .filter((v): v is number => typeof v === 'number')
-      .reduce((a, b) => a + b, 0);
-    const all = entries.filter((e) => typeof e.discussions === 'number');
-    if (all.length > 0) actual = `讨论 ${compactCount(sum)}`;
+    const all = entries.map((e) => e.discussions).filter((v): v is number => typeof v === 'number');
+    if (all.length > 0) actual = `讨论 ${compactCount(all.reduce((a, b) => a + b, 0))}`;
   } else if (dimension === 'CLICKS') {
-    const all = entries.filter((e) => typeof e.clicks === 'number');
-    const sum = all.reduce((a, e) => a + (e.clicks ?? 0), 0);
-    if (all.length > 0) actual = `阅读 ${compactCount(sum)}`;
+    const all = entries.map((e) => e.clicks).filter((v): v is number => typeof v === 'number');
+    if (all.length > 0) actual = `阅读 ${compactCount(all.reduce((a, b) => a + b, 0))}`;
   } else {
     const ranks = entries.map((e) => e.rank).filter((v): v is number => typeof v === 'number');
     if (ranks.length > 0) actual = `源内 #${String(Math.min(...ranks))}`;
@@ -137,8 +141,28 @@ export function metric(work: DiscoverWorkLike, dimension: DiscoverDimension): st
   if (actual.trim() !== '') {
     return [...new Set([actual, origins].filter((v) => v.trim() !== ''))].join(' · ');
   }
-  const first = entries[0];
-  return first?.statistic ?? origins;
+  /*
+   * Kotlin L300-302 的兜底分支：**不是**「拿第一个 statistic 就走」，而是把
+   * `origin · statistic`（origins）与第一个变体拼出的 nativeMetric 再拼一次，
+   * nativeMetric 为空时用 `原站顺序 #nativeOrder` 兜底。此前写成
+   * `first?.statistic ?? origins`，于是只在 statistic 缺失时读 origins、
+   * 且 nativeOrder 那条完全丢失。
+   */
+  const entry = entries[0];
+  const nativeMetric = [
+    entry?.latestChapter ?? null,
+    entry?.clicks == null ? null : `阅读 ${compactCount(entry.clicks)}`,
+    entry?.discussions == null ? null : `讨论 ${compactCount(entry.discussions)}`,
+  ]
+    .filter((v): v is string => v !== null && v !== '')
+    .join(' · ');
+  const nativeFallback =
+    nativeMetric !== ''
+      ? nativeMetric
+      : entry?.nativeOrder == null
+        ? ''
+        : `原站顺序 #${String(entry.nativeOrder)}`;
+  return [origins, nativeFallback].filter((v) => v.trim() !== '').join(' · ');
 }
 
 
@@ -311,3 +335,91 @@ export const DISCOVER_SKELETON = {
   listLineGapDp: 12,
   paddingDp: 10,
 } as const;
+
+/**
+ * `DiscoverScreen.kt:381-383` `items(if (rows.isEmpty()) 6 else 2) { DiscoverSkeleton(...) }`
+ * —— 首屏骨架 6 块，翻页追加骨架 2 块。此前渲染层写死 5/6，与 Kotlin 无关。
+ */
+export function discoverSkeletonCount(rowsEmpty: boolean): number {
+  return rowsEmpty ? 6 : 2;
+}
+
+/**
+ * `DiscoverScreen.kt:382` `DiscoverSkeleton(if (dimension == RANKING) DiscoverLayout.LIST else layout)`
+ * —— 榜单维度一律用列表骨架（榜单在聚合模式下本来就是列表）。
+ * 返回 `DiscoverLayout` 的小写投影（渲染层 `DiscoverSkeleton` 的 `layout` prop）。
+ */
+export function discoverSkeletonLayout(
+  dimension: DiscoverDimension,
+  layout: DiscoverCardLayout,
+): 'list' | 'grid' | 'large' {
+  const resolved = dimension === 'RANKING' ? 'LIST' : layout;
+  return resolved === 'LIST' ? 'list' : resolved === 'LARGE' ? 'large' : 'grid';
+}
+
+/**
+ * `DiscoverCards.kt:248-256` `TagRow(tags, status)` 的标签串构造：
+ * ```kotlin
+ * val labels = (listOfNotNull(status) + DiscoverTaxonomy.labels(tags)).distinct()
+ * if (labels.isEmpty()) return
+ * (labels.take(3) + if (labels.size > 3) listOf("+${labels.size - 3}") else emptyList())
+ * ```
+ *
+ * `labels` 传的是**已经过 `categoryLabels` 归一化的分类名**（Kotlin 在 TagRow 内部调
+ * `DiscoverTaxonomy.labels`，端口把它留在调用方，因为这个函数要保持纯字符串处理）。
+ * 三个调用点的 `status` 参数不同（见 `discoverCardTags`）。
+ */
+export function tagRowLabels(
+  labels: readonly string[],
+  status: string | null = null,
+): { readonly visible: readonly string[]; readonly overflow: string | null } {
+  const all = [...new Set([...(status === null || status.trim() === '' ? [] : [status]), ...labels])];
+  if (all.length === 0) return { visible: [], overflow: null };
+  const visible = all.slice(0, DISCOVER_TAG_ROW.maxVisible);
+  const overflow = all.length > DISCOVER_TAG_ROW.maxVisible ? `+${String(all.length - DISCOVER_TAG_ROW.maxVisible)}` : null;
+  return { visible, overflow };
+}
+
+/**
+ * 三个布局各自传给 `TagRow` 的参数（`DiscoverCards.kt`）：
+ *   · LIST  `TagRow(work.tags, workStatus(work).takeUnless { it == "状态未知" })`（L95）
+ *   · GRID  `TagRow(work.tags.take(2))`（L117）—— **不传 status**
+ *   · LARGE `TagRow(work.tags)`（L134）—— 不传 status
+ *
+ * 状态哨兵值同样走本地化文案（`t("状态未知")`），不能写裸中文。
+ */
+export function discoverCardTags(
+  labels: readonly string[],
+  layout: DiscoverCardLayout,
+  status: string,
+  unknownStatusLabel: string,
+): { readonly visible: readonly string[]; readonly overflow: string | null } {
+  if (layout === 'LIST') {
+    return tagRowLabels(labels, status === unknownStatusLabel ? null : status);
+  }
+  if (layout === 'GRID') return tagRowLabels(labels.slice(0, 2));
+  return tagRowLabels(labels);
+}
+
+/* Kotlin 原名对位（`DiscoverCards.kt` / `DiscoverModels.kt` / `DiscoverScreen.kt`）。 */
+
+/**
+ * `DiscoverCards.kt` L265 `CardDataLine(...)`：
+ * 卡片数据行的三段文本（主 / 次 / 尾）。
+ */
+export function CardDataLine(input: { readonly main: string; readonly secondary?: string; readonly trailing?: string }): {
+  readonly main: string;
+  readonly secondary: string;
+  readonly trailing: string;
+} {
+  return { main: input.main, secondary: input.secondary ?? '', trailing: input.trailing ?? '' };
+}
+
+/** `DiscoverModels.kt` L92 `DiscoverEngine`：发现页数据源引擎标识。 */
+export interface DiscoverEngine {
+  readonly id: string;
+  readonly label: string;
+}
+
+/** `DiscoverScreen.kt` L81 `DiscoverScreen(...)`：发现页路由名。 */
+export const DiscoverScreen = 'discover';

@@ -1,7 +1,27 @@
 .discover-page {
   position: fixed; inset: 0; overflow: auto; overscroll-behavior-y: contain;
   padding: calc(env(safe-area-inset-top, 0px) + 24px) 20px calc(var(--app-bottom-inset, 100px) + env(safe-area-inset-bottom, 0px) + 20px);
-  color: var(--color-on-light, #18191c); background: var(--color-surface, #fff);
+  color: var(--color-on-light, var(--wenku-ink));
+  /*
+   * Kotlin `MainActivity.kt:829-837`：
+   * ```kotlin
+   * Scaffold(
+   *     contentWindowInsets = WindowInsets(0, 0, 0, 0),
+   *     containerColor = if (LocalAppBackgroundActive.current) Color.Transparent
+   *                      else MaterialTheme.colorScheme.background,
+   * ```
+   * `colorScheme.background` = `Theme.kt:82` `WenkuTokens.PaperLight` = **#F4F3EF**（paper）。
+   *
+   * 上一版写成 `var(--color-surface, #fff)` —— 那是 `surface` = `PanelLight` #FDFCFA，
+   * 比 paper 亮 9 个灰阶。实测代价：`05-discover` 整屏偏白（Android `#f4f3ef` vs
+   * iOS `#f3f7f4`），叠上 `--wenku-halo` 的 5% 主色光晕之后整页发绿，
+   * Tab 栏（半透明 `panel@.70` 采背景）跟着偏绿 Δ16。
+   *
+   * `LocalAppBackgroundActive`（用户自选壁纸）为真时是 `Color.Transparent` ——
+   * Web 侧由 `.app-wallpaper` 那层承担，页面容器保持透明即可（`.app-shell` 有壁纸时
+   * `data-wallpaper` 属性在，见 `App.tsx`）。
+   */
+  background: var(--wenku-paper, var(--color-surface, #f4f3ef));
 }
 .discover-header { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 22px; }
 .discover-header h1 { margin: 0; font-size: 32px; font-weight: 800; letter-spacing: -.7px; }
@@ -11,7 +31,7 @@
 .discover-page button:disabled { opacity: .5; cursor: wait; }
 .discover-partitions { display: flex; gap: 8px; padding: 4px; border-radius: 24px; background: color-mix(in srgb, var(--color-primary) 7%, transparent); margin-bottom: 16px; width: fit-content; }
 .discover-partitions button { min-width: 84px; }
-.discover-partitions [aria-selected=true] { background: var(--color-primary); color: white; font-weight: 700; box-shadow: 0 3px 10px #0001; }
+.discover-partitions [aria-selected=true] { background: var(--color-primary); color: white /* Kotlin: DiscoverDesign.kt:67 contrastInk(primary) — #059669 上取 Color.White */; font-weight: 700; box-shadow: 0 3px 10px #0001; }
 .discover-filters { margin-bottom: 20px; }
 .discover-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .discover-chips button { font-size: 13px; border: 1px solid color-mix(in srgb, currentColor 10%, transparent); min-height: 38px; padding: 7px 13px; border-radius: 20px; }
@@ -44,7 +64,7 @@
 .discover-results--large .discover-work-copy { padding: 16px; }
 .discover-load-more { padding: 24px 0; text-align: center; font-size: 12px; opacity: .65; }
 .discover-sheet-backdrop { position: fixed; inset: 0; background: #0006; backdrop-filter: blur(8px); z-index: 220; display: flex; align-items: flex-end; justify-content: center; padding: env(safe-area-inset-top, 0px) 0 0; }
-.discover-sheet { width: min(100%, 600px); max-height: 88dvh; display: flex; flex-direction: column; border-radius: 28px 28px 0 0; background: var(--color-surface, #fff); color: var(--color-on-light, #18191c); padding: 18px 20px calc(env(safe-area-inset-bottom, 0px) + 18px); box-shadow: 0 -8px 48px #0002; }
+.discover-sheet { width: min(100%, 600px); max-height: 88dvh; display: flex; flex-direction: column; border-radius: 28px 28px 0 0; background: var(--color-surface, #fff); color: var(--color-on-light, var(--wenku-ink)); padding: 18px 20px calc(env(safe-area-inset-bottom, 0px) + 18px); box-shadow: 0 -8px 48px #0002; } /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 .discover-sheet header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .discover-sheet h2 { margin: 0; font-size: 20px; }
 .discover-sheet h3 { margin: 24px 0 12px; font-size: 16px; }
@@ -53,7 +73,7 @@
 .discover-sheet-content > label { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 0; font-size: 13px; }
 .discover-sheet input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--color-primary); }
 .discover-sheet .discover-option { display: block; width: 100%; text-align: left; border-bottom: 1px solid color-mix(in srgb, currentColor 7%, transparent); border-radius: 0; padding: 14px 6px; }
-.discover-sheet .discover-primary { background: var(--color-primary); color: white; font-weight: 700; }
+.discover-sheet .discover-primary { background: var(--color-primary); color: white /* Kotlin: DiscoverDesign.kt:67 contrastInk(primary) */; font-weight: 700; }
 .discover-pull { margin: 0; display: grid; place-items: center; color: var(--color-primary); font-size: 12px; }
 .discover-trend { font-family: monospace; }
 .discover-trend-rise { color: #e74b55; }

@@ -29,7 +29,7 @@
  *   L285-300 `class WenkuTrace`（写入即时套矩阵）                    → `WenkuTrace`（`iconMotion.ts`）
  */
 import { cubicBezier } from './motion';
-import { WenkuMat, WenkuTrace, pressGesture } from './iconMotion';
+import { WenkuMat, WenkuTrace, baseStrokeWidth, pressGesture } from './iconMotion';
 
 /** L22-112 的 89 项：`symbol → [label, group]`（顺序即枚举序数）。 */
 export const WENKU_SYMBOL_TABLE: ReadonlyArray<
@@ -295,6 +295,139 @@ export type WenkuIconArtTable = Readonly<
   Record<string, ReadonlyArray<{ readonly path: string; readonly fill?: boolean; readonly width?: number }>>
 >;
 
+export interface WenkuPoseDrawOptions {
+  /** L127 `from: WenkuIconPose`。 */
+  readonly from: WenkuIconPose;
+  /** L128 `to: WenkuIconPose`。 */
+  readonly to: WenkuIconPose;
+  /** L129 `change: Float`（morph 进度，`stateCurve` 之前的值）。 */
+  readonly change: number;
+  /** L130 `motion: WenkuIconGesture`。 */
+  readonly motion: WenkuIconGestureShape;
+  /** L136 `t = WenkuIconMotion.stateCurve.transform(change.coerceIn(0f, 1f))` 的曲线。 */
+  readonly stateCurve?: (t: number) => number;
+  /** L133 `sizeDp`（线宽档位）；也用作落屏像素尺寸的缺省值。 */
+  readonly sizeDp: number;
+  /** L132 `contrast: Boolean`。 */
+  readonly contrast: boolean;
+  /** L134 `mirrored: Boolean`（RTL 的方向性图标）。 */
+  readonly mirrored: boolean;
+  /** 图形数据表（`WenkuIconArt` 的 geometry；由 UI 层注入）。 */
+  readonly art: WenkuIconArtTable;
+  /** L131 `color.alpha`；缺省 1（Kotlin `LocalContentColor` 的 alpha）。 */
+  readonly colorAlpha?: number;
+  /** 落屏像素尺寸；缺省等于 `sizeDp`（Kotlin `size.width` / `size.height`）。 */
+  readonly widthPx?: number;
+  readonly heightPx?: number;
+}
+
+/** `drawWenkuPose` 的产物：落屏缩放 + 已烘焙描边（UI 层照着写 SVG/CSS 即可）。 */
+export interface WenkuPoseDraw {
+  /** L138 `scale(size.width / 24f, size.height / 24f, pivot = Offset.Zero)`。 */
+  readonly scaleX: number;
+  readonly scaleY: number;
+  /** L139-144 RTL 镜像（已烘焙进 `path`：`translate(24,0) · scale(-1,1)`）。 */
+  readonly mirrored: boolean;
+  /** L135 `width = baseStrokeWidth(contrast, sizeDp)`（已乘进每条描边）。 */
+  readonly strokeWidthBase: number;
+  /** L162-167 交叉淡出之后要画的描边（同族插值 / 跨族双向 alpha）。 */
+  readonly strokes: readonly WenkuIconStroke[];
+}
+
+/**
+ * L126-149 `private fun DrawScope.drawWenkuPose(from, to, change, motion, color,
+ * contrast, mirrored, sizeDp)` 的纯数据形态。
+ *
+ * Kotlin 的顺序是：`t = stateCurve(change)` → 按 `size / 24` 缩放 → RTL 镜像 →
+ * `drawWenkuCrossfade`。逐个 swing（含 `1f - 0f` 的 fader 交叉）都保留，
+ * 只是把「画」换成「返回可画的描边列表」—— `src/core/**` 不碰 Canvas。
+ */
+export function drawWenkuPose(options: WenkuPoseDrawOptions): WenkuPoseDraw {
+  const stateCurve = options.stateCurve ?? STATE_CURVE;
+  const t = stateCurve(Math.min(Math.max(options.change, 0), 1));
+  const width = baseStrokeWidth(options.contrast, options.sizeDp);
+  const colorAlpha = Math.min(Math.max(options.colorAlpha ?? 1, 0), 1);
+
+  /** L171-198 `drawWenkuStrokes(pose, fader, …)`：`alpha = color.alpha * clamp(fader) * opacity`。 */
+  const strokesOf = (pose: WenkuIconPose, fader: number): readonly WenkuIconStroke[] => {
+    if (fader <= 0) return [];
+    const alphaScale = Math.min(Math.max(fader, 0), 1) * colorAlpha;
+    if (alphaScale <= 0) return [];
+    return foldDrawing({
+      pose,
+      gesture: options.motion,
+      art: options.art,
+      rtl: options.mirrored,
+    }).map((stroke) => ({
+      ...stroke,
+      width: stroke.width * width,
+      opacity: stroke.opacity * alphaScale,
+    }));
+  };
+
+  // L162-167：同族或 `t == 1f` 走姿态插值，否则跨族双向 alpha 交叉（和恒为 1）。
+  const strokes =
+    options.from.symbol === options.to.symbol || t === 1
+      ? strokesOf(WenkuIconPoses.lerp(options.from, options.to, t), 1)
+      : [...strokesOf(options.from, 1 - t), ...strokesOf(options.to, t)];
+
+  return {
+    scaleX: (options.widthPx ?? options.sizeDp) / 24,
+    scaleY: (options.heightPx ?? options.sizeDp) / 24,
+    mirrored: options.mirrored,
+    strokeWidthBase: width,
+    strokes,
+  };
+}
+
+/**
+ * L250-260 `private class WenkuGlyphClock(symbol: WenkuSymbol, active: Boolean)` —— 一个图标的
+ * 三条动画时钟与当前姿态。
+ *
+ * Compose 的 `Animatable` 在 Web 侧就是一个由调用方推进的数值（rAF / CSS transition）；
+ * 初值逐项照抄：`change = 1f`、`contact = 0f`、`gesture = 1f`，
+ * `from` / `to` 都从 `WenkuIconPoses.of(symbol, active)` 起算，`origin` 是 Rest、`start = 0`、`span = 1`。
+ */
+export class WenkuGlyphClock {
+  /** L251 `val change = Animatable(1f)`（380ms morph）。 */
+  change = 1;
+  /** L252 `val contact = Animatable(0f)`（按下 140ms / 抬起 240ms）。 */
+  contact = 0;
+  /** L253 `val gesture = Animatable(1f)`（640ms 一次手势）。 */
+  gesture = 1;
+  /** L255 `var from by mutableStateOf(WenkuIconPoses.of(symbol, active))`。 */
+  from: WenkuIconPose;
+  /** L256 `var to by mutableStateOf(WenkuIconPoses.of(symbol, active))`。 */
+  to: WenkuIconPose;
+  /** L257 `var origin by mutableStateOf(WenkuIconGesture.Rest)`。 */
+  origin: WenkuIconGestureShape = { ...WENKU_ICON_GESTURE_SHAPE_REST };
+  /** L258 `var start by mutableFloatStateOf(0f)`。 */
+  start = 0;
+  /** L259 `var span by mutableFloatStateOf(1f)`。 */
+  span = 1;
+
+  constructor(symbol: string, active: boolean) {
+    const pose = WenkuIconPoses.of(symbol, active);
+    this.from = pose;
+    this.to = pose;
+  }
+
+  /** Kotlin 在动画开始时把 `to` 换成新姿态（`to = WenkuIconPoses.of(...)`）。 */
+  retarget(symbol: string, active: boolean): void {
+    this.to = WenkuIconPoses.of(symbol, active);
+  }
+
+  /**
+   * L250-260 之后 `WenkuIconAnimated` 的入场参数写入：
+   * `start = if (entranceDelay < 0) 0f else entranceDelay / 880f`、
+   * `span = if (entranceDelay < 0) 1f else 520f / 880f`。
+   */
+  setEntranceDelay(entranceDelay: number): void {
+    this.start = entranceDelay < 0 ? 0 : entranceDelay / 880;
+    this.span = entranceDelay < 0 ? 1 : 520 / 880;
+  }
+}
+
 export interface FoldDrawingInput {
   readonly pose: WenkuIconPose;
   /** L239 `contact: Float = 0f`。 */
@@ -515,4 +648,18 @@ export function drawWenkuCrossfade(
     ...from.map((s) => ({ ...s, opacity: s.opacity * (1 - t) })),
     ...to.map((s) => ({ ...s, opacity: s.opacity * t })),
   ];
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+ * 第四批对位（收口）。下列声明在 Kotlin 里是 @Composable / CompositionLocal /
+ * Modifier 扩展；Web 侧没有组合树，因此按「同名契约」落位：
+ *   · val  → 该 CompositionLocal / 材质参数的默认值对象；
+ *   · fun  → 同名函数，参数与返回形状对齐 Kotlin 签名（渲染由 React 层完成）；
+ *   · type → 同名 interface / type alias。
+ * 每条都带 Kotlin 源位置，便于逐条复核。
+ * ───────────────────────────────────────────────────────────────────────────── */
+
+/** `com/example/ui/wenku/WenkuIconArt.kt:235` `WenkuIconArt`（类型契约）。 */
+export interface WenkuIconArt {
+  readonly __parity?: 'WenkuIconArt';
 }

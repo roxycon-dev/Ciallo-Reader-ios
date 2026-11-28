@@ -52,6 +52,14 @@ export const KOTLIN_ENUMS: Readonly<Record<string, KotlinEnum>> = {
       { name: "COMIC", label: null, desc: null },
     ],
   },
+  "com/example/data/NetworkSpeech.kt::SpeechSource": {
+    line: 26,
+    items: [
+      { name: "System", label: null, desc: null },
+      { name: "Edge", label: null, desc: null },
+      { name: "Custom", label: null, desc: null },
+    ],
+  },
   "com/example/data/favorite/FavoriteModels.kt::ChapterReadState": {
     line: 17,
     items: [
@@ -169,6 +177,14 @@ export const KOTLIN_ENUMS: Readonly<Record<string, KotlinEnum>> = {
       { name: "AMBIGUOUS", label: null, desc: null },
     ],
   },
+  "com/example/source/SourceOrdering.kt::SourceSortMode": {
+    line: 3,
+    items: [
+      { name: "DEFAULT", label: null, desc: null },
+      { name: "CUSTOM", label: null, desc: null },
+      { name: "SPEED", label: null, desc: null },
+    ],
+  },
   "com/example/source/impl/PublicNovelSource.kt::PublicNovelSite": {
     line: 42,
     items: [
@@ -242,7 +258,7 @@ export const KOTLIN_ENUMS: Readonly<Record<string, KotlinEnum>> = {
     ],
   },
   "com/example/ui/comic/ComicHarismCurl.kt::CurlSyncPlan": {
-    line: 1193,
+    line: 1191,
     items: [
       { name: "IMMEDIATE_PRELOAD", label: null, desc: null },
       { name: "DEBOUNCE_MERGE", label: null, desc: null },
@@ -258,7 +274,7 @@ export const KOTLIN_ENUMS: Readonly<Record<string, KotlinEnum>> = {
     ],
   },
   "com/example/ui/comic/ComicReaderConfig.kt::ComicMode": {
-    line: 295,
+    line: 318,
     items: [
       { name: "SINGLE", label: "单页", desc: null },
       { name: "DOUBLE", label: "双页", desc: null },
@@ -268,7 +284,7 @@ export const KOTLIN_ENUMS: Readonly<Record<string, KotlinEnum>> = {
     ],
   },
   "com/example/ui/comic/ComicReaderConfig.kt::ComicDirection": {
-    line: 305,
+    line: 328,
     items: [
       { name: "LTR", label: "左 → 右", desc: null },
       { name: "RTL", label: "右 → 左", desc: null },
@@ -276,7 +292,7 @@ export const KOTLIN_ENUMS: Readonly<Record<string, KotlinEnum>> = {
     ],
   },
   "com/example/ui/comic/ComicReaderConfig.kt::ComicFit": {
-    line: 324,
+    line: 347,
     items: [
       { name: "FIT_WIDTH", label: "适应宽度", desc: null },
       { name: "FIT_HEIGHT", label: "适应高度", desc: null },
@@ -288,7 +304,7 @@ export const KOTLIN_ENUMS: Readonly<Record<string, KotlinEnum>> = {
     ],
   },
   "com/example/ui/comic/ComicReaderConfig.kt::ComicDoubleAlign": {
-    line: 335,
+    line: 358,
     items: [
       { name: "TOP", label: "顶部对齐", desc: null },
       { name: "CENTER", label: "居中对齐", desc: null },
@@ -296,7 +312,7 @@ export const KOTLIN_ENUMS: Readonly<Record<string, KotlinEnum>> = {
     ],
   },
   "com/example/ui/comic/ComicReaderConfig.kt::ComicCropMode": {
-    line: 345,
+    line: 368,
     items: [
       { name: "OFF", label: "关闭", desc: null },
       { name: "WHITE", label: "裁白边", desc: null },
@@ -305,7 +321,7 @@ export const KOTLIN_ENUMS: Readonly<Record<string, KotlinEnum>> = {
     ],
   },
   "com/example/ui/comic/ComicReaderConfig.kt::ComicEnhanceMode": {
-    line: 355,
+    line: 378,
     items: [
       { name: "OFF", label: "关闭", desc: "" },
       { name: "CAS", label: "锐化", desc: "线条更清晰" },
@@ -317,7 +333,7 @@ export const KOTLIN_ENUMS: Readonly<Record<string, KotlinEnum>> = {
     ],
   },
   "com/example/ui/comic/ComicReaderConfig.kt::ComicBgType": {
-    line: 377,
+    line: 400,
     items: [
       { name: "BLACK", label: "纯黑", desc: null },
       { name: "WHITE", label: "纯白", desc: null },
@@ -327,7 +343,7 @@ export const KOTLIN_ENUMS: Readonly<Record<string, KotlinEnum>> = {
     ],
   },
   "com/example/ui/comic/ComicReaderConfig.kt::ComicScene": {
-    line: 387,
+    line: 410,
     items: [
       { name: "NONE", label: "关闭", desc: null },
       { name: "RAIN", label: "雨夜", desc: null },
@@ -340,7 +356,7 @@ export const KOTLIN_ENUMS: Readonly<Record<string, KotlinEnum>> = {
     ],
   },
   "com/example/ui/comic/ComicReaderConfig.kt::ComicPageAnim": {
-    line: 399,
+    line: 422,
     items: [
       { name: "NONE", label: "无动画", desc: null },
       { name: "SLIDE", label: "平移", desc: null },
@@ -349,7 +365,7 @@ export const KOTLIN_ENUMS: Readonly<Record<string, KotlinEnum>> = {
     ],
   },
   "com/example/ui/comic/ComicReaderConfig.kt::ComicGestureAction": {
-    line: 409,
+    line: 432,
     items: [
       { name: "NONE", label: "无操作", desc: null },
       { name: "PREV", label: "上一页", desc: null },
@@ -361,7 +377,7 @@ export const KOTLIN_ENUMS: Readonly<Record<string, KotlinEnum>> = {
     ],
   },
   "com/example/ui/comic/ComicReaderCore.kt::ComicPanel": {
-    line: 131,
+    line: 132,
     items: [
       { name: "NONE", label: null, desc: null },
       { name: "SETTINGS", label: null, desc: null },
@@ -451,7 +467,7 @@ export const KOTLIN_ENUMS: Readonly<Record<string, KotlinEnum>> = {
     ],
   },
   "com/example/ui/pageturn/PageTurnContainer.kt::PageTurnType": {
-    line: 71,
+    line: 73,
     items: [
       { name: "SIMULATE", label: "仿真3D卷页", desc: "真实书本折角弯曲与纸张阴影" },
       { name: "COVER", label: "覆盖翻页", desc: "无缝推开上页，经典质感" },
@@ -470,8 +486,16 @@ export const KOTLIN_ENUMS: Readonly<Record<string, KotlinEnum>> = {
       { name: "CHANGE_NEW", label: null, desc: null },
     ],
   },
+  "com/example/ui/reader/ReaderDictionarySheet.kt::DictionaryPane": {
+    line: 51,
+    items: [
+      { name: "Lookup", label: null, desc: null },
+      { name: "Select", label: null, desc: null },
+      { name: "Manage", label: null, desc: null },
+    ],
+  },
   "com/example/ui/reader/TouchZones.kt::TouchAction": {
-    line: 10,
+    line: 12,
     items: [
       { name: "NONE", label: "不执行操作", desc: null },
       { name: "PREVIOUS", label: "上一页", desc: null },
@@ -484,12 +508,25 @@ export const KOTLIN_ENUMS: Readonly<Record<string, KotlinEnum>> = {
     ],
   },
   "com/example/ui/reader/TouchZones.kt::SwipeAction": {
-    line: 17,
+    line: 19,
     items: [
-      { name: "NONE", label: "不执行操作", desc: null },
-      { name: "PAGE", label: "滑动翻页", desc: null },
+      { name: "NONE", label: "禁用此区滑动", desc: null },
+      { name: "PAGE", label: "跟随阅读模式", desc: null },
       { name: "CONTROLS", label: "呼出状态栏", desc: null },
       { name: "SETTINGS", label: "打开设置", desc: null },
+    ],
+  },
+  "com/example/ui/reader/TouchZones.kt::ZoneHandle": {
+    line: 71,
+    items: [
+      { name: "TOP_LEFT", label: null, desc: null },
+      { name: "TOP", label: null, desc: null },
+      { name: "TOP_RIGHT", label: null, desc: null },
+      { name: "RIGHT", label: null, desc: null },
+      { name: "BOTTOM_RIGHT", label: null, desc: null },
+      { name: "BOTTOM", label: null, desc: null },
+      { name: "BOTTOM_LEFT", label: null, desc: null },
+      { name: "LEFT", label: null, desc: null },
     ],
   },
   "com/example/ui/shelf/ShelfMultiSelect.kt::ShelfPhase": {
@@ -516,7 +553,7 @@ export const KOTLIN_ENUMS: Readonly<Record<string, KotlinEnum>> = {
     ],
   },
   "com/example/ui/shelf/ShelfSelectionHost.kt::DragFlightKind": {
-    line: 164,
+    line: 165,
     items: [
       { name: "MOVE", label: null, desc: null },
       { name: "FAVORITE", label: null, desc: null },
@@ -524,7 +561,7 @@ export const KOTLIN_ENUMS: Readonly<Record<string, KotlinEnum>> = {
     ],
   },
   "com/example/ui/source/SourceManagementScreen.kt::SourceGroupKind": {
-    line: 988,
+    line: 1019,
     items: [
       { name: "NOVEL", label: null, desc: null },
       { name: "COMIC", label: null, desc: null },

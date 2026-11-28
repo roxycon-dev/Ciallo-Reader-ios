@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 「抽纸」转场的物理与几何 —— `ui/components/PullOutMotion.kt` L25-212 +
  * `ui/components/PullOutRender.kt` L93-238 + `ui/components/PullOutHosts.kt` L146-176 的移植。
  *
@@ -327,6 +327,30 @@ export const PULL_OUT_VISIBILITY = {
   exit: { durationMs: 320, fade: [0.55, 0.055, 0.675, 0.19], targetScale: 0.985 },
 } as const;
 
+/** `PullOutVisibility` 的纯 TS 结果：可见性目标 + 进出场曲线。 */
+export interface PullOutVisibilitySpec {
+  readonly visible: boolean;
+  readonly enter: typeof PULL_OUT_VISIBILITY.enter;
+  readonly exit: typeof PULL_OUT_VISIBILITY.exit;
+}
+
+/**
+ * L216-223 `PullOutVisibility(visibleState / visible)`：
+ * enter = fadeIn(420) + scaleIn(420, initialScale = .985)，
+ * exit = fadeOut(320) + scaleOut(320, targetScale = .985)。
+ *
+ * 不复制 `AnimatedVisibility`/CompositionLocal；只把「目标状态 + 两条曲线」交给 UI 层。
+ */
+export function PullOutVisibility(
+  visible: boolean | { readonly visible?: boolean; readonly targetState?: boolean } = true,
+): PullOutVisibilitySpec {
+  const target =
+    typeof visible === 'boolean'
+      ? visible
+      : (visible.visible ?? visible.targetState ?? true);
+  return { visible: target, enter: PULL_OUT_VISIBILITY.enter, exit: PULL_OUT_VISIBILITY.exit };
+}
+
 /**
  * L226+ `PaperVisibilityLegacy`：保留旧实现的分支表。
  * 关键判定：`softPaper = enhancedMotion && !reduce && origin.virtual == false`。
@@ -516,6 +540,94 @@ export function warpUniforms(
 }
 
 /**
+ * L179-188 `private class PaperWarpEffect`。
+ *
+ * Kotlin 里它持有 `RuntimeShader`、`failed` 标记并返回 `RenderEffect`；纯 TS 侧不碰
+ * Android 图形 API，`effect()` 返回同一组 uniform，`failed` 语义保留给调用方降级。
+ */
+export class PaperWarpEffect {
+  failed = false;
+
+  effect(
+    shape: PaperWarpGeometry,
+    width: number,
+    height: number,
+  ): ReturnType<typeof warpUniforms> {
+    return warpUniforms(shape, width, height);
+  }
+}
+
+/** `Modifier.paperSurface` 的纯 TS 入参。 */
+export interface PaperSurfaceInput {
+  readonly progress?: number;
+  readonly origin?: PullOutRect | { readonly bounds?: PullOutRect } | null;
+  readonly bounds?: PullOutRect | null;
+  readonly width?: number;
+  readonly height?: number;
+  readonly density?: number;
+}
+
+/** L41-90 `Modifier.paperSurface(life)` 的变换结果。 */
+export interface PaperSurfaceTransform {
+  readonly alpha: number;
+  readonly scale: number;
+  readonly scaleX: number;
+  readonly scaleY: number;
+  readonly translationX: number;
+  readonly translationY: number;
+  readonly transformOriginX: number;
+  readonly transformOriginY: number;
+  readonly transform: string;
+}
+
+/**
+ * L41-90 `Modifier.paperSurface(life)` 的纯几何部分。
+ *
+ * 先按 `paperBackdropProgress` 取 p，再走 Kotlin 的端点：
+ * `scale = SURFACE_SCALE + (1 - SURFACE_SCALE) * p`、
+ * `translationY = (1 - p) * SURFACE_TRAVEL_DP * density * (py * 2 - 1)`。
+ * shader 扭曲本身由 `PaperWarpGeometry` / `warpUniforms` 负责；这里不伪造 Compose 渲染树。
+ */
+export function paperSurface(
+  life: PaperLifecycle | PaperSurfaceInput | null,
+  density = 1,
+): PaperSurfaceTransform {
+  const input = (life ?? {}) as PaperSurfaceInput;
+  const p = paperBackdropProgress(input.progress ?? 0);
+  let source: PullOutRect | null = null;
+  if (input.origin !== null && input.origin !== undefined) {
+    source = 'left' in input.origin ? input.origin : (input.origin.bounds ?? null);
+  }
+  const bounds = input.bounds ?? { left: 0, top: 0, right: input.width ?? 0, bottom: input.height ?? 0 };
+  const width = Math.max(bounds.right - bounds.left, 0);
+  const height = Math.max(bounds.bottom - bounds.top, 0);
+  const px =
+    source !== null && width > 0
+      ? Math.min(Math.max(((source.left + source.right) / 2 - bounds.left) / width, 0), 1)
+      : 0.5;
+  const py =
+    source !== null && height > 0
+      ? Math.min(Math.max(((source.top + source.bottom) / 2 - bounds.top) / height, 0), 1)
+      : 0.5;
+  const scale = PullOutConfig.SURFACE_SCALE + (1 - PullOutConfig.SURFACE_SCALE) * p;
+  const translationY =
+    (1 - p) * PullOutConfig.SURFACE_TRAVEL_DP * (input.density ?? density) * (py * 2 - 1);
+  return {
+    alpha: p,
+    scale,
+    scaleX: scale,
+    scaleY: scale,
+    translationX: 0,
+    translationY,
+    transformOriginX: px,
+    transformOriginY: py,
+    transform: `scale(${String(Number(scale.toFixed(4)))}) translateY(${String(
+      Number(translationY.toFixed(2)),
+    )}px)`,
+  };
+}
+
+/**
  * L192-206 `paperWarpLookup(first, last)`：AGSL 只允许常数下标，于是用平衡查找
  * 在最多六层分支里选一段三次插值（不写 64 次片元循环）。
  */
@@ -575,8 +687,11 @@ export const PaperWarpStats = {
  * `PullOutHosts.kt` L146-176：页面转场
  * ══════════════════════════════════════════════════════════════════════════════ */
 
-/** L152 `pageEase = CubicBezierEasing(.18f, 1f, .04f, 1f)`。 */
-export const PAGE_EASE: readonly [number, number, number, number] = [0.18, 1, 0.04, 1];
+/** L153（1.6.8）`pageEase = CubicBezierEasing(.22f, .8f, .2f, 1f)`（1.6.7 是 .18/1/.04/1）。 */
+export const PAGE_EASE: readonly [number, number, number, number] = [0.22, 0.8, 0.2, 1];
+
+/** Kotlin 原名 `pageEase`；与 `PAGE_EASE` 是同一组三次贝塞尔控制点。 */
+export const pageEase = PAGE_EASE;
 
 /** L146-147 `paperPageOrigins / paperPageClosers`（`WeakHashMap<NavBackStackEntry, …>`）。 */
 export class PaperPageRegistry {
@@ -596,6 +711,54 @@ export class PaperPageRegistry {
 }
 
 export const paperPageRegistry = new PaperPageRegistry();
+
+/**
+ * L147-148 私有的两张弱引用表。
+ *
+ * `Map` 在 JS 里不会像 `WeakHashMap` 那样在 key 失活后自动收缩；调用 `dismiss(entry)`
+ * 会同时删除两边，路由宿主卸载时也走同一条清理路径。这里保留 Kotlin 的「两张表」形状，
+ * 而不是把 origin 和 closer 合成一个对象，方便现有导航层逐表读取。
+ */
+export const paperPageOrigins = paperPageRegistry.origins;
+export const paperPageClosers = paperPageRegistry.closers;
+
+/** L178 `PaperPageWallpaper(painter, dim)` 的纯 TS 投影。 */
+export interface PaperPageWallpaper {
+  /** Kotlin `Painter` → Web 侧是 `background-image` 的 URL / 路径。 */
+  readonly painter: string;
+  /** Kotlin `dim: Float`；只有 `> 0` 才叠黑色遮罩。 */
+  readonly dim: number;
+}
+
+/** L183-195 `PaperPageSurface` 的背景三层决策。 */
+export interface PaperPageSurfaceLayers {
+  readonly background: 'colorScheme.background';
+  readonly wallpaper: PaperPageWallpaper | null;
+  readonly scrimAlpha: number;
+  readonly contentScale: 'Crop';
+}
+
+/**
+ * L183-195 `PaperPageSurface(showWallpaper, content)`：
+ * 永远先铺 `colorScheme.background`，再按需铺壁纸与压暗遮罩。
+ *
+ * Compose 的 `content` 槽在 React 宿主里由 children 承担，这里只返回可断言的背景层。
+ */
+export function PaperPageSurface(
+  showWallpaper: boolean | { readonly showWallpaper?: boolean; readonly wallpaper?: PaperPageWallpaper | null },
+  wallpaper: PaperPageWallpaper | null = null,
+): PaperPageSurfaceLayers {
+  const requested =
+    typeof showWallpaper === 'boolean' ? showWallpaper : showWallpaper.showWallpaper !== false;
+  const candidate = typeof showWallpaper === 'boolean' ? wallpaper : (showWallpaper.wallpaper ?? null);
+  const shown = requested ? candidate : null;
+  return {
+    background: 'colorScheme.background',
+    wallpaper: shown,
+    scrimAlpha: shown !== null && shown.dim > 0 ? shown.dim : 0,
+    contentScale: 'Crop',
+  };
+}
 
 export interface PaperPageTransition {
   readonly durationMs: number;
@@ -632,8 +795,138 @@ export function dismissPaperPage(pop: () => void): void {
 }
 
 /* ══════════════════════════════════════════════════════════════════════════════
- * `PullOutMotion.kt` L86-92 `object PullOutSources` 与 `PullOutHosts.kt` 的点击/关闭判定
+ * `PullOutMotion.kt` L61-92 `PullOutSource` / `rememberPaperTrigger` / `PullOutSources`
+ * 与 `PullOutHosts.kt` 的点击/关闭判定
  * ══════════════════════════════════════════════════════════════════════════════ */
+
+/** `PullOutSource` 的结构子集（`bounds` + `virtual`），供现有调用方继续使用。 */
+export interface PaperSourceLike {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly virtual: boolean;
+}
+
+/** `PullOutSource` 构造参数：兼容矩形对象和四个边分开传。 */
+export interface PullOutSourceOptions {
+  readonly bounds?: Partial<PullOutRect> | null;
+  readonly left?: number;
+  readonly top?: number;
+  readonly right?: number;
+  readonly bottom?: number;
+  readonly virtual?: boolean;
+  readonly parent?: PullOutSource | null;
+  /** Kotlin `view: WeakReference<View>?`；Web 侧只保存不透明引用。 */
+  readonly view?: unknown;
+}
+
+/**
+ * L61-85 `internal class PullOutSource`：
+ * 一次点击/打开动作的来源几何，以及「关闭时回到哪」的父链。
+ *
+ * Kotlin 的 `Rect.Zero` / `WeakReference<View>?` 在纯 TS 里落成普通对象和 `unknown`；
+ * `freezeForHandoff()` 与 `returnSource()` 的 8 层回溯语义逐条保留。
+ */
+export class PullOutSource {
+  bounds: PullOutRect;
+  view: unknown;
+  parent: PullOutSource | null;
+  virtual: boolean;
+  disposed = false;
+  frozenOpening = false;
+  claimed = false;
+  activatedAt = 0;
+
+  constructor(options: PullOutSourceOptions = {}) {
+    const bounds = options.bounds ?? {};
+    this.bounds = {
+      left: bounds.left ?? options.left ?? 0,
+      top: bounds.top ?? options.top ?? 0,
+      right: bounds.right ?? options.right ?? 0,
+      bottom: bounds.bottom ?? options.bottom ?? 0,
+    };
+    this.view = options.view ?? null;
+    this.parent = options.parent ?? null;
+    this.virtual = options.virtual ?? false;
+  }
+
+  get left(): number {
+    return this.bounds.left;
+  }
+
+  get top(): number {
+    return this.bounds.top;
+  }
+
+  get right(): number {
+    return this.bounds.right;
+  }
+
+  get bottom(): number {
+    return this.bounds.bottom;
+  }
+
+  /** Kotlin `Rect.width`。 */
+  get width(): number {
+    return this.bounds.right - this.bounds.left;
+  }
+
+  /** Kotlin `Rect.height`。 */
+  get height(): number {
+    return this.bounds.bottom - this.bounds.top;
+  }
+
+  /** Kotlin `Rect.center`。 */
+  get center(): PullOutPoint {
+    return {
+      x: (this.bounds.left + this.bounds.right) / 2,
+      y: (this.bounds.top + this.bounds.bottom) / 2,
+    };
+  }
+
+  /** L70-74 `freezeForHandoff()`：拷贝几何，预先算好 parent，并冻结为一次性打开源。 */
+  freezeForHandoff(): PullOutSource {
+    const snapshot = new PullOutSource({
+      bounds: this.bounds,
+      view: this.view,
+      virtual: this.virtual,
+      parent: this.parent?.returnSource() ?? this.returnSource(),
+    });
+    snapshot.disposed = true;
+    snapshot.frozenOpening = true;
+    return snapshot;
+  }
+
+  /** L75-84 `returnSource()`：向上找第一个活来源，最多 8 跳，且永不回到自己。 */
+  returnSource(): PullOutSource {
+    return resolveReturnSource(this);
+  }
+}
+
+/** `returnSource()` 的实体（独立函数，避免 ESLint 的 `no-this-alias`）。 */
+function resolveReturnSource(start: PullOutSource): PullOutSource {
+  let origin = start;
+  for (let hop = 0; hop < 8; hop += 1) {
+    if (!origin.disposed || origin.virtual) return origin;
+    const next = origin.parent;
+    if (next === null || next === start) return origin;
+    origin = next;
+  }
+  return origin;
+}
+
+/**
+ * L113-120 `rememberPaperTrigger()` 的纯 TS 版本。
+ *
+ * Kotlin 的 `remember` 属于 Compose 运行时；这里由调用方在渲染期只创建一次，
+ * 本函数负责 `SideEffect` 里的父来源接线。需要 React 记忆化时用 `usePaperTrigger`。
+ */
+export function rememberPaperTrigger(origin: PullOutSource | null = null): PullOutSource {
+  const source = new PullOutSource();
+  if (origin !== source) source.parent = origin;
+  return source;
+}
 
 /**
  * L86-92 `object PullOutSources`：进程级的「当前可用纸源」。
@@ -641,35 +934,51 @@ export function dismissPaperPage(pop: () => void): void {
  * `SOURCE_LIFETIME_MS = 900` 之后未使用即过期。
  */
 export class PullOutSources {
-  private current: { readonly source: PaperSourceLike; readonly atMs: number } | null = null;
+  private current: { readonly source: PullOutSource; readonly atMs: number } | null = null;
 
-  /** L…`claim()`：取走可用的源（过期或没有时返回 null）。 */
-  claim(nowMs: number = Date.now()): PaperSourceLike | null {
-    const held = this.current;
-    this.current = null;
-    if (held === null) return null;
-    if (nowMs - held.atMs > PullOutConfig.SOURCE_LIFETIME_MS) return null;
-    return held.source;
+  /** L88 `activate(source)`：登记并重置 `claimed` / `activatedAt`。 */
+  activate(source: PullOutSource | PaperSourceLike, nowMs: number = Date.now()): void {
+    const normalized =
+      source instanceof PullOutSource
+        ? source
+        : new PullOutSource({
+            left: source.left,
+            top: source.top,
+            right: source.right,
+            bottom: source.bottom,
+            virtual: source.virtual,
+          });
+    normalized.activatedAt = nowMs;
+    normalized.claimed = false;
+    this.current = { source: normalized, atMs: nowMs };
   }
 
-  /** L…`activate(source)`：登记一次触摸产生的纸源。 */
-  activate(source: PaperSourceLike, nowMs: number = Date.now()): void {
-    this.current = { source, atMs: nowMs };
+  /**
+   * L89-92 `claim()`：几何非零、未领过、≤ 900ms；
+   * 领走后 `frozenOpening ? 自身 : returnSource()`。
+   */
+  claim(nowMs: number = Date.now()): PullOutSource | null {
+    const held = this.current;
+    if (held === null) return null;
+    const source = held.source;
+    const width = source.bounds.right - source.bounds.left;
+    const height = source.bounds.bottom - source.bounds.top;
+    if (width <= 0 || height <= 0) return null;
+    if (source.claimed) return null;
+    if (nowMs - held.atMs > PullOutConfig.SOURCE_LIFETIME_MS) return null;
+    source.claimed = true;
+    return source.frozenOpening ? source : source.returnSource();
+  }
+
+  /** L87 `latest`：最近一次登记、可能已被领走的来源。 */
+  get latest(): PullOutSource | null {
+    return this.current?.source ?? null;
   }
 
   /** 当前是否有可用源（调试用）。 */
   get hasPending(): boolean {
     return this.current !== null;
   }
-}
-
-/** `PullOutSource` 的结构子集（`bounds` + `virtual`）。 */
-export interface PaperSourceLike {
-  readonly left: number;
-  readonly top: number;
-  readonly right: number;
-  readonly bottom: number;
-  readonly virtual: boolean;
 }
 
 /** 进程级单例。 */

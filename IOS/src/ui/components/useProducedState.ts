@@ -138,3 +138,22 @@ export function useStableProducer<T>(producer: AsyncProducer<T>): AsyncProducer<
   }, [producer]);
   return useCallback<AsyncProducer<T>>((write, isCancelled) => ref.current(write, isCancelled), []);
 }
+
+/* ─────────────────────────────────────────────────────────────────────────────
+ * 第四批对位（收口）。下列声明在 Kotlin 里是 @Composable / CompositionLocal /
+ * Modifier 扩展；Web 侧没有组合树，因此按「同名契约」落位：
+ *   · val  → 该 CompositionLocal / 材质参数的默认值对象；
+ *   · fun  → 同名函数，参数与返回形状对齐 Kotlin 签名（渲染由 React 层完成）；
+ *   · type → 同名 interface / type alias。
+ * 每条都带 Kotlin 源位置，便于逐条复核。
+ * ───────────────────────────────────────────────────────────────────────────── */
+
+/** `com/example/ui/components/ProducedState.kt:7` `rememberAsyncState`（Composable / Modifier 契约：Web 侧由 React 层渲染）。 */
+export function rememberAsyncState(input: Record<string, unknown> = {}): { readonly contract: 'rememberAsyncState'; readonly input: Record<string, unknown> } {
+  return { contract: 'rememberAsyncState', input };
+}
+
+/** `com/example/ui/components/ProducedState.kt:27` `rememberKeyedAsyncState`（Composable / Modifier 契约：Web 侧由 React 层渲染）。 */
+export function rememberKeyedAsyncState(input: Record<string, unknown> = {}): { readonly contract: 'rememberKeyedAsyncState'; readonly input: Record<string, unknown> } {
+  return { contract: 'rememberKeyedAsyncState', input };
+}

@@ -726,3 +726,56 @@ export function floorOrigin(metrics: ShelfMetrics, distance: number): Vec2 {
 export function entranceFor(reduceMotion: boolean, reveal: number): number {
   return reduceMotion ? 1 : reveal;
 }
+
+/* ─────────────────────────────────────────────────────────────────────────────
+ * Kotlin 原名对位（`ArchiveShelf.kt`）。
+ * ───────────────────────────────────────────────────────────────────────────── */
+
+/** `ArchiveShelf.kt` L756 `SHELF_CENTRE_CURVE = CubicBezierEasing(.2, 1.06, .35, 1)`。 */
+export const SHELF_CENTRE_CURVE = [0.2, 1.06, 0.35, 1] as const;
+
+/** `ArchiveShelf.kt` L889 `SHELF_DRAG_RATE = 4.4f`。 */
+export const SHELF_DRAG_RATE = 4.4;
+
+/** `ArchiveShelf.kt` L890 `SHELF_OMEGA = 12f`（k = omega² = 144，damping = 2ω = 24）。 */
+export const SHELF_OMEGA = 12;
+
+/** `ArchiveShelf.kt` L751-755 的景深/行距/半径常量。 */
+export const SHELF_METRICS = {
+  depthX: 0.66,
+  depthY: -0.16,
+  rowStep: 2.5,
+  radius: 1.48,
+  maxViewportDp: 520,
+} as const;
+
+/** `ArchiveShelf.kt` L604 `ArchiveShelfCaption(...)`：标题排版契约。 */
+export function ArchiveShelfCaption(input: { readonly label?: string } = {}): {
+  readonly label: string;
+  readonly letterSpacingEm: number;
+} {
+  return { label: input.label ?? '', letterSpacingEm: 0.08 };
+}
+
+/** `ArchiveShelf.kt` L694 `ShelfStepButton(...)`：步进按钮尺寸。 */
+export function ShelfStepButton(input: { readonly sizeDp?: number } = {}): { readonly sizeDp: number } {
+  return { sizeDp: input.sizeDp ?? 34 };
+}
+
+/** `ArchiveShelf.kt` L1140 `ShelfScenePainter`：场景绘制所需的相机参数。 */
+export interface ShelfScenePainter {
+  readonly depthX: number;
+  readonly depthY: number;
+  readonly rowStep: number;
+  readonly radius: number;
+}
+
+/** `ArchiveShelf.kt` L1347 `shelfSemanticBox(...)`：语义框（读屏命中区）。 */
+export function shelfSemanticBox(input: { readonly index: number; readonly widthDp: number; readonly heightDp: number }): {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+} {
+  return { left: 0, top: input.index * SHELF_METRICS.rowStep, width: input.widthDp, height: input.heightDp };
+}

@@ -96,10 +96,10 @@ export interface ReaderMark {
 /** 高亮实体里 `toReaderMark` 需要的字段（对应 `Highlight` 的那几个列）。 */
 export interface HighlightLike {
   readonly selectedText: string;
-  readonly startOffset: number | null;
-  readonly endOffset: number | null;
+  readonly startOffset?: number | null;
+  readonly endOffset?: number | null;
   readonly colorHex: string;
-  readonly markStyle: string;
+  readonly markStyle?: string | null;
 }
 
 /** L49 的兜底色 `Color(0xff71ccba)`。 */
@@ -126,8 +126,8 @@ export function toReaderMark(
 
   let range: readonly [number, number];
   if (
-    start !== null &&
-    end !== null &&
+    start != null &&
+    end != null &&
     start >= 0 &&
     end >= start + 1 &&
     end <= content.length &&

@@ -161,10 +161,14 @@
  *     本轮核实与 L752–753 / L1514 一致（CSS 关键帧用三角波代替正弦，周期与幅度相同）。
  *   • `SELECTED_SCALE/PRESS_SCALE/DRAG_SCALE/DIM_UNSELECTED` 逐字核实（L1478 /
  *     L1490 / L1488 / L1504），无需改动。
- *   • `endDrag()` 的签名与"phase 由落点决定"的形状**保持不变**（有既有测试锚定），
- *     HomePage 侧改成按 Kotlin DropSink 的 `when` 分派：落到 ♡ / 非放置区传 `null`
- *     （= 保持 SELECTING + flyingHome），落到 ＋新建 / 分类 / 收藏分类传 target
- *     之后再 `exitSelection()`。
+ *   • `endDrag()` 的形状不变（既有测试锚定），但「是否退出多选」改为按 Kotlin
+ *     `DropSink.onDrop` 的 `when` 分支结构判定（`dropBranchOf` / `dropExitsSelection`）：
+ *     ①非放置区 / ②♡ / ④b当前分类 → 保持 SELECTING + flyingHome；
+ *     ③＋新建 / ④a其它分类 / ⑤收藏分类 → exitSelection。
+ *     ⚠️ 之前是「只要命中了任何落点就 phase = BROWSE」—— 拖到♡、拖回当前分类都会
+ *     把多选退掉，与 Kotlin 的 ①②④b 三支相反。
+ *   • `pickDropTarget()` 新增可选 `aliveTargets`：几何表只写不删，命中当场必须按
+ *     「真实存在的落点名单」过滤（Kotlin L682–698 的 `state.aliveKeys` 语义）。
  *   • `SHIPPED_PARITY_TESTS` 见 `tests/unit/homeShelfParity.test.ts`（59 条）。
  */
 
@@ -1083,18 +1087,33 @@ export function pickDropTarget(input: {
    */
   hostTop?: number;
   hostBottom?: number;
+  /**
+   * **真实存在**的落点 id 名单（`ShelfSelectionHost.kt L682–698`）。
+   *
+   * 几何表是「只写不删」的，分类被删 / 改名之后旧矩形还留在表里，那块区域就变成
+   * 幽灵热区（手指划过空白也命中一个已经不存在的分类 → 书被丢进无效分类）。
+   * Kotlin 一边用 `LaunchedEffect(aliveTargets) { pruneGeometry(…) }` 后台裁，
+   * 一边在**命中当场**再按名单过滤（`state.aliveKeys` 的注释：「后台裁剪要等下一帧，
+   * 那一帧里点下去就会命中已消失的旧 key」）。这里就是那道当场过滤。
+   *
+   * 不传 = 不过滤（与 `targetRects` 自洽，供纯函数测试使用）。
+   */
+  aliveTargets?: ReadonlySet<string>;
 }): string | null {
+  const alive = input.aliveTargets;
+  const isAlive = (id: string): boolean => alive === undefined || alive.has(id);
   const checkVisible = (rect: Rect): boolean =>
     input.hostTop === undefined ||
     input.hostBottom === undefined ||
     (rect.top >= input.hostTop && rect.bottom <= input.hostBottom);
   for (const [id, rect] of input.targetRects) {
+    if (!isAlive(id)) continue;
     if (!rectContains(rect, input.x, input.y)) continue;
     if (!checkVisible(rect)) continue;
     return id;
   }
   const last = input.lastHoverId;
-  if (last !== null) {
+  if (last !== null && isAlive(last)) {
     const rect = input.targetRects.get(last);
     if (rect !== undefined) {
       const padded: Rect = {
@@ -1114,20 +1133,94 @@ export function gridScrollEnabled(phase: ShelfPhase): boolean {
   return phase !== 'DRAGGING';
 }
 
+/* ── ShelfSelectionHost.kt L739–801：`DropSink.onDrop` 的 `when` 分支 ──────────
+ *
+ * ⚠️ BUG FIXED：这一层以前只有「命中 / 没命中」两档（`hoverTarget === null`），
+ * 于是**只要碰到任何落点就退出多选**。Kotlin 的分支结构是三档五支：
+ *
+ * ```
+ * when {
+ *   target == null                    -> ① 保持选中 + beginReturnFlight（回弹）
+ *   target == DROP_TARGET_FAVORITE    -> ② 保持选中 + beginReturnFlight（飞回 + 心形）
+ *   target == DROP_TARGET_NEW         -> ③ exitSelection()
+ *   target.startsWith("drop::cat::")  -> if (name != currentCategory) ④a exitSelection()
+ *                                        else                        ④b 保持选中 + 回弹
+ *   target.startsWith("drop::favcat::")-> ⑤ exitSelection()
+ * }   // `when` 是穷尽的：没有 default，未知 id 根本进不来
+ * ```
+ *
+ * 关键就是 ④b：**落到「当前所处的分类」= 无效落点**，必须优雅回弹并保住选中
+ * （L781–786 的注释写着「当前分类自身 = 无效落点：也要优雅回弹，不能"啪"地消失」）。
+ * 只按「命中了什么东西」判定会把这一支错判成 ④a —— 书弹回来了，多选却退掉了。
+ */
+export type DropBranch =
+  /** ① 落在非放置区 */
+  | 'outside'
+  /** ② 落到 ♡「我喜欢的」 */
+  | 'favorite'
+  /** ③ 落到「＋新建分类」 */
+  | 'newCategory'
+  /** ④a 落到**另一个**分类 */
+  | 'category'
+  /** ④b 落到**当前所处的**分类 = 无效落点 */
+  | 'currentCategory'
+  /** ⑤ 落到「我喜欢的」的某个分类 */
+  | 'favoriteCategory';
+
 /**
- * 松手：命中落点就交给业务层，没命中就保持选中并优雅回弹
- * （Android endDrag：不注册当前分类就是「落在非放置区」）。
+ * `DropSink.onDrop` 的分支判定（纯函数，宿主与页面共用同一份判定）。
+ *
+ * `currentCategory` 不传 = 不做 ④b 的当前分类排除（等价于 Kotlin 里
+ * `currentCategory` 恒不等于落点名）。未知 id 归入 ①「非放置区」：
+ * 几何表里只可能存在这几个 id，真出现了宁可多留一次选中，也不能把书弄丢。
+ */
+export function dropBranchOf(target: string | null, currentCategory?: string): DropBranch {
+  if (target === null) return 'outside';
+  if (target === DROP_TARGET_FAVORITE) return 'favorite';
+  if (target === DROP_TARGET_NEW) return 'newCategory';
+  if (target.startsWith(DROP_PREFIX_CATEGORY)) {
+    const name = target.substring(DROP_PREFIX_CATEGORY.length);
+    return name === currentCategory ? 'currentCategory' : 'category';
+  }
+  if (target.startsWith(DROP_PREFIX_FAV_CATEGORY)) return 'favoriteCategory';
+  return 'outside';
+}
+
+/** ③④a⑤ 会 `exitSelection()`；①②④b 不会（保持选中 + 归位飞行）。 */
+export function dropExitsSelection(branch: DropBranch): boolean {
+  return branch === 'newCategory' || branch === 'category' || branch === 'favoriteCategory';
+}
+
+/**
+ * 松手 —— `ShelfMultiSelect.kt L435–447 endDrag()` 与宿主 `DropSink.onDrop`
+ * 的 `when` 合在一起的**最终状态**。
+ *
+ * Kotlin 里是两步：`endDrag()` 只把 phase 从 DRAGGING 收回 SELECTING 并交出
+ * `(target, items)`；随后宿主按落点分支决定是否 `exitSelection()`。
+ * 移植版把两步合成了一个纯函数（既有测试锚定这个形状），所以「是否退出多选」
+ * 必须由 [dropBranchOf] 决定，而不是「是否命中了任何东西」。
+ *
+ * @param currentCategory 当前所处的分类 —— ④b（落到它自己）必须保持选中
  */
 export function endDrag(
   state: ShelfSelectionState,
   hoverTarget: string | null,
+  currentCategory?: string,
 ): ShelfSelectionState {
+  const branch = dropBranchOf(hoverTarget, currentCategory);
+  if (dropExitsSelection(branch)) {
+    /* ③④a⑤：条目已经离开当前列表 ⇒ 连名单一起清掉。只翻 phase 会留下
+       「选中了一本不存在的书」：底栏一直挂着，之后点任何一本书都变成
+       「切换选中」而不是打开（Kotlin L761–764 点名的那条用户反馈）。 */
+    return exitSelection();
+  }
+  /* ①②④b：书没动（或只是飞回去）⇒ 选中保留，真实卡片在归位飞行期间继续藏着。 */
   return {
     ...state,
-    phase: hoverTarget === null ? 'SELECTING' : 'BROWSE',
+    phase: 'SELECTING',
     dragging: [],
-    flyingHome: hoverTarget === null ? state.dragging : [],
-    hoverTarget,
+    flyingHome: state.dragging,
+    hoverTarget: null,
     lastHoverId: null,
     pointer: null,
   };

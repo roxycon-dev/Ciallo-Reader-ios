@@ -200,9 +200,15 @@ export function frostedGlassFallbackCss(options: {
     1,
     (parseAlpha(surfaceColor) ?? 1) + GLASS_FALLBACK_ALPHA_BOOST,
   );
+  /**
+   * Kotlin `surfaceColor.copy(alpha = (surfaceColor.alpha + BOOST).coerceAtMost(1f))`
+   * 对**任何** Color 都成立（含 `rgba(...)`）。此前这里只对 `#rrggbb` 走
+   * `withAlpha`，`rgba()` 输入会原样返回 —— 于是调用方传 `rgba(30,31,36,0.74)`
+   * 时降级分支拿不到 +0.20 的加厚，磨砂面板仍然是透明的一层。
+   */
   const base = surfaceColor.startsWith('#')
     ? withAlpha(surfaceColor, boosted)
-    : surfaceColor;
+    : boostRgbaAlpha(surfaceColor, boosted);
   // Kotlin draws three stacked `drawRect`s (line 86 the 全域介质渐变, line 97 the
   // 顶部受光带) and then `filmGrain(alpha = 0.05f)` with `BlendMode.Overlay`.
   //
@@ -237,6 +243,20 @@ function parseAlpha(color: string): number | null {
   if (m && m[1] !== undefined) return Number(m[1]);
   if (color === 'transparent') return 0;
   return color.startsWith('#') ? 1 : null;
+}
+
+/**
+ * `Color.copy(alpha = boosted)` 的 rgba 形式：只替换 alpha 通道，保留 RGB 与写法。
+ *
+ * 无条件走 `withAlpha` 会把 `rgba()` 输入的 RGB 丢掉（`parseHex` 只认 hex），
+ * 所以这里单独处理：命中 `rgba(r, g, b, a)` 就换掉最后一个分量；其余原样返回
+ * （`transparent` 之类没有可加厚的 alpha 通道，与 Kotlin 的 `Color.copy` 语义一致）。
+ */
+function boostRgbaAlpha(color: string, alpha: number): string {
+  const m = /^rgba\(\s*([0-9.]+)\s*,\s*([0-9.]+)\s*,\s*([0-9.]+)\s*,[^)]*\)$/.exec(color);
+  if (m === null) return color;
+  const round = (v: number): string => String(Math.round(v));
+  return `rgba(${round(Number(m[1]))}, ${round(Number(m[2]))}, ${round(Number(m[3]))}, ${String(alpha)})`;
 }
 
 /**
@@ -284,7 +304,7 @@ export function glassPanelBackdropCss(primary: string, secondary: string): strin
  * Java: seed = (seed ^ 0x5DEECE66) & ((1<<48)-1); next(bits) = seed >> (48-bits)
  * next(32) = next(31)*2 + nextInt(1) implemented by the standard two-call formula.
  */
-function javaRandom(seed: number): {
+export function javaRandom(seed: number): {
   nextInt: (bound: number) => number;
   nextDouble: () => number;
 } {

@@ -18,7 +18,13 @@
  * 3. **`nextIndex` 用 `binarySearch` 的插入点**：`style.end` 落在两字符之间时，
  *    `-1` 后得到「最后一个仍在区间内的字符下标」。
  */
-import type { BookTextSpan } from './formattedBookText';
+import {
+  createFormattedBookText,
+  decodeBookSpans,
+  encodeBookSpans,
+  formattedBookChapters,
+  type BookTextSpan,
+} from './formattedBookText';
 
 /**
  * L100-120 `transferBookStyles(fresh, existing, styles)`。
@@ -154,7 +160,7 @@ export const LEGACY_CONTAINER_CAP = 128 * 1024;
 export async function recoverArchivedEpubLayout(
   deps: LegacyLayoutDeps,
   book: LegacyBook,
-  signatureOf: (path: string) => Promise<{ size: number; modified: number; isFile: boolean; extension: string } | null>,
+  signatureOf: (path: string) => Promise<{ size: number; modified: number | string; isFile: boolean; extension: string } | null>,
 ): Promise<boolean> {
   if (book.isComic) return false;
   const info = await signatureOf(book.filePath);
@@ -196,9 +202,9 @@ export async function recoverArchivedEpubLayout(
     for (const fresh of pending) {
       const old = byOrder.get(fresh.chapterOrder);
       if (old === undefined) continue;
-      const aligned = transferBookStyles(fresh.content, old.content, fresh.spans);
+      const aligned = transferBookStyles(fresh.content, old.content, decodeBookSpans(fresh.formatting));
       if (aligned === null) continue;
-      await deps.setChapterFormatting(book.id, old.id, old.content, encodeSpans(aligned), fresh.writingMode);
+      await deps.setChapterFormatting(book.id, old.id, old.content, encodeBookSpans(aligned), fresh.writingMode);
     }
     pending = [];
   };
@@ -229,10 +235,14 @@ export async function recoverArchivedEpubLayout(
     const parsed = deps.readBookHtml(xhtml, sheetPaths, packageMode);
     const priorText = deps.extractCleanText(xhtml);
     const aligned = transferBookStyles(parsed.text, priorText, parsed.spans);
-    const rows = splitForLayout(priorText, aligned ?? [], parsed.writingMode, physical);
+    const rows = formattedBookChapters(
+      createFormattedBookText(priorText, aligned ?? [], parsed.writingMode), book.id, physical, '',
+    );
     physical += rows.length;
     for (const row of rows) {
-      if (row.formatting !== null || row.writingMode !== null) pending.push(row);
+      if (row.formatting != null || row.writingMode != null) {
+        pending.push({ ...row, formatting: row.formatting ?? null, writingMode: row.writingMode ?? null });
+      }
     }
     if (pending.length >= LEGACY_LAYOUT_BATCH) await applyBatch();
   }
@@ -245,50 +255,8 @@ export async function recoverArchivedEpubLayout(
 interface ChapterDraft {
   readonly chapterOrder: number;
   readonly content: string;
-  readonly spans: readonly BookTextSpan[];
   readonly formatting: string | null;
   readonly writingMode: string | null;
-}
-
-/** `FormattedBookText(...).chapters(bookId, physical, "")` 的最小投影（这里只需要草稿）。 */
-function splitForLayout(
-  text: string,
-  spans: readonly BookTextSpan[],
-  writingMode: string | null,
-  fromOrder: number,
-): ChapterDraft[] {
-  const parts = splitByLimit(text, 30_000);
-  const out: ChapterDraft[] = [];
-  let offset = 0;
-  for (let index = 0; index < parts.length; index += 1) {
-    const part = parts[index] as string;
-    const end = offset + part.length;
-    const local = spans
-      .filter((span) => span.start < end && span.end > offset)
-      .map((span) => ({ start: Math.max(span.start, offset) - offset, end: Math.min(span.end, end) - offset, style: span.style }));
-    out.push({
-      chapterOrder: fromOrder + index,
-      content: part,
-      spans: local,
-      formatting: encodeSpans(local),
-      writingMode,
-    });
-    offset = end;
-  }
-  return out;
-}
-
-/** 与 `splitChapterText` 相同的切分（这里避免循环依赖，只按长度硬切）。 */
-function splitByLimit(text: string, limit: number): string[] {
-  if (text.length <= limit) return [text];
-  const parts: string[] = [];
-  for (let offset = 0; offset < text.length; offset += limit) parts.push(text.slice(offset, offset + limit));
-  return parts;
-}
-
-function encodeSpans(spans: readonly BookTextSpan[]): string | null {
-  if (spans.length === 0) return null;
-  return spans.map((span) => `${String(span.start)},${String(span.end)},${String(span.style)}`).join(';');
 }
 
 /** L43-50 `resolve(origin, href)`：拒绝对路径、带 scheme、反斜杠与越界。 */

@@ -33,7 +33,12 @@ export async function exportNativeArchiveSettings(database: SqliteExecutor, sele
     for (let index = 0; index < context.storage.length; index++) {
       const fullKey = context.storage.key(index); if (!fullKey?.startsWith('comic_reader_store:')) continue;
       const key = fullKey.slice(19); if (!portableComicKey(key)) continue;
-      const allowed = ['global_config', 'presets', 'default_preset', 'custom_fit_presets'].includes(key) || [...context.selectedBookKeys].some((id) => key === `book_cfg_${id}` || key === `book_state_${id}` || key === `resume_${id}` || key.startsWith(`resume_${id}_`));
+      /*
+       * `PortableSettings.kt L49` 只有三种**确切形状**：`book_cfg_<key>`、`book_state_<key>` 与
+       * `resume_<key>_…`。端口此前多收了一条 `key === \`resume_${id}\``（无尾随下划线），
+       * 那在 Android 侧从不导出 —— 漫画续读键一律是 `resume_<bookKey>_<chapter>`。
+       */
+      const allowed = ['global_config', 'presets', 'default_preset', 'custom_fit_presets'].includes(key) || [...context.selectedBookKeys].some((id) => key === `book_cfg_${id}` || key === `book_state_${id}` || key.startsWith(`resume_${id}_`));
       if (!allowed) continue;
       const value = context.storage.getItem(fullKey); if (value === null) continue;
       try { comic[key] = validatePortableSettings({ comic_reader_store: { [key]: { type: 'string', value } } }).comic_reader_store![key]!; }

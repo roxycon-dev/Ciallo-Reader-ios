@@ -135,6 +135,17 @@ export class IxdzsSource extends BookSource {
   }
 
   /**
+   * Kotlin `IxdzsSource.kt:32 override suspend fun getCoverHeaders(url: String) =
+   * mapOf("Referer" to baseUrl.toString())`。
+   *
+   * 封面直链必须带站内 Referer：站点对裸 Referer / 空 Referer 的封面请求返回 403，
+   * 表现是「书能搜到但封面全是占位图」。
+   */
+  override async getCoverHeaders(_url: string): Promise<Record<string, string>> {
+    return { Referer: this.baseUrl };
+  }
+
+  /**
    * Kotlin L42-50 `page(url)` → `Jsoup.parse(html, url.toString())`.
    *
    * The document's **base URI** is the page URL, which the shared HTML engine does

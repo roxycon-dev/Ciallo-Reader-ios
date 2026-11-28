@@ -131,6 +131,50 @@ export const TRANSLATION_NETWORK: TranslationFailure = createTranslationFailure(
   true,
 );
 
+/* ── 免 Key 在线兜底的失败常量（Kotlin L30-35） ────────────────────────────── */
+
+/** Kotlin L30 `val FreeLimited = TranslationFailure("limited", "免 Key 翻译达到服务限额，请稍后重试", true)`. */
+export const TRANSLATION_FREE_LIMITED: TranslationFailure = createTranslationFailure(
+  'limited',
+  '免 Key 翻译达到服务限额，请稍后重试',
+  true,
+);
+
+/** Kotlin L31 `val FreeRejected = TranslationFailure("auth", "免 Key 翻译服务拒绝了请求，请稍后重试", true)`. */
+export const TRANSLATION_FREE_REJECTED: TranslationFailure = createTranslationFailure(
+  'auth',
+  '免 Key 翻译服务拒绝了请求，请稍后重试',
+  true,
+);
+
+/** Kotlin L32 `val FreeUnavailable = TranslationFailure("service", "免 Key 翻译服务暂时不可用，请稍后重试", true)`. */
+export const TRANSLATION_FREE_UNAVAILABLE: TranslationFailure = createTranslationFailure(
+  'service',
+  '免 Key 翻译服务暂时不可用，请稍后重试',
+  true,
+);
+
+/** Kotlin L33 `val FreeTimeout = TranslationFailure("timeout", "免 Key 翻译请求超时，请检查网络后重试", true)`. */
+export const TRANSLATION_FREE_TIMEOUT: TranslationFailure = createTranslationFailure(
+  'timeout',
+  '免 Key 翻译请求超时，请检查网络后重试',
+  true,
+);
+
+/** Kotlin L34 `val FreeFormat = TranslationFailure("format", "在线翻译返回的对白格式有误，请重试", true)`. */
+export const TRANSLATION_FREE_FORMAT: TranslationFailure = createTranslationFailure(
+  'format',
+  '在线翻译返回的对白格式有误，请重试',
+  true,
+);
+
+/** Kotlin L35 `val FreeEmpty = TranslationFailure("empty", "未获得有效译文，请检查原文语言后重试", true)`. */
+export const TRANSLATION_FREE_EMPTY: TranslationFailure = createTranslationFailure(
+  'empty',
+  '未获得有效译文，请检查原文语言后重试',
+  true,
+);
+
 /**
  * Kotlin L29 `is OutOfMemoryError -> TranslationFailure("memory", …)`.
  *

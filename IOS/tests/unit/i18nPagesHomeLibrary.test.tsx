@@ -264,7 +264,7 @@ describe('i18n 接线 × HomePage / LibraryPage', () => {
     expect(text).toContain('我喜欢的');
     expect(text).toContain('阅读统计');
     // 头部胶囊：排序 / 导入 / 新建分类 / 3D 切换（Kotlin `if (use3d) "切换列表"`）
-    const actions = host.querySelector('.home-shelf-header__actions');
+    const actions = host.querySelector('.home-shelf-header');
     expect((findChip(actions, '导入新书').textContent ?? '').trim()).toBe('导入新书');
     expect((findChip(actions, '新建分类').textContent ?? '').trim()).toBe('新建分类');
     expect((findChip(actions, '切换列表').textContent ?? '').trim()).toBe('切换列表');
@@ -291,7 +291,7 @@ describe('i18n 接线 × HomePage / LibraryPage', () => {
     expect(text).toContain('Stats');
     expect(text).not.toContain('我的书架');
     // 头部胶囊（`导入新书` / `新建分类` / `切换列表`）
-    const actions = host.querySelector('.home-shelf-header__actions');
+    const actions = host.querySelector('.home-shelf-header');
     expect((findChip(actions, 'Import').textContent ?? '').trim()).toBe('Import');
     expect((findChip(actions, 'New category').textContent ?? '').trim()).toBe('New category');
     expect((findChip(actions, 'List').textContent ?? '').trim()).toBe('List');
@@ -351,7 +351,7 @@ describe('i18n 接线 × HomePage / LibraryPage', () => {
     const text = host.textContent ?? '';
     expect(text).toContain('我的书架');
     expect(text).not.toContain('My Shelf');
-    expect((findChip(host.querySelector('.home-shelf-header__actions'), '切换列表').textContent ?? '').trim()).toBe(
+    expect((findChip(host.querySelector('.home-shelf-header'), '切换列表').textContent ?? '').trim()).toBe(
       '切换列表',
     );
 
@@ -371,7 +371,7 @@ describe('i18n 接线 × HomePage / LibraryPage', () => {
     await switchLanguage(AppLanguage.EN);
 
     // 3D 缺省开启：胶囊是 `List`，书架是 ArchiveShelf 而不是网格
-    const actions = host.querySelector('.home-shelf-header__actions');
+    const actions = host.querySelector('.home-shelf-header');
     expect((findChip(actions, 'List').textContent ?? '').trim()).toBe('List');
     expect(host.querySelector('[data-wenku-favorites="false"]')).not.toBeNull();
     expect(host.querySelector('.hp-grid')).toBeNull();

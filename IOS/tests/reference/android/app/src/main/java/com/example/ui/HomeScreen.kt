@@ -669,7 +669,8 @@ fun HomeScreen(
             categories = categories.map { it.name },
             currentCategory = selectedCategory,
             showFavoriteTarget = true,
-            gesturesEnabled = !search.mounted && !(use3dShelf && shelfSelection.phase == com.example.ui.shelf.ShelfPhase.BROWSE),
+            gesturesEnabled = !search.mounted && !(use3dShelf && use3dFavorites &&
+                shelfSelection.phase == com.example.ui.shelf.ShelfPhase.BROWSE),
             onDropToCategory = drop@{ keys, name ->
                 // ⚠️ 最后一道保险：落点矩形可能残留（分类被删了、改名了，矩形还在），
                 // 一旦把书写进一个**不存在的分类名**，它在任何分类下都不显示 ——
@@ -1007,8 +1008,6 @@ fun HomeScreen(
                                         if (heroCoverData == null) null else {
                                             coil.request.ImageRequest.Builder(context)
                                                 .data(heroCoverData)
-                                                .memoryCacheKey(currentlyReading.coverUri)
-                                                .diskCacheKey(currentlyReading.coverUri)
                                                 .crossfade(true)
                                                 .build()
                                         }
@@ -1185,6 +1184,7 @@ fun HomeScreen(
                                             ShelfViewControl(use3dShelf) {
                                                 use3dShelf = !use3dShelf
                                                 shelfPrefs.shelfUses3dView = use3dShelf
+                                                com.example.ui.wenku.WenkuVolumeFlightBridge.cancel()
                                             }
                                         }
                                         FlowRow(
@@ -1402,8 +1402,6 @@ fun HomeScreen(
                                             if (coverData == null) null else {
                                                 coil.request.ImageRequest.Builder(context)
                                                     .data(coverData)
-                                                    .memoryCacheKey(book.coverUri)
-                                                    .diskCacheKey(book.coverUri)
                                                     // 封面飞行的贴图要把这张 drawable 光栅化成
                                                     // 软件位图；硬件位图画不进软件 Canvas，这里直接要软件位图。
                                                     .allowHardware(false)

@@ -1,4 +1,4 @@
-import type { DownloadManager } from '@core/download/downloadManager';
+import { withControlLock, type DownloadManager } from '@core/download/downloadManager';
 /**
  * Library runtime registry — the host-side wiring seam for the ported
  * `LibraryViewModel.kt` / `ComicDownloadManager.kt` / `BookShareHelper.kt`.
@@ -23,6 +23,7 @@ import type { SearchBook } from '@core/source/searchBook';
 import type { BookSource } from '@core/source/bookSource';
 import type { SourceManager } from '@core/source/sourceManager';
 import type { FavoriteRepository } from './favoriteRepository';
+import type { BookDeletionDownloadGuard } from './bookRepository';
 
 export interface LibraryRuntime {
   sourceManager?: SourceManager;
@@ -66,6 +67,41 @@ export function setLibraryRuntime(next: LibraryRuntime | null): void {
 
 export function getLibraryRuntime(): LibraryRuntime | null {
   return runtime;
+}
+
+/** Match Android's lock order: novel controls, comic controls, then content mutation. */
+export function createBookDeletionDownloadGuard(
+  resolveLibrary: () => {
+    novelDownloads?: Pick<DownloadManager, 'stopTasksForBookDeletionLocked'>;
+    comicDownloads: Pick<ComicDownloadManager, 'withControlLock' | 'removeForDirectoryLocked'> | null;
+  } | null,
+): BookDeletionDownloadGuard {
+  return (operation) => withControlLock(() => {
+    const library = resolveLibrary();
+    const novels = library?.novelDownloads;
+    const comics = library?.comicDownloads;
+    const deleteBook = () => operation(async (path, tasks) => {
+      const novelIds = tasks.filter((task) => task.format !== 'comic').map((task) => task.id);
+      if (novelIds.length > 0) await novels?.stopTasksForBookDeletionLocked(novelIds);
+      if (path) await comics?.removeForDirectoryLocked(path);
+    });
+    return comics ? comics.withControlLock(deleteBook) : deleteBook();
+  });
+}
+
+/** Drain both real download managers before an archive reads or changes the library. */
+export function withLibraryDownloadsPaused<T>(
+  library: Pick<LibraryRuntime, 'novelDownloads' | 'comicDownloads'> | null,
+  operation: () => Promise<T>,
+): Promise<T> {
+  const comics = library?.comicDownloads;
+  const withComicsPaused = () => comics
+    ? comics.withControlLock(async () => {
+      await comics.pauseAllLocked();
+      return operation();
+    })
+    : operation();
+  return library?.novelDownloads?.withPausedDownloads(withComicsPaused) ?? withComicsPaused();
 }
 
 /** Android `class LibraryViewModel(application)` → `new LibraryViewModel(deps)`. */

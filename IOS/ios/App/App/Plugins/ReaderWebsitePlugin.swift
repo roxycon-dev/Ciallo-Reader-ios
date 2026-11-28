@@ -19,9 +19,11 @@ public class ReaderWebsitePlugin: CAPPlugin, CAPBridgedPlugin {
     private var cancelledDownloadRequestIds = Set<String>()
 
     @objc func verify(_ call: CAPPluginCall) {
+        let isolatedCookies = call.getBool("isolatedCookies") == true
         guard let requestId = call.getString("requestId"), !requestId.isEmpty,
               let raw = call.getString("url"), let url = URL(string: raw),
               ["https", "http"].contains(url.scheme?.lowercased() ?? ""),
+              !isolatedCookies || url.scheme?.lowercased() == "https",
               url.host != nil, url.user == nil, url.password == nil else {
             call.reject("无效的站点验证地址"); return
         }
@@ -32,7 +34,9 @@ public class ReaderWebsitePlugin: CAPPlugin, CAPBridgedPlugin {
             }
             guard self.active == nil, let host = self.bridge?.viewController,
                   host.presentedViewController == nil else { call.reject("请先关闭当前弹窗"); return }
-            let screen = SourceWebsiteController(url: url, userAgent: call.getString("userAgent"), extractPage: call.getBool("extractPage") ?? false) { [weak self] result in
+            let screen = SourceWebsiteController(url: url, userAgent: call.getString("userAgent"),
+                                                 extractPage: call.getBool("extractPage") ?? false,
+                                                 isolatedCookies: isolatedCookies) { [weak self] result in
                 if let self = self, self.activeVerifyRequestId == requestId {
                     self.active = nil
                     self.activeVerifyRequestId = nil
@@ -263,13 +267,15 @@ private final class SourceWebsiteController: UIViewController, WKNavigationDeleg
     private let url: URL
     private let userAgent: String?
     private let extractPage: Bool
+    private let isolatedCookies: Bool
     private let complete: ([String: Any]) -> Void
     private var finished = false
     private var checking = false
     private var web: WKWebView!
 
-    init(url: URL, userAgent: String?, extractPage: Bool, complete: @escaping ([String: Any]) -> Void) {
+    init(url: URL, userAgent: String?, extractPage: Bool, isolatedCookies: Bool, complete: @escaping ([String: Any]) -> Void) {
         self.url = url; self.userAgent = userAgent; self.extractPage = extractPage; self.complete = complete
+        self.isolatedCookies = isolatedCookies
         super.init(nibName: nil, bundle: nil)
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -279,7 +285,7 @@ private final class SourceWebsiteController: UIViewController, WKNavigationDeleg
         navigationItem.leftBarButtonItem = UIBarButtonItem(title: "取消", style: .plain, target: self, action: #selector(cancel))
         navigationItem.rightBarButtonItem = UIBarButtonItem(title: "完成验证", style: .done, target: self, action: #selector(confirm))
         let configuration = WKWebViewConfiguration()
-        configuration.websiteDataStore = .default()
+        configuration.websiteDataStore = isolatedCookies ? .nonPersistent() : .default()
         web = WKWebView(frame: .zero, configuration: configuration)
         web.customUserAgent = userAgent
         web.navigationDelegate = self
@@ -288,8 +294,8 @@ private final class SourceWebsiteController: UIViewController, WKNavigationDeleg
         NSLayoutConstraint.activate([web.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             web.trailingAnchor.constraint(equalTo: view.trailingAnchor), web.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
             web.bottomAnchor.constraint(equalTo: view.bottomAnchor)])
-        // Seed URLSession cookies for login continuity in both directions.
-        let cookies = HTTPCookieStorage.shared.cookies(for: url) ?? []
+        // Shared verification preserves existing URLSession login continuity.
+        let cookies = isolatedCookies ? [] : (HTTPCookieStorage.shared.cookies(for: url) ?? [])
         let group = DispatchGroup()
         for cookie in cookies { group.enter(); configuration.websiteDataStore.httpCookieStore.setCookie(cookie) { group.leave() } }
         group.notify(queue: .main) { [weak self] in
@@ -307,11 +313,18 @@ private final class SourceWebsiteController: UIViewController, WKNavigationDeleg
                 guard let self = self, !self.finished else { return }
                 self.checking = false
                 guard error == nil, let page = value as? [String: Any] else { return }
+                if self.isolatedCookies {
+                    guard let current = self.web.url, current.scheme?.lowercased() == self.url.scheme?.lowercased(),
+                          current.host?.lowercased() == self.url.host?.lowercased(),
+                          (current.port ?? 443) == (self.url.port ?? 443) else {
+                        self.showIncompleteVerification()
+                        return
+                    }
+                }
                 let text = (page["text"] as? String ?? "").lowercased()
                 if text.contains("just a moment") || text.contains("checking your browser") || text.contains("performing security verification") {
-                    let alert = UIAlertController(title: "验证尚未完成", message: "请在页面中完成验证后再点击完成。", preferredStyle: .alert)
-                    alert.addAction(UIAlertAction(title: "继续验证", style: .default))
-                    self.present(alert, animated: true); return
+                    self.showIncompleteVerification()
+                    return
                 }
                 self.web.configuration.websiteDataStore.httpCookieStore.getAllCookies { [weak self] cookies in
                     DispatchQueue.main.async {
@@ -323,7 +336,9 @@ private final class SourceWebsiteController: UIViewController, WKNavigationDeleg
                         }
                         // Cancellation may race the asynchronous cookie-store callback.
                         // Import only after the final finished check on the main queue.
-                        for cookie in selected { HTTPCookieStorage.shared.setCookie(cookie) }
+                        if !self.isolatedCookies {
+                            for cookie in selected { HTTPCookieStorage.shared.setCookie(cookie) }
+                        }
                         let records: [[String: Any]] = selected.map { cookie in
                             var record: [String: Any] = ["domain": cookie.domain, "name": cookie.name, "value": cookie.value,
                                 "path": cookie.path, "secure": cookie.isSecure]
@@ -346,6 +361,11 @@ private final class SourceWebsiteController: UIViewController, WKNavigationDeleg
                 self.confirm()
             }
         }
+    }
+    private func showIncompleteVerification() {
+        let alert = UIAlertController(title: "验证尚未完成", message: "请在页面中完成验证后再点击完成。", preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "继续验证", style: .default))
+        present(alert, animated: true)
     }
     private func finish(_ result: [String: Any]) {
         guard !finished else { return }

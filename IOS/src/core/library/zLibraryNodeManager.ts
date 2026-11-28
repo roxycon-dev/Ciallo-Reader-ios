@@ -462,6 +462,12 @@ export class ZLibraryNodeManager {
   private rawScraped: string | null = null;
   private rawCustom: string | null = null;
   private rawSelected: string | null = null;
+  /**
+   * `pinned_node` 的镜像。Kotlin 的 `getPinnedNode` 在 `ZLibraryEndpointProvider.kt:173`
+   * 每次 `getEndpoint()` 都读一次 `SharedPreferences`；同步端口没有 await 机会，
+   * 所以这里与另外三个键一起镜像（`hydrate()` 读一次、`selectNode(byUser)` 写一次）。
+   */
+  private rawPinned: string | null = null;
   private hydrated = false;
 
   constructor(
@@ -475,14 +481,16 @@ export class ZLibraryNodeManager {
 
   /** ADDITION — one store read per key so the synchronous port is usable. */
   async hydrate(): Promise<void> {
-    const [scraped, custom, selected] = await Promise.all([
+    const [scraped, custom, selected, pinned] = await Promise.all([
       this.store.getString(KEY_SCRAPED_NODES),
       this.store.getString(KEY_CUSTOM_NODES),
       this.store.getString(KEY_SELECTED_NODE),
+      this.store.getString(KEY_PINNED_NODE),
     ]);
     this.rawScraped = scraped;
     this.rawCustom = custom;
     this.rawSelected = selected;
+    this.rawPinned = pinned;
     this.hydrated = true;
   }
 
@@ -506,6 +514,18 @@ export class ZLibraryNodeManager {
   /** Kotlin L122-127 `getSelectedNode(context)` — synchronous (mirror-backed). */
   selectedNodeSync(): string {
     return parseSelectedNode(this.rawSelected);
+  }
+
+  /**
+   * Kotlin L117-119 `getPinnedNode(context)` — synchronous (mirror-backed).
+   *
+   * 与 `selectedNodeSync()` 的区别：`selected_node` 会被自动容灾改写，`pinned_node`
+   * 只在用户手动「使用」时写入。`ZLibraryEndpointProvider.kt:181-186` 用它判断
+   * 「运行时是否停在临时活节点上」，所以读的必须是**用户的选择**而不是当前路由。
+   */
+  pinnedNodeSync(): string | null {
+    const trimmed = this.rawPinned === null ? null : this.rawPinned.trim();
+    return trimmed === null || trimmed === '' ? null : trimmed;
   }
 
   /** Kotlin L88-93 `getScrapedNodes(context)` — store-backed. */
@@ -568,6 +588,7 @@ export class ZLibraryNodeManager {
     if (byUser) {
       // Kotlin L104-105：用户手动选 → 同时固化 pinned_node
       this.rawSelected = clean;
+      this.rawPinned = clean;
       await this.store.putString(KEY_SELECTED_NODE, clean);
       await this.store.putString(KEY_PINNED_NODE, clean);
     } else {
@@ -584,6 +605,7 @@ export class ZLibraryNodeManager {
   /** Kotlin L117-119 `getPinnedNode(context)` —— 从未手动选择过时返回 null。 */
   async getPinnedNode(): Promise<string | null> {
     const raw = await this.store.getString(KEY_PINNED_NODE);
+    this.rawPinned = raw;
     const trimmed = raw === null ? null : raw.trim();
     return trimmed === null || trimmed === '' ? null : trimmed;
   }
@@ -727,6 +749,7 @@ export function createNodeManagerPort(manager: ZLibraryNodeManager): ZLibraryNod
     defaultNode: DEFAULT_NODE,
     getScrapedNodes: () => manager.scrapedNodesSync(),
     getCustomNodes: () => manager.customNodesSync(),
+    getPinnedNode: () => manager.pinnedNodeSync(),
   };
 }
 

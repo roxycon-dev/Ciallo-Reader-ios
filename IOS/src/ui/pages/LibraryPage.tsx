@@ -104,6 +104,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
+import { createPortal } from 'react-dom';
 import type { BookSource } from '@core/source/bookSource';
 import type { SearchBook } from '@core/source/searchBook';
 import type { NovelInfo } from '@core/source/novelInfo';
@@ -165,6 +166,14 @@ import { downloadStatusLabel, openDownloadCenter } from '@ui/components/library/
 import { useFavoriteVisibility } from '@ui/hooks/useFavoriteVisibility';
 // E50：shared-element 转场的 key 工厂（对应 Kotlin `rememberSharedContentState`）。
 import { bookCoverKey } from '@ui/shared/viewTransitions';
+import { wenkuAnchor } from '@ui/components/wenku/WenkuAnchors';
+import {
+  WenkuCoverSnapshot,
+  wenkuCoverSnapshots,
+  type WenkuCoverImageSource,
+} from '@ui/components/wenku/WenkuCoverSnapshots';
+import { wenkuFlightBridge } from '@ui/components/wenku/WenkuFlightBridge';
+import { WenkuFlightSources, type WenkuAnchorRect } from '@core/wenku/parityNames';
 import { showToast } from '@ui/toast';
 import { openExternalUrl } from '@ui/lib/openExternalUrl';
 import { openOnlineBook } from '@ui/lib/openOnlineBook';
@@ -486,16 +495,49 @@ function CoverImage(props: {
   title: string;
   format: string;
   className?: string;
+  /**
+   * NovelBookUi.kt:100 `WenkuCoverSnapshot(flightKey, painter)` —— 把这张已解码封面
+   * 登记成飞行贴图。`null`/省略 = 不登记（Kotlin 的 `flightKey == null` 分支）。
+   */
+  snapshotKey?: string | null;
 }) {
   const source = getLibraryRuntime()?.sourceManager?.getSource(props.sourceId) ?? null;
   const { image, attach } = useSourceCover(props.src, source);
   const [failed, setFailed] = useState<string | null>(null);
+  const snapshotKey = props.snapshotKey ?? null;
+  /**
+   * 已解码的 `<img>` 元素 = Kotlin 的 `AsyncImagePainter.State.Success` + `result.drawable`。
+   *
+   * 放进 state 而不是 ref：`<WenkuCoverSnapshot>` 要拿元素去 canvas 光栅化，而「渲染期
+   * 读 ref」既被 `react-hooks/refs` 禁止，也会在元素换挂时读到上一次的值。连同 URL 一起
+   * 存，换图即自然失效。
+   */
+  const [decoded, setDecoded] = useState<{ readonly url: string; readonly element: HTMLImageElement } | null>(null);
+  /** 缓存命中的图在 `ref` 回调里就已 `complete`（`onLoad` 已错过），这里补一次判断。 */
+  const attachDecoded = useCallback((element: HTMLImageElement | null): void => {
+    if (element === null || !image || !element.complete || element.naturalWidth <= 0) return;
+    setDecoded((previous) => (previous?.url === image && previous.element === element ? previous : { url: image, element }));
+  }, [image]);
+  const snapshotSource = useMemo<WenkuCoverImageSource | null>(
+    () => (snapshotKey === null || decoded === null || decoded.url !== image
+      ? null
+      : { kind: 'element', element: decoded.element }),
+    [snapshotKey, decoded, image],
+  );
   return (
     <span className="lib-cover-source" ref={attach}>
       {image && image !== failed ? (
-        <img key={image} className={props.className} src={image} alt={props.alt}
-          referrerPolicy="no-referrer" loading="lazy" onError={() => setFailed(image)} />
+        <img key={image} ref={attachDecoded} className={props.className} src={image} alt={props.alt}
+          referrerPolicy="no-referrer" loading="lazy"
+          onLoad={(event) => {
+            const element = event.currentTarget;
+            if (image && element.naturalWidth > 0) setDecoded({ url: image, element });
+          }}
+          onError={() => { setDecoded(null); setFailed(image); }} />
       ) : <BookCoverPlaceholder title={props.title} format={props.format} />}
+      {snapshotKey !== null && image && image !== failed ? (
+        <WenkuCoverSnapshot coverKey={snapshotKey} source={snapshotSource} />
+      ) : null}
     </span>
   );
 }
@@ -1164,11 +1206,37 @@ function DownloadStateControl(props: {
 
 /* ─────────────── NovelBookUi.kt ─────────────── */
 
-/** NovelBookUi.kt:50-67 NovelCover — 12dp radius gradient + Placeholder/Content arms. */
-function NovelCover(props: { book: SearchBook; width: number; height: number }) {
+/**
+ * NovelBookUi.kt:50-67 NovelCover — 12dp radius gradient + Placeholder/Content arms.
+ *
+ * `flightKey` 对应 NovelBookUi.kt:78-105 的 `NovelCover(…, flightKey)`：
+ *   · L80-82 `Modifier.onGloballyPositioned { WenkuFlightSources.put(flightKey, boundsInRoot()) }`
+ *     → `wenkuAnchor(...)` 的 `ref`（同一套「元素矩形回传」语义）；
+ *   · L100 `WenkuCoverSnapshot(flightKey, painter)` → 透传给 `CoverImage` 的 `snapshotKey`。
+ * 省略/`null` = Kotlin 的 `flightKey == null` 分支：既不登记矩形也不登记贴图。
+ */
+function NovelCover(props: {
+  book: SearchBook;
+  width: number;
+  height: number;
+  flightKey?: string | null;
+}) {
+  const flightKey = props.flightKey ?? null;
+  /**
+   * 按 `flightKey` 记忆 ref 回调：`wenkuAnchor` 每次调用都新建一份，
+   * 逐渲染新建会让 React 先卸载再挂载同一个元素（观察器被拆了又装）。
+   */
+  const anchor = useMemo(
+    () =>
+      wenkuAnchor((rect) => {
+        if (flightKey !== null) WenkuFlightSources.register(flightKey, rect);
+      }),
+    [flightKey],
+  );
   return (
     <div
       className="lib-cover"
+      ref={flightKey === null ? undefined : anchor.ref}
       style={{
         width: props.width,
         height: props.height,
@@ -1184,6 +1252,7 @@ function NovelCover(props: { book: SearchBook; width: number; height: number }) 
         alt={props.book.title}
         title={props.book.title}
         format={props.book.format.toUpperCase()}
+        snapshotKey={flightKey}
       />
     </div>
   );
@@ -1248,6 +1317,8 @@ function NovelDetailContent(props: {
   sourceName: string;
   loading: boolean;
   error: string | null;
+  /** NovelBookUi.kt:172 的 `flightKey: String? = null`（L187 透传给 `NovelCover`）。 */
+  flightKey?: string | null;
 }) {
   // NovelBookUi.kt:175 `var expanded by remember(book.id, book.sourceId)`
   const [expanded, setExpanded] = useState(false);
@@ -1268,7 +1339,7 @@ function NovelDetailContent(props: {
     <div>
       <div className="lib-detail__hero">
         <div className="lib-detail__cover">
-          <NovelCover book={props.book} width={106} height={150} />
+          <NovelCover book={props.book} width={106} height={150} flightKey={props.flightKey ?? null} />
         </div>
         <div style={{ flex: '1 1 auto', minWidth: 0 }}>
           <p className="lib-detail__title">{props.book.title}</p>
@@ -1342,7 +1413,63 @@ function NovelDetailContent(props: {
   );
 }
 
-/** NovelBookUi.kt:196-229 NovelDetailSheet. */
+/** NovelBookUi.kt:296 `radius = 12.dp`（`WenkuFlightBridge.begin(…, radius = 12.dp)`）。 */
+const NOVEL_DETAIL_FLIGHT_RADIUS_PX = 12;
+
+/**
+ * NovelBookUi.kt:196-229 NovelDetailSheet.
+ *
+ * `flightKey`（NovelBookUi.kt:304 的参数）串起三条链路，全部是既有实现、没有新增原语：
+ *   1. L343 `NovelDetailContent(…, flightKey)` → L187 `NovelCover(…, flightKey)`
+ *      → 封面挂载时把 `boundsInRoot()` 写进 `WenkuFlightSources`、把已解码 painter 写进
+ *      `WenkuCoverSnapshots`（见本文件 `NovelCover`）；
+ *   2. L312-321 的 `read`：起飞前先取这两张表再 `onRead()`；
+ *   3. 键的语义（E173）：**同一本本地书**始终是同一个 key，所以详情反复刷新不会
+ *      换成新键 —— 调用方给 `local.id`（`DiscoverNovelDetails.kt:46` 的
+ *      `local?.id?.toString()`），不能给 taskId / 每次渲染新建的对象。
+ *
+ * 与 Kotlin 的唯一差异（E173 的「per-route difference」）：Kotlin 的 `close { … }`
+ * 由 sheet 自己先收起面板再回调；React 的收起动作归调用方（`onDismiss`），所以这里
+ * 只保证「先 begin、后 onRead」的同序 —— 收起发生在调用方的 `onRead` 里。
+ *
+ * 没有 `flightKey`（未下载完）时行为与改动前完全一致：不取表、不 begin。
+ *
+ * 两处实测缺陷的修法（都在本组件内，不引入全局观察器）
+ * ────────────────────────────────────────────────
+ *  ① **锚点陈旧**：`wenkuAnchor`（`WenkuAnchors.tsx` 的 `ref`）只在挂载那一刻量一次，
+ *     之后只跟随 `ResizeObserver` / `scroll` / `resize`；而 `.lib-sheet` 的入场是
+ *     **纯 transform 动画**（`styles/library.css` 的 `lib-sheet-in`：`translateY(100%) → 0`），
+ *     三者都不触发 → `WenkuFlightSources` 里存的是「抽屉还在屏幕下方」那一帧，
+ *     实测 top 874.92 对真实 278.27（偏 596.72px，正好是整抽屉高度）。
+ *     修法：`read()` 在 **dismiss 之前、begin 之前**从本面板子树里量一次当前矩形
+ *     （`panel.current.querySelector('.lib-detail__cover .lib-cover')`）并写回同一张登记表
+ *     （同一 `flightKey`、同一 local id、同一 snapshot），再走原来的 `take`。
+ *     仅此一次实测，不新增任何常驻观察器 / 全局监听。
+ *  ② **Dock 遮挡**：`.lib-sheet-backdrop` 的 `z-index: 40` 与常驻 Dock
+ *     `.app-tabbar-shell` 的 `z-index: 100` 处在**同一个**层叠上下文里
+ *     （`.app-route` 的 `position: relative; z-index: 1` 建的那个）；40 < 100 ⇒
+ *     固定在 y776–852 的 Dock 永远压在抽屉操作行（y794–838）之上：真机点
+ *     「立即阅读 / 整本下载到书架」命中的是 Dock，不是按钮（Playwright 报
+ *     `subtree intercepts pointer events` 并重试到超时）。
+ *
+ *     单纯抬 `z-index` 不够：抽屉挂在 `.discover-page` 之类**自带层叠上下文**的
+ *     路由容器里，`.lib-sheet-backdrop` 再大的 z-index 也只能在同一层级里排序，
+ *     整体仍被 `.app-route`（z-index: 1）夹住 —— 原生 WebKit 实测把 backdrop 抬到
+ *     9999 仍然点不到按钮，把 `.discover-page` 抬到 130 才整条 spec（含 y）通过。
+ *     根因是「嵌套层叠上下文」，不是「数值不够大」。
+ *
+ *     修法：照 `DiscoverPage.Sheet` / `ReaderSheet` / `DownloadCenter` 的既有做法，
+ *     把**同一棵** backdrop 树 `createPortal(…, document.body)`，让它直接成为
+ *     `body` 的子节点，脱离路由容器建的层叠上下文。层级沿用本组件专属的修饰类
+ *     `.lib-sheet-backdrop--novel-detail`（`z-index: 120`）：
+ *       120 > 100（Dock `.app-tabbar-shell`）
+ *       120 < 1100（`WenkuFlightOverlay`）—— 正在起飞的封面仍画在抽屉之上
+ *       120 < 2000（全局 toast）
+ *     也就是说「portal 就一定会盖住飞行层」并不成立：飞行层在 `body` 下是 1100，
+ *     120 的抽屉在它**下面**，spec 要证的起飞链路照样可见。
+ *     抽屉外观、底部安全区、遮罩、入场动画与焦点循环全部沿用原有规则，一行都没改；
+ *     `--lib-*` token 声明在 `:root`（`styles/library.css`），portal 之后仍然可取。
+ */
 export function NovelDetailSheet(props: {
   book: SearchBook;
   sourceName: string;
@@ -1356,16 +1483,135 @@ export function NovelDetailSheet(props: {
   onPause: () => void;
   onResume: () => void;
   onCancel: () => void;
+  /** NovelBookUi.kt:304 `flightKey: String? = null`。 */
+  flightKey?: string | null;
 }) {
-  return (
-    <div className="lib-sheet-backdrop" onClick={props.onDismiss}>
-      <div className="lib-sheet" onClick={(event) => { event.stopPropagation(); }}>
+  const flightKey = props.flightKey ?? null;
+  const { onRead: onReadProp } = props;
+  /**
+   * 详情 `NovelCover` 的**当前**矩形：起飞那一刻从本面板子树里实测一次。
+   *
+   * 查询范围锁在本 sheet 自己的 `panel` ref 内（`.lib-detail__cover .lib-cover`），
+   * 所以即使同一时刻别的入口也有一张同 `flightKey` 的封面，读到的仍是**这张**详情封面。
+   * 不订阅任何观察器、不在渲染期读 DOM —— 只在 `read()`（用户点击/回车那一刻）量一次。
+   */
+  const panel = useRef<HTMLDivElement | null>(null);
+  /**
+   * NovelBookUi.kt:312-321：
+   * ```kotlin
+   * val bounds = flightKey?.let(WenkuFlightSources::get)
+   * val image = flightKey?.let(WenkuCoverSnapshots::get)
+   * close { if (flightKey != null && bounds != null) WenkuFlightBridge.begin(flightKey, bounds, image, radius = 12.dp); onRead() }
+   * ```
+   * `bounds == null`（封面还没测量/未下载）时**不** begin，直接读 —— 与 Kotlin 同分支。
+   *
+   * 桥的契约里**没有**「安全就绪」等待原语：`WenkuFlightBridge.tsx` 只提供
+   * `begin/arrive/reverse/finished/cancel`，没有 `WenkuVolumeFlightBridge` 那样的
+   * `awaitIdle`。因此这里不能「等飞行真的起画了再切路由」，只能照 Kotlin 的顺序
+   * （先 `begin`、后 `onRead`）—— 播放本身由根层 `WenkuFlightOverlay` 负责：它自己
+   * 测视口、立刻 `arrive`，并在 `MS + 240` 后取消。唯一的 per-route 差异是：
+   * Kotlin 的 `close { … }` 由 sheet 内部先收起面板再回调，React 的收起动作在调用方的
+   * `onRead` 里（`onDismiss`/`setRoute`），所以 `begin` 比面板真正收起早一个事件循环；
+   * 键与几何都不依赖收起时机，观感无差。
+   *
+   * 起飞前这一次实测必须发生在**任何 dismiss 之前**：调用方的 `onRead` 一收起抽屉，
+   * 元素就脱离文档、`getBoundingClientRect()` 只剩 0×0。因此顺序固定为
+   * 「实测 → 写回同一 key 的登记表 → take → begin → onRead」。
+   */
+  const read = useCallback((): void => {
+    if (flightKey !== null) {
+      const element = panel.current?.querySelector<HTMLElement>('.lib-detail__cover .lib-cover') ?? null;
+      if (element !== null && element.isConnected) {
+        const box = element.getBoundingClientRect();
+        // 量不到（已隐藏 / 尚未布局）时不覆盖已有登记值，让下面的 `take` 走原分支。
+        if (box.width > 0 && box.height > 0) {
+          const live: WenkuAnchorRect = {
+            left: box.left,
+            top: box.top,
+            right: box.right,
+            bottom: box.bottom,
+          };
+          WenkuFlightSources.register(flightKey, live);
+        }
+      }
+      const bounds = WenkuFlightSources.take(flightKey);
+      if (bounds !== null) {
+        const snapshot = wenkuCoverSnapshots.get(flightKey);
+        wenkuFlightBridge.begin({
+          bookKey: flightKey,
+          bounds,
+          image: snapshot === null ? null : { width: snapshot.width, height: snapshot.height },
+          radiusPx: NOVEL_DETAIL_FLIGHT_RADIUS_PX,
+        });
+      }
+    }
+    onReadProp();
+  }, [flightKey, onReadProp]);
+
+  /**
+   * 模态焦点（沿用 `DiscoverPage.Sheet` 既有的写法：Esc 关闭 + Tab 循环 + 卸载还原）。
+   *
+   * 面板 `tabIndex={-1}`，挂载时把焦点放进面板本身而不是某个按钮：不抢滚动位置
+   * （`preventScroll`），也不改变「点哪个按钮读哪本」的既有语义。
+   *
+   * `onDismiss` 走 ref（= Compose 的 `rememberUpdatedState`）：两个调用点传的都是
+   * 内联箭头（`DiscoverNovelDetails` 的 `() => setNovel(null)`、库页的
+   * `() => setNovelDetailBook(null)`），每次父级重渲染都是新身份。若把它放进依赖数组，
+   * effect 会在每次重渲染时重跑 —— 既重复挂 `keydown`，cleanup 还会把焦点**还回**
+   * 打开抽屉前的元素，把用户刚点的按钮抢走。这里只在挂载时装一次。
+   */
+  const onDismissRef = useRef(props.onDismiss);
+  useEffect(() => {
+    onDismissRef.current = props.onDismiss;
+  }, [props.onDismiss]);
+  useEffect(() => {
+    const previous = document.activeElement;
+    panel.current?.focus({ preventScroll: true });
+    const key = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        onDismissRef.current();
+        return;
+      }
+      if (event.key !== 'Tab') return;
+      const nodes = [...(panel.current?.querySelectorAll<HTMLElement>(
+        'button:not([disabled]),input,select,textarea,[tabindex="0"]',
+      ) ?? [])];
+      if (nodes.length === 0) return;
+      const first = nodes[0]!;
+      const last = nodes[nodes.length - 1]!;
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener('keydown', key);
+    return () => {
+      document.removeEventListener('keydown', key);
+      if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true });
+    };
+  }, []);
+
+  return createPortal(
+    <div className="lib-sheet-backdrop lib-sheet-backdrop--novel-detail" onClick={props.onDismiss}>
+      <div
+        ref={panel}
+        tabIndex={-1}
+        className="lib-sheet lib-sheet--novel-detail"
+        role="dialog"
+        aria-modal="true"
+        aria-label={props.book.title}
+        onClick={(event) => { event.stopPropagation(); }}
+      >
         <div className="lib-sheet__scroll">
           <NovelDetailContent
             book={props.book}
             sourceName={props.sourceName}
             loading={props.loading}
             error={props.error}
+            flightKey={flightKey}
           />
         </div>
         <div className="lib-sheet__actions">
@@ -1377,11 +1623,12 @@ export function NovelDetailSheet(props: {
             onPause={props.onPause}
             onResume={props.onResume}
             onCancel={props.onCancel}
-            onRead={props.onRead}
+            onRead={read}
           />
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

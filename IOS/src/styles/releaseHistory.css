@@ -11,7 +11,7 @@
   max-height: 520px; /* Kotlin L99 `heightIn(max = 520.dp)` */
   padding: 4px 20px 6px; /* Kotlin L99/L134 `padding(horizontal = 20.dp)` + bottom 6dp */
   box-sizing: border-box;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 
 .release-history__header {
@@ -30,7 +30,7 @@
   font-size: 16px; /* titleMedium */
   line-height: 24px;
   font-weight: 500;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 
 .release-history__code {
@@ -39,11 +39,11 @@
   line-height: 16px;
   font-weight: 500;
   letter-spacing: 0.08em;
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 
 .release-history__close {
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 
 .release-history__close svg {
@@ -62,7 +62,7 @@
 .release-history__installed-label {
   font-size: 12px; /* bodySmall */
   line-height: 16px;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 
 .release-history__installed-version {
@@ -70,7 +70,7 @@
   line-height: 16px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 
 /* Kotlin `WenkuSectionHeader("01", "RELEASE NOTES", tr("版本记录"))` */
@@ -95,7 +95,7 @@
   font-weight: 600;
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 
 .release-history__section-title {
@@ -103,7 +103,7 @@
   min-width: 0;
   font-size: 14px;
   font-weight: 600;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 
 .release-history__list {
@@ -133,7 +133,7 @@
   line-height: 20px;
   font-weight: 600; /* Kotlin L124 `FontWeight.SemiBold` */
   font-variant-numeric: tabular-nums;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 
 .release-history__version--current {
@@ -144,14 +144,14 @@
   font-size: 11px; /* labelSmall */
   line-height: 16px;
   font-variant-numeric: tabular-nums;
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 
 .release-history__summary {
   margin: 0;
   font-size: 12px; /* bodySmall */
   line-height: 16px;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
   word-break: break-word;
 }
 
@@ -159,7 +159,7 @@
   display: block;
   height: 1px; /* Kotlin `HorizontalDivider` */
   margin-top: 8px; /* Kotlin L130 `padding(top = 8.dp)` */
-  background: var(--color-divider-gray, #e3e5e7);
+  background: var(--color-divider-gray, var(--wenku-outline));   /* Kotlin: WenkuTokens.kt:260 outline（亮 #D9D5CA / 暗 #3C3C3C） */
 }
 
 .release-history__sr-only {

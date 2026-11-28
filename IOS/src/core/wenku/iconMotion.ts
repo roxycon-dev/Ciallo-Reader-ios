@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 手绘图标的手势/接触时钟 —— `ui/wenku/WenkuIcon.kt` L63-120 + L246-582 的数学层。
  *
  * Kotlin 里这层是 `@Immutable data class` + 私有 `Animatable`；Web 侧保留同样的数据与
@@ -30,6 +30,9 @@ import { cubicBezier } from './motion';
 
 /** L85 `WenkuEaseOutCubic`。 */
 export const WENKU_EASE_OUT_CUBIC = cubicBezier(0.215, 0.61, 0.355, 1);
+
+/** L85 — Kotlin 原名（保留 `WENKU_EASE_OUT_CUBIC` 作为内部/历史别名）。 */
+export const WenkuEaseOutCubic = WENKU_EASE_OUT_CUBIC;
 
 /** L88 `WENKU_ENTRANCE_NONE = -1`（非入场重播的哨兵值）。 */
 export const WENKU_ENTRANCE_NONE = -1;
@@ -250,4 +253,22 @@ function fmt(v: number): string {
  */
 export function isForeground(lifecycleState: string): boolean {
   return lifecycleState === 'RESUMED' || lifecycleState === 'visible' || lifecycleState === 'active';
+}
+
+/** 生命周期快照的最小形状（`LifecycleOwner.lifecycle.currentState`）。 */
+export interface WenkuLifecycleSnapshot {
+  readonly currentState: string;
+}
+
+/**
+ * L567-582 `rememberWenkuForeground()` —— “当前是否前台（至少 RESUMED）”。
+ *
+ * Kotlin 从 `LocalLifecycleOwner` 观察 `Lifecycle.Event`；Web 侧把生命周期端口
+ * （`RESUMED` / `visible` / `active`）作为参数传入，省略时按浏览器可见页的
+ * `RESUMED` 处理。与 `isForeground()` 共用同一判定，避免两份阈值漂移。
+ */
+export function rememberWenkuForeground(
+  lifecycle: string | WenkuLifecycleSnapshot = 'RESUMED',
+): boolean {
+  return isForeground(typeof lifecycle === 'string' ? lifecycle : lifecycle.currentState);
 }

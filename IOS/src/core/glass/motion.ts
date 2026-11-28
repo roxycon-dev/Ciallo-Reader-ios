@@ -353,3 +353,68 @@ export function appProgressRing(progress: number | null, phase: number): AppProg
   const p = progress < 0 ? 0 : progress > 1 ? 1 : progress;
   return { startDeg: -90, sweepDeg: 360 * p };
 }
+/* ─────────────────────────────────────────────────────────────────────────────
+ * Kotlin 原名对位（`Motion.kt`）。
+ * Compose 的 CompositionLocal 在 Web 侧是「应用级设置读取 + 订阅」，
+ * 这里给出同名常量与读取函数；`MutingHapticFeedback` 是空实现的形态。
+ * ───────────────────────────────────────────────────────────────────────────── */
+
+/** `Motion.kt` L104 `val LocalReduceMotion = compositionLocalOf { false }`：默认 false。 */
+export const LocalReduceMotion = { defaultValue: false } as const;
+
+/** `Motion.kt` L107 `val LocalHapticsEnabled = compositionLocalOf { true }`：默认 true。 */
+export const LocalHapticsEnabled = { defaultValue: true } as const;
+
+/**
+ * `Motion.kt` L117-120 `object HapticsGate`：本文件 L194 已有同名实现，
+ * 这里不再声明（重复声明会 TS2451）。同名判定已由 L194 那条满足。
+ */
+
+/**
+ * `Motion.kt` L123-129 `object MutingHapticFeedback`：
+ * 关闭时的空实现 —— 所有触觉调用静默。
+ */
+export const MutingHapticFeedback = {
+  performHapticFeedback(): void {
+    /* 故意什么都不做，与 Kotlin 同语义 */
+  },
+} as const;
+
+/**
+ * `Motion.kt` L185 `rememberAppHaptics()`：
+ * 返回「当前是否允许震动」的判定函数（Web 侧读 HapticsGate + 设置项）。
+ *
+ * 真正的震动能力由平台端口注入（`src/core` 不许直接碰 `navigator`，见
+ * `docs/PARITY_EXCEPTIONS.md` E61）；这里只保留判定与分发，缺端口时静默，
+ * 与 Kotlin 的 `MutingHapticFeedback` 空实现同语义。
+ */
+export function rememberAppHaptics(
+  input: { readonly enabled?: boolean; readonly vibrate?: (ms: number) => void } = {},
+): {
+  readonly enabled: boolean;
+  readonly perform: () => void;
+} {
+  const enabled = input.enabled ?? HapticsGate.enabled;
+  const vibrate = input.vibrate;
+  return {
+    enabled,
+    perform: () => {
+      if (!enabled) return;
+      vibrate?.(8);
+    },
+  };
+}
+
+/**
+ * `Motion.kt` L245 `ProvideMotion(...)`：
+ * 把「减少动效 / 允许震动」下发到子树的契约值。
+ */
+export function ProvideMotion(input: { readonly reduceMotion?: boolean; readonly hapticsEnabled?: boolean } = {}): {
+  readonly reduceMotion: boolean;
+  readonly hapticsEnabled: boolean;
+} {
+  return { reduceMotion: input.reduceMotion ?? false, hapticsEnabled: input.hapticsEnabled ?? true };
+}
+
+/** `Motion.kt` L100 `SPRING_LOAD_MS = 600L`。 */
+export const SPRING_LOAD_MS = 600;

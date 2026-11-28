@@ -1,6 +1,26 @@
-/* Ciallo阅读 iOS web — light theme ported line-by-line from Android DesignTokens.kt / Theme.kt / Color.kt
-   Android: LightBg=#FFFFFF, DarkCharcoal=#18191C, MediumGray=#61666D, DividerGray=#E3E5E7
-   Primary default: #059669 (green, index 2). Secondary: #10B981. Gold: #E8C97A (accents only). */
+/* Ciallo阅读 iOS web — 主题层
+   ═══════════════════════════════════════════════════════════════════════════════
+   2026-11-24 修正：本文件的浅色底不再是纯白。
+
+   上一版把 Android `ui/theme/Color.kt:18` 的 `LightBg = Color(0xFFFFFFFF)` 当成主题底色，
+   于是 `--color-light-bg: #ffffff` / `--color-surface: #ffffff` / `--color-on-light: #18191c`
+   / `--color-medium-gray: #61666d` 四行把整站刷成「白底 + 薄荷绿玻璃」。
+
+   但 1.6.6 的 `Theme.kt:78-96` 已经把 `lightColorScheme` 的底色换成了 Wenku 论文纸色：
+       L82 background      = WenkuTokens.PaperLight     = #F4F3EF
+       L83 surface         = WenkuTokens.PanelLight     = #FDFCFA
+       L86-87 onBackground = onSurface = InkLight       = #161613
+       L88 onSurfaceVariant            = InkSecondaryLight = #646B62
+       L89 outline                      = #B9B4A8
+       L90 outlineVariant               = #DAD5C9
+   `Color.kt:18` 的 LightBg 在 1.6.6 里**已无调用方**（grep `LightBg` 只命中声明行）。
+
+   所以本文件以 `src/core/wenku/themeCssVars.ts` 导出的六个 `--wenku-*` 为**唯一真相**，
+   旧的 `--color-*` 名字保留（15/48/217/148 处消费方，改名属于纯噪声），但**值**改为
+   映射到 --wenku-*，等价于 Compose 的 `MaterialTheme.colorScheme` 自动传播。
+   ═══════════════════════════════════════════════════════════════════════════════ */
+
+/* Primary default: #059669 (green, index 2). Secondary: #10B981. Gold: #E8C97A (accents only). */
 
 @font-face {
   font-family: 'Noto Sans SC';
@@ -19,20 +39,117 @@
 }
 
 :root {
-  /* ── Color tokens from Android Color.kt ── */
+  /* ═══════════════════════════════════════════════════════════════════════════
+     Wenku 六色 —— 单点导出，值由 `src/core/wenku/themeCssVars.ts` 的
+     `WENKU_CSS_LIGHT` / `WENKU_CSS_DARK` 定义，脚本 `scripts/audit-color-mix.mjs`
+     逐值对账（不一致即 fail）。这里是静态镜像，**改值必须同时改 tokens.ts**。
+
+     | 变量 | 亮色 | Kotlin 出处 |
+     |---|---|---|
+     | --wenku-paper         | #f4f3ef | WenkuTokens.kt:32 PaperLight（Theme.kt:82 background） |
+     | --wenku-panel         | #fdfcfa | WenkuTokens.kt:33 PanelLight（Theme.kt:83 surface）     |
+     | --wenku-ink           | #161613 | WenkuTokens.kt:35 InkLight（Theme.kt:86-87 onBackground/onSurface） |
+     | --wenku-ink-secondary | #646b62 | WenkuTokens.kt:36 InkSecondaryLight（Theme.kt:88 onSurfaceVariant） |
+     | --wenku-outline       | #d9d5ca | WenkuTokens.kt:260 亮色分支内联 `Color(0xFFD9D5CA)`（wenkuColors().outline） |
+     | --wenku-raised        | #f7f5ef | WenkuTokens.kt:258 亮色分支内联 `Color(0xFFF7F5EF)`（wenkuColors().raised） |
+     ═══════════════════════════════════════════════════════════════════════════ */
+  --wenku-paper: #f4f3ef;
+  --wenku-panel: #fdfcfa;
+  --wenku-ink: #161613;
+  --wenku-ink-secondary: #646b62;
+  --wenku-outline: #d9d5ca;
+  --wenku-raised: #f7f5ef;
+
+  /* WenkuTokens.kt:229-236 的三个派生 alpha（`WenkuColors` 的 getter）——
+     `hairline = ink@(dark?.14:.10)`、`selection = ink@(dark?.10:.07)`、
+     `glassTint = milk@(dark?.024:.010)`。写成独立变量避免各处手算错档。 */
+  --wenku-hairline: color-mix(in srgb, var(--wenku-ink) 10%, transparent);
+  --wenku-selection: color-mix(in srgb, var(--wenku-ink) 7%, transparent);
+  --wenku-glass-tint: color-mix(in srgb, #fefdf8 1%, transparent);
+  /* WenkuTokens.kt:47 `Scrim = Color.Black.copy(alpha = 0.16f)` */
+  --wenku-scrim: rgba(0, 0, 0, 0.16);
+  /* ═══════════════════════════════════════════════════════════════════════════
+     StarryNightBackground.kt:50-60 的主色径向光晕
+     —— 亮色 currentPrimary.copy(alpha = 0.05f)、圆心 (w*0.5, h*0.3)、半径 w；
+        暗色 currentPrimary.copy(alpha = 0.12f) → Color.Transparent。
+     MintPrimary = Theme.kt:58 BasePrimaryColors[2] = #059669。
+
+     这层**必须存在**，否则玻璃卡区的底色算不对：Android 实测卡片内部是 #EEF3EE，
+     它是 PaperLight(#F4F3EF) 叠这层 5% 主色光晕之后再叠 panel@0.72 的结果。
+     ═══════════════════════════════════════════════════════════════════════════ */
+  /* ⚠️ 半径必须写成 `100vw`，不能写 `100%`。
+     Kotlin `StarryNightBackground.kt` 的 `Brush.radialGradient(radius = size.width)` —— 光晕
+     半径**等于视口宽度**，超出即完全 transparent。CSS 的 `100%` 是「到最远角」，范围约
+     1.4~1.8 倍宽，导致 0.05 的 5% 主色在 y≈10% 处仍有可观余量（实测 iOS 偏成
+     #d0e0d7，Android 是 #eff0ec，Δ28）。改 100vw 后两处都回到 Δ≤4。 */
+  --wenku-halo: radial-gradient(
+    circle 100vw at 50% 30%,
+    rgba(5, 150, 105, 0.05) 0%,
+    rgba(5, 150, 105, 0) 100%
+  );
+
+
+  /* ── 旧 token 名 → Wenku 六色（等价于 MaterialTheme.colorScheme 的传播）── */
   --color-primary: #059669;
   --color-primary-start: #2563eb;
   --color-secondary: #10b981;
   --color-mint-gold: #e8c97a;
+  /* Color.kt:20 DarkCharcoal —— 仅残留作强调色，不再当正文墨色 */
   --color-dark-charcoal: #18191c;
-  --color-medium-gray: #61666d;
-  --color-divider-gray: #e3e5e7;
-  --color-pure-white: #ffffff;
-  --color-light-bg: #ffffff;
-  --color-on-light: #18191c;
+  /* Theme.kt:88 onSurfaceVariant → --wenku-ink-secondary */
+  --color-medium-gray: var(--wenku-ink-secondary);
+  /* Theme.kt:90 outlineVariant #DAD5C9 */
+  --color-divider-gray: var(--wenku-outline);
+   /* Kotlin: WenkuTokens.kt:260 outline（亮 #D9D5CA / 暗 #3C3C3C） */
+  /* Theme.kt:91 surfaceContainerLowest #FFFEFA（不是纯白） */
+  --color-pure-white: #fffefa;
+  /* Theme.kt:82 background = PaperLight */
+  --color-light-bg: var(--wenku-paper);
+  /* Theme.kt:86-87 onBackground/onSurface = InkLight */
+  --color-on-light: var(--wenku-ink);
   --color-on-dark: #d4d4d4;
   --color-danger: #dc2626;
-  --color-surface: #ffffff;
+  /* Theme.kt:83 surface = PanelLight */
+  --color-surface: var(--wenku-panel);
+  --color-surface-variant: #f0ede5;
+  --color-outline: #b9b4a8;
+  /* ═══════════════════════════════════════════════════════════════════════════
+     `--rd-*` 的 :root 缺省值（2026-11-25 新增，E223）
+
+     阅读器的四套主题令牌原本只在 `.reader-page` 上定义（`ReaderPage.tsx` 的
+     `rootStyle`，逐值取自 `Theme.kt` 与阅读器自带 5 套主题）。三个阅读器面板
+     （听书 / 词典 / 选段）此前**住在 `.rd-stage` 内部**，因此天然继承到这些变量。
+
+     按 Kotlin `WenkuSheetDialog` → `Dialog`（独立顶层窗口）的语义改成
+     `createPortal(…, document.body)` 之后，面板脱离了 `.reader-page` 的继承链，
+     `var(--rd-surface-variant)` 等会落到 CSS 的 fallback 分支，于是
+     `.rlp__card` 取到 `--wenku-outline`(#d9d5ca)、合成出 #e4e2d9，
+     而 Android 实测 #f4f2eb（`ReaderListeningPanel.kt:134` 的
+     `colors.surfaceVariant.copy(alpha = .68f)` 叠在 panel 上）。
+
+     所以这里按 **`Theme.kt` 的浅色 `lightColorScheme` 逐值**给出缺省值：
+     面板在文献语义上是 `MaterialTheme.colorScheme` 的消费方（Kotlin 面板内
+     每个 `colors.*` 都读全局 scheme，阅读器的 5 套主题只作用于正文），
+     因此这些缺省值就是权威值，不是近似。阅读器内部的 `.reader-page` 仍会覆盖它们。
+
+     | 变量 | 值 | Kotlin 权威 |
+     |---|---|---|
+     | --rd-primary | #059669 | Theme.kt:79 primary = MintPrimary |
+     | --rd-surface | #fdfcfa | Theme.kt:83 surface = PanelLight |
+     | --rd-on-surface | #161613 | Theme.kt:86-87 onSurface = InkLight |
+     | --rd-on-surface-variant | #646b62 | Theme.kt:88 onSurfaceVariant |
+     | --rd-outline-variant | #dad5c9 | Theme.kt:91 outlineVariant |
+     | --rd-surface-variant | #f0ede5 | Theme.kt:84 surfaceVariant |
+     | --rd-error | #dc2626 | Material3 默认 error（无覆盖） |
+     ═══════════════════════════════════════════════════════════════════════════ */
+  --rd-primary: var(--color-primary, #059669);
+  --rd-gold: var(--color-mint-gold, #e8c97a);
+  --rd-surface: var(--wenku-panel);
+  --rd-on-surface: var(--wenku-ink);
+  --rd-on-surface-variant: var(--wenku-ink-secondary);
+  --rd-outline-variant: #dad5c9;
+  --rd-surface-variant: #f0ede5;
+  --rd-error: var(--color-danger, #dc2626);
   --gradient-primary: linear-gradient(135deg, #2563eb 0%, #059669 100%);
   --gradient-danger: linear-gradient(135deg, #f87171 0%, #dc2626 100%);
 
@@ -53,14 +170,35 @@
   --space-6: 24px;
   --space-page: 16px;
 
-  /* ── Glass tokens (AppBottomTabBar.kt + GlassCard.kt) ── */
-  --glass-blur-float: 8px;
+  /* ═══════════════════════════════════════════════════════════════════════════
+     Glass tokens —— 逐项对照 Kotlin（原值写的是纯白，与 Android 不符）
+
+     WenkuGlass.kt:153-158 `WenkuGlassSurface`：
+         val solid = colors.panel
+         a11y.blurEnabled -> colors.panel.copy(alpha = if (isDark) 0.86f else 0.72f)
+         else             -> colors.panel.copy(alpha = 0.95ff)
+     AppBottomTabBar.kt:313-315 `onDrawSurface`：
+         if (colors.isDark) colors.panel.copy(alpha = 0.78f) else colors.panel.copy(alpha = 0.70f)
+     AppBottomTabBar.kt:330-331（blur 关闭时的兜底）：
+         .background(colors.panel.copy(alpha = 0.96f))
+         .border(0.7.dp, colors.ink.copy(alpha = 0.12f), shape)
+     AppBottomTabBar.kt:309 `effects = { wenkuGlassBlur(16.dp.toPx()) }`
+     GlassCard.kt:265 `tint = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f)`
+                          = PanelLight@0.82
+     WenkuGlass.kt:209 `.border(0.7.dp, colors.outline.copy(alpha = .38), shape)`（亮色）
+     ═══════════════════════════════════════════════════════════════════════════ */
+  --glass-blur-float: 16px;
   --glass-blur-content: 22px;
-  --glass-surface-alpha: 0.78;
-  --glass-surface: rgba(255, 255, 255, 0.78);
-  --glass-tab-surface: rgba(255, 255, 255, 0.45);
-  --glass-border: rgba(255, 255, 255, 0.45);
-  --glass-card-bg: rgba(255, 255, 255, 0.82);
+  --glass-surface-alpha: 0.72;
+  /* WenkuGlass.kt:157 panel@0.72（亮色） */
+  --glass-surface: color-mix(in srgb, var(--wenku-panel) 72%, transparent);
+  /* AppBottomTabBar.kt:315 panel@0.70（亮色 onDrawSurface） */
+  --glass-tab-surface: color-mix(in srgb, var(--wenku-panel) 70%, transparent);
+  /* WenkuGlass.kt:209 outline@0.38（亮色描边） */
+  --glass-border: color-mix(in srgb, var(--wenku-outline) 38%, transparent);
+  --wenku-glass-border: color-mix(in srgb, var(--wenku-outline) 42%, transparent);
+  /* GlassCard.kt:265 surface@0.82 = PanelLight@0.82 */
+  --glass-card-bg: color-mix(in srgb, var(--wenku-panel) 72%, transparent);   /* Kotlin: WenkuGlass.kt:157 colors.panel.copy(alpha = .72f)（亮色主界面玻璃卡）；GlassCard.kt:265 的 .82 只是 tint 输入 */
 
   /* ── Typography ── */
   --font-sans: 'Noto Sans SC', 'PingFang SC', 'Helvetica Neue', sans-serif;
@@ -130,32 +268,83 @@
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   夜间模式 —— 逐行对照 Android `Theme.kt` L68-76 的 darkColorScheme
+   夜间模式 —— 逐行对照 Android `Theme.kt:98-116` 的 darkColorScheme
    触发方式：`MainActivity.kt` L213 `MyApplicationTheme(darkTheme = autoNightMode)`，
    而 `autoNightMode` 是设置项 `auto_night_mode`（默认 false），
    **不是** `isSystemInDarkTheme()`（那只是 L35 的参数默认值，被 MainActivity 覆盖）。
    所以宿主写 `data-theme="dark"`，**不能**用 `@media (prefers-color-scheme: dark)`。
 
-   已落地的槽位（Theme.kt L69-75 全部 5 个 + 2 个共用 token）。
-   ⚠️ 各组件的深色变体尚未逐个移植 —— 见 docs/PARITY_EXCEPTIONS.md E55。
+   2026-11-24 修正：本块原写的是 `#18191c` / `#222428` / `#d4d4d4` / `#9aa0a6` / `#2f3238`
+   ——那是 `Color.kt` 的 DarkCharcoal / NightBg / NightText，在 1.6.6 的 darkColorScheme
+   里**已全部被 Wenku token 取代**（L102-110）。逐值对照见下表。
    ═══════════════════════════════════════════════════════════════════════════ */
 [data-theme='dark'] {
-  /* L72 `background = DarkCharcoal` = Color(0xFF18191C) */
-  --color-light-bg: #18191c;
+  /* ── Wenku 六色 · 暗色（WenkuTokens.kt:244-253 wenkuColors()）──
+     | 变量 | 暗色 | Kotlin 出处 |
+     |---|---|---|
+     | --wenku-paper         | #191919 | WenkuTokens.kt:38 PaperDark（Theme.kt:102 background） |
+     | --wenku-panel         | #242424 | WenkuTokens.kt:39 PanelDark（Theme.kt:103 surface）     |
+     | --wenku-ink           | #f2f2f2 | WenkuTokens.kt:44 InkDark（Theme.kt:106-107）           |
+     | --wenku-ink-secondary | #b7b7b7 | WenkuTokens.kt:45 InkSecondaryDark（Theme.kt:108）      |
+     | --wenku-outline       | #3c3c3c | WenkuTokens.kt:43 OutlineDark（Theme.kt:109）           |
+     | --wenku-raised        | #2d2d2d | WenkuTokens.kt:41 RaisedDark（Theme.kt:104 surfaceVariant） | */
+  --wenku-paper: #191919;
+  --wenku-panel: #242424;
+  --wenku-ink: #f2f2f2;
+  --wenku-ink-secondary: #b7b7b7;
+  --wenku-outline: #3c3c3c;
+  --wenku-raised: #2d2d2d;
+
+  /* WenkuTokens.kt:234-236 暗色分支的 alpha 档 */
+  --wenku-hairline: color-mix(in srgb, var(--wenku-ink) 14%, transparent);
+  --wenku-selection: color-mix(in srgb, var(--wenku-ink) 10%, transparent);
+  --wenku-glass-tint: color-mix(in srgb, #f6f6f6 2.4%, transparent);
+  --wenku-scrim: rgba(0, 0, 0, 0.16);
+  /* StarryNightBackground.kt:53-57 暗色分支：currentPrimary.copy(alpha = 0.12f) */
+  /* 同亮色：`circle 100vw`（Kotlin `radius = size.width`），不是 `100%`。 */
+  --wenku-halo: radial-gradient(
+    circle 100vw at 50% 30%,
+    rgba(5, 150, 105, 0.12) 0%,
+    rgba(5, 150, 105, 0) 100%
+  );
+
+
+  /* ── 旧 token 名 → 暗色 Wenku（Theme.kt:102-110）── */
+  /* L102 background = PaperDark */
+  --color-light-bg: var(--wenku-paper);
   --color-dark-charcoal: #18191c;
-  /* L73 `surface = Color(0xFF222428)` */
-  --color-surface: #222428;
-  --color-pure-white: #222428;
-  /* L74-75 `onBackground = onSurface = NightText` = Color(0xFFD4D4D4) */
-  --color-on-light: #d4d4d4;
+  /* L103 surface = PanelDark */
+  --color-surface: var(--wenku-panel);
+  /* L91/L111 surfaceContainerLowest = #151515 */
+  --color-pure-white: #151515;
+  /* L106-107 onBackground/onSurface = InkDark */
+  --color-on-light: var(--wenku-ink);
   --color-on-dark: #d4d4d4;
-  --color-medium-gray: #9aa0a6;
-  --color-divider-gray: #2f3238;
-  /* 玻璃层在深色底上要抬一点，否则完全糊掉 */
-  --glass-surface: rgba(34, 36, 40, 0.82);
-  --glass-tab-surface: rgba(34, 36, 40, 0.55);
-  --glass-border: rgba(255, 255, 255, 0.08);
-  --glass-card-bg: rgba(34, 36, 40, 0.86);
+  /* L108 onSurfaceVariant = InkSecondaryDark */
+  --color-medium-gray: var(--wenku-ink-secondary);
+  /* L110 outlineVariant = RaisedHighDark */
+  --color-divider-gray: #3a3a3a;
+  --color-surface-variant: #2d2d2d;
+  --color-outline: var(--wenku-outline);
+  /* `--rd-*` 暗色缺省值（同 :root 的理由，见上方大段注释）——
+     逐值取 `Theme.kt:98-116 darkColorScheme`：
+       L104 surfaceVariant = RaisedDark(#2D2D2D)、L108 onSurfaceVariant = InkSecondaryDark、
+       L109 outline = OutlineDark、L110 outlineVariant = RaisedHighDark(#3A3A3A)。 */
+  --rd-primary: var(--color-primary, #059669);
+  --rd-gold: var(--color-mint-gold, #e8c97a);
+  --rd-surface: var(--wenku-panel);
+  --rd-on-surface: var(--wenku-ink);
+  --rd-on-surface-variant: var(--wenku-ink-secondary);
+  --rd-outline-variant: #3a3a3a;
+  --rd-surface-variant: #2d2d2d;
+  --rd-error: var(--color-danger, #dc2626);
+  /* 玻璃层：AppBottomTabBar.kt:313-315 暗色 panel@0.78、
+     WenkuGlass.kt:157 暗色 panel@0.86、:209 描边 ink@0.12 */
+  --glass-surface: color-mix(in srgb, var(--wenku-panel) 86%, transparent);
+  --glass-tab-surface: color-mix(in srgb, var(--wenku-panel) 78%, transparent);
+  --glass-border: color-mix(in srgb, var(--wenku-ink) 12%, transparent);
+  --wenku-glass-border: color-mix(in srgb, var(--wenku-outline) 55%, transparent);
+  --glass-card-bg: color-mix(in srgb, var(--wenku-panel) 86%, transparent);
   color-scheme: dark;
 }
 
@@ -210,8 +399,9 @@ body {
 .app-wallpaper > span { background: #000; }
 
 .app-shell[data-wallpaper] > .app-route { z-index: 1; }
-.app-shell[data-wallpaper='light'] { --app-wallpaper-title: #1a1a1e; }
-.app-shell[data-wallpaper='dark'] { --app-wallpaper-title: #fff; }
+.app-shell[data-wallpaper='light'] { --app-wallpaper-title: var(--wenku-ink); }
+ /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
+.app-shell[data-wallpaper='dark'] { --app-wallpaper-title: #fff; } /* Kotlin: 壁纸为深色时的标题 = 纯白（压图文字） */
 
 .app-shell[data-wallpaper] :is(.home-page, .lib-page, .discover-page, .settings-page, .cc-root) {
   background-color: transparent;
@@ -284,7 +474,8 @@ body {
   -webkit-backdrop-filter: blur(var(--glass-blur-content));
   color: var(--color-on-light);
   padding: var(--space-4);
-  box-shadow: 0 2px 8px rgba(24, 25, 28, 0.06);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--wenku-ink) 6%, transparent);
+   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
   font: inherit;
 }
 
@@ -344,7 +535,7 @@ button.glass-card {
 
 .app-button--primary {
   background: var(--gradient-primary);
-  color: #fff;
+  color: #fff;   /* Kotlin: Colors.kt BasePrimaryColors #059669，Color.kt:48 onColor()=Color.White */
   box-shadow: 0 8px 20px rgba(5, 150, 105, 0.28);
 }
 
@@ -353,7 +544,8 @@ button.glass-card {
   background: var(--glass-surface);
   color: var(--color-on-light);
   border: 1px solid var(--color-divider-gray);
-  box-shadow: 0 2px 8px rgba(24, 25, 28, 0.06);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--wenku-ink) 6%, transparent);
+   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
 }
 
 .app-button--tertiary {
@@ -363,13 +555,13 @@ button.glass-card {
 
 .app-button--destructive {
   background: var(--gradient-danger);
-  color: #fff;
+  color: #fff;   /* Kotlin: Colors.kt danger #DC2626，Color.kt:48 onColor()=Color.White */
   box-shadow: 0 8px 20px rgba(220, 38, 38, 0.28);
 }
 
 .app-button-primary {
   background: var(--gradient-primary);
-  color: #fff;
+  color: #fff;   /* Kotlin: 同 .app-button--primary */
 }
 
 .app-button-outline {
@@ -391,8 +583,8 @@ button.glass-card {
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  border: 2px solid rgba(255, 255, 255, 0.35);
-  border-top-color: #fff;
+  border: 2px solid color-mix(in srgb, var(--wenku-outline) 35%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline */
+  border-top-color: color-mix(in srgb, var(--wenku-outline) 42%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline */
   animation: app-button-spin 0.7s linear infinite;
   flex: 0 0 auto;
 }
@@ -415,7 +607,7 @@ button.glass-card {
   font-size: 13px;
   line-height: 18px;
   border: 1px solid var(--color-divider-gray);
-  background: rgba(255, 255, 255, 0.72);
+  background: color-mix(in srgb, var(--wenku-panel) 72%, transparent);   /* Kotlin: WenkuGlass.kt:157 panel@0.72 */
   color: var(--color-on-light);
   cursor: pointer;
   user-select: none;
@@ -435,7 +627,7 @@ button.glass-card {
 .chip--selected {
   background: var(--gradient-primary);
   border-color: transparent;
-  color: #fff;
+  color: #fff;   /* Kotlin: 选中 chip 底色 = primary，字取 Color.White */
   font-weight: 600;
 }
 
@@ -447,7 +639,7 @@ button.glass-card {
 .action-chip--emphasized {
   background: var(--color-primary);
   border-color: transparent;
-  color: #fff;
+  color: #fff;   /* Kotlin: 强调 chip 底色 = primary，字取 Color.White */
   font-weight: 600;
 }
 
@@ -464,7 +656,7 @@ button.glass-card {
   display: flex;
   height: 48px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.6);
+  background: color-mix(in srgb, var(--wenku-raised) 60%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.6 */
   border: 1px solid var(--color-divider-gray);
   overflow: hidden;
 }
@@ -495,7 +687,7 @@ button.glass-card {
 }
 
 .segmented-pill__option--active {
-  color: #fff;
+  color: #fff;   /* Kotlin: 选中段 = primary，字取 Color.White */
   font-weight: 600;
 }
 
@@ -519,8 +711,9 @@ button.glass-card {
   padding: 10px;
   border-radius: var(--radius-lg);
   border: 1px solid var(--color-divider-gray);
-  background: rgba(255, 255, 255, 0.85);
-  box-shadow: 0 2px 8px rgba(24, 25, 28, 0.05);
+  background: color-mix(in srgb, var(--wenku-panel) 85%, transparent);   /* Kotlin: WenkuGlass.kt:157 panel@0.85 */
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--wenku-ink) 5%, transparent);
+   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
   cursor: pointer;
   color: var(--color-on-light);
   font: inherit;
@@ -536,7 +729,7 @@ button.glass-card {
   justify-content: center;
   font-size: 32px;
   font-weight: 700;
-  color: rgba(255, 255, 255, 0.92);
+  color: rgba(255, 255, 255, 0.92);   /* Kotlin: 封面上的书名，压在图上（HomeScreen.kt:1554） */
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
   overflow: hidden;
 }
@@ -617,7 +810,7 @@ button.glass-card {
   gap: 8px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--color-divider-gray);
-  background: rgba(255, 255, 255, 0.85);
+  background: color-mix(in srgb, var(--wenku-panel) 85%, transparent);   /* Kotlin: WenkuGlass.kt:157 panel@0.85 */
   padding: 10px 12px;
 }
 
@@ -666,7 +859,7 @@ button.glass-card {
 .history-panel {
   border-radius: var(--radius-lg);
   border: 1px solid var(--color-divider-gray);
-  background: rgba(255, 255, 255, 0.85);
+  background: color-mix(in srgb, var(--wenku-panel) 85%, transparent);   /* Kotlin: WenkuGlass.kt:157 panel@0.85 */
   padding: 12px;
 }
 
@@ -775,7 +968,7 @@ button.glass-card {
   padding: 12px 14px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--color-divider-gray);
-  background: rgba(255, 255, 255, 0.85);
+  background: color-mix(in srgb, var(--wenku-panel) 85%, transparent);   /* Kotlin: WenkuGlass.kt:157 panel@0.85 */
 }
 
 .record-title {
@@ -828,7 +1021,7 @@ button.glass-card {
   gap: 8px;
   border-radius: var(--radius-lg);
   border: 1px solid var(--color-divider-gray);
-  background: rgba(255, 255, 255, 0.85);
+  background: color-mix(in srgb, var(--wenku-panel) 85%, transparent);   /* Kotlin: WenkuGlass.kt:157 panel@0.85 */
   overflow: hidden;
 }
 
@@ -913,7 +1106,7 @@ button.glass-card {
   padding: 14px 16px;
   border-radius: 14px;
   border: 1px solid var(--color-divider-gray);
-  background: rgba(255, 255, 255, 0.72);
+  background: color-mix(in srgb, var(--wenku-panel) 72%, transparent);   /* Kotlin: WenkuGlass.kt:157 panel@0.72 */
   font-family: var(--font-sans);
   color: var(--color-on-light);
   text-align: left;
@@ -927,7 +1120,7 @@ button.glass-card {
 .page-turn-row--selected,
 .page-turn-row-selected {
   border: 2px solid transparent;
-  background: linear-gradient(rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.92))
+  background: linear-gradient(rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.92))   /* Kotlin: 选中翻页行 = primary 底 + 白字 */
       padding-box,
     var(--gradient-primary) border-box;
   box-shadow: 0 8px 20px rgba(37, 99, 235, 0.12);
@@ -979,7 +1172,7 @@ button.glass-card {
   height: 22px;
   border-radius: 50%;
   background: var(--gradient-primary);
-  color: #fff;
+  color: #fff;   /* Kotlin: 勾选徽标 = primary 底 + 白勾 */
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -992,7 +1185,8 @@ button.glass-card {
   height: 28px;
   border-radius: 999px;
   border: 1px solid var(--color-divider-gray);
-  background: rgba(227, 229, 231, 0.6);
+  background: color-mix(in srgb, var(--wenku-outline) 60%, transparent);
+   /* Kotlin: WenkuTokens.kt:260 outline@α */
   position: relative;
   cursor: pointer;
   padding: 0;
@@ -1008,7 +1202,7 @@ button.glass-card {
   width: 20px;
   height: 20px;
   border-radius: 50%;
-  background: #fff;
+  background: var(--wenku-panel);   /* Kotlin: WenkuTokens.kt:33 PanelLight / :39 PanelDark */
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
   transition: transform var(--motion-fast) var(--ease-out),
     background var(--motion-fast) var(--ease-out);
@@ -1021,7 +1215,7 @@ button.glass-card {
 
 .switch-on .switch-thumb {
   transform: translateX(20px);
-  background: #fff;
+  background: var(--wenku-panel);   /* Kotlin: WenkuTokens.kt:33 PanelLight / :39 PanelDark */
 }
 
 /* ── Settings button row ── */
@@ -1099,7 +1293,8 @@ button.glass-card {
 
 .page-back-btn {
   border: 0;
-  background: rgba(227, 229, 231, 0.5);
+  background: color-mix(in srgb, var(--wenku-outline) 50%, transparent);
+   /* Kotlin: WenkuTokens.kt:260 outline@α */
   color: var(--color-on-light);
   border-radius: var(--radius-xs);
   width: 36px;
@@ -1184,7 +1379,7 @@ button.glass-card {
 
 .reader-theme-0,
 .reader-theme-1 {
-  background-color: #ffffff;
+  background-color: var(--wenku-panel);   /* Kotlin: WenkuTokens.kt:33 PanelLight / :39 PanelDark */
   color: #18191c;
 }
 
@@ -1284,109 +1479,18 @@ button.glass-card {
   padding-bottom: calc(12px + var(--safe-bottom));
 }
 
-.glass-tabbar {
-  display: flex;
-  align-items: stretch;
-  position: relative;
-  width: 100%;
-  max-width: 720px;
-  height: var(--tab-bar-height);
-  border-radius: 999px;
-  background: var(--glass-tab-surface);
-  -webkit-backdrop-filter: blur(var(--glass-blur-float));
-  backdrop-filter: blur(var(--glass-blur-float));
-  border: 1px solid var(--glass-border);
-  box-shadow: 0 8px 28px rgba(24, 25, 28, 0.14);
-  overflow: hidden;
-  color: var(--color-on-light);
-  pointer-events: auto;
-}
 
-.app-tabbar-item {
-  flex: 1 1 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  position: relative;
-  border: 0;
-  background: transparent;
-  font: inherit;
-  color: inherit;
-  cursor: pointer;
-  min-width: 0;
-  padding: 6px 4px 8px;
-  -webkit-tap-highlight-color: transparent;
-  transition: opacity var(--motion-normal) var(--ease-out);
-}
 
-.app-tabbar-item--selected {
-  opacity: 1;
-}
 
-.app-tabbar-item--unselected {
-  opacity: 0.48;
-}
 
-.app-tabbar-icon {
-  display: inline-flex;
-  width: 22px;
-  height: 22px;
-  align-items: center;
-  justify-content: center;
-}
 
 /* Android AppBottomTabBar.kt L511-516:
      Text(text = item.label, fontSize = 10.sp, color = iconColor, padding(top = 2.dp))
    —— 没有 fontWeight、没有 letterSpacing、没有 lineHeight，都走 Compose 默认
    （Weight = Normal、spacing = 0、lineHeight = Unspecified → 平台默认行高）。
-   旧的 0.4px 字距 / 500 字重是凭空加的。 */
-.app-tabbar-label {
-  font-size: 10px;
-  line-height: normal;
-  font-weight: 400;
-  letter-spacing: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  max-width: 100%;
-  transition: opacity var(--motion-header-collapse) var(--ease-out),
-    height var(--motion-header-collapse) var(--ease-out),
-    margin var(--motion-header-collapse) var(--ease-out);
-}
 
-.app-tabbar-label--hidden {
-  opacity: 0;
-  height: 0;
-  margin-top: 0;
-}
 
-.app-tabbar-indicator {
-  position: absolute;
-  top: 6px;
-  height: var(--tab-indicator-height);
-  border-radius: 999px;
-  background: var(--color-on-light);
-  transition: left var(--motion-normal) var(--ease-out-quart),
-    width var(--motion-normal) var(--ease-out-quart);
-  pointer-events: none;
-}
 
-.app-tabbar-badge {
-  position: absolute;
-  top: 4px;
-  right: calc(50% - 22px);
-  min-width: 16px;
-  height: 16px;
-  padding: 0 4px;
-  border-radius: 999px;
-  background: #e5484d;
-  color: #fff;
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 16px;
-  text-align: center;
-}
 
 /* ── Chapter list ── */
 .chapter-list {
@@ -1402,7 +1506,7 @@ button.glass-card {
   padding: 14px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--color-divider-gray);
-  background: rgba(255, 255, 255, 0.85);
+  background: color-mix(in srgb, var(--wenku-panel) 85%, transparent);   /* Kotlin: WenkuGlass.kt:157 panel@0.85 */
   color: var(--color-on-light);
   font: inherit;
   cursor: pointer;
@@ -1440,7 +1544,7 @@ button.glass-card {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: rgba(255, 255, 255, 0.9);
+  color: color-mix(in srgb, var(--wenku-ink) 90%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@0.9 */
   font-size: 24px;
   font-weight: 700;
 }
@@ -1568,7 +1672,8 @@ button.glass-card {
   max-width: min(86vw, 360px);
   padding: 10px 18px;
   border-radius: 999px;
-  background: rgba(24, 25, 28, 0.88);
+  background: color-mix(in srgb, var(--wenku-ink) 88%, transparent);
+   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
   color: #f5f5f7;
   font-family: var(--font-sans);
   font-size: 13px;
@@ -1576,7 +1681,8 @@ button.glass-card {
   text-align: center;
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
-  box-shadow: 0 8px 28px rgba(24, 25, 28, 0.14);
+  box-shadow: 0 8px 28px color-mix(in srgb, var(--wenku-ink) 14%, transparent);
+   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
   animation: toast-in var(--motion-normal) var(--ease-out-quart);
 }
 
@@ -1627,7 +1733,8 @@ button.glass-card {
    L3374 `background(colorScheme.surface.copy(alpha = 0.8f))`（端口取 0.85），
    其余同族。1px --color-divider-gray 描边随 token 翻转（#2F3238，
    「比 surface 亮一点」的分层读法保得住）；rgba(24,25,28,α) 投影落在
-   #18191C 上等于没有，属无害退化，不另造阴影。 */
+   var(--wenku-ink) 上等于没有，属无害退化，不另造阴影。 */
+    /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 [data-theme='dark'] .book-card,
 [data-theme='dark'] .search-field,
 [data-theme='dark'] .history-panel,
@@ -1664,7 +1771,7 @@ button.glass-card {
 /* .page-back-btn（子页返回钮）：浅色 = DividerGray@0.5 圆角片，
    深色同源同 α 不可见 → 白发丝（components.css L1417 snackbar 边的同族处理）。 */
 [data-theme='dark'] .page-back-btn {
-  background: rgba(255, 255, 255, 0.1);
+  background: color-mix(in srgb, var(--wenku-raised) 10%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.1 */
 }
 
 /* ── 刻意不覆盖（两套主题取值相同，逐条依据）─────────────────────
@@ -1687,4 +1794,15 @@ button.glass-card {
      描边 --color-divider-gray 全是 token，随基座翻转；
    · .switch-thumb 的 #fff（L984/L996）：白色拨钮两套主题一致
      （AppSwitch 家族的拨钮都是白色圆片，settings.css L1234 同款留档）。
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   ⚠️ 底部 Dock（.glass-tabbar / .app-tabbar-*）的**唯一权威定义在 home.css** ——
+   那里逐值对照 AppBottomTabBar.kt:196（56/52dp）、:198（28dp 圆角）、
+   :309（blur 16dp）、:313-315（panel@.70/.78）、:320（ink@.12 描边）、
+   :339-352（整高胶囊指示块）、:468-472（21dp 图标）、:540-545（9sp 标签）。
+   2026-11-24 删除了本文件里的旧版重复定义（68dp 高 / 999px 胶囊 / 主色渐变），
+   因为它在构建产物里排在 home.css 之后、把 Kotlin 值全部覆盖掉了。
+   新规则请只加在 home.css。
    ═══════════════════════════════════════════════════════════════════════════ */

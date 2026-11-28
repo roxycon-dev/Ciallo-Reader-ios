@@ -1,6 +1,5 @@
 import { getPlatform } from '@platform/index';
-import { getLibraryRuntime } from '@core/library/libraryRuntime';
-import { getOrCreateDownloadQueue } from '@core/download/downloadQueue';
+import { getLibraryRuntime, withLibraryDownloadsPaused } from '@core/library/libraryRuntime';
 import { getAppJsSources } from '@platform/jsSourceAssembly';
 import { getPrivacyService } from '@platform/privacyRuntime';
 import { requireTransfer } from '@core/transfer/transferWire';
@@ -22,11 +21,7 @@ export async function undoNativeArchive(snapshotId: string, pin?: string): Promi
   const operationId = `${bytes.slice(0, 8)}-${bytes.slice(8, 12)}-${bytes.slice(12, 16)}-${bytes.slice(16, 20)}-${bytes.slice(20)}`;
   const run = () => scripts.withDefinitionLease(() => manager.withMutationLease(() => createNativeTransferUndoJournal(platform).run(operationId, snapshotId)));
   try {
-    return await getOrCreateDownloadQueue({ http: platform.http }).withPausedDownloads(async () => {
-      const comics = runtime?.comicDownloads;
-      const guarded = () => comics ? comics.withControlLock(async () => { await comics.pauseAllLocked(); return run(); }) : run();
-      return runtime?.novelDownloads ? runtime.novelDownloads.withPausedDownloads(guarded) : guarded();
-    });
+    return await withLibraryDownloadsPaused(runtime, run);
   } catch (error) {
     if (await new NativeImportUndoFiles().pending()) throw new NativeUndoPendingError('恢复尚未完成，重新载入后将继续处理');
     throw error;

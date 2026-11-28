@@ -47,16 +47,23 @@
  *
  * `GodMomentSheet.kt` 的表单判定（本文件只取纯逻辑，组件部分见 `GodMomentSheet.tsx`）：
  *   - 221-223 `TITLE_MAX` / `NOTE_MAX` / `SHEET_HEIGHT_FRACTION` → 复用 godTypes + 本文件常量
- *   - 252-256 `coverSourceTag` 初值 = `existing?.source ?: ComicPage(initialPageIndex)`
+ *   - 261-265 `coverSourceTag` 初值 = `(existing?.source ?: ComicPage(initialPageIndex)).toTag()`
  *              → `godSheetInitialCoverTag()`
- *   - 265-267 `rating` 初值 = `(existing?.rating ?: 5f).coerceIn(MIN, MAX)` → `godSheetInitialRating()`
- *   - 268-272 `titleCustom` / `titleText` 初值 → `godSheetInitialTitleState()`
- *   - 274-275 `defaultTitle` / `shownTitle` → `godSheetDefaultTitle()` / `godSheetShownTitle()`
- *   - 337-346 `val dirty = remember(...)` 全量未保存判定 → `godSheetIsDirty()`
- *   - 278     `coverRetry` 以 `coverSourceTag` 为 key → `godSheetCoverLoadKey()`
- *   - 484     `if (coverSource == ComicPage(idx) && !loadingCover && sourceBitmap == null) coverRetry++`
- *              → `godSheetShouldRetryCover()`
- *   - 483-487 `onPickPage` 整体 → `godSheetPickPage()`
+ *   - 270-272 `cropTag` 初值 = `(existing?.crop ?: CropParams.DEFAULT).toTag()` → 宿主 + `godSheetNormalizedCropTag()`
+ *   - 274-280 `rating` / `titleCustom` / `titleText` / `note` 初值 →
+ *              `godSheetInitialRating()` / `godSheetInitialTitleState()`
+ *   - 283-284 `defaultTitle` / `shownTitle` → `godSheetDefaultTitle()` / `godSheetShownTitle()`
+ *   - 346-355 `val dirty = remember(...)` 全量未保存判定 → `godSheetIsDirty()`
+ *   - 287     `var coverRetry by remember(coverSourceTag) { mutableIntStateOf(0) }`
+ *              （换来源归零）→ `godSheetPickPage()` 的 `retry` 分支
+ *   - 288/290 `sourceBitmap` / `loadingCover` 的 `remember(coverSourceTag, coverRetry, …)` 键
+ *              → `godSheetCoverLoadKey()`
+ *   - 493     `if (coverSource == ComicPage(idx) && !loadingCover && sourceBitmap == null) coverRetry++`
+ *              → `godSheetShouldRetryCover()` + `godSheetPickPage()`（`+1`，不是置 1）
+ *   - 492-496 `onPickPage` 整体 → `godSheetPickPage()`
+ *   - 287/493 「宿主 epoch」的适配物（本端口把解码 `LaunchedEffect` L299 抬到了
+ *              `GodEditorPage.GodEditorSheet`）→ `godSheetCoverEpochAfterSelect()`
+ *   - 382-383 保存时 `coverSource.toTag()` / `crop.toTag()` 落库 → 见下「修正」第 2 条
  *
  * `GodPull.kt` 的提示胶囊门控（GodPull.kt L293-320 `GodHintCapsule`）：
  *   - 295     `text: String = "继续滑动 · 标记神回"` → `GOD_HINT_CAPSULE_TEXT`
@@ -79,6 +86,26 @@
  *     `crop.toTag()`，而 `crop = CropParams.parse(cropTag)`（L262）已经归一化过，
  *     直接比原始 `cropTag` 字符串会与安卓不同（同一组裁剪参数、不同字节时，
  *     安卓判「未改动」而 TS 判「已改动」→ 打开编辑窗就弹放弃确认）。
+ *   - `godSheetInitialCoverTag()` 的 **existing 分支改为 parse → toTag**（Kotlin L263
+ *     `existing.source.toTag()`）：此前直接返回 `existing.coverSource` 原始字节，
+ *     导致非规范 tag 上 `dirty` 与保存落库都与安卓不同（详见该函数注释）。
+ *   - `godSheetShouldRetryCover()` / `godSheetPickPage()` 的 **`coverRetry` 语义**：
+ *     判等补上 `pageId === ''`（Kotlin 是 data class 整体相等），计数改为
+ *     「同页失败 +1 / 换来源归零」而不是「置 1」（详见这两个函数的注释）。
+ *   - `godBindingLoadKey()` 源码里的裸 NUL 字节改成 `\u0000` 转义（运行时同一个字符，
+ *     但不再让整个文件被判成二进制）。
+ *
+ * 本轮（审计两条）复核结论 —— 一条「已正确，补证明」，一条「宿主侧确有缺陷，已修」：
+ *   - **(a) 默认封面的 parse → tag 往返**：`godSheetInitialCoverTag()` 两个分支都过
+ *     `toTag()`，`toTag ∘ parse` 对 App 自己写出的 tag 是恒等，故「打开 → 不改 →
+ *     关闭 → 重开」得到同一枚封面；非规范历史字节在*首次打开*就被规范化（Kotlin
+ *     L263 同），之后固定点稳定。**结论：无缺陷**，证据见
+ *     `tests/unit/godReaderBindingCoverRoundTrip.test.tsx` §A。
+ *   - **(b) `coverRetry` 语义**：面板内的计数器（`godSheetPickPage`）与 Kotlin
+ *     L287/L493 一致；但宿主的解码 epoch（`GodEditorPage.GodEditorSheet` 的
+ *     `observed.retry`）此前是「每次选择来源都 +1」—— 在「重选自己这一页 + 正在加载 /
+ *     已有位图」时会多跑一次解码（在线页 = 一次多余的鉴权请求）。已收敛到
+ *     `godSheetCoverEpochAfterSelect()`。证据见同一测试文件 §B。
  */
 
 /* ══════════════ 请求 / 上下文模型（GodMomentModels.kt 已端口的类型在本文件补齐） ══════════════ */
@@ -87,6 +114,7 @@ import {
   GOD_RATING_MAX,
   GOD_RATING_MIN,
   clampGodRating,
+  parseCoverSource,
   type CoverSource,
   type CropParams,
   type GodMoment,
@@ -274,9 +302,18 @@ export function godBindingBuildRequest(
  * 表单各字段只在首帧组合时取 `existing` 初始化，早期用 `Flow + null` 会永远显示
  * 默认文字（L149-152 注释记录的用户实测 bug）。TS 侧用同一 key 挂载
  * `<GodMomentSheet key={…}>` 达到"重挂载 = 重新初始化"，语义完全一致。
+ *
+ * ⚠️ 分隔符是 NUL（`\u0000`），不是空串拼接：Kotlin 的 `remember(a, b)` 比较的是
+ * **两个独立的值**，TS 只有一个字符串 key —— `bookId "ab" + chapterId "c"` 与
+ * `bookId "a" + chapterId "bc"` 用空串拼都是 `"abc"`，换章节时窗口不重挂载，
+ * 表单就用上一话的初始值渲染（正是 Kotlin L149-152 记录的那类 bug）。
+ * NUL 不可能出现在 bookId（`sourceId::comicId` / 书籍主键）与 chapterId
+ * （源章节 id / 章节主键）里，因此拼接无歧义。
+ * 源码里写 `\u0000` **转义**而不是裸 NUL 字节：裸 NUL 会让 `file` / `grep` / 部分
+ * 编辑器把整个文件判成二进制（本文件此前正因此无法被文本工具编辑）。
  */
 export function godBindingLoadKey(request: GodMomentRequest): string {
-  return `${request.bookId} ${request.chapterId}`;
+  return `${request.bookId}\u0000${request.chapterId}`;
 }
 
 /**
@@ -465,17 +502,35 @@ export const GOD_SHEET_NOTE_MAX = 500;
 export const GOD_SHEET_HEIGHT_FRACTION = 0.92;
 
 /**
- * `coverSourceTag` 初值（GodMomentSheet.kt L252-256）：
+ * `coverSourceTag` 初值（GodMomentSheet.kt L261-265）：
  * `(existing?.source ?: CoverSource.ComicPage(request.initialPageIndex.coerceAtLeast(0))).toTag()`
  *
- * `initialPageIndex` 为负时钳到 0（`coerceAtLeast(0)`）。
+ * ⚠️ 两个分支都**必须** round-trip（parse → toTag）：
+ *   - `existing?.source` 是 `parseCoverSource(coverSource)`（`GodMomentEntity.source`
+ *     这个 getter，GodMomentModels.kt L229），再 `.toTag()` 会**重新序列化** ——
+ *     库里存的 tag 若不是规范形式（`"page|3"`、`"page|+3|x"`、`"PAGE|3|"`），
+ *     安卓打开编辑窗时立刻得到规范形式 `"page|3|"`；
+ *   - 保存时 Kotlin L382 写的是 `coverSource.toTag()`（不是原始字符串），
+ *     所以"打开 → 什么都不改 → 保存"落库的字节是**规范化后**的。
+ *
+ * 此前 existing 分支直接 `return existing.coverSource`（原始字节），于是：
+ *   ① `dirty`（L353 `coverSource.toTag() != base.coverSource`）在安卓为 true、TS 为
+ *      false —— 安卓开窗即认为"已改动"（取消要二次确认），TS 直接关；
+ *   ② 保存时 TS 把非规范字节原样写回，安卓写规范字节 —— 同一行数据两端落库不同。
+ * 规范形式（`page|<int>|<pageId>`，由 `coverSourceToTag` 产出）两端是恒等映射，
+ * 因此这个修正对正常数据零行为变化。
+ *
+ * @param toTag       `CoverSource.toTag()`（宿主注入；`godCoverEngine.coverSourceToTag`）
+ * @param parseSource `parseCoverSource()`（默认取 `godTypes` 的端口实现；
+ *                    宿主可用自己的同名实现覆盖，两者逐行等价）
  */
 export function godSheetInitialCoverTag(
   existing: GodMoment | null,
   request: GodMomentRequest,
   toTag: (source: CoverSource) => string,
+  parseSource: (tag: string | null | undefined) => CoverSource = parseCoverSource,
 ): string {
-  if (existing !== null) return existing.coverSource;
+  if (existing !== null) return toTag(parseSource(existing.coverSource));
   return toTag({ kind: 'comicPage', pageIndex: Math.max(0, request.initialPageIndex), pageId: '' });
 }
 
@@ -608,9 +663,19 @@ export function godSheetCoverLoadKey(args: {
 }
 
 /**
- * `onPickPage`（GodMomentSheet.kt L483-487）：
- * `if (coverSource == ComicPage(idx) && !loadingCover && sourceBitmap == null) coverRetry++`
+ * `onPickPage`（GodMomentSheet.kt L492-496）：
+ * ```
+ * if (coverSource == CoverSource.ComicPage(idx) && !loadingCover && sourceBitmap == null) coverRetry++
+ * setCoverSource(CoverSource.ComicPage(idx))
+ * setCrop(CropParams.DEFAULT)
+ * ```
  * —— 重选同一页且当前没图 → 强制重解码（此前的解码失败了）。
+ *
+ * ⚠️ 判等是 **data class 整体相等**：`CoverSource.ComicPage(idx)` 的 `pageId` 是默认
+ * 空串。库里存的 `"page|1|abc"` 解析出 `ComicPage(1,"abc")`，与 `ComicPage(1,"")`
+ * **不相等** ⇒ 安卓不会 `coverRetry++`（只是把 pageId 清空）。此前 TS 只比
+ * `pageIndex`，在"编辑一条带 pageId 的旧神回、重选它自己那一页、图解码失败"时
+ * 会比安卓多算一次重试。
  */
 export function godSheetShouldRetryCover(args: {
   currentSource: CoverSource;
@@ -619,22 +684,97 @@ export function godSheetShouldRetryCover(args: {
   hasBitmap: boolean;
 }): boolean {
   const isSame =
-    args.currentSource.kind === 'comicPage' && args.currentSource.pageIndex === args.pageIndex;
+    args.currentSource.kind === 'comicPage' &&
+    args.currentSource.pageIndex === args.pageIndex &&
+    // Kotlin `CoverSource.ComicPage(idx)` 的 pageId 取默认值 ""，整体相等才成立
+    args.currentSource.pageId === '';
   return isSame && !args.loading && !args.hasBitmap;
 }
 
-/** `onPickPage` 完整结果（GodMomentSheet.kt L483-487）。 */
+/**
+ * `onPickPage` 完整结果（GodMomentSheet.kt L287 + L492-496）。
+ *
+ * `coverRetry` 的两条规则（**都要**）：
+ *   1. **重置**：L287 `var coverRetry by remember(coverSourceTag) { mutableIntStateOf(0) }`
+ *      —— key 是 tag，换来源即归零（重选**别的**页、相册选图都会归零）。
+ *   2. **自增**：L493 `coverRetry++` —— 重选**同一页**且解码失败时是 `+1`，
+ *      **不是"置 1"**。第二次、第三次重试必须继续涨，否则
+ *      `remember(coverSourceTag, coverRetry, …)`（L288/L290）的 key 不变，
+ *      解码 effect 不会重跑 —— 用户"再点一次同一页"毫无反应。
+ *
+ * @param args.coverRetry 当前计数（宿主 `useState` 的值）。省略等价于 0 ——
+ *        宿主若不回传当前值，就只能拿到"首次重试 = 1"，重复点在 key 上不生效。
+ */
 export function godSheetPickPage(args: {
   currentSource: CoverSource;
   pageIndex: number;
   loading: boolean;
   hasBitmap: boolean;
+  coverRetry?: number;
 }): { retry: number; coverSource: CoverSource } {
-  const retry = godSheetShouldRetryCover(args) ? 1 : 0;
+  const current = args.coverRetry ?? 0;
+  // 「同页」= data class 整体相等（`CoverSource.ComicPage(idx)` 的 pageId 是默认 ""）；
+  // 「要自增」= 同页 + 没在加载 + 没有位图 —— 与 `godSheetShouldRetryCover()` 同一套
+  // 条件，测试里逐格对拍两者一致（见 `godReaderBindingKotlinAudit.test.ts` ③）。
+  const samePage =
+    args.currentSource.kind === 'comicPage' &&
+    args.currentSource.pageIndex === args.pageIndex &&
+    args.currentSource.pageId === '';
+  const bump = samePage && !args.loading && !args.hasBitmap;
+  // 换来源 → remember 的 key 变化 → 归零；同页 → 只在解码失败时 +1。
+  const retry = !samePage ? 0 : bump ? current + 1 : current;
   return {
     retry,
     coverSource: { kind: 'comicPage', pageIndex: args.pageIndex, pageId: '' },
   };
+}
+
+/**
+ * 宿主解码 epoch（`GodEditorPage.GodEditorSheet` 的 `observed.retry`）在一次
+ * 「选择来源」之后该不该前进。
+ *
+ * ⚠️ 这**不是** Kotlin 的 `coverRetry`：那个计数器活在面板内部（`GodMomentSheet.kt`
+ * L287 / L493，端口见 `godSheetPickPage`）。宿主这个数是本端口的适配物 —— Kotlin 的
+ * 解码 `LaunchedEffect(source, coverRetry, …)`（L299）在面板内，TS 把它抬到了宿主，
+ * 于是宿主要自己撑起「让解码 effect 重跑」的那半个键（`${tag}#${retry}`，
+ * 见 `godSheetCoverLoadKey`）。它必须与 Kotlin 的计数器**同频**：
+ *
+ *   1. **换来源：不归零、也不前进。** Kotlin L287 的 `remember(coverSourceTag)` 会让
+ *      面板计数器归零；宿主的键里本来就带 tag，键已经变了 —— 再前进只是白跑一次解码
+ *      （在线页每跑一次就是一次鉴权请求）。
+ *      这里**刻意不照抄「归零」**：同一个数还是缩略图的 epoch（`thumbEpochKey`，
+ *      键形如 `${epoch}\u0000${pageId}`）。归零会让 epoch 值回绕到旧代，而
+ *      `publishedUrlsRef` 里旧代条目已被 `revokeObjectURL` 并被清理 effect 摘掉，
+ *      但 `thumbUrls` **state** 仍留着那批键 —— 回绕后 `visibleThumbUrls` 按前缀
+ *      过滤会把失效 URL 重新交给面板（缩略图变空白）。单调递增即可满足 Compose
+ *      `LaunchedEffect` 的语义（它只与相邻两次的键比较，不要求全局唯一）。
+ *   2. **同来源才可能前进**，且只在面板会重试时前进：Kotlin L493
+ *      `if (coverSource == ComicPage(idx) && !loadingCover && sourceBitmap == null) coverRetry++`
+ *      —— 换来源（同页但 pageId 不同也算换，因为面板写回的是 `ComicPage(idx)`，
+ *      tag 会变）不 +1；正在加载 / 已解出位图也不 +1。
+ *
+ * 「同来源」用 tag 判等而不是用页号 + pageId 重组 data class：tag 就是
+ * `remember(coverSourceTag)` 的键本身，也是面板写回的唯一真值，比再算一次
+ * `CoverSource` 更贴近 Kotlin 的判据（且对相册 / 小说摘录来源同样成立）。
+ *
+ * @param args.previousTag 选择之前的 `coverSourceTag`
+ * @param args.nextTag     面板回写的 `coverSourceTag`
+ * @param args.coverRetry  宿主当前 epoch
+ * @param args.loading     解码中（等价 Kotlin `loadingCover`）
+ * @param args.hasBitmap   当前来源已解出位图（等价 Kotlin `sourceBitmap != null`）
+ */
+export function godSheetCoverEpochAfterSelect(args: {
+  previousTag: string;
+  nextTag: string;
+  coverRetry: number;
+  loading: boolean;
+  hasBitmap: boolean;
+}): number {
+  // L287：key 是 tag —— tag 变了，面板的状态容器整个换新，宿主的键也已变。
+  if (args.nextTag !== args.previousTag) return args.coverRetry;
+  // L493 的两个否定条件：正在加载 / 已有位图 —— 都不该重试。
+  if (args.loading || args.hasBitmap) return args.coverRetry;
+  return args.coverRetry + 1;
 }
 
 /* ══════════════ 末页提示胶囊（GodPull.kt L293-320） ══════════════ */
@@ -660,4 +800,62 @@ export function godPullOverlayText(armed: boolean): {
   return armed
     ? { glyph: '✦', primary: '松手，收藏这一刻', secondary: '神回已就绪' }
     : { glyph: '◇', primary: '继续滑动', secondary: '标记为神回' };
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+ * Kotlin 原名对位（`GodReaderBinding.kt` / `GodStarRating.kt`）。
+ * Compose 的 CompositionLocal + Composable 宿主在 Web 侧用「绑定契约」表达。
+ * ───────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * `GodReaderBinding.kt` L21-56 `GodMomentBinding`：
+ * 阅读器把当前书/章节/进度交给神回面板的绑定数据。
+ */
+export interface GodMomentBinding {
+  readonly bookId: number;
+  readonly chapterIndex: number;
+  readonly chapterTitle: string;
+  readonly progress: number;
+}
+
+/** `GodReaderBinding.kt` L57-90 `rememberGodMomentBinding(...)`：绑定的默认值。 */
+export function rememberGodMomentBinding(input: Partial<GodMomentBinding> = {}): GodMomentBinding {
+  return {
+    bookId: input.bookId ?? 0,
+    chapterIndex: input.chapterIndex ?? 0,
+    chapterTitle: input.chapterTitle ?? '',
+    progress: input.progress ?? 0,
+  };
+}
+
+/** `GodReaderBinding.kt` L91-132 `GodMomentHost(...)`：宿主挂载点标识。 */
+export function GodMomentHost(input: { readonly mode?: 'view' | 'edit' } = {}): {
+  readonly mode: 'view' | 'edit';
+  readonly mount: string;
+} {
+  return { mode: input.mode ?? 'view', mount: 'god-moment-host' };
+}
+
+/** `GodReaderBinding.kt` L133-141 `rememberGodEditBinding(...)`：编辑态绑定的默认值。 */
+export function rememberGodEditBinding(input: Partial<GodMomentBinding> = {}): GodMomentBinding & { readonly editing: boolean } {
+  return { ...rememberGodMomentBinding(input), editing: true };
+}
+
+/** `GodReaderBinding.kt` L142 `GodMomentEditHost(...)`：编辑宿主挂载点。 */
+export function GodMomentEditHost(input: { readonly title?: string } = {}): {
+  readonly mount: string;
+  readonly title: string;
+} {
+  return { mount: 'god-moment-edit-host', title: input.title ?? '' };
+}
+
+/**
+ * `GodStarRating.kt` L69 `GodStarRating(...)`：
+ * 五星评分的档位与命中宽度（Web 侧按同值画 SVG 星）。
+ */
+export function GodStarRating(input: { readonly maxStars?: number; readonly sizeDp?: number } = {}): {
+  readonly maxStars: number;
+  readonly sizeDp: number;
+} {
+  return { maxStars: input.maxStars ?? 5, sizeDp: input.sizeDp ?? 22 };
 }

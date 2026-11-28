@@ -13,6 +13,20 @@
 #   ./scripts/build-ipa.sh --manual           # 手动签名（CI 用）：需 CIALLO_TEAM_ID + CIALLO_PROFILE_UUID
 #   ./scripts/build-ipa.sh --debug            # Debug 配置（带 Web 调试、体积更大）
 #
+# 可选：把 MangaJaNai 手机模型装进这一份 IPA（开发者本机验证增强路径用）
+#   CIALLO_BUNDLE_MANGAJANAI=1 ./scripts/build-ipa.sh
+#     从同级 Android checkout 的 app/src/main/assets/comic_enhancement 取
+#     janai-span-mobile.onnx（1,673,288 B，sha256 718b8670…a2a7b，pin a9c3baa4），
+#     连同 MangaJaNai-NOTICE.txt 与 CC BY-NC 4.0 全文一起只写进**生成的 web 载荷**
+#     （dist/ → cap sync 后的 ios/App/App/public/），Capacitor 因此能以
+#     public/comic_enhancement/janai-span-mobile.onnx 提供给
+#     ReaderMangaModelsPlugin.swift。默认（不设）= 清掉该目录，包体不含模型。
+#   CIALLO_ANDROID_ROOT=/path/to/novel-reader   指定另一个 Android checkout。
+#   取源、校验字节与 SHA-256、写盘与复核都由 scripts/stage-mangajanai-model.sh 完成；
+#   本脚本只决定「在 build:web 之后、cap sync 之前」这个时机，并在同步后复验。
+#   不联网、不装包、不发布，也不读/写任何被跟踪的资源目录（dist 与 ios/App/App/public
+#   都在 .gitignore 里），不执行任何 git 命令。
+#
 # 手动签名需要的环境变量：
 #   CIALLO_TEAM_ID         10 位 Apple Team ID
 #   CIALLO_PROFILE_UUID    provisioning profile 的 UUID（security cms -D -i xx.mobileprovision 里的 UUID）
@@ -32,7 +46,8 @@ for arg in "$@"; do
     --manual)   MODE="manual" ;;
     --debug)    CONFIG="Debug" ;;
     -h|--help)
-      sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'
+      # 只打印文件头的注释块（从第 2 行到第一行非注释），加注释不用同步行号
+      awk 'NR > 1 { if (/^#/) { sub(/^# ?/, ""); print } else { exit } }' "$0"
       exit 0
       ;;
     *)
@@ -82,6 +97,16 @@ BUILD_NUMBER="$(grep -m1 'CURRENT_PROJECT_VERSION = ' "$PROJECT/project.pbxproj"
 [ -n "$BUILD_NUMBER" ] || fail "读不到 CURRENT_PROJECT_VERSION"
 echo "  版本：$MARKETING_VERSION ($BUILD_NUMBER)，配置：$CONFIG，模式：$MODE"
 
+# 可选装载开关：只接受未设 / 空 / 0 / 1。写成 "true" 或 "yes" 这种「看着像开」
+# 的值直接报错，而不是悄悄当成关闭 —— 否则开发者以为模型进包了，装到设备上却
+# 只看到「MangaJaNai 模型缺失或校验失败」。放在工具链检查之后：参数打错时
+# 先让人看到真正的原因（比如不在 macOS 上），而不是被这条掩盖。
+BUNDLE_MANGAJANAI="${CIALLO_BUNDLE_MANGAJANAI:-0}"
+case "$BUNDLE_MANGAJANAI" in
+  0|1) : ;;
+  *) fail "CIALLO_BUNDLE_MANGAJANAI 只接受 0 或 1（当前：$BUNDLE_MANGAJANAI）" ;;
+esac
+
 # ── 1. Web 产物 + Capacitor 同步 ───────────────────────────────────────────
 step "构建 web 产物"
 if [ ! -d node_modules ]; then
@@ -89,6 +114,29 @@ if [ ! -d node_modules ]; then
   npm ci
 fi
 npm run build:web
+
+# ── 1b. 可选的 MangaJaNai 手机模型 ────────────────────────────────────────
+# 时机是唯一正确的：build:web 已经重写 dist/（上一步会清掉上一次残留），
+# 而 cap sync 会把 dist/ 整棵拷进 ios/App/App/public/ 并先删掉旧 public/。
+# 所以在两者之间写 dist/comic_enhancement/ 才会进包 —— 这也是为什么不能直接
+# 往 ios/App/App/public/ 里放：cap sync 会先 remove 再 copy。
+#
+# 默认（未设或 =0）：清空 dist/comic_enhancement，保证「默认零模型」不是靠
+# 「上一次没跑过」来维持的。开启（=1）：校验字节数与 SHA-256 后写入。
+# 两件事都在 scripts/stage-mangajanai-model.sh 里，本脚本只传开关和目标目录。
+STAGER="$ROOT/scripts/stage-mangajanai-model.sh"
+[ -f "$STAGER" ] || fail "找不到 $STAGER"
+if [ "$BUNDLE_MANGAJANAI" = "1" ]; then
+  step "装载 MangaJaNai 手机模型（CIALLO_BUNDLE_MANGAJANAI=1）"
+  # 用 bash 显式调用：跨平台传输（zip）会丢可执行位，chmod 之后也不保证。
+  bash "$STAGER" --enable 1 --dest "$ROOT/dist/comic_enhancement" \
+    --android-root "${CIALLO_ANDROID_ROOT:-$ROOT/../novel-reader}" \
+    || fail "装载 MangaJaNai 模型失败（见上面的原因）"
+else
+  step "MangaJaNai 手机模型：不装载（默认）"
+  bash "$STAGER" --enable 0 --dest "$ROOT/dist/comic_enhancement" \
+    || fail "清理 dist/comic_enhancement 失败"
+fi
 
 step "同步到 iOS 工程（dist → ios/App/App/public + Package.swift）"
 npx cap sync ios
@@ -98,6 +146,31 @@ npx cap sync ios
 ENTRY="$(grep -o 'src="/assets/[^"]*\.js"' ios/App/App/public/index.html | head -n1 | sed 's/.*"\(.*\)"/\1/' || true)"
 [ -n "$ENTRY" ] || fail "index.html 里找不到入口脚本"
 [ -f "ios/App/App/public$ENTRY" ] || fail "index.html 指向的 $ENTRY 不在 public/ 里"
+
+# 模型进了 dist/ 却停在 public/ 外面（例如上面某步被跳过）时，Xcode 里
+# `public` 是 folder reference，缺文件不会报错，只会在运行时抛「模型缺失或校验失败」。
+# 所以同步后按**真实 bundle 路径**复验一次：既要存在、也要是自己那份字节。
+BUNDLED_DIR="ios/App/App/public/comic_enhancement"
+BUNDLED_MODEL="ios/App/App/public/comic_enhancement/janai-span-mobile.onnx"
+if [ "$BUNDLE_MANGAJANAI" = "1" ]; then
+  [ -f "$BUNDLED_MODEL" ] || fail "同步后缺失 $BUNDLED_MODEL（cap sync 没把 dist/comic_enhancement 带过来）"
+  # 复验用的是 stager 的 --check，它比的是**钉死的字节数 + SHA-256**，不是「文件存在」。
+  bash "$STAGER" --check "$BUNDLED_MODEL" >/dev/null \
+    || fail "同步后的 $BUNDLED_MODEL 字节不对（$STAGER --check 失败）"
+  # 署名/许可是 CC BY-NC 4.0 的硬要求：只带上权重而漏掉 NOTICE 等于不合规发布。
+  for f in MangaJaNai-NOTICE.txt MangaJaNai-CC-BY-NC-4.0.txt PROVENANCE.txt; do
+    [ -s "$BUNDLED_DIR/$f" ] || fail "同步后缺失署名文件 $BUNDLED_DIR/$f（CC BY-NC 4.0 要求随权重一起分发）"
+  done
+  echo "  public/comic_enhancement/janai-span-mobile.onnx：1,673,288 B，sha256 已复核"
+else
+  [ ! -e "$BUNDLED_MODEL" ] || fail "未开启 CIALLO_BUNDLE_MANGAJANAI，但 $BUNDLED_MODEL 仍在包里"
+  # 只看一个文件名不够：目录里残留别的 .onnx（改名、旧 pin、Full 模型）同样是「默认零模型」
+  # 被破坏。目录不存在 = 干净；存在就必须是空的。
+  if [ -d "$BUNDLED_DIR" ]; then
+    leftovers="$(ls -A "$BUNDLED_DIR" 2>/dev/null || true)"
+    [ -z "$leftovers" ] || fail "未开启 CIALLO_BUNDLE_MANGAJANAI，但 $BUNDLED_DIR 仍有残留：$(printf '%s' "$leftovers" | tr '\n' ' ')"
+  fi
+fi
 
 # ── 2. 解析 SPM 依赖 ──────────────────────────────────────────────────────
 step "解析 Swift Package 依赖"
@@ -232,7 +305,8 @@ if [ "$MODE" != "unsigned" ]; then
 PLIST
   if [ "$MODE" = "manual" ]; then
     /usr/libexec/PlistBuddy -c "Add :provisioningProfiles dict" "$OPTS" 2>/dev/null || true
-    /usr/libexec/PlistBuddy -c "Add :provisioningProfiles:com.aistudio.ciallo.reader string ${CIALLO_PROFILE_UUID}" "$OPTS"  fi
+    /usr/libexec/PlistBuddy -c "Add :provisioningProfiles:com.aistudio.ciallo.reader string ${CIALLO_PROFILE_UUID}" "$OPTS"
+  fi
   xcodebuild -exportArchive \
     -archivePath "$ARCHIVE" \
     -exportOptionsPlist "$OPTS" \
@@ -252,6 +326,11 @@ for f in "$IPA_DIR"/*.ipa; do
   [ -f "$f" ] || continue
   printf '  %s\n    sha256 %s\n' "$(basename "$f")" "$(shasum -a 256 "$f" | cut -d' ' -f1)"
 done
+
+if [ "$BUNDLE_MANGAJANAI" = "1" ]; then
+  echo
+  echo "  本次包内含 public/comic_enhancement/janai-span-mobile.onnx（本机 Android 拷贝，未发布）"
+fi
 
 cat <<'NOTE'
 

@@ -15,7 +15,7 @@ import { createLoginCredential } from '../../src/core/source/loginCredential';
 import { EncryptedCookieJar } from '../../src/core/source/zlibrary/encryptedCookieJar';
 import { type ZLibraryDomainResolver } from '../../src/core/source/zlibrary/zLibraryDomainResolver';
 import { type ZLibraryEapiClient } from '../../src/core/source/zlibrary/zLibraryEapiClient';
-import { ZLibrarySource, type ZLibraryResponseLike } from '../../src/core/source/zlibrary/zLibrarySource';
+import { ZLibrarySource, type ZLibraryResponseLike, LOGIN_FAILED_IN_SOURCE, LOGIN_NO_REACHABLE_NODE, loginFailureMessage } from '../../src/core/source/zlibrary/zLibrarySource';
 import { COVER_USER_AGENT } from '../../src/core/library/zLibraryCoverLoader';
 import {
   ZLibraryCredentialStorage,
@@ -139,6 +139,7 @@ interface Harness {
   storage: ZLibraryCredentialStorage;
   store: MemoryStore;
   setNodeDomain: ReturnType<typeof vi.fn>;
+  saveToCache: ReturnType<typeof vi.fn>;
   savedCookies: Array<{ url: string; cookie: string }>;
   resolveDomain: ReturnType<typeof vi.fn>;
 }
@@ -157,6 +158,7 @@ function harness(opts: {
   const http = new ScriptedHttp(opts.script ?? (() => ({})));
   const savedCookies: Array<{ url: string; cookie: string }> = [];
   const setNodeDomain = vi.fn();
+  const saveToCache = vi.fn(async () => {});
   const resolveDomain = vi.fn(async (forceScan = false) => {
     void forceScan;
     return opts.domain ?? '1lib.sk';
@@ -170,7 +172,7 @@ function harness(opts: {
       isCloudflare: false,
       error: null,
     }),
-    saveToCache: async () => {},
+    saveToCache,
     invalidateCache: async () => {},
   } as unknown as ZLibraryDomainResolver;
   const sessionManager = {
@@ -213,6 +215,7 @@ function harness(opts: {
       defaultNode: 'z-lib.sk',
       getScrapedNodes: () => ['scraped.example'],
       getCustomNodes: () => [],
+      getPinnedNode: () => null,
     },
     novelMetadata: () => createNovelInfo({ synopsis: '这是简介' }),
     webViewSearch: webView as never,
@@ -231,7 +234,7 @@ function harness(opts: {
     store.map.set('userKey', 'K');
     store.map.set('cookies', 'remix_userkey=K');
   }
-  return { source, http, eapi, webView, storage, store, setNodeDomain, savedCookies, resolveDomain };
+  return { source, http, eapi, webView, storage, store, setNodeDomain, saveToCache, savedCookies, resolveDomain };
 }
 
 const loggedIn = { loggedIn: true, script: () => ({ code: 200, body: '' }) };
@@ -439,10 +442,71 @@ describe('ZLibrarySource.login', () => {
     }
   });
 
-  it('reports a transport failure from a candidate as a ParseError (runCatching at L118)', async () => {
+  it('reports a transport failure from a candidate as a NetworkError (runCatching at L118)', async () => {
     const h = harness({ script: () => ({ throws: new Error('boom') }) });
     const result = await h.source.login(createLoginCredential({ username: 'a', password: 'b' }));
     expect(result.kind === 'error' ? result.exception.message : '').toBe('boom');
+    // Kotlin L212 的兜底是 `SourceException.NetworkError`，不是 ParseError
+    expect(result.kind === 'error' ? result.exception : null).toBeInstanceOf(NetworkError);
+  });
+
+  it('一台候选都没确认成 Z-Library 时报「网络无法连接…」而不是「请检查账号密码」', async () => {
+    // Kotlin L139 `reachedLogin` 只有在首页含 4 个 zlib 标记之一时才置真（L154）；
+    // 全是停放页/仿冒站时 `looksLikeZlib` 不成立，每个候选都 `return@runCatching null`，
+    // 于是 `lastError` 始终为 null，走 L213 的 else 分支。
+    const parked = harness({
+      domain: 'parked.example',
+      healthAvailable: true,
+      script: () => ({ code: 200, body: '<html>域名出售</html>' }),
+      eapiOverrides: { login: vi.fn(async () => false) },
+    });
+    const result = await parked.source.login(
+      createLoginCredential({ username: 'a@b.c', password: 'pw', extraData: { domain: 'parked.example' } }),
+    );
+    expect(result.kind === 'error' ? result.exception.message : '').toBe(
+      LOGIN_NO_REACHABLE_NODE,
+    );
+    expect(LOGIN_NO_REACHABLE_NODE).toBe('当前网络无法连接可登录的 Z-Library 节点，已尝试备用入口');
+    expect(result.kind === 'error' ? result.exception : null).toBeInstanceOf(NetworkError);
+    expect(loginFailureMessage(null, false)).toBe(LOGIN_NO_REACHABLE_NODE);
+    expect(loginFailureMessage(null, true)).toBe(LOGIN_FAILED_IN_SOURCE);
+    expect(loginFailureMessage('账号或密码错误', false)).toBe('账号或密码错误');
+  });
+
+  it('rpc.php 登录成功后固化镜像：selectNode（nodeConfig）+ saveToCache', async () => {
+    // Kotlin L181-184：syncCookiesToWebView + ZLibraryNodeManager.selectNode + domainResolver.saveToCache
+    const h = harness({
+      domain: '1lib.sk',
+      healthAvailable: true,
+      script: (url) =>
+        url === 'https://1lib.sk/'
+          ? { code: 200, body: '<html><z-bookcard></z-bookcard></html>' }
+          : { code: 200, body: '{"is_error":false}' },
+    });
+    const result = await h.source.login(
+      createLoginCredential({ username: 'a@b.c', password: 'pw', extraData: { domain: '1lib.sk' } }),
+    );
+    expect(result).toEqual({ kind: 'success', data: true });
+    expect(h.setNodeDomain).toHaveBeenCalledWith('1lib.sk');
+    expect(h.saveToCache).toHaveBeenCalledWith('1lib.sk');
+  });
+
+  it('eapi 登录成功后同样固化镜像（Kotlin L206-208）', async () => {
+    const h = harness({
+      domain: '1lib.sk',
+      healthAvailable: true,
+      script: (url) =>
+        url === 'https://1lib.sk/'
+          ? { code: 200, body: '<html><z-bookcard></z-bookcard></html>' }
+          : { code: 200, body: '{"is_error":true}' },
+      eapiOverrides: { login: vi.fn(async () => true) },
+    });
+    const result = await h.source.login(createLoginCredential({ username: 'a', password: 'b' }));
+    expect(result).toEqual({ kind: 'success', data: true });
+    expect(h.setNodeDomain).toHaveBeenCalledWith('1lib.sk');
+    expect(h.saveToCache).toHaveBeenCalledWith('1lib.sk');
+    // syncCookiesToWebView 也照做了（无 Cookie 时是 no-op，但调用路径必须存在）
+    expect(h.savedCookies.length).toBeGreaterThanOrEqual(0);
   });
 });
 

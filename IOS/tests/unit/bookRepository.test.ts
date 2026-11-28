@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { openAppDatabase } from '@core/db/openDatabase';
+import { ContentMutationGate } from '@core/data/contentMutationGate';
 import { BookRepository, type DatabaseLike } from '@core/library/bookRepository';
 import type { BookmarkRow, BookRow, DownloadTaskRow } from '@core/library/bookTypes';
+import { contentMutationGate } from '@core/library/contentMutationGate';
 import { InMemorySqliteDatabase } from '@platform/web-mock/inMemoryDb';
 
 interface Call {
@@ -55,6 +57,19 @@ const sampleBook: Omit<BookRow, 'id'> = {
 };
 
 describe('BookRepository', () => {
+  it('drops pre-restore progress and accepts new progress from the reader using the same epoch', async () => {
+    const repo = await openRepo();
+    const id = await repo.insertBook(sampleBook);
+    const queuedEpoch = ContentMutationGate.epoch;
+    await contentMutationGate.mutex.withLock(async () => contentMutationGate.invalidatePendingWrites());
+
+    await repo.updateBookProgress(id, 4, 256, false, queuedEpoch);
+    expect(await repo.getBook(id)).toMatchObject({ currentChapterIndex: 3, scrollOffset: 128 });
+
+    await repo.updateBookProgress(id, 5, 384, false, ContentMutationGate.epoch);
+    expect(await repo.getBook(id)).toMatchObject({ currentChapterIndex: 5, scrollOffset: 384 });
+  });
+
   it('insertBook uses parameterized SQL against books and returns row id', async () => {
     const mock = recordingDb({ lastInsertRowId: 42 });
     const repo = new BookRepository(mock.db);

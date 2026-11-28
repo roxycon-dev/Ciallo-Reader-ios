@@ -135,7 +135,7 @@
   font-size: 16px;
   /* Kotlin L315 fontWeight = FontWeight.SemiBold */
   font-weight: 600;
-  color: #18191c;
+  color: var(--wenku-ink);   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
   text-align: center;
 }
 
@@ -145,7 +145,7 @@
   font-family: var(--font-sans, 'Noto Sans SC', sans-serif);
   /* Kotlin L326 fontSize = 11.sp */
   font-size: 11px;
-  color: rgba(24, 25, 28, 0.55);
+  color: color-mix(in srgb, var(--wenku-ink) 55%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
   /* Kotlin L327 textAlign = TextAlign.Center */
   text-align: center;
 }
@@ -204,7 +204,7 @@
 
 /* Kotlin L171-176: Icon tint onSurface 0.8f, size 19/22.dp */
 .privacy-windows-pin-key--icon {
-  color: rgba(24, 25, 28, 0.8);
+  color: color-mix(in srgb, var(--wenku-ink) 80%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
 }
 
 /* ── 错误提示占位（Kotlin L331-339） ── */
@@ -251,7 +251,7 @@
   /* Kotlin L447 fontSize = 17.sp, SemiBold */
   font-size: 17px;
   font-weight: 600;
-  color: #18191c;
+  color: var(--wenku-ink);   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 
 /* Kotlin L451-459: Text("完成") 14sp Medium, clip 14dp, padding h12/v6 */
@@ -275,7 +275,7 @@
   font-family: var(--font-sans, 'Noto Sans SC', sans-serif);
   /* Kotlin L464 fontSize = 11.sp */
   font-size: 11px;
-  color: rgba(24, 25, 28, 0.55);
+  color: color-mix(in srgb, var(--wenku-ink) 55%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
 }
 
 /* Kotlin L472-479 / L511-518: 无痕浏览 与「我喜欢的」两行 */
@@ -285,7 +285,7 @@
   /* Kotlin L476 .clip(RoundedCornerShape(14.dp)) */
   border-radius: 14px;
   /* Kotlin L476 background(surface.copy(alpha = 0.35f)) */
-  background: rgba(255, 255, 255, 0.35);
+  background: color-mix(in srgb, var(--wenku-raised) 35%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.35 */
   /* Kotlin L477 .padding(horizontal = 12.dp, vertical = 8.dp) */
   padding: 8px 12px;
 }
@@ -299,7 +299,7 @@
   height: 17px;
   flex: 0 0 auto;
   /* Kotlin L484 onSurface.copy(alpha = 0.4f) */
-  color: rgba(24, 25, 28, 0.4);
+  color: color-mix(in srgb, var(--wenku-ink) 40%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
 }
 
 .privacy-windows-manage-toggle__icon--on {
@@ -337,7 +337,7 @@
   height: 17px;
   flex: 0 0 auto;
   /* Kotlin L565 onSurface.copy(alpha = 0.4f) */
-  color: rgba(24, 25, 28, 0.4);
+  color: color-mix(in srgb, var(--wenku-ink) 40%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
 }
 
 .privacy-windows-manage-row__icon--on {
@@ -357,7 +357,7 @@
   font-family: var(--font-sans, 'Noto Sans SC', sans-serif);
   font-size: 14px;
   font-weight: 400;
-  color: #18191c;
+  color: var(--wenku-ink);   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 
 /* Kotlin L495-499 / L534-538 / L575-581: fontSize = 10.sp, onSurface 0.45f */
@@ -366,7 +366,7 @@
   font-family: var(--font-sans, 'Noto Sans SC', sans-serif);
   font-size: 10px;
   font-weight: 400;
-  color: rgba(24, 25, 28, 0.45);
+  color: color-mix(in srgb, var(--wenku-ink) 45%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
 }
 
 /* ── 底部动作（Kotlin L592-627） ── */
@@ -385,14 +385,14 @@
   /* Kotlin L599 .clip(RoundedCornerShape(14.dp)) */
   border-radius: 14px;
   /* Kotlin L600 background(surface.copy(alpha = 0.55f)) */
-  background: rgba(255, 255, 255, 0.55);
+  background: color-mix(in srgb, var(--wenku-raised) 55%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.55 */
   /* Kotlin L602 .padding(vertical = 12.dp) */
   padding: 12px 0;
   font-family: var(--font-sans, 'Noto Sans SC', sans-serif);
   /* Kotlin L607-608 fontSize = 13.sp, Medium */
   font-size: 13px;
   font-weight: 500;
-  color: #18191c;
+  color: var(--wenku-ink);   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
   /* Kotlin L601 `clickableWithFeedback` —— Modifier 扩展（tap 缩放 + 触感），
      Web 侧用 :active 缩放近似；触感由 AppSwitch/宿主层统一处理。 */
   transform: scale(1);
@@ -475,7 +475,7 @@
 [data-theme='dark'] .privacy-windows-manage-toggle {
   /* Kotlin L476 `background(surface.copy(alpha = 0.35f))`
      深色底上「加白」才抬得起来，白底 alpha 保持 0.35。 */
-  background: rgba(255, 255, 255, 0.08);
+  background: color-mix(in srgb, var(--wenku-raised) 8%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.08 */
 }
 
 [data-theme='dark'] .privacy-windows-manage-toggle__icon {
@@ -501,7 +501,7 @@
 [data-theme='dark'] .privacy-windows-manage-action {
   /* Kotlin L600 `background(surface.copy(alpha = 0.55f))` + L607 onSurface。
      深色下白面 0.55 几乎不可见，降到 0.08 白叠加当作「抬起的一层」。 */
-  background: rgba(255, 255, 255, 0.08);
+  background: color-mix(in srgb, var(--wenku-raised) 8%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.08 */
   color: var(--color-on-light, #d4d4d4);
 }
 

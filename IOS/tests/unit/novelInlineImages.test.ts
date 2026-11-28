@@ -30,23 +30,25 @@ describe('TOKEN_REGEX (NovelInlineImages.kt:43)', () => {
   });
 });
 
-describe('displaySize (NovelInlineImages.kt:276-287)', () => {
+describe('displaySize (NovelInlineImages.kt:320-339)', () => {
   it('fills the content width and keeps the aspect ratio', () => {
-    // dw = contentWidthPx; dh = dw * ih / iw
+    // dw = min(contentWidth, naturalWidth=iw) = min(400, 800) = 400; dh = 400*400/800
     expect(displaySize(800, 400, 400, 600)).toEqual({ width: 400, height: 200 });
   });
 
   it('shrinks a tall illustration proportionally so it fits one page', () => {
-    // dh(1600) > maxHeight(600) → dh = 600; dw = 600 * 400 / 1600
+    // dw(400) → dh(1600) > maxHeight(600) → dh = 600; dw = 600 * 400 / 1600
     expect(displaySize(400, 1600, 400, 600)).toEqual({ width: 150, height: 600 });
   });
 
-  it('coerces both dimensions with coerceAtLeast(1)', () => {
-    expect(displaySize(0, 0, 400, 600)).toEqual({ width: 400, height: 400 });
-    expect(displaySize(-5, -5, 400, 600)).toEqual({ width: 400, height: 400 });
+  it('coerces both dimensions with coerceAtLeast(1) — a 1×1 source stays 1×1', () => {
+    // L327-331 `iw = w.coerceAtLeast(1)`、`dw = …coerceAtLeast(1f)`：
+    // 1×1 的原图固有宽只有 1，`coerceAtMost(naturalWidthPx)` 之后不许再拉满整栏。
+    expect(displaySize(0, 0, 400, 600)).toEqual({ width: 1, height: 1 });
+    expect(displaySize(-5, -5, 400, 600)).toEqual({ width: 1, height: 1 });
   });
 
-  it('scroll mode passes Float.MAX_VALUE, so the ratio is never clamped', () => {
+  it('scroll mode passes Float.MAX_VALUE, so the ratio is never clamped vertically', () => {
     expect(displaySize(800, 1600, 400, Number.MAX_VALUE)).toEqual({
       width: 400,
       height: 800,
@@ -54,7 +56,7 @@ describe('displaySize (NovelInlineImages.kt:276-287)', () => {
   });
 });
 
-describe('splitIntoBlocks (NovelInlineImages.kt:254-274)', () => {
+describe('splitIntoBlocks (NovelInlineImages.kt:288-309)', () => {
   it('returns a single text block when there are no tokens', () => {
     expect(splitIntoBlocks('纯文本内容', 400, 600)).toEqual([
       { kind: 'text', text: '纯文本内容' },
@@ -72,6 +74,7 @@ describe('splitIntoBlocks (NovelInlineImages.kt:254-274)', () => {
     const blocks = splitIntoBlocks(chunk, 400, 600);
     expect(blocks).toHaveLength(3);
     expect(blocks[0]).toEqual({ kind: 'text', text: '前文\n' });
+    // naturalWidth = 800 ≥ 400 ⇒ dw = 400；dh = 400 * 400 / 800 = 200
     expect(blocks[1]).toEqual({
       kind: 'image',
       path: '/a/pic.png',
@@ -100,21 +103,27 @@ describe('splitIntoBlocks (NovelInlineImages.kt:254-274)', () => {
   });
 
   it('scales a tall token down to the page height instead of a flat 60% rule', () => {
-    // 800x1600 into a 1000x2000 page: dh = 1000 * 1600 / 800 = 2000, which is
-    // exactly maxHeightPx → `dh > maxHeightPx` is false, so no shrink happens.
-    const exact = splitIntoBlocks('[IMG:/a.png|800|1600]', 1000, 2000);
+    // 1600×3200 into a 1000×2000 page: dw = min(1000, 1600) = 1000, dh = 2000,
+    // which is exactly maxHeightPx → `dh > maxHeightPx` is false, no shrink.
+    const exact = splitIntoBlocks('[IMG:/a.png|1600|3200]', 1000, 2000);
     expect(exact[0]).toMatchObject({ kind: 'image', widthPx: 1000, heightPx: 2000 });
 
     // One pixel less of page height and the token shrinks proportionally.
-    const clipped = splitIntoBlocks('[IMG:/a.png|800|1600]', 1000, 1999);
+    const clipped = splitIntoBlocks('[IMG:/a.png|1600|3200]', 1000, 1999);
     expect(clipped[0]).toMatchObject({ kind: 'image', widthPx: 999.5, heightPx: 1999 });
+  });
+
+  it('never upscales a token narrower than the content column', () => {
+    // 100×200 into a 400px column: naturalWidth = 100 ⇒ dw = 100, dh = 200.
+    const small = splitIntoBlocks('[IMG:/a/note.png|100|200]', 400, 600);
+    expect(small[0]).toMatchObject({ kind: 'image', widthPx: 100, heightPx: 200 });
   });
 
   it('falls back to 1x1 when the token dimensions are not parseable', () => {
     // Kotlin: `m.groupValues[2].toIntOrNull()?.coerceAtLeast(1) ?: 1` — the regex
     // only ever captures digits, so this path is unreachable via splitIntoBlocks;
     // assert the ratio maths for the degenerate 1x1 token instead.
-    expect(displaySize(1, 1, 400, 600)).toEqual({ width: 400, height: 400 });
+    expect(displaySize(1, 1, 400, 600)).toEqual({ width: 1, height: 1 });
   });
 });
 

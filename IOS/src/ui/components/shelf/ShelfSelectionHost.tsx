@@ -200,6 +200,23 @@
  *   Nothing else changed; the remaining known gaps (the whole drag *physics* layer
  *   being unreferenced because `pages/BookshelfPage.tsx` was removed) are registered
  *   as PARITY_EXCEPTIONS entries, not silently dropped.
+ *
+ * THIS-ROUND FIXES (shelf selection / drag-to-category, Area A)
+ * -------------------------------------------------------------
+ *   ⚠️ BUG 长按派发错位（`onPointerUp` → 计时器到时）。Kotlin 的长按分支
+ *     （`ShelfMultiSelect.kt` L612–636）跑在 `withTimeout` **到时那一刻**，之后才进
+ *     跟踪循环等抬手；移植版把它放进了 `onPointerUp`，于是
+ *       `beginDrag()` 让 phase = DRAGGING → 同一个 up 里 `finishDrag()` → `endDrag()`
+ *     `hoverTarget` 必然是 null（手指一次都没移动过）⇒ `onPointerMove` 的 DRAGGING
+ *     分支、`moveDrag`、`hoverTarget` 高亮、`drop::cat::` / `drop::favcat::` /
+ *     `drop::favorite` / `drop::new` 四路分派**全部为死代码**：
+ *     「拖到分类」「拖到♡」「拖到＋新建」在 Web 侧一次都跑不到。
+ *     现在 ③ 由计时器调用（`dispatchLongPress`），抬手只收尾。
+ *   ⚠️ BUG `gesturesEnabled` 缺失（Kotlin L651 / L879）。`syncGestureSink` 把
+ *     `sink.enabled` 写死 `true`，3D 书架接管手势时宿主无法让位 —— 父级 pointerInput
+ *     会先截获 tap，子级书架收不到打开/居中动作。现在补上同名 prop（默认 true）。
+ *   ⚠️ 分类落点前缀改为共享常量 `DROP_PREFIX_CATEGORY`（原来两处各写一份字面量，
+ *     与 `dropTargetOfCategory()` 的构造器脱钩）。
  */
 
 import {
@@ -214,9 +231,12 @@ import {
 } from 'react';
 import { HeartArt } from '@ui/components/favorite/HeartArt';
 import {
+  DROP_PREFIX_CATEGORY,
   DROP_PREFIX_FAV_CATEGORY,
   DROP_TARGET_FAVORITE,
   DROP_TARGET_NEW,
+  LONG_PRESS_MS,
+  PICK_UP_MS,
   ShelfGestureSink,
   ShelfPhase,
   type ShelfOffset,
@@ -239,18 +259,33 @@ export {
   usePressScale,
 } from './CategoryPill';
 export {
+  ALL_FAV_CATEGORY,
+  BOOK_ACTION_ORDER,
+  DROP_PREFIX_CATEGORY,
   DROP_PREFIX_FAV_CATEGORY,
   DROP_TARGET_FAVORITE,
   DROP_TARGET_NEW,
+  FAV_ACTION_ORDER,
+  LONG_PRESS_MS,
+  PICK_UP_MS,
   SHELF_KEY_FAV_PREFIX,
   ShelfPhase,
   ShelfSelectionScope,
   ShelfSelectionState,
+  categoryDropTargetId,
   createShelfSelectionState,
   dropTargetOfCategory,
   dropTargetOfFavoriteCategory,
   favShelfKey,
+  favShelfKeyOf,
+  favoriteCategoryDropTargetId,
   isFavShelfKey,
+  shelfActionRow,
+  shelfAllSelected,
+  shelfOutOfScopeKeys,
+  shelfSelectableKeys,
+  shelfSelectionIsMixed,
+  type ShelfActionAvailability,
   type ShelfOffset,
   type ShelfRect,
 } from './ShelfSelectionState';
@@ -1117,6 +1152,15 @@ export interface ShelfSelectionHostProps {
   favoriteCategories?: ReadonlyArray<string>;
   /** 命中兜底：卡片坐标回调不可靠时，按列表真实布局信息兜住点击/长按 */
   fallbackHit?: ((point: ShelfOffset) => string | null) | null;
+  /**
+   * `gesturesEnabled: Boolean = true` — Kotlin L651。
+   *
+   * 3D 书架接管手势时必须关掉宿主手势（Kotlin L647–651 的 KDoc：父级 pointerInput
+   * 会先截获 tap，子级书架永远收不到打开/居中动作）。iOS 侧此前漏了这个参数，
+   * `syncGestureSink` 把 `sink.enabled` 写死成 `true` —— 宿主一旦被挂到 3D 书架上
+   * 就没有任何办法让位。
+   */
+  gesturesEnabled?: boolean;
   children: ReactNode;
   /** Android `content: @Composable (itemBounds) -> Unit` — receives the geometry registrars. */
   renderContent?: (api: ShelfHostContentApi) => ReactNode;
@@ -1177,6 +1221,8 @@ export function useShelfSelectionHost(props: ShelfSelectionHostProps): ShelfHost
   const aliveKeys = props.aliveKeys ?? emptyKeys;
   const favoriteCategories = props.favoriteCategories ?? emptyCats;
   const showFavoriteTarget = props.showFavoriteTarget;
+  /** Kotlin L651 `gesturesEnabled: Boolean = true`。 */
+  const gestureEnabled = props.gesturesEnabled !== false;
 
   // L680–682: `hostOffset` / `hostTop` / `hostBottom` from `onGloballyPositioned`.
   // ⚠️ ADAPTATION: a ref cannot be read during render, so the host origin is state.
@@ -1397,9 +1443,18 @@ export function useShelfSelectionHost(props: ShelfSelectionHostProps): ShelfHost
         // 旧那一层的 effect 随之被取消 ⇒ 它的 onDone **永远不会执行**
         // ⇒ 上一批条目永远留在 flyingHome 里（alpha 恒为 0）= 书凭空消失。
         // 所以起飞前先把上一批交班掉。
+        //
+        // ⚠️ BUG FIXED: 这句话只在**上一批真的还在飞**时才成立（Kotlin L717–720 是
+        // `if (pendingFlight != null) { state.endReturnFlight(); pendingFlight = null }`）。
+        // 之前这里无条件调用 `state.endReturnFlight()`，于是调用方刚做的
+        // `state.beginReturnFlight(items)` 立刻被抹掉 —— 松手那一瞬真实卡片就显形了，
+        // 而幽灵卡还要飞 ~560ms，屏幕上同时出现「原位已经站好的书」和「还在半空飞的书」，
+        // 正是 DragFlight / flyingHome 那段 KDoc 点名要避免的双份卡片。
+        if (pendingFlight !== null) {
+          state.endReturnFlight();
+        }
         flightSeqRef.current += 1;
         const id = flightSeqRef.current;
-        state.endReturnFlight();
         setPendingFlight({
           id,
           kind,
@@ -1449,8 +1504,15 @@ export function useShelfSelectionHost(props: ShelfSelectionHostProps): ShelfHost
       }
 
       // ④ 落到某个分类
-      if (target !== null && target.startsWith('drop::cat::')) {
-        const name = target.replace('drop::cat::', '');
+      //
+      // ⚠️ 当前所处的分类**不可能**出现在这里：`HomeScreen.kt` L1263 / L1279–1280
+      // 对 `isCurrentCategory` 传的是裸 `Modifier`（不挂 `dropTargetModifier`），
+      // 所以它的矩形从未登记 → `pickTarget` 命不中 → `hoverTarget` 不可能是它。
+      // 这一支保留为**兜底**：万一哪天有人把当前分类也注册成落点，
+      // 这里必须走"无效落点 → 保持选中 + 优雅回弹"，而不是 exitSelection()
+      // 把整份选中清掉（L1257–1262 的注释就是那次事故的复盘）。
+      if (target !== null && target.startsWith(DROP_PREFIX_CATEGORY)) {
+        const name = target.slice(DROP_PREFIX_CATEGORY.length);
         if (name !== props.currentCategory) {
           vibrate(HAPTIC.SUCCESS);
           setPulseTarget(target);
@@ -1468,7 +1530,7 @@ export function useShelfSelectionHost(props: ShelfSelectionHostProps): ShelfHost
 
       // ⑤ 落到「我喜欢的」的某个分类：加入收藏并归入该分类
       if (target !== null && target.startsWith(DROP_PREFIX_FAV_CATEGORY)) {
-        const name = target.replace(DROP_PREFIX_FAV_CATEGORY, '');
+        const name = target.slice(DROP_PREFIX_FAV_CATEGORY.length);
         vibrate(HAPTIC.SUCCESS);
         setPulseTarget(target);
         launch(DragFlightKind.MOVE, chipCenter(target), null);
@@ -1476,7 +1538,9 @@ export function useShelfSelectionHost(props: ShelfSelectionHostProps): ShelfHost
         props.onDropToFavoriteCategory?.(items, name);
       }
     },
-    [hostOrigin, localRect, props, state],
+    // `pendingFlight` 必须进 deps：`launch()` 靠它判「上一批还在飞吗」，
+    // 用旧闭包会把已经落位的那一批又"交班"一次（见 launch 里的 ⚠️ BUG FIXED）。
+    [hostOrigin, localRect, pendingFlight, props, state],
   );
 
   // DragStack 收尾：Kotlin L663–668 的 endDrag + dropSink.emit
@@ -1533,21 +1597,73 @@ export function useShelfSelectionHost(props: ShelfSelectionHostProps): ShelfHost
     [aliveKeys, props, state],
   );
 
+  /**
+   * Kotlin L612–636：长按到时那一刻的状态迁移（③ 分支）。
+   *
+   * ⚠️ BUG FIXED this round — 这段以前跑在 `onPointerUp` 里，等于把 Kotlin 的
+   * 「`withTimeout` 到时就派发」错位到「抬手才派发」。后果不是手感问题，而是
+   * **整条拖拽链路彻底不可达**：
+   *
+   * ```
+   * 长按已选中的书 → beginDrag() 让 phase = DRAGGING
+   *                → 同一个 onPointerUp 里紧接着 finishDrag() → endDrag()
+   *                → hoverTarget 一定是 null（手指还没移动过一次）
+   * ```
+   * 于是 `onPointerMove` 里 `state.phase === DRAGGING` 那一支永远进不去，
+   * `moveDrag` / `hoverTarget` / 落点高亮 / `drop::cat::` 分派全部成了死代码 ——
+   * 「拖到分类」「拖到♡」「拖到＋新建」三个落点行为在 Web 侧一次都跑不到。
+   * 现在按 Kotlin 的顺序：计时器到时派发 ③，之后的 move 喂给 `moveDrag`，
+   * 抬手只负责 `endDrag` + `dropSink.emit`（见 `finishDrag`）。
+   */
+  const dispatchLongPress = useCallback(
+    (record: GestureRecord) => {
+      const key = record.key;
+      if (key === null) return;
+      // Kotlin L610 `if (!timedOut || aborted || key == null) return@awaitEachGesture`
+      if (record.aborted || record.moved) return;
+      const alreadySelected = state.selected.has(key);
+      if (state.phase === ShelfPhase.BROWSE) {
+        vibrate(HAPTIC.MEDIUM);
+        state.enterSelection(key);
+        state.markAutoSelect();
+      } else if (alreadySelected) {
+        vibrate(HAPTIC.HEAVY);
+        // 拿起：手指此刻仍在原地，后续 move 才开始跟手（Kotlin L621–625）
+        state.beginDrag(key, record.start);
+        state.markAutoSelect();
+      } else if (!state.accepts(key)) {
+        // 多选名单按板块独立：长按到**另一板块**的卡片时什么都不做
+        // —— 不改名单、不给触觉，直接结束这次手势（Kotlin L626–630）。
+        return;
+      } else {
+        vibrate(HAPTIC.SELECTION);
+        state.select(key);
+        state.markAutoSelect();
+      }
+      // 连选起点 = 长按的这一本（Kotlin L637–639）
+      state.setLastSlideKey(key);
+    },
+    [state],
+  );
+
   const onPointerDown = useCallback(
     (ev: PointerEv) => {
+      // Kotlin L552 `if (!sink.enabled()) return@awaitEachGesture`
+      if (!gestureEnabled) return;
       // L549–553: `awaitFirstDown(requireUnconsumed = false)` + hit test on down.
       const local = offset(ev.clientX - hostOrigin.x, ev.clientY - hostOrigin.y);
       const key = hitAt(ev.clientX, ev.clientY);
       state.setPressed(key);
-      const longPressMs = state.phase === ShelfPhase.SELECTING ? 250 : 350;
-      gestureBegin(gesture, ev.pointerId, local, key, longPressMs);
+      const longPressMs = state.phase === ShelfPhase.SELECTING ? PICK_UP_MS : LONG_PRESS_MS;
+      gestureBegin(gesture, ev.pointerId, local, key, longPressMs, dispatchLongPress);
       ev.currentTarget.setPointerCapture(ev.pointerId);
     },
-    [gesture, hitAt, hostOrigin, state],
+    [dispatchLongPress, gesture, gestureEnabled, hitAt, hostOrigin, state],
   );
 
   const onPointerMove = useCallback(
     (ev: PointerEv) => {
+      if (!gestureEnabled) return;
       const local = offset(ev.clientX - hostOrigin.x, ev.clientY - hostOrigin.y);
       const g = gestureMove(gesture, ev.pointerId, local, TOUCH_SLOP);
       if (g === null) return;
@@ -1570,7 +1686,7 @@ export function useShelfSelectionHost(props: ShelfSelectionHostProps): ShelfHost
         }
       }
     },
-    [gesture, hitAt, hostBox, hostOrigin, state],
+    [gesture, gestureEnabled, hitAt, hostBox, hostOrigin, state],
   );
 
   const onPointerUp = useCallback(
@@ -1589,30 +1705,9 @@ export function useShelfSelectionHost(props: ShelfSelectionHostProps): ShelfHost
       }
       // ② 超时前就抬手但已滑动（滚动）或没命中任何条目 → 什么都不做
       if (!g.timedOut || g.aborted || g.key === null) return;
-
-      // ③ 长按
-      const key = g.key;
-      const alreadySelected = state.selected.has(key);
-      if (state.phase === ShelfPhase.BROWSE) {
-        vibrate(HAPTIC.MEDIUM);
-        state.enterSelection(key);
-        state.markAutoSelect();
-      } else if (alreadySelected) {
-        vibrate(HAPTIC.HEAVY);
-        state.beginDrag(key, g.start);
-        state.markAutoSelect();
-      } else if (!state.accepts(key)) {
-        // 多选名单按板块独立：长按到**另一板块**的卡片时什么都不做
-        // —— 不改名单、不给触觉，直接结束这次手势。
-        return;
-      } else {
-        vibrate(HAPTIC.SELECTION);
-        state.select(key);
-        state.markAutoSelect();
-      }
-      // 连选起点 = 长按的这一本：不初始化的话，进入跟踪循环后的第一个抖动帧
-      // 会再次命中它并 slideAcross 把它划掉
-      state.setLastSlideKey(key);
+      // ③ 长按已在计时器到时的瞬间派发（见 dispatchLongPress）。
+      //    抬手只负责收尾：DRAGGING 时由 `finishDrag()` 做 endDrag + emit
+      //    （Kotlin L674–679），SELECTING 时什么都不做 —— 选中保留。
     },
     [gesture, props, state],
   );
@@ -1629,7 +1724,7 @@ export function useShelfSelectionHost(props: ShelfSelectionHostProps): ShelfHost
   // equivalent write is routed through a module-scope function so it is not a
   // render-scope mutation.
   const gestureSink = useMemo(() => new ShelfGestureSink(), []);
-  syncGestureSink(gestureSink, hostOrigin, props.onTapItem);
+  syncGestureSink(gestureSink, hostOrigin, props.onTapItem, gestureEnabled);
 
   // 几何登记（Kotlin L917–929 / L239–243）
   const contentApi = useMemo<ShelfHostContentApi>(
@@ -1770,13 +1865,20 @@ function gestureHolder(): GestureHolder {
   return { current: null };
 }
 
-/** L549–558: down — hit test once, then start the long-press timer. */
+/**
+ * L549–558: down — hit test once, then start the long-press timer.
+ *
+ * ⚠️ Kotlin 的长按分支（L612–636）是在 `withTimeout` **到时那一刻**执行的，
+ * 不是抬手时：到点先 `enterSelection` / `beginDrag`，然后才进跟踪循环等抬手。
+ * 所以这里的 `onTimeout` 必须由计时器调用 —— 见 `dispatchLongPress` 的 ⚠️。
+ */
 function gestureBegin(
   holder: GestureHolder,
   id: number,
   start: ShelfOffset,
   key: string | null,
   longPressMs: number,
+  onTimeout: (record: GestureRecord) => void,
 ): void {
   holder.current = {
     id,
@@ -1787,7 +1889,11 @@ function gestureBegin(
     moved: false,
     timer: window.setTimeout(() => {
       const g = holder.current;
-      if (g !== null && g.id === id) g.timedOut = true;
+      if (g === null || g.id !== id) return;
+      // 已经抬手（`aborted`）或已滑走（`moved`）→ 这次不算长按（Kotlin L610）。
+      if (g.aborted || g.moved) return;
+      g.timedOut = true;
+      onTimeout(g);
     }, longPressMs),
   };
 }
@@ -1805,7 +1911,6 @@ function gestureMove(holder: GestureHolder, id: number, local: ShelfOffset, slop
   }
   return g;
 }
-
 /** L591–599: up / cancel — take the record and stop the timer. */
 function gestureTake(holder: GestureHolder, id: number): GestureRecord | null {
   const g = holder.current;
@@ -1827,12 +1932,14 @@ function syncGestureSink(
   sink: ShelfGestureSink,
   hostOrigin: ShelfOffset,
   onTap: (key: string) => void,
+  enabled = true,
 ): void {
   sink.hostOffset = () => hostOrigin;
   sink.haptic = (kind) => {
     vibrate(HAPTIC[kind]);
   };
-  sink.enabled = () => true;
+  // Kotlin L879 `gestureSink.enabled = { gesturesEnabled }` —— 3D 书架接管时让位。
+  sink.enabled = () => enabled;
   sink.onTap = onTap;
 }
 

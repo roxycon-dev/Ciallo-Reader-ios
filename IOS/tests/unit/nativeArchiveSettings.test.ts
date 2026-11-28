@@ -19,18 +19,52 @@ async function setup(categories: TransferCategory[], mode: 'MERGE' | 'REPLACE' =
   return { db, repo, secure, fs, context };
 }
 describe('native portable settings applied to actual stores', () => {
-  it('replaces only selected resource settings and preserves ordinary reader settings', async () => {
+  it('replaces only the selected resources and retains local reading and private settings', async () => {
     const { db, repo, context } = await setup(['RESOURCES'], 'REPLACE');
     await repo.setString('custom_font_path', 'old.ttf');
+    await repo.setBoolean('favorites_protected', true); await repo.setString('private_account', 'local-only');
     await applyNativeArchiveSettings(db, { novel_reader_prefs: { font_size: { type: 'float', value: 30 }, custom_font_path: { type: 'string', value: '@FILES@/font.ttf' }, custom_app_background_uri: { type: 'string', value: 'source_configs/private.json' } } }, context);
     expect(await repo.getFloat('font_size')).toBe(20); expect(await repo.getString('custom_font_path')).toBe('restored/files/font.ttf'); expect(await repo.getString('custom_app_background_uri')).toBe('');
+    expect(await repo.getBoolean('favorites_protected')).toBe(true); expect(await repo.getString('private_account')).toBe('local-only');
   });
-  it('replaces reader/comic preferences with remapped ids while retaining privacy, resources and counters', async () => {
+  it('replaces reader/comic preferences with remapped ids while retaining privacy and counters', async () => {
     const { db, repo, context } = await setup(['SETTINGS'], 'REPLACE'); await repo.setBoolean('favorites_protected', true); await repo.setLong('total_read_time_seconds', 100); await repo.setString('custom_font_path', 'receiver.ttf');
     localStorage.setItem('comic_reader_store:book_cfg_55', '{}'); localStorage.setItem('comic_reader_store:device_secret', 'keep');
     await applyNativeArchiveSettings(db, { novel_reader_prefs: { line_height: { type: 'float', value: 35 }, total_read_time_seconds: { type: 'long', value: 9999 } }, comic_reader_store: { book_cfg_9: { type: 'string', value: '{"fit":2}' }, book_cfg_999: { type: 'string', value: '{}' } } }, context);
-    expect((await repo.getAll()).some((item) => item.key === 'font_size')).toBe(false); expect(await repo.getFloat('line_height')).toBe(35); expect(await repo.getBoolean('favorites_protected')).toBe(true); expect(await repo.getLong('total_read_time_seconds')).toBe(100); expect(await repo.getString('custom_font_path')).toBe('receiver.ttf');
+    expect((await repo.getAll()).some((item) => item.key === 'font_size')).toBe(false); expect(await repo.getFloat('line_height')).toBe(35); expect(await repo.getBoolean('favorites_protected')).toBe(true); expect(await repo.getLong('total_read_time_seconds')).toBe(100);
+    expect(await repo.getString('custom_font_path')).toBe('receiver.ttf');
     expect(localStorage.getItem('comic_reader_store:book_cfg_88')).toBe('{"fit":2}'); expect(localStorage.getItem('comic_reader_store:book_cfg_55')).toBeNull(); expect(localStorage.getItem('comic_reader_store:book_cfg_999')).toBeNull(); expect(localStorage.getItem('comic_reader_store:device_secret')).toBe('keep');
+  });
+  it('leaves the receiver untouched when the sender omitted a settings section entirely', async () => {
+    const { db, repo, context } = await setup(['SETTINGS', 'RESOURCES'], 'REPLACE'); await repo.setFloat('font_size', 20); await repo.setString('custom_font_path', 'receiver.ttf');
+    localStorage.setItem('comic_reader_store:global_config', '{"zoom":1}'); localStorage.setItem('god_moment_prefs', '{"ranking_style":"vinyl","last_page_hint":false,"gyro_parallax":false}');
+    // 三个段全都缺失 —— `optJSONObject(name)?.let { … }` 整段不执行，REPLACE 清理也不执行。
+    await applyNativeArchiveSettings(db, {}, context);
+    expect(await repo.getFloat('font_size')).toBe(20); expect(await repo.getString('custom_font_path')).toBe('receiver.ttf');
+    expect(localStorage.getItem('comic_reader_store:global_config')).toBe('{"zoom":1}');
+    expect(localStorage.getItem('god_moment_prefs')).toBe('{"ranking_style":"vinyl","last_page_hint":false,"gyro_parallax":false}');
+  });
+  it('treats an explicitly empty section as an empty payload and clears the portable keys', async () => {
+    const { db, repo, context } = await setup(['SETTINGS'], 'REPLACE'); await repo.setFloat('font_size', 20); localStorage.setItem('comic_reader_store:global_config', '{"zoom":1}');
+    await applyNativeArchiveSettings(db, { novel_reader_prefs: {}, comic_reader_store: {} }, context);
+    expect((await repo.getAll()).some((item) => item.key === 'font_size')).toBe(false); expect(localStorage.getItem('comic_reader_store:global_config')).toBeNull();
+  });
+  it('imports god preferences only in REPLACE, never as a MERGE fallback', async () => {
+    const { db, context } = await setup(['SETTINGS'], 'MERGE');
+    await applyNativeArchiveSettings(db, { god: { ranking_style: 'vinyl', last_page_hint: false, gyro_parallax: false } }, context);
+    // PortableSettings.kt L128 —— MERGE 完全不写神回设置，即使接收端从来没设过。
+    expect(localStorage.getItem('god_moment_prefs')).toBeNull();
+    context.mode = 'REPLACE'; await applyNativeArchiveSettings(db, { god: { ranking_style: 'vinyl', last_page_hint: false, gyro_parallax: false } }, context);
+    expect(JSON.parse(localStorage.getItem('god_moment_prefs')!)).toEqual({ ranking_style: 'vinyl', last_page_hint: false, gyro_parallax: false });
+  });
+  it('keeps scoped comic keys Android does not rewrite and drops unresolvable ones', async () => {
+    const { db, context } = await setup(['SETTINGS'], 'MERGE');
+    localStorage.setItem('comic_reader_store:book_cfg_7_extra', '{"receiver":true}'); localStorage.setItem('comic_reader_store:book_cfg_7', '{"receiver":true}');
+    await applyNativeArchiveSettings(db, { comic_reader_store: { book_cfg_7_extra: { type: 'string', value: '{"sender":true}' }, book_cfg_9: { type: 'string', value: '{"fit":2}' }, book_cfg_999: { type: 'string', value: '{}' } } }, context);
+    // `book_cfg_7_extra` 不是 Android 重命名的三种确切形状之一 → 原名写回，MERGE 下保留接收端值。
+    expect(localStorage.getItem('comic_reader_store:book_cfg_7_extra')).toBe('{"receiver":true}');
+    expect(localStorage.getItem('comic_reader_store:book_cfg_7')).toBe('{"receiver":true}');
+    expect(localStorage.getItem('comic_reader_store:book_cfg_88')).toBe('{"fit":2}'); expect(localStorage.getItem('comic_reader_store:book_cfg_999')).toBeNull();
   });
   it('merges preset ids without overwriting existing settings and recomputes historical totals once', async () => {
     const { db, repo, context } = await setup(['SETTINGS', 'HISTORY']); context.recordedSeconds = 30;

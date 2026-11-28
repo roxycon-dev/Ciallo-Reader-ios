@@ -319,7 +319,7 @@
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: #fff;
+  background: var(--wenku-panel);   /* Kotlin: WenkuTokens.kt:33 PanelLight / :39 PanelDark */
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
   transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
@@ -431,7 +431,7 @@
   margin-top: -5.5px;
   border: 0;
   border-radius: 50%;
-  background: #fff;
+  background: var(--wenku-panel);   /* Kotlin: WenkuTokens.kt:33 PanelLight / :39 PanelDark */
   box-shadow: 0 0 0 1px rgba(5, 150, 105, 0.18);
 }
 
@@ -440,7 +440,7 @@
   height: 16px;
   border: 0;
   border-radius: 50%;
-  background: #fff;
+  background: var(--wenku-panel);   /* Kotlin: WenkuTokens.kt:33 PanelLight / :39 PanelDark */
 }
 
 /* ── ActionChip（Kotlin 918–930） ── */
@@ -1488,13 +1488,13 @@
 .cmcs-cropgrid__v {
   position: absolute;
   width: 1px;
-  background: rgba(255, 255, 255, 0.4);
+  background: color-mix(in srgb, var(--wenku-raised) 40%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.4 */
 }
 
 .cmcs-cropgrid__h {
   position: absolute;
   height: 1px;
-  background: rgba(255, 255, 255, 0.4);
+  background: color-mix(in srgb, var(--wenku-raised) 40%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.4 */
 }
 
 /* Kotlin 1867–1868 `drawCircle(Color.White, 5.dp)` + `drawCircle(AccentColor, 3.dp)` */
@@ -1512,7 +1512,7 @@
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: #fff;
+  background: var(--wenku-panel);   /* Kotlin: WenkuTokens.kt:33 PanelLight / :39 PanelDark */
 }
 
 .cmcs-crophandle__inner {

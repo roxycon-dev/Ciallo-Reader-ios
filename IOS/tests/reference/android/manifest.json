@@ -1,42 +1,2051 @@
 {
   "purpose": "Read-only Android authority for portable CI parity checks",
+  "androidCommit": "a9c3baa4540457888824d46a67454c90a9be9e59",
+  "androidVersion": "1.6.9",
   "files": [
-    {
-      "path": "app/src/main/java/com/example/data/BackupArchive.kt",
-      "sha256": "4960bc89adfeacddb617dc66a5485aba9f45b18b8a168ffa4d5e91e7f0ab93ed"
-    },
-    {
-      "path": "app/src/main/java/com/example/data/BackupManager.kt",
-      "sha256": "258d95902768c3d65536fbb4891051145909e3b390d580a64802a24f0b61279b"
-    },
-    {
-      "path": "app/src/main/java/com/example/source/anilist/CjkFoldMap.kt",
-      "sha256": "183a8d19e45bea56e8f0c4eee7b3fc0965d3e848ab38a5ed6fa465bcd7cde6b9"
-    },
-    {
-      "path": "app/src/main/java/com/example/source/anilist/TitleNormalizer.kt",
-      "sha256": "9b467584625a5a83a63ff6680087783cc5c04467bc205ee63dd2e370546d5420"
-    },
-    {
-      "path": "app/src/main/java/com/example/ui/help/LibraryHelpBottomSheet.kt",
-      "sha256": "4decdbae99bf724123e912ed97622ffb796803be1c09eda4deba1c9dc86a3257"
-    },
-    {
-      "path": "app/src/main/java/com/example/ui/help/JsonSourceGuideCard.kt",
-      "sha256": "017499774fc2c8e5b686cafe626def987720136c2527926a5417b965345471da"
-    },
-    {
-      "path": "app/src/main/java/com/example/ui/help/FaqExpandableItem.kt",
-      "sha256": "949602fc5e1c5e1c7a1f83f12543bdc4d90029312fe77ad53e86a570e2b29e22"
-    },
     {
       "path": "app/schemas/com.example.data.AppDatabase/12.json",
       "sha256": "21b1bac1c481533b2844b8efa212118a4cb084e3db13881dad3af375743a30cd"
     },
     {
-      "path": "app/src/main/res/values/splash_quotes.xml",
-      "sha256": "5aa6819abe8d6a5936ad3acaa692a0fc2ebb27e450621e5b32ac993a0f03321a"
+      "path": "app/schemas/com.example.data.AppDatabase/13.json",
+      "sha256": "3c24ff4b3693710f3a52f9270420ab6c9b787903864433934c2296213afb093d"
+    },
+    {
+      "path": "app/schemas/com.example.data.AppDatabase/14.json",
+      "sha256": "47c4b251153fb2fbf3a611ae9d76ccb012e9df057fe28f9654c98a5847843c76"
+    },
+    {
+      "path": "app/schemas/com.example.data.AppDatabase/15.json",
+      "sha256": "a0017ce0644a0366c2884d31d2a19596ab21a6ac3e6c160be62d62c491411e7c"
+    },
+    {
+      "path": "app/src/main/java/com/example/MainActivity.kt",
+      "sha256": "d18d6e6ad93ae9db19103307b1d4a0e1152ef1aaa34489adabe5351e373dc018"
+    },
+    {
+      "path": "app/src/main/java/com/example/MainViewModel.kt",
+      "sha256": "3799df6737783c59bdf9f4f7aea0f1d1eefa51ea0e44f7c2bf4f37e9b9f99f7e"
+    },
+    {
+      "path": "app/src/main/java/com/example/ReaderApplication.kt",
+      "sha256": "a3c15e0f07f3dc9cb6a22b7cf03897988cb0b12472e0dc3090aaccd093d68cd4"
+    },
+    {
+      "path": "app/src/main/java/com/example/data/AppDatabase.kt",
+      "sha256": "1834501f4aa876d04ea2ba48209a2ea1e9f570b215a96b47a88c1cfe044f86db"
+    },
+    {
+      "path": "app/src/main/java/com/example/data/AppUpdateAutoCheck.kt",
+      "sha256": "c441d8d89bc5d21bc3d703ca53c85ddb73580bf63bb830281b05d0b24b295b33"
+    },
+    {
+      "path": "app/src/main/java/com/example/data/AppUpdateCleanupReceiver.kt",
+      "sha256": "961ac1d4e890098eac0b7896305cf3fda3c91558965b7c716bacd4ecc1702225"
+    },
+    {
+      "path": "app/src/main/java/com/example/data/AppUpdateDownload.kt",
+      "sha256": "b172f50cf23a8384f5df12b07810c9716fbbc48af694a6d5357218aee0b9322a"
+    },
+    {
+      "path": "app/src/main/java/com/example/data/AppUpdateInstaller.kt",
+      "sha256": "b46669cd7e9d2e306763ff5b898b2fcdbc8172e561121544efc0f371b6610a9a"
+    },
+    {
+      "path": "app/src/main/java/com/example/data/AppUpdateManager.kt",
+      "sha256": "602370983e246b41d0795c188139f5f3f1de3d7bccf91461f42605be011e5878"
+    },
+    {
+      "path": "app/src/main/java/com/example/data/AppUpdateStore.kt",
+      "sha256": "3587e9da4fd97e3488e796483842df0a135cebc8b5a0585a392a2dff6aba10d3"
+    },
+    {
+      "path": "app/src/main/java/com/example/data/AutoBackup.kt",
+      "sha256": "04425a91298bdf4af208ef04f878bc61a95c4e7d17fa2e4e2a16d8c36c56151e"
+    },
+    {
+      "path": "app/src/main/java/com/example/data/AutoBackupStore.kt",
+      "sha256": "2c27a4fa6f2e4c98c59d5767c013c67a6042e598aec2750150296cd06c35a13b"
+    },
+    {
+      "path": "app/src/main/java/com/example/data/BackupArchive.kt",
+      "sha256": "9858326a92bb88f6e04b904e1d396a10285b670a68eaa844fc19e8683e6278ae"
+    },
+    {
+      "path": "app/src/main/java/com/example/data/BackupManager.kt",
+      "sha256": "b296ac73e697c8fbdfd8ae7cc5be6a43338752367f383bd2a8c8c8f275fa88f4"
+    },
+    {
+      "path": "app/src/main/java/com/example/data/Book.kt",
+      "sha256": "1a9604f76b94efd7006ae695cced823f6e6fb4aa9d6e3d1052c6599b5f4ecb79"
+    },
+    {
+      "path": "app/src/main/java/com/example/data/BookImportBatch.kt",
+      "sha256": "1742959f238b9182974fdec8736f37bb6914d7089071b8986fe40ce48df0732a"
+    },
+    {
+      "path": "app/src/main/java/com/example/data/BookRepository.kt",
+      "sha256": "086a7f5ca702d26bd61082d619d263a77852ea20365237e736d15428342625dc"
+    },
+    {
+      "path": "app/src/main/java/com/example/data/ChapterMerger.kt",
+      "sha256": "036d035652d97d7768e7b3b099a0891d05c41f03d0ccf83c51021fc721a07b11"
+    },
+    {
+      "path": "app/src/main/java/com/example/data/CharsetSniffer.kt",
+      "sha256": "5323f912cf2ea77842c696e5eb265e246cbcc6d2f1946b317889c1d5fde4c401"
+    },
+    {
+      "path": "app/src/main/java/com/example/data/ComicParser.kt",
+      "sha256": "581e98cf6d9ad02b1cfe15889e5922b5cfe0302f48c76238746a025712982e4e"
+    },
+    {
+      "path": "app/src/main/java/com/example/data/ContentMutationGate.kt",
+      "sha256": "b149433152d57f499856053594d5f0a7f5cf00c961704df0ce2e51241311cdd9"
+    },
+    {
+      "path": "app/src/main/java/com/example/data/DocxBookLayout.kt",
+      "sha256": "2324767c1a69ac3704d3c1c4ea13005b9c75cfb16f3a4b21813358ecc09bb945"
+    },
+    {
+      "path": "app/src/main/java/com/example/data/DocxParser.kt",
+      "sha256": "c225f327aabc030b91e3c03d284f7537e0d6f70ba6d3dd0219e0c28ecc2b4dc5"
+    },
+    {
+      "path": "app/src/main/java/com/example/data/EdgeVoiceProof.kt",
+      "sha256": "4e87510afd2b50a5ef6c4ac04058aa53b78d5b6ed30831cd681104fd4ee0226c"
+    },
+    {
+      "path": "app/src/main/java/com/example/data/EncryptedSecretStore.kt",
+      "sha256": "7d6954bd7872ed8e56a0c477088748f4f9c3d0eb57792db5ec42ac10aad96eb8"
+    },
+    {
+      "path": "app/src/main/java/com/example/data/EpubParser.kt",
+      "sha256": "500a3639fb2ffc855f5a45f0704a56febbe838598debe49467cf8bb664b73827"
+    },
+    {
+      "path": "app/src/main/java/com/example/data/Fb2Parser.kt",
+      "sha256": "95e62162517e64ca7dee0fcc81ba5906a3d0d9cf0522ac5a542f15f2acef9f47"
+    },
+    {
+      "path": "app/src/main/java/com/example/data/FormattedBookText.kt",
+      "sha256": "49de00cec816b95f4a1ed6a0b8803ce6bd1a2518af9df687fbab07e68ddce430"
+    },
+    {
+      "path": "app/src/main/java/com/example/data/GithubUpdateChecker.kt",
+      "sha256": "dd97525f01f76824b50f8f2a5ff30fceb0fc82fdecb60b1585d94eac795a3ed6"
+    },
+    {
+      "path": "app/src/main/java/com/example/data/HomeRenderRecovery.kt",
+      "sha256": "bb4482071e7ea6d53cd10135934cf0eac3180f06977f2ec7bfafbc90076bd3ee"
+    },
+    {
+      "path": "app/src/main/java/com/example/data/ImportSafety.kt",
+      "sha256": "d644a36e3a1f1bd974c65191d690498930571fcf584f6a5278d4a3231035c579"
+    },
+    {
+      "path": "app/src/main/java/com/example/data/LegacyDatabaseMigration.kt",
+      "sha256": "8af58144136c37222a1048b2bd0e0277d0da194f05f9acda8b023ca4628d984d"
+    },
+    {
+      "path": "app/src/main/java/com/example/data/LegacyEpubLayout.kt",
+      "sha256": "ead03ccbc75d1df6b4069588dfd1765255794562580ade8f0e59dda629270b75"
+    },
+    {
+      "path": "app/src/main/java/com/example/data/ListeningChapter.kt",
+      "sha256": "3168a6c7eb6bb6f05c29ed64b856c88ed7f7832950ddf463e38f551a9f80b2e3"
+    },
+    {
+      "path": "app/src/main/java/com/example/data/MarkupBookImporter.kt",
+      "sha256": "16864ef4b33518b2c84095eb6db00151501a9fe3a2e1b5e971332447640d5f84"
+    },
+    {
+      "path": "app/src/main/java/com/example/data/MdxDictionary.kt",
+      "sha256": "ca34d724728e73265cd4079a1a14e9c0ca71f6ad853b8d7d5b0578b94b957053"
+    },
+    {
+      "path": "app/src/main/java/com/example/data/MobiDictionary.kt",
+      "sha256": "8d9be5031a51504b0d583361bc2124ca5cac02a800ca05320984f2cd7f677384"
+    },
+    {
+      "path": "app/src/main/java/com/example/data/MobiParser.kt",
+      "sha256": "dd62897e8a4161ff8ede96272c2ead9f128c6b9aae9625fcd5528d9f9e3bcdf7"
+    },
+    {
+      "path": "app/src/main/java/com/example/data/NetworkSpeech.kt",
+      "sha256": "5aba94e627360af4555951f2ca49d77445e424295bae9615678ce5b6250b7661"
+    },
+    {
+      "path": "app/src/main/java/com/example/data/PreferencesManager.kt",
+      "sha256": "85d4811e233f7d80f54b5e26ba51e5e9247cb9edf774ada148e5c54a131e9d06"
+    },
+    {
+      "path": "app/src/main/java/com/example/data/PrivacyManager.kt",
+      "sha256": "94bd83bf9aee57b222b7f1d4920891bc9e4cbeecb71a7840066d8b2d7cf44536"
+    },
+    {
+      "path": "app/src/main/java/com/example/data/ProcessExitDiagnostics.kt",
+      "sha256": "501757b4b670c9bd772e68acd533adc9eb524443f50e3281735b84056496b11f"
+    },
+    {
+      "path": "app/src/main/java/com/example/data/ReaderChapterWindow.kt",
+      "sha256": "66464a5a3824fc87f39ab31d1bf217bc13086daea0e3a455f234f1016315d7e1"
+    },
+    {
+      "path": "app/src/main/java/com/example/data/ReaderDictionaryStore.kt",
+      "sha256": "80d53da253c28c70450e8ee38b637ea19d407d79f9768baac1fadd18b1471070"
+    },
+    {
+      "path": "app/src/main/java/com/example/data/ReadingSession.kt",
+      "sha256": "1043ab607285b1ee01b38ebefc984a4ff185576dfedc6c78745e3774e5a60e5a"
+    },
+    {
+      "path": "app/src/main/java/com/example/data/ReadingStats.kt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "app/src/main/java/com/example/data/ReadingTimeSlices.kt",
+      "sha256": "6c56f8f17358966fcd519634784a02d4f9a44257633d430b71a9cebff870ab64"
+    },
+    {
+      "path": "app/src/main/java/com/example/data/SearchLocator.kt",
+      "sha256": "74bd02593eeba78ece897e22d5089e318bd2abcbc7eb5b68af428413106b35f3"
+    },
+    {
+      "path": "app/src/main/java/com/example/data/StartupDiagnostics.kt",
+      "sha256": "5f6da596dc797e862ea2856739c4a62a773dbad3b2ac8b55a3f0feea6bdc3dd7"
+    },
+    {
+      "path": "app/src/main/java/com/example/data/TtsManager.kt",
+      "sha256": "e88e671b9062d181a52b5674e0c2e60c5bb7ffda3ace95c14957bdc2b7f12e61"
+    },
+    {
+      "path": "app/src/main/java/com/example/data/TtsPlaybackService.kt",
+      "sha256": "c3d3e01ffba2e6122c342a9cb2bbf09ab80feb6115238910510b37a42725a168"
+    },
+    {
+      "path": "app/src/main/java/com/example/data/favorite/ChapterCatalog.kt",
+      "sha256": "8c676ad019cefa5e333ff72d54298427dc71114f8abf2b774bdc0b0687a220c2"
+    },
+    {
+      "path": "app/src/main/java/com/example/data/favorite/ComicChapterMatching.kt",
+      "sha256": "c19e6eec4d3958f4d815733eaa614c02967b614b7c143997a3b771e927ed64ca"
+    },
+    {
+      "path": "app/src/main/java/com/example/data/favorite/ComicFavoriteMatching.kt",
+      "sha256": "0ef5782eaaa570a29b6e04ffd73394db4804b3abd30c37d42f8ca4f2187aae8d"
+    },
+    {
+      "path": "app/src/main/java/com/example/data/favorite/ComicReadingLogic.kt",
+      "sha256": "d56da19b8644a31aebc3daf7ab12f0182e742ec8b0c516c217bfad4ec0a7b6bb"
+    },
+    {
+      "path": "app/src/main/java/com/example/data/favorite/FavoriteDao.kt",
+      "sha256": "6faeec9e689f33a56b6ec8ec4a08ba3b698adb252805078be5eec0466c2d75e8"
+    },
+    {
+      "path": "app/src/main/java/com/example/data/favorite/FavoriteModels.kt",
+      "sha256": "2d7ad878e76d5fc16856f3d4ac33fbb33830e208377c4344844e68597d1b7fb9"
+    },
+    {
+      "path": "app/src/main/java/com/example/data/favorite/FavoriteRepository.kt",
+      "sha256": "f7a4e286280765e950995bdcc014731a1a2cfb5d360e137ff22b0098e5c98a46"
+    },
+    {
+      "path": "app/src/main/java/com/example/data/remote/AppErrorInterceptor.kt",
+      "sha256": "fe5d7ad508421859e99564e150cbb49fd70c164b52f31cddae1d7a1b4ec7350f"
+    },
+    {
+      "path": "app/src/main/java/com/example/discover/DiscoverCards.kt",
+      "sha256": "6a81cfcdaba02fd93103760e3d1f57176ed92265c8c27131a822496aeba952d8"
+    },
+    {
+      "path": "app/src/main/java/com/example/discover/DiscoverDesign.kt",
+      "sha256": "ad338c9fbe5211bbe35e00d5ab7d82e78232a018d8c3f20f587eec1ce90033f5"
+    },
+    {
+      "path": "app/src/main/java/com/example/discover/DiscoverFilters.kt",
+      "sha256": "107ffcad2b05bf4a497d32d627b2474e1b0efea7858baecf793f8f2d9f6f80d5"
+    },
+    {
+      "path": "app/src/main/java/com/example/discover/DiscoverModels.kt",
+      "sha256": "4a6b6318c273d52acbb5f3077711b242c52eb9e61d420b3f5504f9dd5e5fbf8e"
+    },
+    {
+      "path": "app/src/main/java/com/example/discover/DiscoverNovelDetails.kt",
+      "sha256": "d906d90024122d95773483a72d60e104c9ec3b4881c49af30ae812d30b10cd59"
+    },
+    {
+      "path": "app/src/main/java/com/example/discover/DiscoverPanels.kt",
+      "sha256": "bf7044649e6a707503b7e4e9b5a2875e09a2bda153e902ef1c02c25e8f041473"
+    },
+    {
+      "path": "app/src/main/java/com/example/discover/DiscoverPartition.kt",
+      "sha256": "61fb9987e750815257720a00fc363826d1154c88742add8469c9d01d2ae952d4"
+    },
+    {
+      "path": "app/src/main/java/com/example/discover/DiscoverScreen.kt",
+      "sha256": "dc8442581fac2f00787657563827e308fec8eefd99043790303b0d7313252d35"
+    },
+    {
+      "path": "app/src/main/java/com/example/discover/DiscoverSettings.kt",
+      "sha256": "b14567f1a37daf4c8d32261dcd17e4a841998c8123998ed0f53680167c9bb9a4"
+    },
+    {
+      "path": "app/src/main/java/com/example/discover/DiscoverStatusScope.kt",
+      "sha256": "eead3d72af8d6e79898d96a1af5c15c5a826383d0b1323614c8a59759cbb7b4d"
+    },
+    {
+      "path": "app/src/main/java/com/example/discover/DiscoverStore.kt",
+      "sha256": "c07ce3b43039f198fec7a0fdf1d45b501a5b2d88f34291093397e8f59f275213"
+    },
+    {
+      "path": "app/src/main/java/com/example/discover/DiscoverTaxonomy.kt",
+      "sha256": "cc75441c2274fa1d719bccc838e13fdf8b887f6650860ffa7fc7a984cfb1d2dc"
+    },
+    {
+      "path": "app/src/main/java/com/example/discover/DiscoverViewModel.kt",
+      "sha256": "53f84743b4c96c8bb77623b7a96375c8f7762de1d4ef71053f8f2dae0940e13d"
+    },
+    {
+      "path": "app/src/main/java/com/example/download/AliceSwEpub.kt",
+      "sha256": "8c44ad5f6eb0b0b0aa1a7386c1f611ae6a3d2f72497685a282bd16d9a411e9fb"
+    },
+    {
+      "path": "app/src/main/java/com/example/download/DownloadFileValidator.kt",
+      "sha256": "29d2f729741d3c7a4dd074cf33d0c0f8f7e9a673882a6fb85234dd345dbabac1"
+    },
+    {
+      "path": "app/src/main/java/com/example/download/DownloadManager.kt",
+      "sha256": "ff11569da6adcfd258e3c71074b275db8293f31ef8ebc95c8aca372c00a9a624"
+    },
+    {
+      "path": "app/src/main/java/com/example/download/DownloadProgressBroadcaster.kt",
+      "sha256": "0ed57060635291403ff38e431c99c1982eff3f42a7872dd07f712d63e5398b23"
+    },
+    {
+      "path": "app/src/main/java/com/example/download/DownloadRequest.kt",
+      "sha256": "54342fbc4db6de21abb55fa0b3c570cd2b4d26dfd09e3ba918b17932f6042c8f"
+    },
+    {
+      "path": "app/src/main/java/com/example/download/DownloadState.kt",
+      "sha256": "eac0f334674be9b20b299b4e3f125b258c9c335695806c34492e1c13eb7c8471"
+    },
+    {
+      "path": "app/src/main/java/com/example/download/DownloadTaskDao.kt",
+      "sha256": "b5c10ce2bfc67f81c0ce566d9983d9845808aefee5067c2de695340ef737b5b0"
+    },
+    {
+      "path": "app/src/main/java/com/example/download/DownloadTaskEntity.kt",
+      "sha256": "a6dfb2b26aafa111cdf2862e47ea4a011ecc3e7ba896d84b111098841fb8848a"
+    },
+    {
+      "path": "app/src/main/java/com/example/download/DownloadTransferPolicy.kt",
+      "sha256": "04fb7858a211535c062b7dc4e6379c82f818b278271f45ee0e9347c5d40d20c8"
+    },
+    {
+      "path": "app/src/main/java/com/example/download/DownloadWorker.kt",
+      "sha256": "4e0f7c0fc5b98478db3f693f1bbe02fbd9e643f4c799d7fa41e5c40163f61a68"
+    },
+    {
+      "path": "app/src/main/java/com/example/download/GuestNovelCheckpoint.kt",
+      "sha256": "a1b1a055772e020a06a45faa94e277f2dd27c2d998c7fd2f26cf9c8c77af683f"
+    },
+    {
+      "path": "app/src/main/java/com/example/download/GuestNovelEpub.kt",
+      "sha256": "c488e1eb6218d05997913ff3dc05d9ddbc961d843068c5152a6f9965a3a51a6d"
+    },
+    {
+      "path": "app/src/main/java/com/example/download/GuestNovelIntegrity.kt",
+      "sha256": "ca05cb698314a5382a4c57b2644947a8a012bdf70d38c9d49a7573fe7c292578"
+    },
+    {
+      "path": "app/src/main/java/com/example/download/NovelDownloadStore.kt",
+      "sha256": "78f41cacc4ee1bd53387de28bc97f16adf8a4fca916384915edc59387ecaa165"
+    },
+    {
+      "path": "app/src/main/java/com/example/download/NovelTextArchive.kt",
+      "sha256": "0bdc5e9a6143c1f61c7be46054a380730251726a66ba6b32698bc7250dee1f5d"
+    },
+    {
+      "path": "app/src/main/java/com/example/download/XbookcnEpub.kt",
+      "sha256": "eccf443ec989ab8d3d2ba0df0eaad07d6d3f2be0707bfbe67da4d08a0abb79c1"
+    },
+    {
+      "path": "app/src/main/java/com/example/god/GodChapterCard.kt",
+      "sha256": "d527a0116b5401536bc5bd82c89f3af8fa2616aa43359d600ca946fac2627b9e"
+    },
+    {
+      "path": "app/src/main/java/com/example/god/GodCoverCropScreen.kt",
+      "sha256": "d478bd305b05fb3e04d8b000525c86520b3108b92334813eace95de305d7d046"
+    },
+    {
+      "path": "app/src/main/java/com/example/god/GodCoverEngine.kt",
+      "sha256": "8590977145ecce2e5b62b4ecd10e9299048ec3eece0d064c70a50755029aec4b"
+    },
+    {
+      "path": "app/src/main/java/com/example/god/GodMomentDao.kt",
+      "sha256": "44615ac20f4721822a06d521d1427e50fc028a111d604c6dd92e0baed95e6899"
+    },
+    {
+      "path": "app/src/main/java/com/example/god/GodMomentModels.kt",
+      "sha256": "454db4de39ca403a0d6fe41e009850aacee398fc709372e4feaff75b348ed883"
+    },
+    {
+      "path": "app/src/main/java/com/example/god/GodMomentRepository.kt",
+      "sha256": "7f9756312d517ce334ea21bc29b7b3cc277acfe660f1e02429e674b5e5f6e255"
+    },
+    {
+      "path": "app/src/main/java/com/example/god/GodMomentSettingsStore.kt",
+      "sha256": "b8d2710cc5667466419eec968713445969665277c5c77312922e7f9339a73dfe"
+    },
+    {
+      "path": "app/src/main/java/com/example/god/GodMomentSheet.kt",
+      "sha256": "baf73d19e583d8580463d3941aa7b89b332c90ac4d715fdd64c476b47e2633fc"
+    },
+    {
+      "path": "app/src/main/java/com/example/god/GodMomentViewModel.kt",
+      "sha256": "f60c92cb44da5ac55d1266d0ccb7cf0b2f9d4350e8d54cbabd9419a37c8eccde"
+    },
+    {
+      "path": "app/src/main/java/com/example/god/GodMotion.kt",
+      "sha256": "9df0da8dd5946fc651a656e8a8d5d8d7dbb8973adac14cd36e27c22caecce025"
+    },
+    {
+      "path": "app/src/main/java/com/example/god/GodPull.kt",
+      "sha256": "a01a803e45dc08ea23dca994060b0ddffbb066b4c6b9dcc332be03b776d8b4e3"
+    },
+    {
+      "path": "app/src/main/java/com/example/god/GodRankingCard.kt",
+      "sha256": "5ffe41cabae51b7391da180f8d6f2ea5ebf7d54d9e0e059cdaf4ce83c6e3f043"
+    },
+    {
+      "path": "app/src/main/java/com/example/god/GodRankingExhibits.kt",
+      "sha256": "5b0836b3083e2f4d2cbf9ec72297436b25b314a399532ebb80bb509237e96460"
+    },
+    {
+      "path": "app/src/main/java/com/example/god/GodRankingShared.kt",
+      "sha256": "70498e4a9e21f3df37de9fc6d7dfb75d2eb7a28aabc6175d12e22ec8a15aabf4"
+    },
+    {
+      "path": "app/src/main/java/com/example/god/GodRankingStyles.kt",
+      "sha256": "0bfe1aff02460649b281d080f3fa422a50043c5a7867ec4fbde2dbd7075ea08c"
+    },
+    {
+      "path": "app/src/main/java/com/example/god/GodReaderBinding.kt",
+      "sha256": "df5a1471a3a91cdb5bbacc0a8404d02ec4df81bee55d5771c7d10a59ff3d9871"
+    },
+    {
+      "path": "app/src/main/java/com/example/god/GodSettingsSection.kt",
+      "sha256": "fb62afb276829ab5215d4d8662ac6310402d552ce5f63635a9cd517b22e5b87d"
+    },
+    {
+      "path": "app/src/main/java/com/example/god/GodStarRating.kt",
+      "sha256": "67f8e9ade4885a66eb2164a2a1300f8ef0d99f56b699147f0408031a29cd93bf"
+    },
+    {
+      "path": "app/src/main/java/com/example/i18n/Strings.kt",
+      "sha256": "d022eb76d4508379cfc1088d2af2af0f82f030eb7cac0f314de14ac5b97f9317"
+    },
+    {
+      "path": "app/src/main/java/com/example/library/BookShareHelper.kt",
+      "sha256": "40210d901a7f7b5b783f3a14db8f9368da2594779651c16b6281596011023dc9"
+    },
+    {
+      "path": "app/src/main/java/com/example/library/ComicAggregateSearch.kt",
+      "sha256": "b81d068f1b6078f70a4ab49bbbf2eeb6c009ab7ab51033b59f50e726475cf621"
+    },
+    {
+      "path": "app/src/main/java/com/example/library/ComicDownloadManager.kt",
+      "sha256": "3ceec1e09e23dfc0d00bfe7aaf0d544574e28797b2456a669492e09239646171"
+    },
+    {
+      "path": "app/src/main/java/com/example/library/ComicDownloadWorker.kt",
+      "sha256": "d84df80271c310ac02195c034943585c0e559ffb712b89e20680c3c49f719c8c"
+    },
+    {
+      "path": "app/src/main/java/com/example/library/ComicLocalImporter.kt",
+      "sha256": "0b13800ac56bb390251a2903f4168a79c18dd304245cc325c7a0818e6a8a617c"
+    },
+    {
+      "path": "app/src/main/java/com/example/library/DownloadCenterButton.kt",
+      "sha256": "c4d1353d290e9e14470f31bd19de71e6b02e5dc402642db499fce0be95ea84e7"
+    },
+    {
+      "path": "app/src/main/java/com/example/library/DownloadIndicatorState.kt",
+      "sha256": "ce7ad42b2083cf149e057dc6e837a8f4f9dab5bff953a38d416dca5462694071"
+    },
+    {
+      "path": "app/src/main/java/com/example/library/DownloadedCover.kt",
+      "sha256": "5e787d91f0aee959456a85bac06c0d13951fc4e193e8b43cd41bdaf7a1c9f832"
+    },
+    {
+      "path": "app/src/main/java/com/example/library/FavoriteShareHelper.kt",
+      "sha256": "cc21eac2b75bfeb5c76110970f4676ccee136931c17a1cca56654f9966ca80e0"
+    },
+    {
+      "path": "app/src/main/java/com/example/library/FormatPickerDialog.kt",
+      "sha256": "88365c3792cf54703cf9e8c5d03ec38bca1153c4213519eb32dea93469f03f01"
+    },
+    {
+      "path": "app/src/main/java/com/example/library/GenericCoverLoader.kt",
+      "sha256": "86d6a77ed890b4d1d38958f62e52216c410aed164db4003a7c6eef0f76269c9b"
+    },
+    {
+      "path": "app/src/main/java/com/example/library/ImageBytes.kt",
+      "sha256": "362795ea4751d7dbe5ee50431004e1938ffc460eb222fe61600b45982815c2e2"
+    },
+    {
+      "path": "app/src/main/java/com/example/library/KeywordSearchPreview.kt",
+      "sha256": "3865d5b162453d71582c1c91a11e4210386fbb6e6c642b5f6b1fcab463d281ca"
+    },
+    {
+      "path": "app/src/main/java/com/example/library/LibraryError.kt",
+      "sha256": "b39c2f61f50a2481934b953168036055fb55fa45559e3e09df0c9877da9b746e"
+    },
+    {
+      "path": "app/src/main/java/com/example/library/LibraryLoginDialog.kt",
+      "sha256": "46e98d13ab7122bc9ff0b995786e85ad591878ee22c9f999a71928ad0f665339"
+    },
+    {
+      "path": "app/src/main/java/com/example/library/LibraryNavigation.kt",
+      "sha256": "ca68b65a4e75d85a5b8f1112f08b1e80cd8f2248ba8af33780be61149fbf212b"
+    },
+    {
+      "path": "app/src/main/java/com/example/library/LibraryScreen.kt",
+      "sha256": "1c0727530c206e3c6c14f3209b9cb7d61dd6ab84c392394115c6875cd73c18a7"
+    },
+    {
+      "path": "app/src/main/java/com/example/library/LibraryUiState.kt",
+      "sha256": "6ee97954551a39f5abee3c36726f4de5efc0c7c2225fc7ac087a5968dd661f60"
+    },
+    {
+      "path": "app/src/main/java/com/example/library/LibraryViewModel.kt",
+      "sha256": "2dea0a6aa114e73daa4c1f667e6877e6a6c24ac962b9dc99e5ea965b3e8281f2"
+    },
+    {
+      "path": "app/src/main/java/com/example/library/MhttuImageDecryptor.kt",
+      "sha256": "0c8124f125cb5f7a6c449e926faba11c8ce6856dc12e762ed96b741ef87d6a08"
+    },
+    {
+      "path": "app/src/main/java/com/example/library/NovelBookUi.kt",
+      "sha256": "a0e8ee4b5b9f351c90d2626d076d0d6000c10c35622501a360dfe4694273f0ca"
+    },
+    {
+      "path": "app/src/main/java/com/example/library/NovelDownloadPanel.kt",
+      "sha256": "682f868d7d45a36d3e1b589124509ac73d8116cce2dbd2e168a01d28e5468809"
+    },
+    {
+      "path": "app/src/main/java/com/example/library/ReadingRecordMetadata.kt",
+      "sha256": "fc820dc83398e3a17e9606263786e9efa32185fe984896bea0fd05105840a92b"
+    },
+    {
+      "path": "app/src/main/java/com/example/library/ReadingRecordResolver.kt",
+      "sha256": "a9e63bf01cd3b0442b9da9b276d0847613eb7c9d655a43ba2b9a2a5a1f328603"
+    },
+    {
+      "path": "app/src/main/java/com/example/library/SharedWorkLink.kt",
+      "sha256": "4d1a5b4b201f2bce7e556515ba927e46996b1474af9ee3961d49fd18c85668a0"
+    },
+    {
+      "path": "app/src/main/java/com/example/library/SourceSearchCoordinator.kt",
+      "sha256": "19e448fd508223e89853120b0201122f3626b74dd8acee0426b31c01807ce427"
+    },
+    {
+      "path": "app/src/main/java/com/example/library/ZLibraryCoverLoader.kt",
+      "sha256": "772cec47c6f29c8f25c4a5f0028ef3d35c266648c8532792bd8e149536a4aaaa"
+    },
+    {
+      "path": "app/src/main/java/com/example/library/ZLibraryNativeSession.kt",
+      "sha256": "70806daec217dcb353d33c3688804caa75ee38d0382ae652c9f504e8746b10d7"
+    },
+    {
+      "path": "app/src/main/java/com/example/library/ZLibraryNodeConfig.kt",
+      "sha256": "7042aaa0fae80cefc67d73bf45599fa6f1de42f9c6bb01b8835e14f479a2fb4a"
+    },
+    {
+      "path": "app/src/main/java/com/example/library/ZLibraryNodeManager.kt",
+      "sha256": "873d90e1b03e4452fd3979d1bf56a6a4e91804d799a61700607142d13c9d555e"
+    },
+    {
+      "path": "app/src/main/java/com/example/library/ZLibraryNovelMetadata.kt",
+      "sha256": "8873b361b186736edc0c2d836d76f72dcb30f7d9b5308df452b025004e2c6770"
+    },
+    {
+      "path": "app/src/main/java/com/example/mangatranslate/BubbleDetector.kt",
+      "sha256": "c8ec7f5f6a0137c1d918995520b78dd22442b2d25a8d2e5dc5cefaac26050e26"
+    },
+    {
+      "path": "app/src/main/java/com/example/mangatranslate/BubblePipeline.kt",
+      "sha256": "fe9793277f0b5aae93dff0da4723e6d24ece8c2ee1799a8f921922ec58a12309"
+    },
+    {
+      "path": "app/src/main/java/com/example/mangatranslate/LlmBubbleTranslator.kt",
+      "sha256": "c98914e293562874a372db4c6e6c53c81f8ce605311645215813cbf179d3796f"
+    },
+    {
+      "path": "app/src/main/java/com/example/mangatranslate/MangaOcr.kt",
+      "sha256": "090c9f462d43f7ac4a52e73f8e0ab0d6e2314abb0e1daa192778a3a305702ae9"
+    },
+    {
+      "path": "app/src/main/java/com/example/mangatranslate/MangaTranslationCore.kt",
+      "sha256": "66fa5ce23b59ddce8631b0bb25c7485788f85b405c8a2fd27e23e475d8029135"
+    },
+    {
+      "path": "app/src/main/java/com/example/mangatranslate/PageMemoryBudget.kt",
+      "sha256": "460c95cd6cd63a6e108e5d08e5b80d24fb4898d45a1041f83f4171705d6a7b9e"
+    },
+    {
+      "path": "app/src/main/java/com/example/mangatranslate/PageRegionDetector.kt",
+      "sha256": "8702dd3eb3ce696d6375819a63750c3145043ec2ebb26f15408f631092d14d9a"
+    },
+    {
+      "path": "app/src/main/java/com/example/mangatranslate/PageRegionTiling.kt",
+      "sha256": "728aefd1d8e47ab28739235d1ed2210ed88279093cd46b7b82f46101da7c828d"
+    },
+    {
+      "path": "app/src/main/java/com/example/mangatranslate/SystemTextTranslation.kt",
+      "sha256": "2bc052e1671635b4f839cf115f6a59e7f8e70984c723e44096bab59aced8a50b"
+    },
+    {
+      "path": "app/src/main/java/com/example/mangatranslate/TextBlockMerger.kt",
+      "sha256": "7fb38047ec4694f264f8156d7816e653292d370dc3e899ebb375d242fb211475"
+    },
+    {
+      "path": "app/src/main/java/com/example/mangatranslate/TextTranslator.kt",
+      "sha256": "343df4ec3bf1ec98a34c58840d0582f7167ffaedb962253a2e2f3116bccca13d"
+    },
+    {
+      "path": "app/src/main/java/com/example/mangatranslate/TranslateModelManager.kt",
+      "sha256": "d5fcf1a5616ac323c95576c3152b0fa6551012b4c3cb37247a0bc72cb43cad36"
+    },
+    {
+      "path": "app/src/main/java/com/example/mangatranslate/TranslationFailure.kt",
+      "sha256": "ff3db54e4f53da241cbf743f49ad4f50424847ff165103aa9f3e80c6e44a1521"
+    },
+    {
+      "path": "app/src/main/java/com/example/mangatranslate/TranslationPrivacy.kt",
+      "sha256": "115f130a436bca2bbd724c561852fa5feffe8a5d6eff74a415a629040679e0e5"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/AuthenticationState.kt",
+      "sha256": "c51d2d178ae94da4494e351b84fdaf58d46eadabd5060fc87583fba2099b6e54"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/BookFormat.kt",
+      "sha256": "0186803e1f7b40948069c0077054875c63fcf6244dd58d1b260aad5c59a94aee"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/BookSource.kt",
+      "sha256": "687cc7e1e1d342c8d79a1d1b08f3e19d7c57c69e5e1ee79b2fbfe7b78251f849"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/ComicChapter.kt",
+      "sha256": "bc6614fa8704daff6b26c10d2c11205659a002a5407e33a31cf29abb77295867"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/ComicChapterTitle.kt",
+      "sha256": "e0d93458453af9a8dd6edeb52f2fbe31593644c52d47a976097728fb0b08c5f1"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/ComicInfo.kt",
+      "sha256": "2cd83f98f8b8002ae29f1bf2964236a7164e83d1809ccbaef3fa185aade2ba8e"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/ComicSource.kt",
+      "sha256": "7ca3e441e5b9de39a5af5b7a9b17cf17f0ed59f6409b6bec8dd5ca24d31add48"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/DetailLink.kt",
+      "sha256": "379702f18c1cc2080b5983da05978c042c10b02f6ede765dfdb007461c7ff5be"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/DownloadInfo.kt",
+      "sha256": "0e6e68a0491913ac8ca9ef48d53e6ffc5678133fb0167aab51532140ea955021"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/LoginCredential.kt",
+      "sha256": "022eb7db39b0ffd24921c525937e42a47f17620354c3e0c7586faef01d362dca"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/NetworkCalls.kt",
+      "sha256": "a395241b82d3322c1e221480b3cfc5b1e4da0e345f718a41c1014f4170ce84f3"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/NovelContentChecks.kt",
+      "sha256": "b78cb19987d44b524e3012123cc769af18b1dc6a0963c7d8f20bb3f92d1f73bc"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/NovelInfo.kt",
+      "sha256": "f03301ca0f726d3994d7e5021e0c5d9a03437d0e263fb77e5f7d1dded6ac407d"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/PufeiImageCacheRetry.kt",
+      "sha256": "84ddccbe0cef3340d172f5b2717d1055d483b4f55c0620d98960fdef80b81636"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/SearchBook.kt",
+      "sha256": "d5ef86693d4b74917e672a1adb570fccceec1e326cc8075b8e4c49177774b021"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/SourceCapabilities.kt",
+      "sha256": "babab50b41711ceed4dda5ab885784c4840ef175f078722837fc901474c3aa7e"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/SourceConfig.kt",
+      "sha256": "e27a9cd2b51a9e915d590c7d99405428a180a672367229b32291dfaa62d47984"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/SourceException.kt",
+      "sha256": "ca6a670e71cc6e73ed53fdaafe48a1a5fadbb3bf83a998cc89b7ea75aa57e98e"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/SourceLog.kt",
+      "sha256": "8621bf8da93a2e2726c1a0c7babce2175df345af3ebc7597fb85e21e5a25db2c"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/SourceManager.kt",
+      "sha256": "2a8874fa10357508261409963a5ac6e20522f722873e25db55b83cf45bdbe778"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/SourceOrdering.kt",
+      "sha256": "c03998d7c23d3298cc129c746307679b5dc7b4574f9b0d728a7f39f804736940"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/SourceRegistration.kt",
+      "sha256": "3929365aa9f17edd5be905a4b24c1305518fd3e6e83a1e85efcacd958bf4df34"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/SourceResponse.kt",
+      "sha256": "6f9c0d00bbb681095b04fcdf4fc13404f02034fb3508217e3caf71fb93a5a7d3"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/SourceResult.kt",
+      "sha256": "7d265368290e9dce4b1b2fb5a1d92f6ed0f42a6cf3ca262184284dd0b9c9cc16"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/SourceViewModel.kt",
+      "sha256": "fd14ba366fcc32e6dc7313d884a6d7b94f7d1c1c95b136cc3b4117f892b0818d"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/anilist/AniListClient.kt",
+      "sha256": "27c715063480eff02b28addff9eaae819f21ccf17149674b1d33a72e079e99a6"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/anilist/AniListModels.kt",
+      "sha256": "37243e331a6d84be652f43e2e479d18ad7dfb7e95f35fc3822a41319e8862b49"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/anilist/CjkFoldMap.kt",
+      "sha256": "788c316301107764ed4df78c1e9ce31c975419dcdb3e4bda5cf06f67c9257b14"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/anilist/TitleNormalizer.kt",
+      "sha256": "bbb468fcea4707cea43781590b1f845ff4de8c5fb50e01d512025d244e9917e2"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/impl/AliceSwDiscover.kt",
+      "sha256": "eb4b5eb6364988092ada116f61e5d77edbd5271a13d99b30e8f1bd40f67077f8"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/impl/AliceSwDiscovery.kt",
+      "sha256": "d472b1a8ff83e20fb982da8f8a11475404246af544a352b4221feaa312b0f444"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/impl/AliceSwEndpoints.kt",
+      "sha256": "8a2c3429c49123ad317b7bf52c36e59f314423657f55765aae9315606e6c0844"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/impl/AliceSwParser.kt",
+      "sha256": "caf749672ca1d8a203e5be521ab299c2841b747c5906090c325fb5108048dc85"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/impl/AliceSwSource.kt",
+      "sha256": "a5db9d74a4d8fa3fcd031ef43184252d7a1fa2fd8bd0f003a5e1edee7e5f9b1f"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/impl/AutoNovelDiscovery.kt",
+      "sha256": "25736c13712a75e160855928547354c67a6d32f40e7c451c8e9fccbcde9ced9c"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/impl/AutoNovelSource.kt",
+      "sha256": "a3dcc1bddd9522a762d54a3ea0f68afcbdcf901c72735e86a7ed2a2d00c055de"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/impl/FanqieDiscovery.kt",
+      "sha256": "9549206ccd990f8883383647594d37c735410ea839c841fc306b66dd068a5a37"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/impl/FanqieGateway.kt",
+      "sha256": "85e0ed6dbd4091faca3a266f9a6f6d06fa1ec1d91dd95a9a37e72ccb237faed6"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/impl/GuestNovelTransport.kt",
+      "sha256": "0bdd233565db92a725cce66ea1e4d49ac90e204ca2de49388b835e83cacbc834"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/impl/HtmlNovelDiscovery.kt",
+      "sha256": "6ef1835a66fb3b843fd5d2c54766cbb443ce79f5a230b3b48c7eae91f8df4748"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/impl/IxdzsSource.kt",
+      "sha256": "79bdd3ff870effefe06edb9650d361270688aa90143cb824b575d07b2109c20b"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/impl/JsonBookSource.kt",
+      "sha256": "24eeff1583a635ab9ed261c814c264abd6d79dee6e43bcb6b316c8f501467150"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/impl/MangaDexSource.kt",
+      "sha256": "0b94c256a5b2b7b0332b5871b398e34611989a789fbb98aa20f1021b2cd3e371"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/impl/MockBookSource.kt",
+      "sha256": "8ab1ad3ab7e13fe56e1bf0672ac502befc380368ce3f721b4e1366a36385d836"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/impl/NovelDiscoverySites.kt",
+      "sha256": "122f6002f061c82af246659dcb7d1178ca80ba5397c7b2d0943fce4980083a08"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/impl/PublicNovelSource.kt",
+      "sha256": "b2eaf200cc882e5c2c3c470f0b20b3d2b64fa1d786c13aff432d726ef05d5a16"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/impl/Wenku8Discovery.kt",
+      "sha256": "380b22d2c40a9e32fdb76e22101f5d421247c35e521158824acd8eb8b87f1ebf"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/impl/Wenku8LibrarySource.kt",
+      "sha256": "245d28f34eb5311839fb15f9e47b4d9de5768d3b9b66b6114305e22b7c91f572"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/impl/XbookcnSource.kt",
+      "sha256": "103a591ee0ba2d073150b19026b0c26954d42d42729323d98d25f375691b4bf7"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/importer/SourceImporter.kt",
+      "sha256": "1378ea3bb76f37c06ea7cd7a5a3271286629f523a65c08da6c3475c93f930d9a"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/js/AimanhuaTls.kt",
+      "sha256": "37199a3aea658b9e1243e884b4e25406abc57d1d867adac5cafa5196c6b38e50"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/js/CfWebViewSolver.kt",
+      "sha256": "b8a4c0c1f18e19d751efd8dde7390f47a80de68984dd8abb505914af1c7ba1a9"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/js/ImportedComicSources.kt",
+      "sha256": "d8209abcf85a0b2f6c4dc6a7c09b30bc029db6b2b07fbb38fbe07e1dc87dd7df"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/js/JsChapterOrder.kt",
+      "sha256": "51bf8df010f3bee1a848531bb30eafd73e3441f46d7b6bb2cb80de08c26992bc"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/js/JsComicMetadata.kt",
+      "sha256": "4a73fac2aabda5248b1831ebb62fff4e81cdb219be8a748b61d9618c7f2107b7"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/js/JsComicSource.kt",
+      "sha256": "a8e5ed617fafae8fd9b80473fc32f1ff06fec146f1b2a6c22e809893881a5c1c"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/js/JsCookieJar.kt",
+      "sha256": "c0d7720eecb50e5b7b31ffee9f3a63b2a53a8d10df659b5f3ee2960462047295"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/js/JsDiscoverAdapter.kt",
+      "sha256": "8636c5736703988dd5b8c5916d6df5716cc02ac68c623a1adfd3ba76376c2e90"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/js/JsHtmlStore.kt",
+      "sha256": "b3e3cbfc45ce765b8ab3eb82be108d9b40ed194c57fcb4b93b6d381df424cab7"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/js/JsImageProcessor.kt",
+      "sha256": "0390bfc3d4c3b276586657153e15ec12c6b4b01cf17c4d5a8e2efccd47d67ae7"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/js/JsMessageHandler.kt",
+      "sha256": "1ad7979b20f0798f4fed873563088c012f7e3317bb2a54391bc79cccc457e686"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/js/JsSourceEngine.kt",
+      "sha256": "31f74e62f671c1c0baab3f1e5666f9ab40864bc479218014dae5d82fbdfff4f9"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/js/JsSourcePayload.kt",
+      "sha256": "e0cfc6447584bf78b72be95605bffa073a406663de2861d1afc734e11ea5b7ae"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/js/JsSourceProxy.kt",
+      "sha256": "567fc68ed80639e1b32012847cabd939ae474665a4680a608b07e2ba0d7712da"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/js/JsSourceRepo.kt",
+      "sha256": "7cec1e2848bf61e7475d5c865ef492e4b918c348ab03ef3a4bb63998682bd4e1"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/js/JsUiDialogs.kt",
+      "sha256": "a38bb3de2741ed21c0f357d8a415d77d4d51853dc58d0d1328aee6b830752c37"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/js/MxsSpacerPages.kt",
+      "sha256": "b2c4b2432c8b50f103f407c49ae27320478ad67b003c7009865be689a734b161"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/js/MyComicBrowserReader.kt",
+      "sha256": "780e910791e7b5bc1b50caa38efb8205295190a2a0f41beca9c28864dc3c0875"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/js/QuickJsAsyncLifecycle.kt",
+      "sha256": "5773a0ed3677ff2ca89da9a78c691626b328f5983fabbba3f09cc65f057ed4e7"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/js/SourceDns.kt",
+      "sha256": "2cf6614cbc536aedc34f94f8e88811e04028ae1f0b54bfe05a19956c2dca7b43"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/js/WebViewPageLoader.kt",
+      "sha256": "921c2224bf65d93155ae43cf942185fe13f7fc6019b1bed747e40d1171cfc095"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/keyword/KeywordCache.kt",
+      "sha256": "122f25c019269fdac2ad80a5aa38301631376dedf19efbcb4ad13da5693811c4"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/keyword/KeywordDictionary.kt",
+      "sha256": "ed8add698b263266a14821aab4c2aa6e4ad5f948d7cc739be5577ec3c0e22676"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/keyword/KeywordExpansion.kt",
+      "sha256": "d773241098a8d41bbe00e39300e2ee906436782e0fb118383a5f6c4fc8b808cd"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/keyword/KeywordModels.kt",
+      "sha256": "c9c912091ec68e4b1419a52d3b50d11cbc7c305936f09021763a87956692f4b3"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/keyword/KeywordRepository.kt",
+      "sha256": "9040ebf11fa9b99ce00aafd2040c39cd490dbb35d9bb30fbc09624ae86953779"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/keyword/LocalKeywordIndex.kt",
+      "sha256": "756e19fb4ccb98e071c022755569b3625c95d9d47ac6e030fde8d83eeeddd259"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/keyword/OnlineKeywordLookup.kt",
+      "sha256": "753d7ea7eb901e624d065468660d034e7eb1c75caaa7368f14610401a2d980ea"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/parser/JsonPathResolver.kt",
+      "sha256": "0da4a9a9ba415840b8c723cd075a8ab371548bcb42d94dcd681bd241eb0bba82"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/parser/LegadoRule.kt",
+      "sha256": "271f0bdef499db3e1868d89ac51529ce9fbd8d6548531e3f800cd35c4831cf35"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/parser/RuleBudget.kt",
+      "sha256": "b0fbb52b082040cbe785096be71d77169f1c7348d3cf5b4cc2d4283dbb716aca"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/storage/SharedPreferencesSourceStorage.kt",
+      "sha256": "273eb8c2d5a48d8445fbd2a40c68cf1bd4484681d4dfabd37e39c32187f23971"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/storage/SourceStorage.kt",
+      "sha256": "569200bb6ed8f4c5c90d6f6d3681f54bb1856b1e5adfc6adc9a3dd5164e82a94"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/zlibrary/DiamWallInterceptor.kt",
+      "sha256": "cac8e7cf052f07f42d46471da99803f60e728205e526a9fd4b62fb42e2a70bf5"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/zlibrary/EncryptedCookieJar.kt",
+      "sha256": "5faeb0b994b78815f75330c31b21e9ee8654369f730489998842fb603d742eb9"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/zlibrary/EndpointHealthChecker.kt",
+      "sha256": "06c25cb7732b44bc17eddc09b44bdbadf8180f9980b197a3797c229a425fbd27"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/zlibrary/RemoteEndpointConfig.kt",
+      "sha256": "79e34374051a361c19ddbe537dd7e11d997f10a7d63882be66d13e019a8ad92a"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/zlibrary/RemoteEndpointProvider.kt",
+      "sha256": "07283ffb618d6c31ff6236a16ad79a98113c2d1812aeae6f8a20cea9775bba56"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/zlibrary/ZLibraryAccessChecker.kt",
+      "sha256": "b010008aa91e6095463d19cca1d96e709e5077ba32ab33800cb54ada30dbee7a"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/zlibrary/ZLibraryBookReference.kt",
+      "sha256": "2ad08d8ee0d6b3cd25bba983d71a62dd15e4cecb68d82f7bd330ccb634a6dd53"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/zlibrary/ZLibraryCredentialStorage.kt",
+      "sha256": "9925924be8a2fb6c15fa4c2068d8270cf514ba2e86b87c42bfb1e9041908fcfb"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/zlibrary/ZLibraryDomainResolver.kt",
+      "sha256": "5bee2ab961804b95425e0bb9b5b051bc73a32899abc748ca1228b2f53b6fbcfd"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/zlibrary/ZLibraryEapiClient.kt",
+      "sha256": "b7ceacd0caaf1c6a0a80260a13b529c294a755ad5fdd9c9c76f18fe8e30c81ce"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/zlibrary/ZLibraryEndpointProvider.kt",
+      "sha256": "52e182571dcc9e427b689a11cfc9aae9982731b6da61bea056ef05e51a4265b5"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/zlibrary/ZLibraryNodeSelection.kt",
+      "sha256": "bcd9b1aeff04a75f20a2edc35b2526579b18dccd2df7728354f6b8035736a75a"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/zlibrary/ZLibraryParser.kt",
+      "sha256": "8569fbad247225cb43425390042341e7b05cc7290f3b36556c39c78fb7c22ebd"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/zlibrary/ZLibrarySource.kt",
+      "sha256": "49b1eeaf4a9f1ef200d9ab280b2a2ca6c06cee430587949b40e81a54125ae65e"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/zlibrary/ZLibraryWebViewHelper.kt",
+      "sha256": "4b5936028877b5e3355d5a175510da99129251b1ec3d8700237c26e25c6189a4"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/zlibrary/network/SystemProxyResolver.kt",
+      "sha256": "1f4d01f7d760d84c65c6748a4c8dc7da03a11eca3da2566d11513e5806b08ff8"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/zlibrary/network/ZLibraryDns.kt",
+      "sha256": "1b89a486f7eca31ca3fd35152898e6ed5b4c667aa7575d354dcf3789c17cd508"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/zlibrary/network/ZLibraryHttpClient.kt",
+      "sha256": "c5a5579b22f0f29a90cc7dbb67c90329c4b671e754c86ddbf02e5aa76b24859d"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/zlibrary/network/ZLibraryNetworkLogger.kt",
+      "sha256": "1c44210681a6daad29c52f4875d2cd55873a89e80274297b1c4dba001ab987e0"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/zlibrary/network/ZLibrarySessionManager.kt",
+      "sha256": "21508029ee1f136efe1eed9fc364e879c3523b3f0b3d42a212142236af461916"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/zlibrary/parser/BookcardLayoutParser.kt",
+      "sha256": "1c669b313467d9f6351815301a668272cf519903da0507657cd2a1b566383501"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/zlibrary/parser/CoverExtractor.kt",
+      "sha256": "19d8a7f51e184f1def8386668d1dd6083987caf6dfbd3fef0bc8f40908cb76af"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/zlibrary/parser/DesktopLayoutParser.kt",
+      "sha256": "f4b00188218dd9ca2b8edc792f0791acc89bca6a20947fd2103564081d39148c"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/zlibrary/parser/GenericFallbackParser.kt",
+      "sha256": "26f4d35e5b777eeeddcac082554fe5b3dffe4293fb8d6f615eb37a35e744849d"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/zlibrary/parser/LegacyLayoutParser.kt",
+      "sha256": "d651e643b756d242b77ac655e93e40cd80dd9a50d683a5f72135c0b38613616d"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/zlibrary/parser/MobileLayoutParser.kt",
+      "sha256": "c8d1a2da2d0098c838b36d4b38239961db0ddb934ec3adfa94a701916fcc8cba"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/zlibrary/parser/ZLibraryLayoutParser.kt",
+      "sha256": "882b368e2d498e524670ebbad799b04f1c679c6098ecdd89548c342cad290f71"
+    },
+    {
+      "path": "app/src/main/java/com/example/source/zlibrary/parser/ZLibraryParserManager.kt",
+      "sha256": "0c89218cadd38b18c10bee5af06515a3099118284943c73361a57457374f8604"
+    },
+    {
+      "path": "app/src/main/java/com/example/transfer/ArchiveImporter.kt",
+      "sha256": "3e3e499c232b0dc82aa0c507dfad829ef4bf075eb389026760f7691ad51ce825"
+    },
+    {
+      "path": "app/src/main/java/com/example/transfer/ArchiveRows.kt",
+      "sha256": "95fd507af74bc1215003d48db511031e32528d150e80fdacbef98cc39c4630f2"
+    },
+    {
+      "path": "app/src/main/java/com/example/transfer/BookBodyFingerprint.kt",
+      "sha256": "394183e67ef6411a8fe46b9419843efcd7831ac06bb3eeda8bbacc45b6cc7bf0"
+    },
+    {
+      "path": "app/src/main/java/com/example/transfer/ImportJournal.kt",
+      "sha256": "76ddc72145dd711e1718bb6bbd3f1e49b51b6ecf746463fe3b3a67096190c4b5"
+    },
+    {
+      "path": "app/src/main/java/com/example/transfer/IncomingChapterIndex.kt",
+      "sha256": "873a9ef02b7965c8fbd5999eb6fa095d06fda4fb239066a7daf79c736b00647d"
+    },
+    {
+      "path": "app/src/main/java/com/example/transfer/NearbyConnector.kt",
+      "sha256": "e1e453f2fcd07debbcc7d1b64e4f6ac9e6db9d342177b3464dd494dd4f66a4a2"
+    },
+    {
+      "path": "app/src/main/java/com/example/transfer/NearbyHandshake.kt",
+      "sha256": "3f0eeed65b6e198be9bf4a96f26dd663d704f72875a7e4f4d287130c617a6830"
+    },
+    {
+      "path": "app/src/main/java/com/example/transfer/PortableArchive.kt",
+      "sha256": "bd21f660f875b650612c95554376385eb8ef700fa9a18fbcce13e1d478a4bbad"
+    },
+    {
+      "path": "app/src/main/java/com/example/transfer/PortableSettings.kt",
+      "sha256": "4ca5ec5ee1c55c553a309c6defecc36a3d992fd8abeecb51c6049b0849b50c8a"
+    },
+    {
+      "path": "app/src/main/java/com/example/transfer/TransferConnection.kt",
+      "sha256": "3c94300b640bf59895dad9fea3eb8f5c828ed448946c67f6c568762d6ab301d2"
+    },
+    {
+      "path": "app/src/main/java/com/example/transfer/TransferDiscovery.kt",
+      "sha256": "30f213b9b31d17d538357efecfc4e396f27f32adddbadf42fb9c59bf474bbb7e"
+    },
+    {
+      "path": "app/src/main/java/com/example/transfer/TransferManager.kt",
+      "sha256": "3e1cb2b706b7b7073b76caa2094fc0e60e3456deb0f4b0f7eb4b91af88558ba5"
+    },
+    {
+      "path": "app/src/main/java/com/example/transfer/TransferModels.kt",
+      "sha256": "fedc85a39ad67ad94e438a99d13251197f5952658d807a182093b6d3b4c015a3"
+    },
+    {
+      "path": "app/src/main/java/com/example/transfer/TransferRoutes.kt",
+      "sha256": "4945122ec171fe4a4d48bc2b2adee31ee9afc5ee7c46361dc0f0d76ac850be48"
+    },
+    {
+      "path": "app/src/main/java/com/example/transfer/TransferScreen.kt",
+      "sha256": "400e241ef58a2f420ea4574f408503ad3c8c2b9e1bddb59c730a1f6fbd17b689"
+    },
+    {
+      "path": "app/src/main/java/com/example/transfer/TransferService.kt",
+      "sha256": "82988a9dbcf65add0ddb6fd04369f1667267022b8d8d5a3e6dc8c85980b922db"
+    },
+    {
+      "path": "app/src/main/java/com/example/transfer/TransferTls.kt",
+      "sha256": "004e775e6405921783f1195587cfad121542457d46fa89379d7b57226dc97f48"
+    },
+    {
+      "path": "app/src/main/java/com/example/transfer/TransferWire.kt",
+      "sha256": "89ba382e388b2edea781c23ad681d700e8edd1256de296a64b76f9cec73ba050"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/AppBackground.kt",
+      "sha256": "3d44cc5421c9fc75dae1f11c366c70b361da8a658c95e8033f054ec6ecd37fb7"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/AppUpdateDialog.kt",
+      "sha256": "15237705c89511c0c9c5a4c35f8863ec374524833d7104ba5ed073a83002691a"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/CacheManagementScreen.kt",
+      "sha256": "1195d167b17478b05013ec52527288c7666c7433173a1e03b15bf48d6645206a"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/CardAppearanceScreen.kt",
+      "sha256": "225ffbf39e7eac30790358525ce4cf803c51f6cd139cabf4839c008c037d4b23"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/ComicChaptersScreen.kt",
+      "sha256": "46204d27aebfbe640bd887bd1bc1cb792e6efbf1bb1452d0cdc4dbe797888a0e"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/ComicMetadataUi.kt",
+      "sha256": "66e740c181c4ef8ffcbdab2ef48234f6d71af30f33041b811540de8a45098771"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/ComicReaderScreen.kt",
+      "sha256": "4745c51cc63656aabc551c5338e49a7a4506c1bb4f5f0870bfb49a9293698585"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/HomeScreen.kt",
+      "sha256": "c0cad9c835d91412696898028e40d416ae1eb9af4688df951df3ebd1b3c9421f"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/NovelReaderScreen.kt",
+      "sha256": "36e1f1cac79e6d308b913da687413af5bf8223f7fe065496a6dcd49b685920d1"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/OnboardingScreen.kt",
+      "sha256": "1f14f849c6887ca81877e832ea73692cf259e7c8052366a99741b0002579ee94"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/OnlineComicReaderScreen.kt",
+      "sha256": "7923c33a84eefaab37a4003d5d603a33cbfed4c29356687b564d90d6ca2fdc74"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/ReaderPagination.kt",
+      "sha256": "7662d5caf68a9c63cc640b429fa57524edb25e838af001aadbc3e9b3fdc3619f"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/ReaderProgressEffect.kt",
+      "sha256": "58efe65587e160ebf487698eb71096d2279f533328a4d3e32e20772d2c4b4bf1"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/ReaderScreen.kt",
+      "sha256": "327269ca9e995b2a1601c9d41d584b7f8081fc4bd6c5d92d4862b9cbe242312d"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/ReadingTimerEffect.kt",
+      "sha256": "f19093a62d500992881b06280d9ac23b8b429931c4829b6d91b7d796a06e1453"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/SettingsTabScreen.kt",
+      "sha256": "8d1df4f130ec2c23b0374ca5dd6cf7097f93e56e4a988555d2d7af9f315fb4b5"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/SplashScreen.kt",
+      "sha256": "42e7460ade05f5841c064aa4e16fff4d6d88e4db790955e4d82a6fdbb1ac67c3"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/StatisticsScreen.kt",
+      "sha256": "de4f8519948dd829066f57b6ea2218f4a5b328ae3a4b91604ffd10b75b968cec"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/StorageDetailDialog.kt",
+      "sha256": "4fd55989cff39ce46135d89ad0486f5dbe9ee400ad5d0d465caade55392b5c63"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/ThemePaletteScreen.kt",
+      "sha256": "dbcd0b116ca66423b1e093ca43e6523b9cbbd54bdbd94ba988cc85944403d115"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/TranslationCacheDetail.kt",
+      "sha256": "d9b08a5f93f1eeae6ac39d3d189a47ce52a95e151324568bbd2e7725f6eb119c"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/adaptive/AdaptiveSpec.kt",
+      "sha256": "cb3874fdc5519947a23ebce6a9787eb19ddec074b02c9b46ca649c0b74a872e0"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/comic/Anime4KCnn.kt",
+      "sha256": "114a9a3d7f782b3d77f1a7bba358d7e5bfc3c90452c6f938ecd4012d1394e6ef"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/comic/Anime4KCnnWeights.kt",
+      "sha256": "aa518a3c4a301151cdd5bcdfb9e53651deeb505c2f2a333775bf5c04ad211c9e"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/comic/ComicChapterEdgeGesture.kt",
+      "sha256": "f2542ca67b50e36e932966fcf6058feb2f8178eb50344a65667bd624b770336b"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/comic/ComicChapterResume.kt",
+      "sha256": "3d0671add6a2af176f16d178ae22dc22f73a8fe2ef80568186c8035c114e8029"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/comic/ComicEdgeUpscaler.kt",
+      "sha256": "e5d0ef9878937867040380fb687703a3724f6b13361f04c64f62c8a506502fa2"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/comic/ComicFrozenGlassBackdrop.kt",
+      "sha256": "c3df92a70df8207e7cba6e2ed9a446b6c9a3f8cff9246f70a5a9f163e3baf076"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/comic/ComicHarismCurl.kt",
+      "sha256": "ec8adaa382f0e3876a1f7ccb9dedb9b542c4aa4f89ecda3863da1267b4746578"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/comic/ComicImagePipeline.kt",
+      "sha256": "7a1ee2a1f4a72e571869d575d7e521ed36a559397e4747ced8f0b851abb5e599"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/comic/ComicLoadSupport.kt",
+      "sha256": "2ab51c56997d24ff8529ca3128c2b37beff2de669edab91a2196c24c7116ef83"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/comic/ComicNeuralBackend.kt",
+      "sha256": "978f587ac59b248e7203b4bf6378c53a6d0f607e27a8683c87955e1a92a8c8c0"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/comic/ComicPageLayout.kt",
+      "sha256": "01383536e52a5c2fe89480cdfb7b9ddf8d522d599edfe1dcc018a1ce03db73f1"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/comic/ComicPageLoader.kt",
+      "sha256": "fd4e99346e674cfe6f98b972375cd3a04ae8ddfb95ce7d7c0782247a9c4378a1"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/comic/ComicPanelDesign.kt",
+      "sha256": "0a051e8291dec29a8388db169897de457d2c67bb6c9cf4d624d0245a0489c847"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/comic/ComicProcessedDiskCache.kt",
+      "sha256": "9f33de3430881ea3ddb9745163bcde6aa0c97b767d4b31251b71939b7eae30f6"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/comic/ComicReaderBackground.kt",
+      "sha256": "e25d15bf78bcf8b6981fdaf05f646c52ab644b7c4cf1ce0cc69c7974dbcbb64f"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/comic/ComicReaderChrome.kt",
+      "sha256": "9b620bf6ea9442c3d7037f6c155b2cd9a13dd98e1193f2f29ff2e2ff6028bb6e"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/comic/ComicReaderConfig.kt",
+      "sha256": "a11441cd7b4678ffd4cad0578fe975e7c03324dbb2f4d673b98e2239538bf923"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/comic/ComicReaderCore.kt",
+      "sha256": "d3183ab5daf4d37454825564feed109e4e930607b4c1a7d46d43eee6901f8c11"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/comic/ComicReaderSheets.kt",
+      "sha256": "dccefbd41dac5f429cce664de33e06edff5d207e692e211f492dd286fddee314"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/comic/ComicSceneEngine.kt",
+      "sha256": "37cfa459bf23d9e73d4e80049d56cf09f482cae140eec0194c48666d0715a225"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/comic/ComicSceneFx.kt",
+      "sha256": "9fa6ce5de844520d93060d72a3c52d1ce2398b386a2872cdd41a4466036de245"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/comic/ComicScrollMetrics.kt",
+      "sha256": "612bb3c5b5e491caebb21a221b8215a426e9c23782919cff65d3073932e6cb30"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/comic/ComicSettingsStore.kt",
+      "sha256": "90e409d69620d22cb3cc61910fd9d915be65a47c62d7d8b3729102ccf842044f"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/comic/ComicStreamPreview.kt",
+      "sha256": "73343d469212437853d5623eb28a0c851e810087d11c3ef0af8e76c3ca053411"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/comic/ComicTurnGesture.kt",
+      "sha256": "3c4d13fef0a6caaa5be81745373755eca1db12dc5c2de27d52567f09e6dad9e6"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/comic/ComicZoomGesture.kt",
+      "sha256": "070941f850704ace9571f9d9ee709924f3910658345065283a44bf7c3cbb788b"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/comic/MangaJaNai.kt",
+      "sha256": "4544be78e0e652e4f929a3b6af5de5dbed83d99f916640620806fb8760b4b7c9"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/comic/MangaJaNaiFull.kt",
+      "sha256": "d189224663144c87d17131d2b4bc4a216907683b195efa686e250172461e364b"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/comic/MangaJaNaiFullRuntime.kt",
+      "sha256": "ae635fd4a5892287c538ab197441fb3b5c9a2fd4106ff2b79d8ade5914a75b8c"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/comic/MangaJaNaiGpu.kt",
+      "sha256": "7f81f5bd2909b1bb91aad484302b2c496b6ea8846b9c2dd1483a2c8aa3a2a131"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/comic/MangaJaNaiMobile.kt",
+      "sha256": "7543bef5e127eed90deaa400c56962e8f31a01b8e780e85904abe170093d7f43"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/comic/MangaJaNaiRuntime.kt",
+      "sha256": "f68038db2538562055ee212b60f12008923bb0fa923a72dc92d12444945b1b7d"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/comic/MangaJaNaiTiles.kt",
+      "sha256": "d58d5279cafeb1fe0f306069116af9dd8fbb1863cd10d681892c41a8ac33fcd1"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/components/AcrylicDialog.kt",
+      "sha256": "595a295f76091e25b47d4d81d011c843dbd35c6af41f0223bb8694f8dae3fcb3"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/components/AppBottomTabBar.kt",
+      "sha256": "c8f19c3ef179f94140d54aa7a2ce19b5d16799277fa98bd690622dcf6af7f677"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/components/AppButton.kt",
+      "sha256": "363c221c26164e94079f395184c6fd106db5e7ded8f76c9d34984536ae6793b0"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/components/AppErrorSnackbar.kt",
+      "sha256": "e6efdcb7f899be14683d5a75fcebe47d30696abac62b7666987e83e5bd9b0967"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/components/AppProgressIndicator.kt",
+      "sha256": "20fad0df2cf09934642eca43556e9e8a9056d2d7ff415ee9eab256f9d6637f2f"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/components/AppSnackbar.kt",
+      "sha256": "903931db1d6e2bbd0e8006d3423d0eb151a5439e489a8ba246e283f2ff10a713"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/components/AppSwitch.kt",
+      "sha256": "3851b8c2fe6ef0a69177442978446365ebef74226769687b756f7238ff6e1025"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/components/AppToast.kt",
+      "sha256": "bd321bd28447927dae878cb55bb1704d40a9cae1c1dfaa8311c01dd671acdbba"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/components/CardDentEffect.kt",
+      "sha256": "22d28bb52f14182dcfb6e3b1004f8fb29d6bdccfe40c7dc37ab06506ce7d1525"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/components/CardTweaks.kt",
+      "sha256": "802c1f432f82d391aa00c26ce3292b45e14a433ede0f5f2910876b75c7e02c93"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/components/CatalogCoverMotion.kt",
+      "sha256": "923d4ce18f57b2f6ad6e6bfa2b6af28f5f709c30ec7a158766d5a9caf33a1e45"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/components/ChasingDots.kt",
+      "sha256": "0646ab251f85689d723a5bfac15d0cf52d5d74f8ee409ef76dee325f2f3877ff"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/components/ColorMorph.kt",
+      "sha256": "fca73cfb3d624715f145d338df930e780af4087819b61a6e8b4b48050d8d6ab2"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/components/CompletionGlyph.kt",
+      "sha256": "b647557cee37beb03606465774c5f15aa7f66c90cfb292ceb02c63198615d0ac"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/components/CustomButtons.kt",
+      "sha256": "884b27c58dfc5ba14e359ca976039daf15cd2b1ad76b8f591e2b0bd5cfdc376a"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/components/GlassCard.kt",
+      "sha256": "060569ecfe0866f80251b5d50bd9da669d86ffce948fcefb42fb439c45b5fe2e"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/components/GlassQuality.kt",
+      "sha256": "349c1ba04e308a44556f46723a3c7cf91fa7e961bdaef353928b4ba9ee9a57c5"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/components/GradientActionButton.kt",
+      "sha256": "d865ce698ab9102f8832f19c8af40e5ccb37eb1857adc1d842b76023892b5c77"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/components/HazeProgress.kt",
+      "sha256": "d39c03d44b0e833a2313e49397bf44f0402048af6c7f1356d58a6a9188d5da87"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/components/LiquidBlob.kt",
+      "sha256": "6fa223c13831691a0535d9a9ff2da3e3c4a9cf17fd321157cafe6cf37f693c3f"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/components/LiquidGlass.kt",
+      "sha256": "3299f3ee073b28d4d9e8e21cd4c54e64a5dada87d6d54785e495651a7b31ef4e"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/components/LiquidGlassControls.kt",
+      "sha256": "fc6c2826f889f353b527d4729236d91688b62b6ddb99fb770cb859f4d383013d"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/components/LiquidSegmentPhysics.kt",
+      "sha256": "1595e8049e9941a4be830667ceb4aebff3f85a662f20cdeb9ba8de16ddc597ff"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/components/LiquidSegmentShader.kt",
+      "sha256": "c4cff163c5ece4297b9127f7f39ad40d900224c1849d357a586f31243ccd899f"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/components/LiquidSegmentView.kt",
+      "sha256": "a8897939eb74289911febebe0cca42062d4e0255b4bc961eaa356098574d7635"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/components/LiquidSegmentedSelector.kt",
+      "sha256": "62715321ffb329f0aa14f1025b91e224a73cc2ee0b7bb247843dbcb24cd0724e"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/components/LiquidSlider.kt",
+      "sha256": "b39da8a91ac4e6d0af190c2e35aa4f48689aea115ae6f2077b66b13bd98022b4"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/components/MascotEmptyState.kt",
+      "sha256": "1ab9a7767a8a1e061dcc8ea2009f92469d96537bdd57e0c38a55d195beeeb18e"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/components/MaxCardEffects.kt",
+      "sha256": "f0dd6969dfb22c6a9ccc4802bd77b9507e0d52a6008d4170e4871decff7f6289"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/components/MaxFx.kt",
+      "sha256": "244bc233c99ca8f66d85dc165c04a893aceb88c52fe774223afff5a0874ceea9"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/components/OrdinaryControls.kt",
+      "sha256": "fd8cf8ba931ec8456fdc2ddd0a329afbc5dc0e17472ca29f1b533bd0aca1ee75"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/components/OverlayAnimations.kt",
+      "sha256": "953fd30d64ca81de64630f1cfa7c329c91c83bd520676185a1e2a80062f6c216"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/components/OverlayTouchShield.kt",
+      "sha256": "3e276928e0ccc45a43d7d249374a432ff4777dd2d57733dc7d6da1d01dbeb82f"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/components/PlayPauseMorph.kt",
+      "sha256": "dcb31166dc3cc22a5805e612ac7adfc341bf7418e8c11cc4611c05b95e98c19d"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/components/ProducedState.kt",
+      "sha256": "572ac7d8ab803816b8bd3be195450da3913644ed9595c76e5c6a32ccab8408f8"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/components/PullOutButtons.kt",
+      "sha256": "e0801137da690686a062bd370927e5b5ca9776cb5d15207197976719e90add59"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/components/PullOutHosts.kt",
+      "sha256": "cd50aba7f0940685b33569609a1cce402e18ba9c6ad75a8b906629dbf964f1c4"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/components/PullOutMotion.kt",
+      "sha256": "0eb795e80fbc028f0b264877eda1763f3dc6e5f961744a9112326c3b478085f1"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/components/PullOutRender.kt",
+      "sha256": "036e9a1d42f2830a772c4d49506b56b725342153b2c7c6777d237d84d5e4f5f2"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/components/ReadingCalendarCard.kt",
+      "sha256": "b4dd3d3ce636c0eed4990977c8e4c3598163879cba5294be4c578066a16472b0"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/components/ReadingRecordCover.kt",
+      "sha256": "2d2f08ec84e98356ff40428bb4d81f9cf7fffd6bab3c785d0c5d9ba7c5f79c9e"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/components/ReadingStats.kt",
+      "sha256": "9a030cd327cbd9c86934eb83d9650ad2899a39bdaa8f68e5241ab4cb044d8614"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/components/ReadingTrendCard.kt",
+      "sha256": "543c3abdc1f5d8e903b403120924b663cb37d8f4f80b2b149906cc74bfae3bbe"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/components/ReleaseHistoryDialog.kt",
+      "sha256": "2f1070caf040e1e4dcd452f2fb003163364ed0df17f5488cccf0512591f0f575"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/components/ScrollTilt.kt",
+      "sha256": "15391610eaacb56bc65cf7272dea714d5b511fc9abce055c7fc41ee7978da86c"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/components/SettingsControls.kt",
+      "sha256": "f332911ec090ee1a4ff45d23fad73b0f43b17d4eb830bce7140fa9d44aa26ec8"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/components/ShimmerBox.kt",
+      "sha256": "a33d0e7083a755879f5b104164974cacbce8e02248834ef2d779dd9009d459ba"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/components/SourceAvatar.kt",
+      "sha256": "4553ce2199762ee31a7b63469448cb1075d3ff8f5580d5fd3c124afc198f64d1"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/components/StarryNightBackground.kt",
+      "sha256": "98c92bbb25d4f5a30fbd749d80cd168d50e7e79f3a5f18788e5fc641ddd8c7be"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/components/StartupDiagnosticsExportButton.kt",
+      "sha256": "2346af7a3dc3b5679ceb7d68808f8aa6f2692bc24cc5da0151d5c7e7d69fe2ee"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/components/StateIcons.kt",
+      "sha256": "b0dee26cd8f14e7a69e9ce8d83d37891f77fcf9b89b885b64c4a8b77c83b14e5"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/components/TabScreenHeader.kt",
+      "sha256": "ba05e2d334006ca6de34ab034875af56948c7e26087e6cf26fee04342b85c40f"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/components/WeeklyReadingChart.kt",
+      "sha256": "ce182005047fd47f17878b09538506dfb1a6c3225e7dca0c30b97247fa045b61"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/components/WindowBackdrop.kt",
+      "sha256": "3157fdf478b0fcfb9813574210c0c0fcdb9afd9e790386e38a2e25601f058398"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/design/DesignTokens.kt",
+      "sha256": "e94a22fb26f79bf2ebc7c6c621278c27a6c5780c5f1718acc33c081b7b270af0"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/favorite/ChapterStatusRow.kt",
+      "sha256": "a20013bea2f75f1b9c6cc0e716b5e0a6c8e8457e2b08a1fca903b1eee14a4702"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/favorite/ComicDetailActions.kt",
+      "sha256": "9fccc71851f711ba9b888300c6db6f68b1a2fce30c051c3309b74c9c1adf0b7a"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/favorite/DuplicateComicSheet.kt",
+      "sha256": "69ec84eefd9a0a5c90d7b70ce4485b9e88dee0639d583204adcd57079d580efc"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/favorite/FavoriteCover.kt",
+      "sha256": "02ec62ef4b0face24a0bf34751fd117cf723ba154d99270d605a25de8d14da70"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/favorite/FavoriteHeart.kt",
+      "sha256": "0c88d01b0e119268e78ddc0d3f4c509aa831fd2d3c6515f7412ce8c81b84b6bc"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/favorite/FavoritesPanel.kt",
+      "sha256": "41a19b99bf427525a3db4d49ad655fc4d113068471922c0dffafa7888abef3c3"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/favorite/HeartArt.kt",
+      "sha256": "f565af0cdec690a8fab60921e44e47991e2dfc8e1e78c78c9061e65e7c256064"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/favorite/SourceMigration.kt",
+      "sha256": "ad914b3ad665f863da478e4d0ffec046e155bdb63f31f65d13082d5e4ef6483f"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/feedback/Motion.kt",
+      "sha256": "312d9d4e32d53b5c97dd76b18bfbd6dba9218da88540870f327eebaf7e4bb5a3"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/feedback/NavigationMotion.kt",
+      "sha256": "18e2bfee1a21a67a25aec1bd21b0e3613a7458dcb79057e94c596073c17d7367"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/glasskit/GlassKit.kt",
+      "sha256": "ed1585424785d5decdf977bce19f76a9ad498f82a72f909b455b6e9de65e072d"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/glasskit/GlassManagementTopBar.kt",
+      "sha256": "aa1148798625b316ed3dedfef62013f827266774b7aedeb4f5b85e99c14ce6a9"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/help/FaqExpandableItem.kt",
+      "sha256": "38b941da4ddb335ff2d8fe76f9d9fc5f74445f5a134c01f875ee46eb954f970b"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/help/HelpSection.kt",
+      "sha256": "19bb3fd025d75296923887334a7058163beca225fc2bb53336d022e575d8d1ea"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/help/JsonSourceGuideCard.kt",
+      "sha256": "b0bb6e693a0d1715bc5b9f6c0820fbbc5a3e61948ac2c323e101c6e5bb2c6d23"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/help/LibraryHelpBottomSheet.kt",
+      "sha256": "d38cae01b78cf3592a18064e0133c04854ddbfd9b0f985e3fa8b69676ed05d20"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/mascot/BookCompleteAnimation.kt",
+      "sha256": "da25e6926cc4f5b7fa2ddc71f5a2e7af98be0e2d459be05ae39c43940e589ddd"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/mascot/BookmarkHappyAnimation.kt",
+      "sha256": "112c5e3c83f2243acf822b5fe99cbeaefccf9e587d4490006623cc39457e88dc"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/mascot/DeleteSadAnimation.kt",
+      "sha256": "054052b39d0fe32946e13bcc1d521256b22ecfb08e5b0dd2bb3f5fab0d3e406a"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/mascot/MascotAnimationController.kt",
+      "sha256": "919363a4f23ea07a2f35ea662bd6a214c7995368630cba90dd7236bd5c95696f"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/mascot/MascotSpriteSheet.kt",
+      "sha256": "0a112fe1ebcfbf0c4e4f52a6608ec5f3682c077d36e741149ed63ee3b89d0766"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/mascot/MoveBookAnimation.kt",
+      "sha256": "1ea709de68b806d311ccd0462897445227b7ea79b5f208ad525d5c9e1f18e839"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/pageturn/PageCurlReaderContainer.kt",
+      "sha256": "4b6b44930f6f9eaa33a4c46811196a1c5546f3211498a3c5e425426dac3a65af"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/pageturn/PageScrubber.kt",
+      "sha256": "89d8828acf82612e40a20224b1a6a89da5f0924c8364e2e91c33869d0f13e9f4"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/pageturn/PageTurnContainer.kt",
+      "sha256": "24c27ffc3fc465697d93bb48635c3d5edd9e73f68c269f9abb91f045d713598e"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/pageturn/PaperPalette.kt",
+      "sha256": "50855e8c4753e47cc9eb7c4bbc348e7ef6daa1630844528f9b27307c2bb7f086"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/privacy/PrivacyWindows.kt",
+      "sha256": "5c0718c3f5d7688dacf5c54c578357c12a56616c9dfb9dfdbb757b5224aad4a9"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/reader/BookSpanLayout.kt",
+      "sha256": "c6cf057c0baee1999516bc1e50aceb74588c3a27883a7a1caf4810380012709d"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/reader/ListeningHighlight.kt",
+      "sha256": "55164e2c6b60238262851dcbd337051f9d2f86d65c334aef75e23560bee303f8"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/reader/NovelImageFullscreen.kt",
+      "sha256": "6a3ae27e2abd5c6bd39001accd7277058ec89713981eacca5bd21a10e76f9f6b"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/reader/NovelInlineImages.kt",
+      "sha256": "3f650ed1e7aed317f116e96c5421cc32248a833ef933db4c85116ce0425938ca"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/reader/OnlineNovelMarks.kt",
+      "sha256": "e778f788ba51a545d617eef9390b03271f42401c3ceec6ebf0e43ea07288b3cd"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/reader/ReaderDictionarySheet.kt",
+      "sha256": "463eec11bc2b6d38296056ab678e4156a6d3ea843519ef7e53be15418486f855"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/reader/ReaderListeningPanel.kt",
+      "sha256": "37b17418deda7e7eba8b88db2e72475ff2a57dafd3f8e37e59e3e3a6e47365b3"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/reader/ReaderSelection.kt",
+      "sha256": "3491e83c68e126e7e14ce3aedc15890c04e1d020c10a1df8eaeeeecb3b6fbf6b"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/reader/ReaderTextCoordinates.kt",
+      "sha256": "28a023f84755ae8dc2898dd613b7491627e9904a451b2c7e7afc705bcb78f9a2"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/reader/ReadingGlass.kt",
+      "sha256": "555a60bef41a471a90c8eb1c47cdf3a3a095ed2c42d2e03ca8010f66c08d5a0b"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/reader/ReadingSettingsPanel.kt",
+      "sha256": "6138e5fe9adfa4d11699589988c07bf78a4b606a9efc7a85079f2c80a58f13b3"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/reader/TouchZoneEditor.kt",
+      "sha256": "2539a20d88b3a448da2b6da713ffdd07f40778e66a4e7c25d163965e58eccacf"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/reader/TouchZoneGestures.kt",
+      "sha256": "1c8224f86767803e009a5878dcae5ee1833a2ac5525fcb3ed7dc7e398295a7d9"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/reader/TouchZones.kt",
+      "sha256": "7f227ac52aab01fb857d0755365dd0fda4b1fc25b36a2cc83632f5e386ea8461"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/reader/VerticalNovelBody.kt",
+      "sha256": "72759f9220da2b4df369bc61d4346f57d1d4778c7dba4478605d94d30ed8bcdf"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/shelf/ShelfChips.kt",
+      "sha256": "c1c894f73ba3229bb6dd1c5850f9c761bf7af0ab9411caf2a8d36601b399b4d3"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/shelf/ShelfMotion.kt",
+      "sha256": "150ff4b862cf5718adefed6981edd15411b170a3a9941f213982626e12f68bfc"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/shelf/ShelfMultiSelect.kt",
+      "sha256": "2570f35e5fc91bbfe41f474abd6d5d012460ea1fa02c47465343bd005a15df26"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/shelf/ShelfSearch.kt",
+      "sha256": "c88009139db03010571fd0cb63fcce80045367bc2d01849a71e0543463917b36"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/shelf/ShelfSelectionHost.kt",
+      "sha256": "cd3cc23f5bd7fac1d5e667e3e27d6232a734f5f718c2c83071e4a1c598e16783"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/source/ComicSourceImportSheet.kt",
+      "sha256": "60e1ece28463ab76448ba8223db80ad68ebb29e71a9e70492823f6bb4a6068c3"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/source/SourceInfoDialog.kt",
+      "sha256": "22c5e6b39b29e55e67a6f2ac68c85e8d30a83c464bef4f5dd72c377b33b70ca7"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/source/SourceManagementScreen.kt",
+      "sha256": "7e7cae2e08446b06c5e21e1019cd9bb11a79b6ed0ee660fc7ad6f8b1f73355a9"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/source/SourceOrderSheet.kt",
+      "sha256": "9080f431f47b9185657d80fe7536de05464473ee137a1129c83e8d398295339d"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/source/ZLibraryLoginDialog.kt",
+      "sha256": "bd66ddcfac404bfd230e44841237dc98b467f3d031655eec05757d6c600c09ca"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/source/ZLibraryNodeManagementScreen.kt",
+      "sha256": "7ded5d1321cf5608cf5a2ba8c371154d5db1045b9984a4e724254a839ec05a05"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/theme/AppFonts.kt",
+      "sha256": "b26e5b6e34b88960de525cde1eb52bd057dad57840c2fae49c4485f19473e072"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/theme/AppInsets.kt",
+      "sha256": "fde0ac5cd807425884c1a596fa273f0e5e70777f6ab6ee534e0eeeb7970cbc4f"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/theme/Color.kt",
+      "sha256": "facd2dc2372d535cf20f8a4a4166c1be3eddac16c98fe7e91013f7ca2f221d91"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/theme/IosMotion.kt",
+      "sha256": "8fb7e30267d3019d3a7665a707ba438ea37e3e56ece67dea9a065d6d604f91f5"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/theme/ModifierExtensions.kt",
+      "sha256": "d2603ff047181071ef0cbf869e7b4924b55b77c089f1047fd7bda6050c767539"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/theme/Theme.kt",
+      "sha256": "7c7ab12afca8bace6a6cddc4a945cfbea150fb71ec7b6781917b2cbd2b11fc8d"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/theme/Type.kt",
+      "sha256": "50f50e47694904b0cc8be57301e0880047f05025abb4a4d572ca4ee711da8783"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/wenku/ArchiveShelf.kt",
+      "sha256": "e87f48dc8dc90ba76eff495928e1e3720803900ad03d7bead91966d6f1c70a23"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/wenku/ShelfCoverArt.kt",
+      "sha256": "2c7f716f6b8a723ba3dd45918fc5d9be5dd1a99aaa95ffd29df8fd8aa92be802"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/wenku/ShelfVolumeRender.kt",
+      "sha256": "603b1c5c6b3204f6cec2f61c3c7eeef735a22816ab697e13c749903fbcd3b351"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/wenku/WenkuActionSheet.kt",
+      "sha256": "e9338952b51354889a6335d7710a710addf45e7b07c1df9d77d16a26a2a8083a"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/wenku/WenkuAnchors.kt",
+      "sha256": "e776e574a3358aac090aa19fe5ea79c959c5f8b9324d71c4d9376f5299da24e3"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/wenku/WenkuCoverFlight.kt",
+      "sha256": "a2e8a4bab9b11f42ff307a020ac102a51ee3ba8329d8979a49f2d3474d24599c"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/wenku/WenkuCoverSnapshots.kt",
+      "sha256": "a9a60e6fb45a282ac4e01757dcc5acd489b63284db7a06401bd686eb02674fbb"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/wenku/WenkuFlightBridge.kt",
+      "sha256": "bdee4fbd866fcdfee2340471ba233921d63558879da8fcc4235b36c87adfed9e"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/wenku/WenkuGlass.kt",
+      "sha256": "50580e010ecf110d15291fbdd63236f738fa747313a174edd3cf6000978c8552"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/wenku/WenkuGlassFilters.kt",
+      "sha256": "189cebcb972786af0e91d2aeb672b3fb84ec6ec4d92d4ad960ba3e2aba2be551"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/wenku/WenkuIcon.kt",
+      "sha256": "4ae61d8cd7e0e9d56c3ffb00aaff200861bd4232bd85341bd148909633290318"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/wenku/WenkuIconArt.kt",
+      "sha256": "5ac78f71601d0e3266017bac47a95b714b744b65a55e35902a9e57ffa421f788"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/wenku/WenkuIconMapping.kt",
+      "sha256": "0a951fdba47026560a239da716829faca2da3995c4fb71ba0b36318e71b52839"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/wenku/WenkuLoadingHandoff.kt",
+      "sha256": "62354977d68bab46b7b32b321c4a60cf71822fe7d8c1d64ac82a45799c92360d"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/wenku/WenkuMenuHost.kt",
+      "sha256": "3606cbe1a569fbe27cf00f13b849663cc4d282d53d88b32ac79916554b748061"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/wenku/WenkuMotion.kt",
+      "sha256": "e4c33d1865e8af191633410fdadef3234886261aade9342c5970cadec4f4168a"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/wenku/WenkuPageEntrance.kt",
+      "sha256": "9349cbb818874a15079d2ec986125606d4e26cb4acd2c84f91642ce8edf07568"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/wenku/WenkuReflow.kt",
+      "sha256": "9ba0632ceb3284c30d90426f73550791c2ccb9b675a27d72c399d89ebe320dc4"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/wenku/WenkuTextMotion.kt",
+      "sha256": "c0f73d812282a4a2fd87574bf787dde4731fe709f99dd01fbd40ac28a1da6f58"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/wenku/WenkuTokens.kt",
+      "sha256": "ace3fee77444efe741626fca6a4ce57dcf6a4f02e65d392ff4892106e4c46b40"
+    },
+    {
+      "path": "app/src/main/java/com/example/ui/wenku/WenkuVolumeFlight.kt",
+      "sha256": "72e2b2a6f4a44188d6fb17d10f988bb47708f63b0d48f748bb93279b86d3636b"
+    },
+    {
+      "path": "app/src/main/java/com/ramotion/fluidslider/FluidSlider.kt",
+      "sha256": "3dbedeb13f71edad8feed03bc8dcaaf4be9fb6923443227b766a25f8deb5f3df"
+    },
+    {
+      "path": "app/src/main/java/com/ramotion/fluidslider/FluidSliderCompose.kt",
+      "sha256": "111cdc280494311da8bf4c9db0d997a4aecb56a311f1c866b04bdac8d6104e01"
+    },
+    {
+      "path": "app/src/main/java/com/swapnil/squishyswitch/presentation/SquishyToggle.kt",
+      "sha256": "89e4257e4bf18e4d7a3248c1696438c6b4b31f4c4df1692c1e129d08569236eb"
+    },
+    {
+      "path": "app/src/main/java/eu/wewox/pagecurl/ExperimentalPageCurlApi.kt",
+      "sha256": "6b9c55b86f2927fc386a7d285216c9fc8524f6b632c044ba82bd01df2fd22533"
+    },
+    {
+      "path": "app/src/main/java/eu/wewox/pagecurl/config/PageCurlConfig.kt",
+      "sha256": "316f5a8864ca8340e6ccf3d3af78e9cda69e8684932d8346ccbfd491f82882e1"
+    },
+    {
+      "path": "app/src/main/java/eu/wewox/pagecurl/page/CurlDraw.kt",
+      "sha256": "258e483b0f22550151594569f03e212805e2bab403cfbbd1c1af0b6e8b9fdb4b"
+    },
+    {
+      "path": "app/src/main/java/eu/wewox/pagecurl/page/DragCommonGesture.kt",
+      "sha256": "5300a4d6e28b4b47192aed73fdfa39eb836db7067043aa3778332f3a5e7e89be"
+    },
+    {
+      "path": "app/src/main/java/eu/wewox/pagecurl/page/DragGesture.kt",
+      "sha256": "fe0ce60ec492e8971149683f7330ec39d46a1b1a9fb89e01fed6b13942dad8e3"
+    },
+    {
+      "path": "app/src/main/java/eu/wewox/pagecurl/page/DragStartEnd.kt",
+      "sha256": "ae78e7f1026b52416c16a0a773906ad209495123c3a02223c89574206e26ed7f"
+    },
+    {
+      "path": "app/src/main/java/eu/wewox/pagecurl/page/PageCurl.kt",
+      "sha256": "a48a5a354d0762ca1b04056a5f09f78dee876b6c10278602fe6baf55d70d16b8"
+    },
+    {
+      "path": "app/src/main/java/eu/wewox/pagecurl/page/PageCurlState.kt",
+      "sha256": "d07dac74ff669b00e039ba8117898bc22646368d29603b5076e83f843d00071e"
+    },
+    {
+      "path": "app/src/main/java/eu/wewox/pagecurl/page/TapGesture.kt",
+      "sha256": "4d625108675be2647372abed5eca51e76fa6bd36a0d3cf81235828f98244673d"
+    },
+    {
+      "path": "app/src/main/java/eu/wewox/pagecurl/utils/MathUtils.kt",
+      "sha256": "30f859af1a9c3b0cf156e5b5f10c3b260543b28d3a3b9da98898b1c0247e1058"
+    },
+    {
+      "path": "app/src/main/java/eu/wewox/pagecurl/utils/Polygon.kt",
+      "sha256": "4b52ceaa95a597b9986a35edc1ab86994fbfadeca776cfdad811cc08f78d834c"
+    },
+    {
+      "path": "app/src/main/java/eu/wewox/pagecurl/utils/RectUtils.kt",
+      "sha256": "cb60b0d1e601a21d492cabb1d6b50f36b409df06c7e583e5ac61775deb4dc252"
+    },
+    {
+      "path": "app/src/main/java/fi/harism/curl/CurlMesh.java",
+      "sha256": "efeddb8d922df6618c5c3cfbb4b825805ac8c8ef23180460a817723f606964fb"
+    },
+    {
+      "path": "app/src/main/java/fi/harism/curl/CurlPage.java",
+      "sha256": "385fe54ce11f88f96d3686b876b7eec1d3ea9d852bd55e4f34f3a89f80151236"
+    },
+    {
+      "path": "app/src/main/java/fi/harism/curl/CurlRenderer.java",
+      "sha256": "fb801a00f9f64033e077bb7ac0b6968d1e758130726b0582d262f0aa4fb59f58"
+    },
+    {
+      "path": "app/src/main/java/fi/harism/curl/CurlView.java",
+      "sha256": "954f5f7791110384e3a008dd3953212b84bca4e3122073c3291b244896323da4"
+    },
+    {
+      "path": "app/src/main/java/me/trishiraj/shadowglow/Animation.kt",
+      "sha256": "2376f5901c01d949b692ee0eb9c97a3be9dde2037961330b749aad0b946dbdf0"
+    },
+    {
+      "path": "app/src/main/java/me/trishiraj/shadowglow/Drawing.kt",
+      "sha256": "79baf0bef3afeec700ad3da424fadd1c89eb3ae39e3852c78645f4c4fc29c541"
+    },
+    {
+      "path": "app/src/main/java/me/trishiraj/shadowglow/GlowDrawCache.kt",
+      "sha256": "bc6fdcd82f59c9a632de025f1fe8fe64b1e1ea9c913f682704bcec51af1889fe"
+    },
+    {
+      "path": "app/src/main/java/me/trishiraj/shadowglow/Parallax.kt",
+      "sha256": "c9233973d4eb6dee0022f1e0969744faf7efa173dd00948bf8d336170d2e6b3a"
+    },
+    {
+      "path": "app/src/main/java/me/trishiraj/shadowglow/ShadowBlurEngine.kt",
+      "sha256": "9112d228375a96ab0a78b994bc4f81528ef98f4e7a877a58615658bab63f0d92"
+    },
+    {
+      "path": "app/src/main/java/me/trishiraj/shadowglow/ShadowBlurStyle.kt",
+      "sha256": "69d0ec7db68dd6225df26b07837ec310635a9210c9f214b7c361b6df39012b37"
+    },
+    {
+      "path": "app/src/main/java/me/trishiraj/shadowglow/ShadowGlow.kt",
+      "sha256": "d962035dc2cceb228d2de0f00d5ef1db1643643c5cd4fdd59609103778a07a3b"
+    },
+    {
+      "path": "app/src/main/java/me/trishiraj/shadowglow/ShadowScratchPool.kt",
+      "sha256": "f6823809c9c1b8a2b87be87ab565477cdea1c6dddf1c235dcc2be982c8264156"
+    },
+    {
+      "path": "app/src/main/java/net/engawapg/lib/zoomable/DetectMouseWheelZoom.kt",
+      "sha256": "3a43363e2529c673ec5bb5a86f61f89553597c4aa068a849414ec2ddeca374fb"
+    },
+    {
+      "path": "app/src/main/java/net/engawapg/lib/zoomable/DetectZoomableGestures.kt",
+      "sha256": "d9b4d3a7516c524767b0561e3a6fa4fc2279a83107285e5970cf795c41938860"
+    },
+    {
+      "path": "app/src/main/java/net/engawapg/lib/zoomable/ExperimentalZoomableApi.kt",
+      "sha256": "2ebb9eee3e94e70adf0ba47570f3a0d6e84518e4a47b1eaa00c502db5ef6f037"
+    },
+    {
+      "path": "app/src/main/java/net/engawapg/lib/zoomable/MouseWheelZoom.kt",
+      "sha256": "9a9b415a2883dacbc7f6a69aeeb9335ba6f59ecbb35f1f86d13335d96957d885"
+    },
+    {
+      "path": "app/src/main/java/net/engawapg/lib/zoomable/ScrollGesturePrpagation.kt",
+      "sha256": "456c0f927192c985a27c39dd57b5aba97b7b3d6004a2697eccb7e460abe4556d"
+    },
+    {
+      "path": "app/src/main/java/net/engawapg/lib/zoomable/SnapBackZoomableBox.kt",
+      "sha256": "ed0ea2ec1375984c76f6739aef043b26b6608d68348112c4a293a4e4feec7344"
+    },
+    {
+      "path": "app/src/main/java/net/engawapg/lib/zoomable/ZoomState.kt",
+      "sha256": "54546398e155cac4b23e874fef3814927915d02f547607ee2bb9cd1b53700af5"
+    },
+    {
+      "path": "app/src/main/java/net/engawapg/lib/zoomable/Zoomable.kt",
+      "sha256": "61e3d0e6d7e6e35fa4b9fb3146104ecf07d2cec77f3684ac027425706c4e6669"
     }
-  ],
-  "captured": "2026-10-28"
+  ]
 }

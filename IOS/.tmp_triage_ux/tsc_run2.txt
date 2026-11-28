@@ -1,0 +1,25 @@
+﻿tests/unit/ttsClipReleaseOnce.test.ts(1,1): error TS1490: File appears to be binary.
+tests/unit/ttsClipReleaseOnce.test.ts(217,18): error TS1002: Unterminated string literal.
+tests/unit/ttsClipReleaseOnce.test.ts(218,5): error TS1005: ',' expected.
+tests/unit/ttsClipReleaseOnce.test.ts(237,43): error TS1002: Unterminated string literal.
+tests/unit/ttsClipReleaseOnce.test.ts(238,3): error TS1005: ',' expected.
+tests/unit/ttsClipReleaseOnce.test.ts(238,87): error TS1002: Unterminated string literal.
+tests/unit/ttsClipReleaseOnce.test.ts(239,5): error TS1005: ',' expected.
+tests/unit/ttsClipReleaseOnce.test.ts(239,95): error TS1005: ')' expected.
+tests/unit/ttsClipReleaseOnce.test.ts(242,3): error TS1128: Declaration or statement expected.
+tests/unit/ttsClipReleaseOnce.test.ts(242,4): error TS1128: Declaration or statement expected.
+tests/unit/ttsClipReleaseOnce.test.ts(247,63): error TS1002: Unterminated string literal.
+tests/unit/ttsClipReleaseOnce.test.ts(248,5): error TS1005: ',' expected.
+tests/unit/ttsClipReleaseOnce.test.ts(248,18): error TS1005: ',' expected.
+tests/unit/ttsClipReleaseOnce.test.ts(260,1): error TS1128: Declaration or statement expected.
+tests/unit/ttsClipReleaseOnce.test.ts(260,2): error TS1128: Declaration or statement expected.
+tests/unit/ttsClipReleaseOnce.test.ts(264,61): error TS1002: Unterminated string literal.
+tests/unit/ttsClipReleaseOnce.test.ts(265,3): error TS1005: ',' expected.
+tests/unit/ttsClipReleaseOnce.test.ts(269,5): error TS1005: ')' expected.
+tests/unit/ttsClipReleaseOnce.test.ts(271,53): error TS1002: Unterminated string literal.
+tests/unit/ttsClipReleaseOnce.test.ts(272,5): error TS1005: ',' expected.
+tests/unit/ttsClipReleaseOnce.test.ts(272,29): error TS1005: ')' expected.
+tests/unit/ttsClipReleaseOnce.test.ts(274,38): error TS1005: ',' expected.
+tests/unit/ttsClipReleaseOnce.test.ts(274,41): error TS1005: ',' expected.
+tests/unit/ttsClipReleaseOnce.test.ts(359,1): error TS1005: ']' expected.
+

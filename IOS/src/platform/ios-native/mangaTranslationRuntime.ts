@@ -1,7 +1,8 @@
 import type { ComicBitmap, ComicReaderConfig } from '@core/comic/comicReaderCore';
 import { formatCacheSize } from '@core/cache/cacheManagement';
 import { AsyncMutex } from '@core/data/contentMutationGate';
-import type { LlmConfig } from '@core/mangatranslate/llmTranslator';
+import { tr } from '@core/i18n';
+import { isValidLlmConfig, type LlmConfig } from '@core/mangatranslate/llmTranslator';
 import { PageMemoryBudget } from '@core/mangatranslate/pageMemoryBudget';
 import {
   TRANSLATION_CONFIG,
@@ -13,6 +14,7 @@ import {
   TRANSLATION_PRIVACY,
   TRANSLATION_TIMEOUT,
   TranslationException,
+  createTranslationFailure,
   translationFailureException,
   translationFailureForHttpStatus,
   translationFailureFrom,
@@ -24,6 +26,8 @@ import {
   TRANSLATION_CACHE_MAX_FILE_BYTES,
   TRANSLATION_CACHE_MAX_TOTAL_BYTES,
   bytesToHex,
+  hasUsableText,
+  recognizeForTranslationFilter,
   translationCacheKey,
   type PageTranslation,
   type TranslatedRegion,
@@ -81,6 +85,33 @@ const isTimeoutLikeError = (error: unknown): boolean => {
 };
 
 export type MangaTranslationStorageKey = 'manga_tr_cache' | 'manga_tr_models';
+
+/**
+ * Kotlin `TranslationFailure("partial", tr("部分对白未获得译文"), true)`
+ * （MangaTranslationCore.kt:900）：部分气泡没拿到译文，但其余译文已烘焙、可以先行展示。
+ * 与 `empty` 的区别是「有可发布的结果」——`Empty` 整页不可用，`Partial` 只是可重试的提示。
+ */
+export const TRANSLATION_PARTIAL: TranslationFailure = createTranslationFailure(
+  'partial',
+  '部分对白未获得译文',
+  true,
+);
+
+/**
+ * Kotlin `TranslationCoordinator.schedule` 的发布结果（:880-905）。
+ *
+ * - `bitmap`: 烘焙后的页面；`null` = 本页没有可发布的新位图（未识别到内容 / 隐私拦截）。
+ * - `failure`: 结构化失败。`Partial` 时 `bitmap` 仍然可用（对应 Kotlin `:898-901`）。
+ * - `notice`: Kotlin `:902` 的 `已切换备用翻译 · <reason>` 非阻断提示。
+ *
+ * 与旧 `translate()` 的 `Blob | null` 并存：旧入口在可发布时仍返回 Blob，失败仍抛
+ * `TranslationException`，现有调用方（`useReaderTranslation`）零改动。
+ */
+export interface MangaTranslationStatus {
+  readonly bitmap: Blob | null;
+  readonly failure?: TranslationFailure;
+  readonly notice?: string;
+}
 
 /** Safe, runtime-owned rows used by CacheManagementPage instead of raw path deletion. */
 export interface MangaTranslationStorageEntry {
@@ -175,7 +206,15 @@ export class MangaTranslationRuntime {
       request: async (req: HttpRequest) => {
         try {
           const response = await base.request(req);
-          if (response.status < 200 || response.status >= 300) this.lastHttpStatus = response.status;
+          /**
+           * 成功的请求要**清掉**上一次留下的状态码。
+           *
+           * 否则一串「429 后重试成功」的请求会让 `lastHttpStatus` 停在 429：随后任何一次
+           * 与本状态码无关的失败（OCR 引擎、烘焙、`TranslationFailure.from` 兜底）都会被
+           * `classifyFailure` 抢去报成 `limited` —— Kotlin 的 `TranslationFailure.http`
+           * 只作用于**这一次**抛出的失败（`LlmBubbleTranslator.requestOnce` :200 现场抛）。
+           */
+          this.lastHttpStatus = response.status >= 200 && response.status < 300 ? undefined : response.status;
           return response;
         } catch (error) {
           this.lastRequestError = error;
@@ -322,9 +361,12 @@ export class MangaTranslationRuntime {
   }
 
   async clearCache(): Promise<void> {
-    await this.diskLock.withLock(async () => {
-      const files = await this.cacheFiles();
-      await this.deleteCacheEntriesLocked(files.map((file) => file.name));
+    await this.pageLock.withLock(async () => {
+      this.network.clearTextCache();
+      await this.diskLock.withLock(async () => {
+        const files = await this.cacheFiles();
+        await this.deleteCacheEntriesLocked(files.map((file) => file.name));
+      });
     });
   }
 
@@ -332,7 +374,19 @@ export class MangaTranslationRuntime {
     const fs = this.platform.fs, path = TRANSLATION_CACHE_DIR + '/' + name;
     return this.diskLock.withLock(async () => {
       try {
-        if (!await fs.exists(path) || await fs.size!(path) > TRANSLATION_CACHE_MAX_FILE_BYTES) return null;
+        if (!await fs.exists(path)) return null;
+        /**
+         * Kotlin `MangaTranslationCore.kt:87` `if(f.length()>4L*1024*1024) { f.delete(); return null }`
+         * —— 超限缓存要**删掉**，不能只是不读。这里之前只 `return null`：文件与它的
+         * `cacheFiles()` 统计一起留在盘上，`TRIM` 只按最近使用淘汰，结果一个坏文件能
+         * 反复占着 64MB 预算并把 `totalCacheBytes` 报高。删除后要立刻重算总量。
+         */
+        if (await fs.size!(path) > TRANSLATION_CACHE_MAX_FILE_BYTES) {
+          await fs.delete(path).catch(() => {});
+          this.platform.keyValue.remove('mangaTranslate.used.' + name);
+          this.cacheBytes = (await this.cacheFiles()).reduce((total, file) => total + file.bytes, 0);
+          return null;
+        }
         const stored = JSON.parse(new TextDecoder().decode(await fs.readFile(path))) as PageTranslation;
         if (stored.pageWidth !== width || stored.pageHeight !== height || !Array.isArray(stored.regions)) return null;
         this.platform.keyValue.set('mangaTranslate.used.' + name, String(Date.now()));
@@ -364,11 +418,30 @@ export class MangaTranslationRuntime {
 
   translate(bitmap: ComicBitmap, config: ComicReaderConfig, signal: AbortSignal,
     stage: (text: string) => void): Promise<Blob | null> {
+    return this.translateWithStatus(bitmap, config, signal, stage).then((result) => result.bitmap);
+  }
+
+  /**
+   * 带结构化状态的整页翻译入口（Android `TranslationCoordinator.schedule` :880-905）。
+   *
+   * 发布判定与 Kotlin 逐条对齐：
+   *   1. `!translation.hasUsableText`（:880）
+   *      - `regions.isEmpty()`（:881）→ 没识别到内容，静默 `null`，不算失败；
+   *      - 否则（:882）→ `TranslationFailure.Empty`，整页不可用。
+   *   2. 有可用译文 → 烘焙（:887）→ 若仍有气泡缺译文（:898）→ `Partial`，**结果照样发布**。
+   *   3. `fallbackReason`（:902）→ 非阻断 `notice`：`已切换备用翻译 · <原因>`。
+   *
+   * 取消与隐私：烘焙之后仍检查 abort（Kotlin `:897 ensureActive`）与隐私，
+   * 二者都发生在写入任何缓存之前 —— 部分/空结果**永不**进缓存（Kotlin :874-876 只缓存
+   * 完整且无兜底的译文）。
+   */
+  translateWithStatus(bitmap: ComicBitmap, config: ComicReaderConfig, signal: AbortSignal,
+    stage: (text: string) => void, glossaryScope = 'global'): Promise<MangaTranslationStatus> {
     return this.pageLock.withLock(async () => {
       this.lastHttpStatus = undefined;
       this.lastRequestError = undefined;
       try {
-        return await this.translatePage(bitmap, config, signal, stage);
+        return await this.translatePage(bitmap, config, signal, stage, glossaryScope);
       } catch (error) {
         // Kotlin MangaTranslationCore.kt:879-884 —— 单页失败不打断阅读，抛给调用方一条分类文案。
         throw this.classifyFailure(error, signal);
@@ -377,12 +450,12 @@ export class MangaTranslationRuntime {
   }
 
   /**
-   * MangaTranslationCore.kt:813-868 —— 隐私 → 模型 → 解码 → 预算闸门 → 指纹 → 缓存 → 识别 →
-   * 翻译 → 烘焙。闸门与指纹的先后严格照 Kotlin：`:821 check` 在 `:822 fingerprint` 之前，
-   * 而两者都在任何 OCR（`:832`）之前。
+   * MangaTranslationCore.kt:813-868 + :880-905 —— 隐私 → 模型 → 解码 → 预算闸门 → 指纹 →
+   * 缓存 → 识别 → 翻译 → 烘焙 → 发布判定。闸门与指纹的先后严格照 Kotlin：`:821 check` 在
+   * `:822 fingerprint` 之前，而两者都在任何 OCR（`:832`）之前。
    */
   private async translatePage(bitmap: ComicBitmap, config: ComicReaderConfig, signal: AbortSignal,
-    stage: (text: string) => void): Promise<Blob | null> {
+    stage: (text: string) => void, glossaryScope: string): Promise<MangaTranslationStatus> {
     check(signal);
     // Kotlin :818 `if (!TranslationPrivacy.allowed(appContext)) throw TranslationFailure.Privacy.exception()`
     if (!await this.privacyAllowed()) throw translationFailureException(TRANSLATION_PRIVACY);
@@ -402,21 +475,72 @@ export class MangaTranslationRuntime {
     // Kotlin :822 / :830 —— 指纹进缓存键（同一张图 → 同一个键 → 复用译文）。
     const fingerprint = await this.fingerprintPage(page, signal);
     const cfg = this.config;
-    const name = await translationCacheKey([fingerprint, config.translationLang, config.translationEngine,
-      config.translationEngine === 'ai' ? [cfg.apiUrl, cfg.modelName, cfg.geminiFormat] : 'online-v1'].join('|') + '|v2');
+    /**
+     * Kotlin :841-842 —— `modelTag = if (engine == "ai" && llmTranslator.loadConfig().isValid())
+     * llmTranslator.cacheFingerprint() else "mymemory-transmart-system-v1"`。
+     *
+     * 注意 else 分支覆盖的不只是 `engine == "online"`，也覆盖**选了 AI 但配置无效**：
+     * 那种配置在 Kotlin 里根本不会请求模型（:684-687 直接走免 Key），所以标签必须是
+     * 「在线那套」而不是一条空 URL/空模型名的指纹 —— 否则缓存里会留下一批
+     * 冒充「某模型译出」的机翻结果。
+     */
+    const modelTag = config.translationEngine === 'ai' && isValidLlmConfig(cfg)
+      ? [cfg.apiUrl, cfg.modelName, cfg.geminiFormat, glossaryScope, 'prompt-v4']
+      : 'online-v1';
+    const name = await translationCacheKey(JSON.stringify([
+      'translation-v3', fingerprint, config.translationLang, config.translationEngine, modelTag,
+    ]));
     let result = await this.readCache(name, page.width, page.height);
+    const status: { fallback?: TranslationFailure } = {};
     if (!result) {
-      stage('正在识别漫画文字…');
-      const lines = await this.recognizePage(page, config, signal);
-      const regions = await this.network.translate(lines, config.translationEngine, cfg, signal, stage);
+      const recognitionKey = await translationCacheKey(JSON.stringify(['ocr-v5', fingerprint, config.translationLang]));
+      let lines = (await this.readCache(recognitionKey, page.width, page.height))?.regions;
+      if (!lines) {
+        stage(tr('识别漫画文字…'));
+        lines = await this.recognizePage(page, config, signal);
+        check(signal);
+        if (!await this.privacyAllowed()) return { bitmap: null };
+        if (lines.length > 0) {
+          await this.writeCache(recognitionKey, { pageWidth: page.width, pageHeight: page.height, regions: lines }).catch(() => {});
+        }
+      }
+      const regions = await this.network.translate(lines, config.translationEngine, cfg, signal, stage, (failure) => {
+        status.fallback = failure;
+      }, glossaryScope);
       result = { pageWidth: page.width, pageHeight: page.height, regions };
       check(signal);
-      if (!await this.privacyAllowed()) return null;
-      await this.writeCache(name, result).catch(() => {});
+      if (!await this.privacyAllowed()) return { bitmap: null };
+      // Kotlin :874-876 —— 只有「无兜底 + 有可用译文 + 每个气泡都有译文」才落盘。
+      if (!status.fallback && hasUsableText(result) && result.regions.every((region) => region.translated.trim())) {
+        await this.writeCache(name, result).catch(() => {});
+      }
     }
     check(signal);
-    if (!result.regions.some((region) => region.translated.trim()) || !await this.privacyAllowed()) return null;
-    return this.bakePage(page, result, config.translationTextScale);
+    // Kotlin :880-885 —— 没拿到任何可用译文就不发布。
+    if (!hasUsableText(result)) {
+      // `:881` 没识别到内容（`ocr.isEmpty()` → 空 `regions`）：静默，不算失败。
+      if (result.regions.length === 0) return { bitmap: null };
+      // `:882` 识别到内容但没有可用译文 → Empty。
+      throw translationFailureException(TRANSLATION_EMPTY);
+    }
+    if (!await this.privacyAllowed()) return { bitmap: null };
+    check(signal);
+    stage(tr('排版译文…'));
+    // Kotlin :887-895 —— 有可用译文就烘焙（部分译文也烘，缺译气泡保留原文）。
+    const baked = await this.bakePage(page, result, config.translationTextScale);
+    // Kotlin :897 `ensureActive()` + :818 隐私闸门 —— 烘焙之后仍要确认取消与隐私，
+    // 任一不成立就不发布（此时还没有任何缓存写入）。
+    check(signal);
+    if (!await this.privacyAllowed()) return { bitmap: null };
+    // Kotlin :898-901 —— 有气泡缺译文：已烘焙结果照常发布，另给可重试的 Partial。
+    const failure = result.regions.some((region) => !region.translated.trim()) ? TRANSLATION_PARTIAL : undefined;
+    // Kotlin :902 —— AI 降级到免 Key 兜底时的非阻断提示。
+    const notice = status.fallback ? `${tr('已切换备用翻译')} · ${status.fallback.description}` : undefined;
+    return {
+      bitmap: baked,
+      ...(failure === undefined ? {} : { failure }),
+      ...(notice === undefined ? {} : { notice }),
+    };
   }
 
   /**
@@ -459,20 +583,33 @@ export class MangaTranslationRuntime {
   }
 
   /**
-   * Kotlin :591-641 `ocrRegions` / `recognizeForTranslation` —— OCR 段。
-   * 引擎或识别失败按 `OcrEngine` / `Ocr` 分类（Kotlin :547-549 / :603 / :706）。
+   * Kotlin :719-727 `recognizeForTranslation` —— OCR + 语言后处理。
+   *
+   * **先**识别，**最后**才做日语页的 zh→ja 改判 + 过滤
+   * （{@link recognizeForTranslationFilter}）。少了最后一步，日语页上纯汉字的气泡
+   * 会被当成中文整条丢弃 —— 永远不翻。
+   *
+   * 分类只到 `Ocr` 为止，不细分 Kotlin 的 `OcrEngine`（`ocr_init`）：
+   * `TranslationFailure.kt:24` 的 `OcrEngine` 只覆盖「引擎/会话加载失败」
+   * （Kotlin :554 / :614 的 `pageRegionDetector() ?: …` / `recognizer() ?: …`），
+   * 而 `NativeMangaOcr` 抛出的都是**跑完之后**的输出问题（「文字检测模型输出无效」
+   * 「漫画页面文字检测失败」），在 Kotlin 里对应 :555 `detect() ?: Ocr` 与 :722。
+   * 端口只有一个 `Error`、没有「会话没建起来」这个信号，所以不臆造 `ocr_init`。
+   * 见交付报告的 gaps。
    */
   private async recognizePage(page: MangaTranslationPage, config: ComicReaderConfig,
     signal: AbortSignal): Promise<TranslatedRegion[]> {
     const forcedLang = config.translationLang === 'auto' ? null : config.translationLang;
+    let ocr: TranslatedRegion[];
     try {
-      return this.ports.ocr ? await this.ports.ocr(page, forcedLang, signal) : await this.ocr.recognize(page, forcedLang, signal);
+      ocr = this.ports.ocr ? await this.ports.ocr(page, forcedLang, signal) : await this.ocr.recognize(page, forcedLang, signal);
     } catch (error) {
       if (signal.aborted || error instanceof TranslationException) throw error;
-      // Kotlin :547 / :603 —— 模型没就绪是 Models，否则是识别失败 Ocr。
+      // Kotlin :554 / :603 —— 模型没就绪是 Models，否则是识别失败 Ocr。
       if (!this.models.ready) throw translationFailureException(TRANSLATION_MODELS);
       throw translationFailureException(TRANSLATION_OCR);
     }
+    return recognizeForTranslationFilter(ocr, forcedLang);
   }
 
   /** Kotlin :851 `BubblePipeline.bake(base, regions, textScale)`。 */

@@ -101,7 +101,7 @@
   pointer-events: none;
 }
 
-/* Surface: RoundedCornerShape(20.dp), color White 0.08, padding 32 outer / 24 inner */
+/* Surface: RoundedCornerShape(20.dp), color White 0.08, padding 32 outer / 24 inner */ /* Kotlin: 开屏海报层 */
 .splash-card {
   position: absolute;
   top: 50%;
@@ -109,7 +109,7 @@
   transform: translate(-50%, -50%);
   padding: 24px;
   border-radius: 20px;
-  background: rgba(255, 255, 255, 0.08);
+  background: color-mix(in srgb, var(--wenku-raised) 8%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.08 */
 }
 
 /* Hand-drawn logo — SplashScreen.kt L296-301 (card, width 144.dp) / L180-190 (bottom, 168.dp).
@@ -167,7 +167,7 @@
   margin: 0;
   font-size: 13px;
   line-height: 1.5;
-  color: rgba(255, 255, 255, 0.9);
+  color: rgba(255, 255, 255, 0.9);   /* Kotlin: 开屏引文，压在深色海报上 */
   text-align: center;
 }
 
@@ -179,7 +179,7 @@
   bottom: 16px;
   text-align: center;
   font-size: 12px;
-  color: rgba(255, 255, 255, 0.5);
+  color: rgba(255, 255, 255, 0.5);   /* Kotlin: 开屏跳过，压在深色海报上 */
 }
 
 /* ══════════════════════════════════════════════════════════════

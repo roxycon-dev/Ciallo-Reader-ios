@@ -3,6 +3,8 @@ import type { BookSource } from '@core/source/bookSource';
 import { checkSourceUrl } from '@core/source/networkCalls';
 import { getPlatform, getPlatformKind } from '@platform/index';
 import { createFileInlineImageDecoder } from '@platform/readerImageResolver';
+import { parseImportedMediaReference } from '@core/source/js/importedComicSourceNetwork';
+import { requestSourceMedia } from '@platform/sourceMediaHttp';
 
 const MAX_COVER_BYTES = 8 * 1024 * 1024;
 
@@ -21,13 +23,15 @@ export function useSourceCover(url: string | null, source: BookSource | null) {
       if (started || controller.signal.aborted) return;
       started = true;
       let resolved: string | null;
-      if (/^https?:/i.test(url)) {
-        checkSourceUrl(url);
+      const media = parseImportedMediaReference(url);
+      if (media !== null && source !== null && source.id !== `js_${media.scope}`) return;
+      if (media !== null || /^https?:/i.test(url)) {
+        checkSourceUrl(media?.url ?? url);
         const headers = await source?.getCoverHeaders(url) ?? {};
         if (controller.signal.aborted) return;
-        if (getPlatformKind() === 'web-mock' && !Object.keys(headers).length) resolved = url;
+        if (media === null && getPlatformKind() === 'web-mock' && !Object.keys(headers).length) resolved = url;
         else {
-          const response = await platform.http.request({ url, headers, signal: controller.signal, timeoutMs: 15_000, maxResponseBytes: MAX_COVER_BYTES });
+          const response = await requestSourceMedia(platform.http, { url, headers, signal: controller.signal, timeoutMs: 15_000, maxResponseBytes: MAX_COVER_BYTES });
           if (controller.signal.aborted || response.status < 200 || response.status >= 300 || !response.body.length) return;
           const type = Object.entries(response.headers).find(([key]) => key.toLowerCase() === 'content-type')?.[1]?.split(';')[0] ?? '';
           if (type === 'text/html') return;

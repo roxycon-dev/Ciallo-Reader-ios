@@ -43,13 +43,19 @@ import { shouldRetryZLibraryDownload, uniqueZLibraryEdition, zLibraryApiKey, zLi
  *               L103-112 preferred first, parallel health check of `drop(1).take(9)`,
  *                       `.distinct().take(4)`, `ifEmpty { reachable.take(4) }`
  *               L114-170 the per-candidate 8s login attempt: homepage GET (referer = itself),
- *                       effectiveHost, `looksLikeZlib` 4-marker gate, `rpc.php` FormBody with the
+ *                       effectiveHost, `looksLikeZlib` 4-marker gate, `reachedLogin = true`,
+ *                       `rpc.php` FormBody with the
  *                       exact 4 fields, `"is_error":false` / `"success":1` / remix cookie check,
- *                       credential write-back, syncCookiesToWebView, ".alert-danger/.error/.message"
+ *                       credential write-back, `syncCookiesToWebView` + `selectNode` + `saveToCache`
+ *                       (`adoptLoginHost`), ".alert-danger/.error/.message"
  *                       text with the `alert("…")` regex fallback, the 8000 ms budget and the
  *                       `when (outcome) { "OK" / null / else }` loop
- *               L171-181 the eapi login fallback loop (also 8s, `syncCookiesToWebView` on success)
- *               L182   SourceResult.Error(ParseError(lastError ?: "登录失败，请检查账号密码或 Cookie"))
+ *               L171-181 the eapi login fallback loop (also 8s, `syncCookiesToWebView` + `selectNode`
+ *                       + `saveToCache` on success)
+ *               L182   SourceResult.Error(NetworkError(lastError ?: if (reachedLogin)
+ *                       "登录失败，请检查账号密码或 Cookie" else
+ *                       tr("当前网络无法连接可登录的 Z-Library 节点，已尝试备用入口")))
+ *                       → `loginFailureMessage()`（见该函数注释：此前是 ParseError + 少了 reachedLogin 支）
  *               L183-185 catch → NetworkError("登录过程异常: ${e.message}")
  *   L188-191  override suspend fun logout()     → verbatim (clear + invalidateSession)
  *   L193-205  private fun translateException(e) → verbatim (3 branches, same messages)
@@ -138,6 +144,7 @@ import { shouldRetryZLibraryDownload, uniqueZLibraryEdition, zLibraryApiKey, zLi
  */
 
 import { normalize as normalizeTitle } from '../../data/titleNormalizer';
+import { tr } from '@core/i18n';
 import { AuthenticationState } from '../authenticationState';
 import { createBookFormat, type BookFormat } from '../bookFormat';
 import { BookSource } from '../bookSource';
@@ -329,7 +336,8 @@ export class ZLibrarySource extends BookSource {
       }
 
       if (credential.username.trim() === '' || credential.password.trim() === '') {
-        return SourceResult.Error(new ParseError('请输入用户名和密码，或提供有效的 Cookie'));
+        // Kotlin L107 `SourceException.ParseError(tr("请输入用户名和密码，或提供有效的 Cookie"))`
+        return SourceResult.Error(new ParseError(tr(MISSING_CREDENTIAL_MESSAGE)));
       }
 
       // 候选节点：健康检查通过的域优先（2026-09-04 修复"逐域盲提交"——
@@ -374,8 +382,12 @@ export class ZLibrarySource extends BookSource {
       const candidates: string[] = merged.length > 0 ? merged : distinct.slice(0, MAX_LOGIN_CANDIDATES);
 
       let lastError: string | null = null;
+      const progress: LoginProgress = { reachedLogin: false };
       for (const candidate of candidates) {
-        const outcome = await withTimeout(this.attemptLogin(candidate, credential), LOGIN_CANDIDATE_TIMEOUT_MS);
+        const outcome = await withTimeout(
+          this.attemptLogin(candidate, credential, progress),
+          LOGIN_CANDIDATE_TIMEOUT_MS,
+        );
         if (outcome === 'OK') {
           return SourceResult.Success(true);
         }
@@ -388,17 +400,18 @@ export class ZLibrarySource extends BookSource {
           (await withTimeout(
             this.eapiClient
               .login(credential.username, credential.password, candidate)
+              .then(async (loggedIn) => {
+                if (loggedIn) await this.adoptLoginHost(candidate);
+                return loggedIn;
+              })
               .catch(() => false),
             LOGIN_CANDIDATE_TIMEOUT_MS,
           )) ?? false;
         if (ok) {
-          await this.syncCookiesToWebView(candidate);
           return SourceResult.Success(true);
         }
       }
-      return SourceResult.Error(
-        new ParseError(lastError ?? '登录失败，请检查账号密码或 Cookie'),
-      );
+      return SourceResult.Error(new NetworkError(loginFailureMessage(lastError, progress.reachedLogin)));
     } catch (e) {
       return SourceResult.Error(new NetworkError(`登录过程异常: ${errorMessage(e)}`));
     }
@@ -408,6 +421,7 @@ export class ZLibrarySource extends BookSource {
   private async attemptLogin(
     candidate: string,
     credential: LoginCredential,
+    progress: LoginProgress,
   ): Promise<string | null> {
     try {
       // 1) 访问首页，让 DiamWall 拦截器完成重定向 + PoW，拿到真实主机
@@ -425,6 +439,9 @@ export class ZLibrarySource extends BookSource {
         homeHtml.includes('z-bookcard') ||
         homeHtml.includes('book-item');
       if (!looksLikeZlib) return null;
+      // Kotlin L154：至少有一台候选的首页确认是 Z-Library，才把「账号密码错」当作错误文案；
+      // 一台都没确认过就是「这个网络连不上任何可登录节点」，两句话术不同（L212-213）。
+      progress.reachedLogin = true;
 
       // 2) 在真实主机上提交登录表单
       const loginUrl = `https://${effectiveHost}/rpc.php`;
@@ -440,6 +457,7 @@ export class ZLibrarySource extends BookSource {
       const responseUrl = new URL(response.url);
 
       if (!response.isSuccessful) {
+        response.close();
         return `登录接口返回异常 HTTP ${response.code}`;
       }
       const cookies = await this.deps.cookieJar.loadForRequest(responseUrl);
@@ -453,17 +471,47 @@ export class ZLibrarySource extends BookSource {
           domain: effectiveHost,
           cookies: await this.deps.credentialStorage.getCookies(),
         });
-        await this.syncCookiesToWebView(effectiveHost);
+        await this.adoptLoginHost(effectiveHost);
+        response.close();
         return 'OK';
       }
       const doc = parseHtmlDocument(htmlOrJson);
       const selectorText = doc.select('.alert-danger, .error, .message').map((it) => it.text()).join(' ');
       const trimmed = selectorText.trim();
+      response.close();
       if (trimmed !== '') return trimmed;
       const alertMatch = /alert\("([^"]+)"\)/.exec(htmlOrJson);
-      return alertMatch?.[1] ?? '登录失败，请检查账号密码或 Cookie';
+      return alertMatch?.[1] ?? LOGIN_FAILED_IN_SOURCE;
     } catch (e) {
       return e instanceof Error && e.message !== '' ? e.message : '登录失败';
+    }
+  }
+
+  /**
+   * Kotlin L181-184 / L206-208 —— 登录成功后的三件事，顺序照抄：
+   *
+   * ```kotlin
+   * syncCookiesToWebView(effectiveHost)
+   * ZLibraryNodeManager.selectNode(context, effectiveHost)   // → ZLibraryNodeConfig.domain = host
+   * domainResolver.saveToCache(effectiveHost)                // → 24h 缓存 + cached_timestamp
+   * ```
+   *
+   * ⚠️ 端口此前只做了第一件：Cookie 进了 WebView，但**没有**把刚登录成功的镜像固化下来。
+   * 后果是「换节点登录 → 重启后回到旧节点 / 缓存里还是旧域」，与 Kotlin 的 KDoc
+   * 「Persist the working mirror so restarting does not return to the failed one」相反。
+   * Kotlin 把这三句都放在 `runCatching` 里，所以这里的失败同样是吞掉的（不影响登录结果）。
+   */
+  private async adoptLoginHost(host: string): Promise<void> {
+    await this.syncCookiesToWebView(host);
+    try {
+      this.deps.nodeConfig.setNodeDomain(host);
+    } catch {
+      // Kotlin `ZLibraryNodeManager.selectNode` 在 runCatching 内
+    }
+    try {
+      await this.deps.domainResolver.saveToCache(host);
+    } catch {
+      // Kotlin `domainResolver.saveToCache` 同在 runCatching 内
     }
   }
 
@@ -1167,6 +1215,40 @@ const LOGIN_CANDIDATE_TIMEOUT_MS = 8000;
 const LOGIN_CANDIDATE_POOL = 9;
 /** Kotlin `.distinct().take(4)` (L111/L112). */
 const MAX_LOGIN_CANDIDATES = 4;
+
+/**
+ * Kotlin 在候选循环外捕获的可变标记（L139 `var reachedLogin = false`，L154 置真）。
+ * 「至少有一台候选的首页确认是 Z-Library」——只影响 L212-213 的兜底话术。
+ */
+export interface LoginProgress {
+  reachedLogin: boolean;
+}
+
+/** L189 / L212 的裸字面量：rpc.php 提交后既无成功标记也无报错文案。 */
+export const LOGIN_FAILED_IN_SOURCE = '登录失败，请检查账号密码或 Cookie';
+/** L107 `tr("请输入用户名和密码，或提供有效的 Cookie")`. */
+export const MISSING_CREDENTIAL_MESSAGE = '请输入用户名和密码，或提供有效的 Cookie';
+/** L213 `tr("当前网络无法连接可登录的 Z-Library 节点，已尝试备用入口")`。 */
+export const LOGIN_NO_REACHABLE_NODE = '当前网络无法连接可登录的 Z-Library 节点，已尝试备用入口';
+
+/**
+ * Kotlin L212-213 —— 登录失败的兜底话术，三分支：
+ *
+ * ```kotlin
+ * SourceResult.Error(SourceException.NetworkError(lastError ?: if (reachedLogin)
+ *     "登录失败，请检查账号密码或 Cookie"
+ * else tr("当前网络无法连接可登录的 Z-Library 节点，已尝试备用入口")))
+ * ```
+ *
+ * ⚠️ 端口此前的两处偏差：异常类型写成了 `ParseError`（原文是 `NetworkError`，上层
+ * `LibraryViewModel`/书库页按网络错误分类），且没有 `reachedLogin` 这一支 ——
+ * 一台候选都没确认成 Z-Library（DNS 污染 / 全被墙 / 全是仿冒站）时，仍报「请检查账号密码」，
+ * 把网络问题误导成密码问题。`tr()` 在调用期取当前语言。
+ */
+export function loginFailureMessage(lastError: string | null, reachedLogin: boolean): string {
+  if (lastError !== null) return lastError;
+  return reachedLogin ? LOGIN_FAILED_IN_SOURCE : tr(LOGIN_NO_REACHABLE_NODE);
+}
 
 /**
  * Kotlin L300 `Regex("""[\s\p{Punct}]+""")`, verbatim.

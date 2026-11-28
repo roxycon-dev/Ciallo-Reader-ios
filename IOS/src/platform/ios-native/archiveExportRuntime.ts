@@ -1,7 +1,6 @@
 import type { PlatformBundle } from '@platform/index';
-import { getLibraryRuntime } from '@core/library/libraryRuntime';
+import { getLibraryRuntime, withLibraryDownloadsPaused } from '@core/library/libraryRuntime';
 import { contentMutationGate } from '@core/library/contentMutationGate';
-import { getOrCreateDownloadQueue } from '@core/download/downloadQueue';
 import { exportPortableRows, type ArchiveExportSelection } from '@core/transfer/archiveExporter';
 import { TRANSFER_CATEGORIES, type PortableManifest } from '@core/transfer/portableFormat';
 import { requireTransfer } from '@core/transfer/transferWire';
@@ -30,11 +29,7 @@ export async function exportNativeArchive(platform: PlatformBundle, selection: A
       const packed = await native.pack(stageId, stageId, local.resources(), { packageId: stageId, createdAt: Date.now(), categories: [...selection.categories], counts: exported.counts, warnings: [...new Set([...warnings, ...local.warnings])], containsProtected: exported.containsProtected, protectedFavorites: exported.protectedFavorites });
       requireTransfer(!options.signal?.aborted, '导出已取消'); return packed;
     }))));
-    const packed = await getOrCreateDownloadQueue({ http: platform.http }).withPausedDownloads(async () => {
-      const comics = runtime?.comicDownloads;
-      const guarded = () => comics ? comics.withControlLock(async () => { await comics.pauseAllLocked(); return build(); }) : build();
-      return runtime?.novelDownloads ? runtime.novelDownloads.withPausedDownloads(guarded) : guarded();
-    });
+    const packed = await withLibraryDownloadsPaused(runtime, build);
     return { sessionId: stageId, path: packed.path, size: await file.size(), sha256: await file.hash(), manifest: packed.manifest };
   } catch (error) { await file.remove().catch(() => {}); throw error; }
   finally { await native.discard(stageId).catch(() => {}); }

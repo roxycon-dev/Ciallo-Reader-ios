@@ -44,6 +44,11 @@ import {
 
 const BACKUP_ARCHIVE_KT = readFileSync(androidReference('app/src/main/java/com/example/data/BackupArchive.kt'), 'utf8');
 const BACKUP_MANAGER_KT = readFileSync(androidReference('app/src/main/java/com/example/data/BackupManager.kt'), 'utf8');
+/** `BackupArchive.kt:29-30` reads two key literals from this companion object. */
+const PREFERENCES_MANAGER_KT = readFileSync(
+  androidReference('app/src/main/java/com/example/data/PreferencesManager.kt'),
+  'utf8',
+);
 
 /** All quoted string literals of a `listOf("a","b", …)` argument list. */
 function listOfLiterals(text: string, call: string): string[] {
@@ -78,7 +83,7 @@ describe('BackupArchive.kt — the archived table list', () => {
 });
 
 describe('BackupArchive.kt — `ownedNames` / `owned(name)`', () => {
-  it('mirrors the 12 Kotlin directory names verbatim', () => {
+  it('mirrors the 13 Kotlin directory names verbatim', () => {
     const kotlinNames = listOfLiterals(BACKUP_ARCHIVE_KT, 'private val ownedNames = setOf(');
     expect(kotlinNames).toEqual([
       'imports',
@@ -90,6 +95,7 @@ describe('BackupArchive.kt — `ownedNames` / `owned(name)`', () => {
       'fb2_covers',
       'mobi_covers',
       'comic_covers',
+      'download_covers',
       'god_covers',
       'sample_comic',
       'chapter_catalogs',
@@ -160,8 +166,40 @@ describe('BackupArchive.kt — settingTypes', () => {
     return out;
   };
 
-  it('declares exactly five type groups (boolean / float / int / long / string)', () => {
+  /**
+   * The two entries that are **not** in a `listOf(...)`:
+   *
+   * ```kotlin
+   * put(PreferencesManager.SHELF_USES_3D_VIEW, "boolean")
+   * put(PreferencesManager.FAVORITES_USE_3D_VIEW, "boolean")
+   * ```
+   *
+   * Their string literal lives in `PreferencesManager.kt`'s companion object, so the
+   * name is resolved through `BACKUP_ARCHIVE_KT` → `PREFERENCES_MANAGER_KT` rather than
+   * transcribed here.
+   */
+  const kotlinConstantEntries = (): Array<{ type: string; key: string }> => {
+    const out: Array<{ type: string; key: string }> = [];
+    const re = /put\(PreferencesManager\.(\w+),\s*"(\w+)"\)/g;
+    for (const m of BACKUP_ARCHIVE_KT.matchAll(re)) {
+      const constant = m[1] as string;
+      const literal = new RegExp(`const val ${constant} = "([^"]+)"`).exec(PREFERENCES_MANAGER_KT);
+      expect(literal, `${constant} must be declared in PreferencesManager.kt`).not.toBeNull();
+      out.push({ type: m[2] as string, key: literal?.[1] as string });
+    }
+    return out;
+  };
+
+  it('declares exactly five list-based type groups (boolean / float / int / long / string)', () => {
     expect(kotlinGroups().map((g) => g.type)).toEqual(['boolean', 'float', 'int', 'long', 'string']);
+  });
+
+  it('resolves the two PreferencesManager-sourced booleans from the Kotlin companion', () => {
+    // BackupArchive.kt:29-30 / PreferencesManager.kt:134-135
+    expect(kotlinConstantEntries()).toEqual([
+      { type: 'boolean', key: 'shelf_uses_3d_view' },
+      { type: 'boolean', key: 'favorites_use_3d_view' },
+    ]);
   });
 
   it('map of SETTING_TYPES equals the Kotlin buildMap entry for entry', () => {
@@ -169,9 +207,14 @@ describe('BackupArchive.kt — settingTypes', () => {
     for (const group of kotlinGroups()) {
       for (const key of group.keys) expected[key] = group.type;
     }
-    // 21 boolean + 15 float + 18 int + 2 long + 5 string = 61 keys.
+    // 21 boolean + 15 float + 18 int + 2 long + 5 string = 61 list-based keys,
+    // plus the 2 `put(PreferencesManager.X, "boolean")` entries = 63.
     expect(Object.keys(expected)).toHaveLength(61);
+    for (const entry of kotlinConstantEntries()) expected[entry.key] = entry.type;
+    expect(Object.keys(expected)).toHaveLength(63);
     expect(SETTING_TYPES).toEqual(expected);
+    expect(settingType('shelf_uses_3d_view')).toBe('boolean');
+    expect(settingType('favorites_use_3d_view')).toBe('boolean');
   });
 
   it('settingType falls back to "long" only for the daily_read_time_YYYY-MM-DD shape', () => {

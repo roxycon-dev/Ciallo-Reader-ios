@@ -30,8 +30,16 @@ import {
 import { PORTABLE_METADATA_MAX_BYTES } from '@core/transfer/portableFormat';
 import { isAcceptableFloat, settingType } from '@core/backup/settingTypes';
 import { isSafeSettingKey } from '@core/backup/safeSetting';
+import { SettingsRepository } from '@core/settings/settingsRepository';
+import { SharedPreferencesSourceStorage } from '@core/source/storage/sharedPreferencesSourceStorage';
+import { ArchiveResources } from '@core/transfer/archiveResources';
+import { applyNativeArchiveSettings } from '@platform/ios-native/archiveSettings';
+import { MemoryFileSystem } from '@platform/web-mock/memoryFileSystem';
+import { MemorySecureStore } from '@platform/web-mock/memorySecureStore';
+import { FileSystemSourceConfigFile, SecureStoreSourcePrefs } from '@platform/web/platformAdapters';
 
 import { androidReference } from '../helpers/androidReference';
+import { createV12Database } from '../port/data/support/androidSqlite';
 
 function kt(rel: string): string {
   return readFileSync(androidReference(`app/src/main/java/com/example/${rel}`), 'utf8');
@@ -153,10 +161,43 @@ describe('PortableSettings.kt L22-37 `write`', () => {
     expect(repoText('src/core/i18n/strings.ts')).toContain('["不支持的设置类型",');
   });
 
-  it('端口把这一层换成 `app_settings` 行的 `put(key, {type, value})`（E215 登记的结构适配）', () => {
-    const platform = repoText('src/platform/ios-native/archiveSettings.ts');
-    expect(platform).toContain("await database.execute('INSERT OR REPLACE INTO app_settings (key,type,value) VALUES (?,?,?)', [key, setting.type, JSON.stringify(setting.value)]);");
-    expect(platform).toContain("for (const key of Object.keys(existing)) if (!Object.hasOwn(merged, key)) await database.execute('DELETE FROM app_settings WHERE key=?', [key]);");
+  it('writes typed `app_settings` rows and deletes only replaced portable values', async () => {
+    const db = createV12Database();
+    try {
+      const repository = new SettingsRepository(db);
+      await repository.setFloat('font_size', 18);
+      await repository.setLong('total_read_time_seconds', 3600);
+      await repository.setString('device_identifier', 'local');
+      const sources = new SharedPreferencesSourceStorage({
+        prefs: new SecureStoreSourcePrefs(new MemorySecureStore()),
+        files: new FileSystemSourceConfigFile(new MemoryFileSystem()),
+      });
+      const resource = { path: 'files/font.ttf', size: 1, sha256: 'a'.repeat(64) };
+      await applyNativeArchiveSettings(db, { novel_reader_prefs: {
+        first_line_indent: { type: 'boolean', value: true },
+        line_height: { type: 'float', value: 31.25 },
+        page_turn_mode: { type: 'int', value: 3 },
+        custom_font_path: { type: 'string', value: '@FILES@/font.ttf' },
+      } }, {
+        mode: 'REPLACE',
+        preview: { packageId: '01234567-89ab-cdef-0123-456789abcdef', version: 2,
+          categories: ['SETTINGS', 'RESOURCES'], counts: {}, expandedBytes: 0, warnings: [],
+          containsProtected: false, protectedFavorites: false },
+        resources: new ArchiveResources(new Map([[resource.path, resource]]), 'restored/files'),
+        bookIds: new Map(), recordedSeconds: null, storage: localStorage,
+        sources, scripts: { exportPortable: async () => [], importPortable: async () => {} }, sourceIds: [],
+      });
+      expect(db.select('SELECT key,type,value FROM app_settings ORDER BY key')).toEqual([
+        { key: 'custom_font_path', type: 'string', value: '"restored/files/font.ttf"' },
+        { key: 'device_identifier', type: 'string', value: '"local"' },
+        { key: 'first_line_indent', type: 'boolean', value: 'true' },
+        { key: 'line_height', type: 'float', value: '31.25' },
+        { key: 'page_turn_mode', type: 'int', value: '3' },
+        { key: 'total_read_time_seconds', type: 'long', value: '3600' },
+      ]);
+    } finally {
+      db.close();
+    }
   });
 });
 
@@ -197,9 +238,14 @@ describe('PortableSettings.kt L38-67 export', () => {
     const platform = repoText('src/platform/ios-native/archiveExportSettings.ts');
     expect(platform).toContain("const fullKey = context.storage.key(index); if (!fullKey?.startsWith('comic_reader_store:')) continue;");
     expect(platform).toContain('const key = fullKey.slice(19); if (!portableComicKey(key)) continue;');
+    /*
+     * L49 只有三种确切形状：`book_cfg_<key>`、`book_state_<key>`、`resume_<key>_…`。
+     * 端口此前多收了一条无尾随下划线的 `resume_<key>` —— Android 侧从不产生也不导出这种键。
+     */
     expect(platform).toContain(
-      "const allowed = ['global_config', 'presets', 'default_preset', 'custom_fit_presets'].includes(key) || [...context.selectedBookKeys].some((id) => key === `book_cfg_${id}` || key === `book_state_${id}` || key === `resume_${id}` || key.startsWith(`resume_${id}_`));",
+      "const allowed = ['global_config', 'presets', 'default_preset', 'custom_fit_presets'].includes(key) || [...context.selectedBookKeys].some((id) => key === `book_cfg_${id}` || key === `book_state_${id}` || key.startsWith(`resume_${id}_`));",
     );
+    expect(platform).not.toContain('key === `resume_${id}` ||');
     // `comic_reader_store:` 恰好 19 字符 —— `slice(19)` 不是魔法数
     expect('comic_reader_store:'.length).toBe(19);
   });
@@ -475,9 +521,15 @@ describe('PortableSettings.kt L128-139 apply 的 sources 侧', () => {
 
   it('L128 `god` 只在 REPLACE 时导入', () => {
     expect(src).toContain('value.optJSONObject("god")?.let { if (mode == ImportMode.REPLACE) com.example.god.GodMomentSettingsStore(context).importPortable(it) }');
+    /*
+     * 端口此前多了一条 `|| storage.getItem('god_moment_prefs') === null` —— 于是 MERGE 且接收端
+     * 从没设置过神回时，会把发端的神回偏好写进接收端。Kotlin L128 是**无条件 REPLACE 才导入**，
+     * 没有任何「本地为空就写」的旁路。
+     */
     expect(repoText('src/platform/ios-native/archiveSettings.ts')).toContain(
-      "if (settings.god && (mode === 'REPLACE' || storage.getItem('god_moment_prefs') === null)) storage.setItem('god_moment_prefs', JSON.stringify(settings.god));",
+      "if (settings.god && mode === 'REPLACE') storage.setItem('god_moment_prefs', JSON.stringify(settings.god));",
     );
+    expect(repoText('src/platform/ios-native/archiveSettings.ts')).not.toContain("storage.getItem('god_moment_prefs') === null");
   });
 
   it('L130 `scripts` 的 replace 标志 = `mode == REPLACE`', () => {

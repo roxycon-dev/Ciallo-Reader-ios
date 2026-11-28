@@ -694,8 +694,8 @@ export function paperOpenOptions(): Readonly<{ launchSingleTop: true }> {
  * 这里先把四个方向的时长/缓动/位移比例钉成数据，接线点见 E111 接线清单第 7 条。
  * ══════════════════════════════════════════════════════════════════════════════ */
 
-/** `pageEase = CubicBezierEasing(.18f, 1f, .04f, 1f)`（PullOutHosts.kt L152）。 */
-export const PAPER_PAGE_EASE = 'cubic-bezier(0.18, 1, 0.04, 1)';
+/** `pageEase = CubicBezierEasing(.22f, .8f, .2f, 1f)`（PullOutHosts.kt L153，1.6.8）。 */
+export const PAPER_PAGE_EASE = 'cubic-bezier(0.22, 0.8, 0.2, 1)';
 
 /** 「被覆盖页只移动三分之一」—— `{ -it / 3 }` 里的 `1/3`。 */
 export const PAPER_PAGE_COVERED_FRACTION = 1 / 3;
@@ -759,5 +759,105 @@ export function paperPageRevealSpec(): PaperPageRevealSpec {
     easing: 'linear',
     firstPresentationOnly: true,
     requiresDecorativeMotion: true,
+  };
+}
+
+/* ══════════════════════════════════════════════════════════════════════════════
+ * 10. `PaperPageWallpaper` / `LocalPaperPageWallpaper` / `PaperPageSurface`
+ *     （PullOutHosts.kt L178-196，1.6.8）
+ *
+ * ```kotlin
+ * internal data class PaperPageWallpaper(val painter: Painter, val dim: Float)   // L178
+ * internal val LocalPaperPageWallpaper = staticCompositionLocalOf<PaperPageWallpaper?> { null }  // L179
+ *
+ * @Composable
+ * private fun PaperPageSurface(showWallpaper: Boolean, content: @Composable () -> Unit) {  // L183-196
+ *     val wallpaper = LocalPaperPageWallpaper.current.takeIf { showWallpaper }
+ *     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+ *         if (wallpaper != null) {
+ *             Image(wallpaper.painter, …, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+ *             if (wallpaper.dim > 0f) Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = wallpaper.dim)))
+ *         }
+ *         content()
+ *     }
+ * }
+ * ```
+ *
+ * 存在意义：**玻璃页在横滑时不能透出上一层的像素**（`PullOutHosts.kt:181` 的注释
+ * 「Owns all destination pixels so a sliding glass page cannot reveal the previous route」）。
+ * `PaperPageSurface` 永远先铺一层 `colorScheme.background`，再在其上盖自定义壁纸与调暗遮罩，
+ * 最后才是路由内容 —— 顺序不能反，否则 `revealContent` 的那一屏会露底。
+ */
+
+/** `PullOutHosts.kt:178` `internal data class PaperPageWallpaper(painter, dim)`。 */
+export interface PaperPageWallpaper {
+  /** Kotlin `Painter` → Web 侧是 `background-image` 的 URL（本地路径或 `data:`）。 */
+  readonly painter: string;
+  /** Kotlin `dim: Float` —— `0` 表示不压暗（不画遮罩层）。 */
+  readonly dim: number;
+}
+
+/**
+ * `PullOutHosts.kt:179` `staticCompositionLocalOf<PaperPageWallpaper?> { null }`。
+ *
+ * CompositionLocal 在 Web 侧落成一个「当前值 + 订阅」的小容器；默认值是 `null`
+ * （= 不铺壁纸，只铺 `colorScheme.background`）。
+ */
+export class LocalPaperPageWallpaper {
+  private current: PaperPageWallpaper | null = null;
+  private readonly listeners = new Set<(value: PaperPageWallpaper | null) => void>();
+
+  constructor(initial: PaperPageWallpaper | null = null) {
+    this.current = initial;
+  }
+
+  /** `CompositionLocal.current`。 */
+  get value(): PaperPageWallpaper | null {
+    return this.current;
+  }
+
+  /** `CompositionLocalProvider(LocalPaperPageWallpaper provides value)`。 */
+  provide(value: PaperPageWallpaper | null): void {
+    if (this.current === value) return;
+    this.current = value;
+    for (const listener of this.listeners) listener(value);
+  }
+
+  subscribe(listener: (value: PaperPageWallpaper | null) => void): () => void {
+    this.listeners.add(listener);
+    return () => { this.listeners.delete(listener); };
+  }
+}
+
+/** `PullOutHosts.kt:183-196` `PaperPageSurface` 的一层背景决策。 */
+export interface PaperPageSurfaceLayers {
+  /** 底层：永远存在的 `colorScheme.background`。 */
+  readonly background: 'colorScheme.background';
+  /** `LocalPaperPageWallpaper.current.takeIf { showWallpaper }` —— `null` 表示不铺图。 */
+  readonly wallpaper: PaperPageWallpaper | null;
+  /** `if (wallpaper.dim > 0f)` —— 只有正数才画黑色遮罩。 */
+  readonly scrimAlpha: number;
+  /** `contentScale = ContentScale.Crop`。 */
+  readonly contentScale: 'Crop';
+}
+
+/**
+ * `PullOutHosts.kt:184-195` —— `PaperPageSurface(showWallpaper, content)` 的背景三层。
+ *
+ * `showWallpaper` 就是 `paperComposable(..., revealContent)` 那一位：**只有
+ * `revealContent = true` 的目的地**才铺壁纸（`PullOutHosts.kt:196`
+ * `PaperPageSurface(showWallpaper = revealContent)`）。
+ */
+export function paperPageSurface(
+  wallpaper: PaperPageWallpaper | null,
+  showWallpaper: boolean,
+): PaperPageSurfaceLayers {
+  const shown = showWallpaper ? wallpaper : null;
+  return {
+    background: 'colorScheme.background',
+    wallpaper: shown,
+    // `if (wallpaper.dim > 0f)` —— 负值 / 0 都不画遮罩
+    scrimAlpha: shown !== null && shown.dim > 0 ? shown.dim : 0,
+    contentScale: 'Crop',
   };
 }

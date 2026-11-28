@@ -40,7 +40,7 @@
 
 .fav-heart__edge {
   fill: none;
-  stroke: #ffffff;
+  stroke: #ffffff;   /* Kotlin: 心形描边（光学层） */
   stroke-opacity: 0.2;
   stroke-linejoin: round;
 }
@@ -68,8 +68,8 @@
 .fav-heart-button--labelled {
   width: 108px;
   padding: 0 14px;
-  background: rgba(255, 255, 255, 0.55);
-  border: 1px solid rgba(24, 25, 28, 0.14);
+  background: color-mix(in srgb, var(--wenku-raised) 55%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.55 */
+  border: 1px solid color-mix(in srgb, var(--wenku-ink) 14%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
 }
 
 .fav-heart-button--labelled.fav-heart-button--on {
@@ -155,8 +155,8 @@
   box-sizing: border-box;
   border-radius: 14px;
   padding: 10px 12px;
-  background: rgba(255, 255, 255, 0.7);
-  border: 1px solid rgba(24, 25, 28, 0.08);
+  background: color-mix(in srgb, var(--wenku-panel) 70%, transparent);   /* Kotlin: WenkuGlass.kt:157 panel@0.7 */
+  border: 1px solid color-mix(in srgb, var(--wenku-ink) 8%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
   text-align: left;
   font: inherit;
   color: inherit;
@@ -219,7 +219,7 @@
   font-size: 9px;
   font-weight: 700;
   line-height: 1.2;
-  color: #ffffff;
+  color: var(--wenku-ink);   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 
 .chapter-row__meta {
@@ -241,7 +241,7 @@
   width: 100%;
   height: 3px;
   border-radius: 999px;
-  background: rgba(24, 25, 28, 0.1);
+  background: color-mix(in srgb, var(--wenku-ink) 10%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
   overflow: hidden;
 }
 
@@ -264,7 +264,7 @@
   width: 28px;
   height: 3px;
   border-radius: 999px;
-  background: rgba(24, 25, 28, 0.1);
+  background: color-mix(in srgb, var(--wenku-ink) 10%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
   overflow: hidden;
 }
 
@@ -380,9 +380,9 @@
   border-radius: 14px;
   padding: 6px 12px;
   font-size: 11px;
-  border: 0.5px solid rgba(24, 25, 28, 0.12);
-  background: rgba(255, 255, 255, 0.45);
-  color: rgba(24, 25, 28, 0.7);
+  border: 0.5px solid color-mix(in srgb, var(--wenku-ink) 12%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
+  background: color-mix(in srgb, var(--wenku-raised) 45%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.45 */
+  color: color-mix(in srgb, var(--wenku-ink) 70%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
   font-weight: 500;
   cursor: pointer;
   transition:
@@ -443,8 +443,8 @@
   overflow: hidden;
   background: linear-gradient(
     to bottom,
-    rgba(227, 229, 231, 0.8),
-    rgba(227, 229, 231, 0.45)
+    color-mix(in srgb, var(--wenku-outline) 80%, transparent),     /* Kotlin: WenkuTokens.kt:260 outline@α */
+    color-mix(in srgb, var(--wenku-outline) 45%, transparent)     /* Kotlin: WenkuTokens.kt:260 outline@α */
   );
 }
 
@@ -463,7 +463,7 @@
   font-size: 9px;
   line-height: 1.3;
   font-weight: 700;
-  color: #ffffff;
+  color: #ffffff;   /* Kotlin: 收藏卡角标，压在封面上 */
 }
 
 .fav-card__badge--update {
@@ -539,7 +539,7 @@
 .fav-card__caption {
   margin: 2px 0 0;
   font-size: 10px;
-  color: rgba(24, 25, 28, 0.55);
+  color: color-mix(in srgb, var(--wenku-ink) 55%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -550,7 +550,7 @@
   width: 100%;
   height: 3px;
   border-radius: 999px;
-  background: rgba(24, 25, 28, 0.1);
+  background: color-mix(in srgb, var(--wenku-ink) 10%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
   overflow: hidden;
 }
 
@@ -567,8 +567,8 @@
   width: 100%;
   box-sizing: border-box;
   border-radius: 20px;
-  background: rgba(255, 255, 255, 0.35);
-  border: 0.5px solid rgba(24, 25, 28, 0.1);
+  background: color-mix(in srgb, var(--wenku-raised) 35%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.35 */
+  border: 0.5px solid color-mix(in srgb, var(--wenku-ink) 10%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
   padding: 4px;
 }
 
@@ -617,7 +617,7 @@
 .fav-segmented__label {
   font-size: 13px;
   font-weight: 500;
-  color: rgba(24, 25, 28, 0.65);
+  color: color-mix(in srgb, var(--wenku-ink) 65%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
 }
 
 .fav-segmented__label--active {
@@ -629,7 +629,7 @@
   margin-left: 5px;
   font-size: 10px;
   font-weight: 700;
-  color: rgba(24, 25, 28, 0.4);
+  color: color-mix(in srgb, var(--wenku-ink) 40%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
 }
 
 .fav-segmented__badge--active {
@@ -641,7 +641,7 @@
   position: fixed;
   inset: 0;
   z-index: 60;
-  background: rgba(24, 25, 28, 0.32);
+  background: color-mix(in srgb, var(--wenku-ink) 32%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -653,8 +653,8 @@
   max-height: 92vh;
   box-sizing: border-box;
   border-radius: 20px 20px 0 0;
-  background: #ffffff;
-  box-shadow: 0 -8px 40px rgba(24, 25, 28, 0.18);
+  background: var(--wenku-panel);   /* Kotlin: WenkuTokens.kt:33 PanelLight / :39 PanelDark */
+  box-shadow: 0 -8px 40px color-mix(in srgb, var(--wenku-ink) 18%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
   padding: 20px 20px 12px;
   overflow-y: auto;
   padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
@@ -669,14 +669,14 @@
 .fav-sheet__subtitle {
   margin: 8px 0 0;
   font-size: 14px;
-  color: #18191c;
+  color: var(--wenku-ink);   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 
 .fav-sheet__body {
   margin: 8px 0 0;
   font-size: 14px;
   line-height: 1.5;
-  color: #61666d;
+  color: var(--wenku-ink-secondary);   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 
 .fav-text-btn {
@@ -698,13 +698,13 @@
 .fav-outlined-field {
   width: 100%;
   box-sizing: border-box;
-  border: 1px solid #e3e5e7;
+  border: 1px solid var(--wenku-outline);   /* Kotlin: WenkuTokens.kt:260 outline（亮 #D9D5CA / 暗 #3C3C3C） */
   border-radius: 12px;
   padding: 10px 12px;
   font: inherit;
   font-size: 14px;
-  color: #18191c;
-  background: #ffffff;
+  color: var(--wenku-ink);   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
+  background: var(--wenku-panel);   /* Kotlin: WenkuTokens.kt:33 PanelLight / :39 PanelDark */
 }
 
 .fav-outlined-field:disabled {
@@ -748,7 +748,7 @@
   flex: 0 0 56px;
   border-radius: 8px;
   object-fit: cover;
-  background: #e3e5e7;
+  background: var(--wenku-outline);   /* Kotlin: WenkuTokens.kt:260 outline（亮 #D9D5CA / 暗 #3C3C3C） */
 }
 
 .fav-list-row__body {
@@ -769,7 +769,7 @@
 .fav-list-row__line {
   margin: 0;
   font-size: 12px;
-  color: #61666d;
+  color: var(--wenku-ink-secondary);   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -782,7 +782,7 @@
 .fav-list-row__reason {
   margin: 0;
   font-size: 11px;
-  color: #61666d;
+  color: var(--wenku-ink-secondary);   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 
 .fav-radio {
@@ -790,7 +790,7 @@
   height: 20px;
   flex: 0 0 20px;
   border-radius: 50%;
-  border: 2px solid #61666d;
+  border: 2px solid var(--wenku-ink-secondary);   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
   box-sizing: border-box;
 }
 
@@ -810,7 +810,7 @@
   font-weight: 600;
   cursor: pointer;
   background: #059669;
-  color: #ffffff;
+  color: #ffffff;   /* Kotlin: 收藏按钮 = primary 底 + 白心 */
 }
 
 .fav-btn:disabled {
@@ -886,7 +886,7 @@
   box-sizing: border-box;
   border: none;
   border-radius: 14px;
-  background: rgba(227, 229, 231, 0.6);
+  background: color-mix(in srgb, var(--wenku-outline) 60%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline@α */
   padding: 12px 14px;
   font: inherit;
   text-align: left;
@@ -910,7 +910,7 @@
 .fav-candidate-row__book {
   margin: 2px 0 0;
   font-size: 12px;
-  color: #61666d;
+  color: var(--wenku-ink-secondary);   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -990,7 +990,7 @@
   position: fixed;
   inset: 0;
   z-index: 70;
-  background: rgba(24, 25, 28, 0.32);
+  background: color-mix(in srgb, var(--wenku-ink) 32%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1002,8 +1002,8 @@
   max-width: 420px;
   box-sizing: border-box;
   border-radius: 16px;
-  background: #ffffff;
-  box-shadow: 0 12px 40px rgba(24, 25, 28, 0.2);
+  background: var(--wenku-panel);   /* Kotlin: WenkuTokens.kt:33 PanelLight / :39 PanelDark */
+  box-shadow: 0 12px 40px color-mix(in srgb, var(--wenku-ink) 20%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
   padding: 20px;
   max-height: 84vh;
   overflow-y: auto;
@@ -1027,7 +1027,7 @@
   margin-top: 8px;
   font-size: 12px;
   line-height: 1.5;
-  color: #61666d;
+  color: var(--wenku-ink-secondary);   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 
 .fav-dialog__actions {
@@ -1064,7 +1064,7 @@
 }
 
 [data-theme='dark'] .fav-heart__edge {
-  stroke: #ffffff;
+  stroke: #ffffff;   /* Kotlin: 心形描边（光学层） */
   stroke-opacity: 0.3;
 }
 
@@ -1085,7 +1085,7 @@
    否则它会变成深色页面上唯一一块发亮的补丁。 */
 [data-theme='dark'] .fav-heart-button--labelled {
   background: rgba(34, 36, 40, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid color-mix(in srgb, var(--wenku-outline) 14%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline */
 }
 
 [data-theme='dark'] .fav-heart-button--labelled.fav-heart-button--on {
@@ -1101,7 +1101,7 @@
 }
 
 [data-theme='dark'] .chapter-row__card--grayed {
-  border-color: rgba(255, 255, 255, 0.05);
+  border-color: color-mix(in srgb, var(--wenku-outline) 5%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline */
 }
 
 [data-theme='dark'] .chapter-row__card--highlighted {
@@ -1111,7 +1111,7 @@
 /* 进度条槽：深墨 10% 在深色底上是一条看不见的黑。 */
 [data-theme='dark'] .chapter-row__progress,
 [data-theme='dark'] .chapter-row__download-progress {
-  background: rgba(255, 255, 255, 0.12);
+  background: color-mix(in srgb, var(--wenku-raised) 12%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.12 */
 }
 
 [data-theme='dark'] .chapter-row__download-btn {
@@ -1126,8 +1126,8 @@
 /* ── 收藏面板（FavoritesPanel.kt L90–573）────────────────────────────── */
 [data-theme='dark'] .fav-sort-pill {
   color: rgba(212, 212, 212, 0.7);
-  background: rgba(255, 255, 255, 0.07);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: color-mix(in srgb, var(--wenku-raised) 7%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.07 */
+  border: 1px solid color-mix(in srgb, var(--wenku-outline) 14%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline */
 }
 
 [data-theme='dark'] .fav-sort-pill--active {
@@ -1151,13 +1151,13 @@
 }
 
 [data-theme='dark'] .fav-card__progress {
-  background: rgba(255, 255, 255, 0.12);
+  background: color-mix(in srgb, var(--wenku-raised) 12%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.12 */
 }
 
 /* ── 分段控件（ShelfSegmentedTabs）────────────────────────────────── */
 [data-theme='dark'] .fav-segmented {
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: color-mix(in srgb, var(--wenku-raised) 6%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.06 */
+  border: 1px solid color-mix(in srgb, var(--wenku-outline) 12%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline */
 }
 
 [data-theme='dark'] .fav-segmented__indicator {
@@ -1183,7 +1183,7 @@
 
 [data-theme='dark'] .fav-sheet {
   background: var(--color-surface);
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  border-top: 1px solid color-mix(in srgb, var(--wenku-outline) 10%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline */
   box-shadow: 0 -8px 40px rgba(0, 0, 0, 0.6);
 }
 
@@ -1200,17 +1200,17 @@
 [data-theme='dark'] .fav-outlined-field {
   color: var(--color-on-light);
   background: var(--color-surface);
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  border: 1px solid color-mix(in srgb, var(--wenku-outline) 16%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline */
 }
 
 [data-theme='dark'] .fav-outlined-field:disabled {
-  background: rgba(255, 255, 255, 0.04);
+  background: color-mix(in srgb, var(--wenku-raised) 4%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.04 */
 }
 
 /* ── 选择列表（DuplicateComicSheet）───────────────────────────────── */
 [data-theme='dark'] .fav-list-row {
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: color-mix(in srgb, var(--wenku-raised) 5%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.05 */
+  border: 1px solid color-mix(in srgb, var(--wenku-outline) 7%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline */
 }
 
 [data-theme='dark'] .fav-list-row--chosen {
@@ -1238,14 +1238,14 @@
 
 /* ── 换源弹层（SourceMigration.kt L122–237）────────────────────────── */
 [data-theme='dark'] .fav-candidate-row {
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: color-mix(in srgb, var(--wenku-raised) 5%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.05 */
+  border: 1px solid color-mix(in srgb, var(--wenku-outline) 7%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline */
 }
 
 /* ── 提示对话框（AlertDialog）─────────────────────────────────────── */
 [data-theme='dark'] .fav-dialog {
   background: var(--color-surface);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid color-mix(in srgb, var(--wenku-outline) 10%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline */
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.65);
 }
 

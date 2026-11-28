@@ -79,6 +79,12 @@ class LibraryViewModel private constructor(
     private val _sourcesReady: MutableStateFlow<Boolean> = sharedLibrary?._sourcesReady ?: MutableStateFlow(false)
     val sourcesReady = _sourcesReady.asStateFlow()
     val downloadManager: DownloadManager = sharedLibrary?.downloadManager ?: DownloadManager(application)
+    internal val downloadedCovers = AppDatabase.getDatabase(application).bookDao().getAllBooks()
+        .map { books ->
+            books.mapNotNull { book ->
+                book.coverUri?.let { book.filePath.removePrefix("file://") to it }
+            }.toMap()
+        }
     val downloadedNovelKeys = AppDatabase.getDatabase(application).bookDao().getAllBooks().map { books ->
         books.filter { !it.isComic && it.sourceId != null && it.comicId != null }
             .map { DownloadManager.taskId(it.sourceId.orEmpty(), it.comicId.orEmpty()) }.toSet()
@@ -110,7 +116,11 @@ class LibraryViewModel private constructor(
     private val _formatLoading = MutableStateFlow(false)
     val formatLoading: StateFlow<Boolean> = _formatLoading.asStateFlow()
 
-    private val sourceSearches: SourceSearchCoordinator = sharedLibrary?.sourceSearches ?: SourceSearchCoordinator()
+    private val sourceSearches: SourceSearchCoordinator = sharedLibrary?.sourceSearches ?: SourceSearchCoordinator(
+        onLoaded = { source, elapsed ->
+            viewModelScope.launch { sourceManager.recordSourceLoad(source, elapsed) }
+        },
+    )
     private val recordResolver = ReadingRecordResolver(sourceSearches)
     private var recordResolveJob: Job? = null
     private val _recordCoverHeaders = MutableStateFlow<Map<Int, Map<String, String>>>(emptyMap())
@@ -281,6 +291,9 @@ class LibraryViewModel private constructor(
                 }
 
                 // Venera 兼容 JS 源：优先本地缓存，无缓存时从远程仓库安装
+                com.example.source.js.ImportedComicSources.load(application).forEach { source ->
+                    if (sourceManager.getSource(source.id) == null) sourceManager.registerSource(source)
+                }
                 val cachedJsSources = JsSourceRepo.loadCached(application, prefs.showAdultSources)
                 val refreshedJsSources = if (cachedJsSources.isEmpty() ||
                     JsSourceRepo.needsRepair(application, prefs.showAdultSources)
@@ -323,6 +336,22 @@ class LibraryViewModel private constructor(
         _comicChapterHeaders.value = emptyMap()
         _comicChapterError.value = null
         loadChapters(book)
+    }
+
+    internal fun onlineListeningContinuation(book: SearchBook?):
+        (suspend (com.example.data.ListeningChapter) -> com.example.data.ListeningChapter?)? {
+        val source = sourceManager.availableSources.value.firstOrNull { it.id == book?.sourceId } as? ComicSource
+            ?: return null
+        val chapters = _comicChapters.value
+        return { previous ->
+            val index = chapters.indexOfFirst { it.id == previous.chapterKey }
+            val next = chapters.getOrNull(index + 1)?.takeIf { index >= 0 }
+            if (next == null) null else when (val text = source.getChapterText(next.id)) {
+                is SourceResult.Error -> throw text.exception
+                is SourceResult.Success -> com.example.data.ListeningChapter(previous.bookKey, next.id,
+                    previous.bookTitle, next.title, com.example.data.spokenParagraphs(text.data))
+            }
+        }
     }
 
     /** 文本小说源：加载章节正文 */
@@ -1247,7 +1276,14 @@ class LibraryViewModel private constructor(
                         novelSnapshot = snapshot.takeIf { WholeBookNovelSources.contains(it.sourceId) },
                         replaceExistingNovel = replaceNovel
                     )
-                    downloadManager.enqueueDownload(request, result.data.referer, result.data.headers).join()
+                    val enqueue = downloadManager.enqueueDownload(request, result.data.referer, result.data.headers)
+                    try {
+                        enqueue.join()
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        enqueue.cancel()
+                        withContext(kotlinx.coroutines.NonCancellable) { enqueue.join() }
+                        throw cancelled
+                    }
                     preparations.update { it - key }
                 }
                 is SourceResult.Error -> {
@@ -1358,8 +1394,15 @@ class LibraryViewModel private constructor(
     }
 
     fun cancelDownload(bookId: String) {
-        downloadJobs.remove(bookId)?.cancel()
-        preparations.update { it - bookId }
-        downloadManager.cancelDownload(bookId)
+        val task = allDownloadTasks.value.firstOrNull { it.id == bookId }
+        val key = task?.let { DownloadManager.taskId(it.sourceId, DownloadManager.originalBookId(it.id, it.sourceId)) }
+            ?: bookId
+        val removing = downloadJobs.remove(key)
+        removing?.cancel()
+        preparations.update { it - key }
+        downloadScope.launch {
+            removing?.join()
+            downloadManager.cancelDownload(bookId)
+        }
     }
 }

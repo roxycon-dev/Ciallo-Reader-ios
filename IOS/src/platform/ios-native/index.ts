@@ -1,4 +1,5 @@
 import { registerPlugin } from '@capacitor/core';
+import { NativePdfRender } from './pdfRender';
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import {
   createMediaPlayerPort,
@@ -16,6 +17,7 @@ import { createNativeNetworkPort } from './networkPort';
 import { createNativeOrientationLockPort } from './orientationPort';
 import { createNativeStatusBarPort } from './statusBarPort';
 import type {
+  PdfRenderPort,
   AppInfoPort,
   AppLifecyclePort,
   ClipboardPort,
@@ -89,6 +91,8 @@ export interface IosNativePlatform {
   storageStats: StorageStatsPort;
   documents: DocumentPort;
   appInfo: AppInfoPort;
+  /** PDF 逐页栅格化（`comicParser` 的 `deps.pdf`）。 */
+  pdfRender: PdfRenderPort;
 }
 
 interface BoundedDocumentReads {
@@ -110,6 +114,23 @@ class FilesystemApiAdapter implements FileSystemApi {
     return Uint8Array.from(sha256.match(/../g)!, (part) => Number.parseInt(part, 16));
   }
   async size(path: string): Promise<number> { const result = await Filesystem.stat({ path: normalizeFsPath(path), directory: Directory.Data }); if (result.type !== 'file') throw new Error('下载路径不是普通文件'); return result.size; }
+
+  /**
+   * `File.lastModified()` / `COLUMN_LAST_MODIFIED` — epoch **ms**, from the same
+   * `Filesystem.stat` round-trip as `size`/`kind`.
+   *
+   * `StatResult.mtime` is documented as "Time of last modification in milliseconds"
+   * (`@capacitor/filesystem` ≥ 7.1; this project pins 8.x). Nothing is derived from
+   * the file name, so DST / timezone changes cannot shift the value. Throws when the
+   * path is missing so callers fall back explicitly instead of trusting a `0`.
+   */
+  async lastModified(path: string): Promise<number> {
+    const result = await Filesystem.stat({ path: normalizeFsPath(path), directory: Directory.Data });
+    if (typeof result.mtime !== 'number' || !Number.isFinite(result.mtime)) {
+      throw new Error(`文件系统未提供修改时间：${normalizeFsPath(path)}`);
+    }
+    return result.mtime;
+  }
   async move(from: string, to: string): Promise<void> { await Filesystem.rename({ from: normalizeFsPath(from), to: normalizeFsPath(to), directory: Directory.Data, toDirectory: Directory.Data }); }
   async writeFileAtomic(path: string, data: Uint8Array): Promise<void> { await writeNativeFileAtomic(normalizeFsPath(path), data); }
   async readFile(path: string): Promise<Uint8Array> {
@@ -220,6 +241,13 @@ export function createIosNativePlatform(): IosNativePlatform {
     storageStats: createNativeStorageStatsPort(),
     documents: createNativeDocumentPort(),
     appInfo: createNativeAppInfoPort(),
+    /**
+     * PDF 逐页栅格化：`ReaderDocuments.renderPdf`（PDFKit，与 `importPdfBook` 同一条原生路径）。
+     * 逐值对齐 `ComicParser.kt:52-70`（页数上限 10000 / scale 公式 / JPEG q85）。
+     * 注意：桥里**没有** `ReaderPdf` 插件（`ReaderBridgeViewController.swift:6-18` 只注册 11 个类），
+     * 所以这里绝不能指向一个不存在的 jsName —— 见 `pdfRender.ts` 文件头的说明。
+     */
+    pdfRender: new NativePdfRender(),
   };
 }
 

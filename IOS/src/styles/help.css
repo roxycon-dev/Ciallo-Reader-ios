@@ -41,7 +41,7 @@
   margin: 0;
   font-size: 16px;
   font-weight: 700;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 
 .help-step-card {
@@ -78,14 +78,14 @@
   margin: 0;
   font-size: 14px;
   font-weight: 700;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 
 .help-step-card__desc {
   margin: 0;
   font-size: 12px;
   line-height: 16px;
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 
 .help-detail-card {
@@ -99,7 +99,7 @@
   margin: 0;
   font-size: 13px;
   line-height: 18px;
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 
 /* ── FaqExpandableItem.kt L34-83 ───────────────────────────────────────────
@@ -234,14 +234,14 @@
   margin: 0;
   font-size: 13px;
   line-height: 18px;
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 
 .json-source-guide__subtitle {
   margin: 0;
   font-size: 13px;
   font-weight: 600;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 
 .json-source-guide__code {
@@ -286,19 +286,19 @@
 
 .json-source-guide__row {
   padding: 6px 8px;
-  border-bottom: 1px solid rgba(97, 102, 109, 0.3);
+  border-bottom: 1px solid color-mix(in srgb, var(--wenku-ink-secondary) 30%, transparent);   /* Kotlin: WenkuGlass.kt:143 inkSecondary@α */
 }
 
 .json-source-guide__td--field {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 11px;
   font-weight: 700;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 
 .json-source-guide__td--desc {
   font-size: 11px;
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 
 /* ── LibraryHelpBottomSheet.kt ──────────────────────────────────────────── */
@@ -323,7 +323,7 @@
   height: 90%;
   margin: 8px 12px;
   border-radius: 24px;
-  background: var(--color-surface, #ffffff);
+  background: var(--color-surface, var(--wenku-panel));   /* Kotlin: WenkuTokens.kt:33 PanelLight / :39 PanelDark */
   overflow: hidden;
   display: flex;
   justify-content: center;
@@ -340,7 +340,7 @@
   flex: none;
   height: 64px;
   border-radius: 24px 24px 0 0;
-  background: rgba(255, 255, 255, 0.8);
+  background: color-mix(in srgb, var(--wenku-panel) 80%, transparent);   /* Kotlin: WenkuGlass.kt:157 panel@0.8 */
 }
 
 .library-help-sheet__titlebar-row {
@@ -361,14 +361,14 @@
   margin: 0;
   font-size: 17px;
   font-weight: 700;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 
 .library-help-sheet__divider {
   flex: none;
   margin: 0;
   border: 0;
-  border-top: 1px solid rgba(97, 102, 109, 0.5);
+  border-top: 1px solid color-mix(in srgb, var(--wenku-ink-secondary) 50%, transparent);   /* Kotlin: WenkuGlass.kt:143 inkSecondary@α */
 }
 
 .library-help-sheet__scroll {
@@ -393,7 +393,7 @@
   margin: 8px 0 0;
   font-size: 14px;
   font-weight: 700;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 
 .library-help-sheet__quick-row {
@@ -434,13 +434,13 @@
   margin: 0;
   font-size: 11px;
   font-weight: 700;
-  color: rgba(97, 102, 109, 0.6);
+  color: color-mix(in srgb, var(--wenku-ink-secondary) 60%, transparent);   /* Kotlin: WenkuGlass.kt:143 inkSecondary@α */
 }
 
 .library-help-sheet__footer-sub {
   margin: 0;
   font-size: 10px;
-  color: rgba(97, 102, 109, 0.4);
+  color: color-mix(in srgb, var(--wenku-ink-secondary) 40%, transparent);   /* Kotlin: WenkuGlass.kt:143 inkSecondary@α */
 }
 
 /* ══════════════════════════════════════════════════════════════
@@ -459,12 +459,12 @@
 
 /* HelpSection.kt L53 `surfaceVariant.copy(alpha = 0.25f)` */
 [data-theme='dark'] .help-step-card {
-  background: rgba(255, 255, 255, 0.07);
+  background: color-mix(in srgb, var(--wenku-raised) 7%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.07 */
 }
 
 /* HelpSection.kt L103 `surfaceVariant.copy(alpha = 0.2f)` */
 [data-theme='dark'] .help-detail-card {
-  background: rgba(255, 255, 255, 0.055);
+  background: color-mix(in srgb, var(--wenku-raised) 5.5%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.055 */
 }
 
 /* FaqExpandableItem.kt L40 `surfaceVariant.copy(alpha = 0.4f)`
@@ -480,13 +480,13 @@
 
 /* JsonSourceGuideCard.kt L24 `surfaceVariant.copy(alpha = 0.3f)` */
 [data-theme='dark'] .json-source-guide {
-  background: rgba(255, 255, 255, 0.065);
+  background: color-mix(in srgb, var(--wenku-raised) 6.5%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.065 */
 }
 
 /* JsonSourceGuideCard.kt L102 `HorizontalDivider(MintPrimary.copy(alpha = 0.3f))`
-   —— 文件里写的是 rgba(97,102,109,0.3)，即 onSurfaceVariant 30%，深色档同 alpha。 */
+   —— 文件里写的是 color-mix(in srgb, var(--wenku-ink-secondary) 30%, transparent)，即 onSurfaceVariant 30%，深色档同 alpha。 */    /* Kotlin: WenkuGlass.kt:143 inkSecondary@α */
 [data-theme='dark'] .json-source-guide__row {
-  border-bottom-color: rgba(154, 160, 166, 0.3);
+  border-bottom-color: color-mix(in srgb, var(--wenku-ink-secondary) 30%, transparent);   /* Kotlin: WenkuGlass.kt:143 inkSecondary@α */
 }
 
 /* LibraryHelpBottomSheet.kt L66 `background(surface.copy(alpha = 0.8f))` */
@@ -501,10 +501,10 @@
 
 /* LibraryHelpBottomSheet.kt L340 `onSurfaceVariant.copy(alpha = 0.6f)` */
 [data-theme='dark'] .library-help-sheet__footer-title {
-  color: rgba(154, 160, 166, 0.6);
+  color: color-mix(in srgb, var(--wenku-ink-secondary) 60%, transparent);   /* Kotlin: WenkuGlass.kt:143 inkSecondary@α */
 }
 
 /* LibraryHelpBottomSheet.kt L346 `onSurfaceVariant.copy(alpha = 0.4f)` */
 [data-theme='dark'] .library-help-sheet__footer-sub {
-  color: rgba(154, 160, 166, 0.4);
+  color: color-mix(in srgb, var(--wenku-ink-secondary) 40%, transparent);   /* Kotlin: WenkuGlass.kt:143 inkSecondary@α */
 }

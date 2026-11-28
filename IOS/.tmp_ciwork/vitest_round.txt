@@ -1,0 +1,2700 @@
+﻿
+ RUN  v5.0.3 C:/Users/GuanXingRen/Downloads/novel-reader (1)/IOS
+
+node.exe : stderr | tests/unit/statisticsPageRecordActions.test.tsx > Kotlin 权威原文（经 tests/helpers/androidReference() 读取
+） > 本周 / 当日 / 图表全部从 readingRecords 现算，一次重发射即全体收敛
+所在位置 行:1 字符: 1
++ & "C:\Program Files\nodejs/node.exe" "C:\Program Files\nodejs/node_mo ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (stderr | tests/...s 现算，一次重发射即全体收敛:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+[JsRepo] invalid local extra script: bilimanga.js 
+[JsRepo] invalid local extra script: vomic.js 
+[JsRepo] invalid local extra script: pufei.js 
+[JsRepo] invalid local extra script: aimanhua.js 
+[JsRepo] invalid local extra script: nineteen.js 
+[JsRepo] invalid local extra script: xipi.js 
+
+stderr | tests/unit/statisticsPageRecordActions.test.tsx > Kotlin 权威原文（经 tests/helpers/androidReference() 读取） > 本周 / 当日
+ / 图表全部从 readingRecords 现算，一次重发射即全体收敛
+[library] Restoring unfinished tasks from DB. Count=0
+
+stderr | tests/unit/statisticsPageRecordActions.test.tsx > Kotlin 权威原文（经 tests/helpers/androidReference() 读取） > 删除只删 re
+ading_records：计数器不动，空态不会因此出现
+[JsRepo] invalid local extra script: bilimanga.js 
+[JsRepo] invalid local extra script: vomic.js 
+[JsRepo] invalid local extra script: pufei.js 
+[JsRepo] invalid local extra script: aimanhua.js 
+[JsRepo] invalid local extra script: nineteen.js 
+[JsRepo] invalid local extra script: xipi.js 
+
+stderr | tests/unit/statisticsPageRecordActions.test.tsx > Kotlin 权威原文（经 tests/helpers/androidReference() 读取） > 删除只删 re
+ading_records：计数器不动，空态不会因此出现
+[library] Restoring unfinished tasks from DB. Count=0
+
+stderr | tests/unit/statisticsPageRecordActions.test.tsx > Kotlin 权威原文（经 tests/helpers/androidReference() 读取） > 行内删除是独立
+控件：行不可点时删除仍然可用（L710-763）
+[JsRepo] invalid local extra script: bilimanga.js 
+[JsRepo] invalid local extra script: vomic.js 
+[JsRepo] invalid local extra script: pufei.js 
+[JsRepo] invalid local extra script: aimanhua.js 
+[JsRepo] invalid local extra script: nineteen.js 
+[JsRepo] invalid local extra script: xipi.js 
+
+stderr | tests/unit/statisticsPageRecordActions.test.tsx > Kotlin 权威原文（经 tests/helpers/androidReference() 读取） > 行内删除是独立
+控件：行不可点时删除仍然可用（L710-763）
+[library] Restoring unfinished tasks from DB. Count=0
+
+stderr | tests/unit/statisticsPageRecordActions.test.tsx > 统计页删除阅读记录 → 重读并刷新所有依赖部件（真实页面 + 假仓库） > 删掉一条：仓库重读一次，图表 / 日历 / 
+当日明细 / 封面全部随之收敛
+[JsRepo] invalid local extra script: bilimanga.js 
+[JsRepo] invalid local extra script: vomic.js 
+[JsRepo] invalid local extra script: pufei.js 
+[JsRepo] invalid local extra script: aimanhua.js 
+[JsRepo] invalid local extra script: nineteen.js 
+[JsRepo] invalid local extra script: xipi.js 
+
+stderr | tests/unit/statisticsPageRecordActions.test.tsx > 统计页删除阅读记录 → 重读并刷新所有依赖部件（真实页面 + 假仓库） > 删掉一条：仓库重读一次，图表 / 日历 / 
+当日明细 / 封面全部随之收敛
+[library] Restoring unfinished tasks from DB. Count=0
+
+stderr | tests/unit/statisticsPageRecordActions.test.tsx > 统计页删除阅读记录 → 重读并刷新所有依赖部件（真实页面 + 假仓库） > 连续天数随重读一起收敛：删掉今天的记录后连击
+归零（streakEndingAt 从今天起算）
+[JsRepo] invalid local extra script: bilimanga.js 
+[JsRepo] invalid local extra script: vomic.js 
+[JsRepo] invalid local extra script: pufei.js 
+[JsRepo] invalid local extra script: aimanhua.js 
+[JsRepo] invalid local extra script: nineteen.js 
+[JsRepo] invalid local extra script: xipi.js 
+
+stderr | tests/unit/statisticsPageRecordActions.test.tsx > 统计页删除阅读记录 → 重读并刷新所有依赖部件（真实页面 + 假仓库） > 连续天数随重读一起收敛：删掉今天的记录后连击
+归零（streakEndingAt 从今天起算）
+[library] Restoring unfinished tasks from DB. Count=0
+
+stderr | tests/unit/statisticsPageRecordActions.test.tsx > 统计页删除阅读记录 → 重读并刷新所有依赖部件（真实页面 + 假仓库） > 删除后封面补抓被重新触发（LaunchedE
+ffect(readingRecords) 同语义）
+[JsRepo] invalid local extra script: bilimanga.js 
+[JsRepo] invalid local extra script: vomic.js 
+[JsRepo] invalid local extra script: pufei.js 
+[JsRepo] invalid local extra script: aimanhua.js 
+[JsRepo] invalid local extra script: nineteen.js 
+[JsRepo] invalid local extra script: xipi.js 
+
+stderr | tests/unit/statisticsPageRecordActions.test.tsx > 统计页删除阅读记录 → 重读并刷新所有依赖部件（真实页面 + 假仓库） > 删除后封面补抓被重新触发（LaunchedE
+ffect(readingRecords) 同语义）
+[library] Restoring unfinished tasks from DB. Count=0
+
+stderr | tests/unit/statisticsPageRecordActions.test.tsx > 统计页删除阅读记录 → 重读并刷新所有依赖部件（真实页面 + 假仓库） > 受保护分类拦截仍然生效：删除按钮不会绕过隐私
+闸门（gate 在路由层，页面不发放解锁）
+[JsRepo] invalid local extra script: bilimanga.js 
+[JsRepo] invalid local extra script: vomic.js 
+[JsRepo] invalid local extra script: pufei.js 
+[JsRepo] invalid local extra script: aimanhua.js 
+[JsRepo] invalid local extra script: nineteen.js 
+[JsRepo] invalid local extra script: xipi.js 
+
+stderr | tests/unit/statisticsPageRecordActions.test.tsx > 统计页删除阅读记录 → 重读并刷新所有依赖部件（真实页面 + 假仓库） > 受保护分类拦截仍然生效：删除按钮不会绕过隐私
+闸门（gate 在路由层，页面不发放解锁）
+[library] Restoring unfinished tasks from DB. Count=0
+
+stderr | tests/unit/statisticsPageRecordActions.test.tsx > 统计页删除阅读记录 → 重读并刷新所有依赖部件（真实页面 + 假仓库） > 仓库失败：错误可见、不假装成功、也不多发一次
+读库（记录仍在）
+[JsRepo] invalid local extra script: bilimanga.js 
+[JsRepo] invalid local extra script: vomic.js 
+[JsRepo] invalid local extra script: pufei.js 
+[JsRepo] invalid local extra script: aimanhua.js 
+[JsRepo] invalid local extra script: nineteen.js 
+[JsRepo] invalid local extra script: xipi.js 
+
+stderr | tests/unit/statisticsPageRecordActions.test.tsx > 统计页删除阅读记录 → 重读并刷新所有依赖部件（真实页面 + 假仓库） > 仓库失败：错误可见、不假装成功、也不多发一次
+读库（记录仍在）
+[library] Restoring unfinished tasks from DB. Count=0
+
+stderr | tests/unit/statisticsPageRecordActions.test.tsx > 统计页删除阅读记录 → 重读并刷新所有依赖部件（真实页面 + 假仓库） > 「书已删除、只剩阅读历史」的行：行不可点，但
+删除按钮可用且真的落库
+[JsRepo] invalid local extra script: bilimanga.js 
+[JsRepo] invalid local extra script: vomic.js 
+[JsRepo] invalid local extra script: pufei.js 
+[JsRepo] invalid local extra script: aimanhua.js 
+[JsRepo] invalid local extra script: nineteen.js 
+[JsRepo] invalid local extra script: xipi.js 
+
+stderr | tests/unit/statisticsPageRecordActions.test.tsx > 统计页删除阅读记录 → 重读并刷新所有依赖部件（真实页面 + 假仓库） > 「书已删除、只剩阅读历史」的行：行不可点，但
+删除按钮可用且真的落库
+[library] Restoring unfinished tasks from DB. Count=0
+
+ ✓ tests/unit/statisticsPageRecordActions.test.tsx (9 tests) 5929ms
+   ✓ Kotlin 权威原文（经 tests/helpers/androidReference() 读取） (3)
+     ✓ 本周 / 当日 / 图表全部从 readingRecords 现算，一次重发射即全体收敛 1571ms
+   ✓ 统计页删除阅读记录 → 重读并刷新所有依赖部件（真实页面 + 假仓库） (6)
+     ✓ 删掉一条：仓库重读一次，图表 / 日历 / 当日明细 / 封面全部随之收敛 1118ms
+     ✓ 连续天数随重读一起收敛：删掉今天的记录后连击归零（streakEndingAt 从今天起算） 848ms
+     ✓ 删除后封面补抓被重新触发（LaunchedEffect(readingRecords) 同语义） 846ms
+     ✓ 受保护分类拦截仍然生效：删除按钮不会绕过隐私闸门（gate 在路由层，页面不发放解锁） 372ms
+     ✓ 仓库失败：错误可见、不假装成功、也不多发一次读库（记录仍在） 838ms
+     ✓ 「书已删除、只剩阅读历史」的行：行不可点，但删除按钮可用且真的落库 327ms
+ ✓ tests/unit/androidBaselineParityScope.test.ts (11 tests) 10990ms
+   ✓ --json 的形状是契约 (3)
+     ✓ 空区间（pin..pin）：四个顶层键都在，areas/actionRequired 是 [] 而不是缺字段 428ms
+     ✓ 空区间的文本输出含 `Nothing to do.`，exit 0（`--strict` 下也是 0） 883ms
+     ✓ v1.6.8..pin：areas 是数组、每项 { area, files[] }，summary 与内容自洽 1004ms
+   ✓ ACTION REQUIRED = 未映射 ∪ 仍有 gap ∪ 没有测试读这份 Kotlin (4)
+     ✓ actionRequired 与 file.actionable 是两个同源视图（集合相等） 921ms
+     ✓ 每条 actionRequired 至少命中一条判据，且判据与 actionable 严格等价 784ms
+     ✓ 「只按文件名命中」与「未被 import」只提示，不进 ACTION REQUIRED 818ms
+     ✓ 文本段的 `ACTION REQUIRED (n)` 与 JSON 的 n、与逐条清单一致 1727ms
+   ✓ --strict：有 actionable 就 2，没有就 0 (4)
+     ✓ 退出码 = actionRequired 非空 ? 2 : 0，且 --json 下 stdout 仍是纯 JSON 2405ms
+     ✓ 非 strict 时永远 0（未映射项不会让普通调用失败） 1730ms
+stdout | tests/unit/libraryContentServicesImageTransform.test.ts > assembled comic importer keeps downloaded bytes when the image transform fails > stores the original page when a registered transform returns null
+[JsImageProcessor] transform found for https://images.example/1.png
+
+stdout | tests/unit/libraryContentServicesImageTransform.test.ts > assembled comic importer keeps downloaded bytes when the image transform fails > stores the original page when the transform engine throws
+[JsImageProcessor] transform found for https://images.example/1.png
+
+stderr | tests/unit/libraryContentServicesImageTransform.test.ts > assembled comic importer keeps downloaded bytes when
+ the image transform fails > stores the original page when the transform engine throws
+[JsImageProcessor] transform failed: https://images.example/1.png Error: js engine crashed
+    at Object.<anonymous> (C:/Users/GuanXingRen/Downloads/novel-reader (1)/IOS/tests/unit/libraryContentServicesImageTr
+ansform.test.ts:88:46)
+    at Object.Mock [as transformImageBlocking] (file:///C:/Users/GuanXingRen/Downloads/novel-reader%20(1)/IOS/node_modu
+les/vitest/dist/chunks/spy.DgMTfhrK.js:323:40)
+    at Object.transform (C:/Users/GuanXingRen/Downloads/novel-reader (1)/IOS/src/core/source/js/jsImageProcessor.ts:97:
+31)
+    at transformImage (C:/Users/GuanXingRen/Downloads/novel-reader (1)/IOS/src/platform/libraryContentServices.ts:87:39
+)
+    at downloadPage (C:/Users/GuanXingRen/Downloads/novel-reader (1)/IOS/src/core/library/libraryComicLocalImporter.ts:
+524:24)
+    at attempt (C:/Users/GuanXingRen/Downloads/novel-reader (1)/IOS/src/core/library/libraryComicLocalImporter.ts:552:1
+8)
+    at Semaphore.withPermit (C:/Users/GuanXingRen/Downloads/novel-reader (1)/IOS/src/core/library/libraryComicLocalImpo
+rter.ts:181:14)
+    at async Promise.allSettled (index 0)
+    at drainAll (C:/Users/GuanXingRen/Downloads/novel-reader (1)/IOS/src/core/download/abortable.ts:21:19)
+    at C:/Users/GuanXingRen/Downloads/novel-reader (1)/IOS/src/core/library/libraryComicLocalImporter.ts:558:43
+
+ ✓ tests/unit/readerDictionarySheetSelection.test.tsx (12 tests) 5158ms
+   ✓ ReaderDictionarySheet Select 页（ReaderDictionarySheet.kt:186-198） (7)
+     ✓ 无选区时「查询选中文字」禁用，且不会用整段正文查词 357ms
+     ✓ 触摸/键盘选区只查被选中的词（beta），不是整段正文 622ms
+     ✓ 键盘路径（Shift+方向键 → keyup）同样记录选区 559ms
+     ✓ 键盘全选（Ctrl/Meta+A）后查询整段（trim） 560ms
+     ✓ 失焦导致的「选区折叠」不清掉快照：点按钮仍查到选中的词 560ms
+   ✓ 空白集与 Kotlin 同口径（ReaderDictionarySheet.kt:95 / 152 / 176） (5)
+     ✓ 只含一个 BOM 的查询不是空：有道按钮在，且照常查词（JS trim 会判成空） 539ms
+     ✓ 只含 \u001C 的查询是空：不画有道按钮，也不查词（JS trim 会当成非空） 555ms
+stderr | tests/unit/statisticsRecordDelete.test.tsx > iOS 统计页删除阅读历史：真实仓库链路（App.tsx 无 props 的路由形态） > 周明细封面弹窗删除：行真的删掉，今天指
+标同步收敛，书与书签不动
+[JsRepo] invalid local extra script: bilimanga.js 
+[JsRepo] invalid local extra script: vomic.js 
+[JsRepo] invalid local extra script: pufei.js 
+[JsRepo] invalid local extra script: aimanhua.js 
+[JsRepo] invalid local extra script: nineteen.js 
+[JsRepo] invalid local extra script: xipi.js 
+
+stderr | tests/unit/statisticsRecordDelete.test.tsx > iOS 统计页删除阅读历史：真实仓库链路（App.tsx 无 props 的路由形态） > 周明细封面弹窗删除：行真的删掉，今天指
+标同步收敛，书与书签不动
+[library] Restoring unfinished tasks from DB. Count=0
+
+stderr | tests/unit/statisticsRecordDelete.test.tsx > iOS 统计页删除阅读历史：真实仓库链路（App.tsx 无 props 的路由形态） > 当日明细删除：同一条路径也真的删掉（不
+再是静默空操作）
+[JsRepo] invalid local extra script: bilimanga.js 
+[JsRepo] invalid local extra script: vomic.js 
+[JsRepo] invalid local extra script: pufei.js 
+[JsRepo] invalid local extra script: aimanhua.js 
+[JsRepo] invalid local extra script: nineteen.js 
+[JsRepo] invalid local extra script: xipi.js 
+
+stderr | tests/unit/statisticsRecordDelete.test.tsx > iOS 统计页删除阅读历史：真实仓库链路（App.tsx 无 props 的路由形态） > 当日明细删除：同一条路径也真的删掉（不
+再是静默空操作）
+[library] Restoring unfinished tasks from DB. Count=0
+
+ ✓ tests/unit/libraryContentServicesImageTransform.test.ts (4 tests) 4920ms
+   ✓ assembled comic importer keeps downloaded bytes when the image transform fails (4)
+     ✓ stores the original page when a registered transform returns null 324ms
+     ✓ still rejects a page URL outside the source transport boundary 4263ms
+stderr | tests/unit/statisticsRecordDelete.test.tsx > iOS 统计页删除阅读历史：真实仓库链路（App.tsx 无 props 的路由形态） > 注入 onDeleteRecord 时
+页面不自己删（可注入覆盖保留）
+[JsRepo] invalid local extra script: bilimanga.js 
+[JsRepo] invalid local extra script: vomic.js 
+[JsRepo] invalid local extra script: pufei.js 
+[JsRepo] invalid local extra script: aimanhua.js 
+[JsRepo] invalid local extra script: nineteen.js 
+[JsRepo] invalid local extra script: xipi.js 
+
+stderr | tests/unit/statisticsRecordDelete.test.tsx > iOS 统计页删除阅读历史：真实仓库链路（App.tsx 无 props 的路由形态） > 注入 onDeleteRecord 时
+页面不自己删（可注入覆盖保留）
+[library] Restoring unfinished tasks from DB. Count=0
+
+stderr | tests/unit/statisticsRecordDelete.test.tsx > iOS 统计页删除阅读历史：真实仓库链路（App.tsx 无 props 的路由形态） > 仓库失败 → 错误提示可见，且不假装成
+功（记录仍在）
+[JsRepo] invalid local extra script: bilimanga.js 
+[JsRepo] invalid local extra script: vomic.js 
+[JsRepo] invalid local extra script: pufei.js 
+[JsRepo] invalid local extra script: aimanhua.js 
+[JsRepo] invalid local extra script: nineteen.js 
+[JsRepo] invalid local extra script: xipi.js 
+
+stderr | tests/unit/statisticsRecordDelete.test.tsx > iOS 统计页删除阅读历史：真实仓库链路（App.tsx 无 props 的路由形态） > 仓库失败 → 错误提示可见，且不假装成
+功（记录仍在）
+[library] Restoring unfinished tasks from DB. Count=0
+
+stderr | tests/unit/statisticsRecordDelete.test.tsx > iOS 统计页删除阅读历史：真实仓库链路（App.tsx 无 props 的路由形态） > 组件已卸载后删除失败不再弹提示（不产生
+卸载后的迟到状态）
+[JsRepo] invalid local extra script: bilimanga.js 
+[JsRepo] invalid local extra script: vomic.js 
+[JsRepo] invalid local extra script: pufei.js 
+[JsRepo] invalid local extra script: aimanhua.js 
+[JsRepo] invalid local extra script: nineteen.js 
+[JsRepo] invalid local extra script: xipi.js 
+
+stderr | tests/unit/statisticsRecordDelete.test.tsx > iOS 统计页删除阅读历史：真实仓库链路（App.tsx 无 props 的路由形态） > 组件已卸载后删除失败不再弹提示（不产生
+卸载后的迟到状态）
+[library] Restoring unfinished tasks from DB. Count=0
+
+stderr | tests/unit/statisticsRecordDelete.test.tsx > iOS 统计页删除阅读历史：真实仓库链路（App.tsx 无 props 的路由形态） > bootstrapLibrary() 
+的真实入口也走同一套（未被测试夹具旁路）
+[JsRepo] invalid local extra script: bilimanga.js 
+[JsRepo] invalid local extra script: vomic.js 
+[JsRepo] invalid local extra script: pufei.js 
+[JsRepo] invalid local extra script: aimanhua.js 
+[JsRepo] invalid local extra script: nineteen.js 
+[JsRepo] invalid local extra script: xipi.js 
+
+stderr | tests/unit/statisticsRecordDelete.test.tsx > iOS 统计页删除阅读历史：真实仓库链路（App.tsx 无 props 的路由形态） > bootstrapLibrary() 
+的真实入口也走同一套（未被测试夹具旁路）
+[library] Restoring unfinished tasks from DB. Count=0
+
+stderr | tests/unit/statisticsRecordDelete.test.tsx > iOS 统计页删除阅读历史：真实仓库链路（App.tsx 无 props 的路由形态） > bootstrapLibrary() 
+的真实入口也走同一套（未被测试夹具旁路）
+[JsRepo] invalid local extra script: bilimanga.js 
+[JsRepo] invalid local extra script: vomic.js 
+[JsRepo] invalid local extra script: pufei.js 
+[JsRepo] invalid local extra script: aimanhua.js 
+[JsRepo] invalid local extra script: nineteen.js 
+[JsRepo] invalid local extra script: xipi.js 
+
+stderr | tests/unit/statisticsRecordDelete.test.tsx > iOS 统计页删除阅读历史：真实仓库链路（App.tsx 无 props 的路由形态） > bootstrapLibrary() 
+的真实入口也走同一套（未被测试夹具旁路）
+[library] Restoring unfinished tasks from DB. Count=0
+
+ ✓ tests/unit/statisticsRecordDelete.test.tsx (6 tests) 4657ms
+   ✓ iOS 统计页删除阅读历史：真实仓库链路（App.tsx 无 props 的路由形态） (6)
+     ✓ 周明细封面弹窗删除：行真的删掉，今天指标同步收敛，书与书签不动 1264ms
+     ✓ 注入 onDeleteRecord 时页面不自己删（可注入覆盖保留） 805ms
+     ✓ 仓库失败 → 错误提示可见，且不假装成功（记录仍在） 815ms
+     ✓ 组件已卸载后删除失败不再弹提示（不产生卸载后的迟到状态） 703ms
+     ✓ bootstrapLibrary() 的真实入口也走同一套（未被测试夹具旁路） 780ms
+ ✓ tests/unit/transferProtocol.test.ts (24 tests) 3657ms
+   ✓ authenticated resumable device transfer (8)
+     ✓ copies multiple chunks, verifies the complete archive, and persists its receipt before notifying the sender 1604ms
+     ✓ resumes only at the durable checkpoint, truncates unacknowledged bytes, and skips renewed consent only with both pinned identities 1980ms
+ ✓ tests/unit/mangaTranslationNetworkFallback.test.ts (13 tests) 3278ms
+   ✓ MangaTranslationNetwork onFallback (MangaTranslationCore.kt:689..702) (13)
+     ✓ reports the HTTP status through TranslationFailure.http and still hands off to keyless 407ms
+     ✓ classifies 5xx as a retryable "service" failure 409ms
+     ✓ maps an unparsable model answer to TRANSLATION_FORMAT 401ms
+     ✓ maps a request timeout (DOMException TimeoutError) to TRANSLATION_TIMEOUT 416ms
+     ✓ maps a fetch-level TypeError to TRANSLATION_NETWORK 401ms
+     ✓ never leaks the endpoint, the API key or a response body 404ms
+     ✓ keeps the callback optional and tolerant of a throwing observer 816ms
+ ✓ tests/unit/readerSelectionSheet.test.tsx (13 tests) 3021ms
+   ✓ ReaderSelectionSheet（ReaderSelection.kt:96-235） (13)
+     ✓ L197-201「复制」：把 (book, excerpt) 交给剪贴板端口，然后关面板 418ms
+     ✓ L194「查词」：先退场，退场回调里才 onDictionary(excerpt) 413ms
+     ✓ L217-219「保存」：exit 后把 sourceOffset + start/end 与现算 excerpt 交给 onMark 417ms
+     ✓ L223-231 图片两键：`isNotBlank() && !working`；进行中的按钮一起灰、出现进度圈 409ms
+     ✓ L149-178 分享分支：exit 之后才调用分享端口（不阻塞退场） 417ms
+     ✓ 批注失败：面板里没有第二条错误文案（Kotlin 的 afterExit 没有 catch） 417ms
+     ✓ L121-124 / L179-180 关闭键：先 onDismiss，再执行 exit 里挂的动作（不多不少一次） 419ms
+stderr | tests/unit/statisticsTabOpenActions.test.tsx > 统计 Tab 的打开动作（App.tsx `case 'stats'` 的生产接线） > 本地小说：点当日明细行 → 真开书（
+章节 + 当前书），路由 reader
+[JsRepo] invalid local extra script: bilimanga.js 
+[JsRepo] invalid local extra script: vomic.js 
+[JsRepo] invalid local extra script: pufei.js 
+[JsRepo] invalid local extra script: aimanhua.js 
+[JsRepo] invalid local extra script: nineteen.js 
+[JsRepo] invalid local extra script: xipi.js 
+
+stderr | tests/unit/statisticsTabOpenActions.test.tsx > 统计 Tab 的打开动作（App.tsx `case 'stats'` 的生产接线） > 本地小说：点当日明细行 → 真开书（
+章节 + 当前书），路由 reader
+[library] Restoring unfinished tasks from DB. Count=0
+
+stderr | tests/unit/statisticsTabOpenActions.test.tsx > 统计 Tab 的打开动作（App.tsx `case 'stats'` 的生产接线） > 本地漫画：同一路径按 content
+Type == COMIC → 路由 comicReader
+[JsRepo] invalid local extra script: bilimanga.js 
+[JsRepo] invalid local extra script: vomic.js 
+[JsRepo] invalid local extra script: pufei.js 
+[JsRepo] invalid local extra script: aimanhua.js 
+[JsRepo] invalid local extra script: nineteen.js 
+[JsRepo] invalid local extra script: xipi.js 
+
+stderr | tests/unit/statisticsTabOpenActions.test.tsx > 统计 Tab 的打开动作（App.tsx `case 'stats'` 的生产接线） > 本地漫画：同一路径按 content
+Type == COMIC → 路由 comicReader
+[library] Restoring unfinished tasks from DB. Count=0
+
+stderr | tests/unit/statisticsTabOpenActions.test.tsx > 统计 Tab 的打开动作（App.tsx `case 'stats'` 的生产接线） > 在线作品：recordBooks 命
+中 → comicChapters，且携带完整真实来源身份
+[JsRepo] invalid local extra script: bilimanga.js 
+[JsRepo] invalid local extra script: vomic.js 
+[JsRepo] invalid local extra script: pufei.js 
+[JsRepo] invalid local extra script: aimanhua.js 
+[JsRepo] invalid local extra script: nineteen.js 
+[JsRepo] invalid local extra script: xipi.js 
+
+stderr | tests/unit/statisticsTabOpenActions.test.tsx > 统计 Tab 的打开动作（App.tsx `case 'stats'` 的生产接线） > 在线作品：recordBooks 命
+中 → comicChapters，且携带完整真实来源身份
+[library] Restoring unfinished tasks from DB. Count=0
+
+stderr | tests/unit/statisticsTabOpenActions.test.tsx > 统计 Tab 的打开动作（App.tsx `case 'stats'` 的生产接线） > App.tsx 的 stats 分支
+渲染 StatisticsTab（生产接线不是死代码）
+[JsRepo] invalid local extra script: bilimanga.js 
+[JsRepo] invalid local extra script: vomic.js 
+[JsRepo] invalid local extra script: pufei.js 
+[JsRepo] invalid local extra script: aimanhua.js 
+[JsRepo] invalid local extra script: nineteen.js 
+[JsRepo] invalid local extra script: xipi.js 
+
+stderr | tests/unit/statisticsTabOpenActions.test.tsx > 统计 Tab 的打开动作（App.tsx `case 'stats'` 的生产接线） > App.tsx 的 stats 分支
+渲染 StatisticsTab（生产接线不是死代码）
+[library] Restoring unfinished tasks from DB. Count=0
+
+stderr | tests/unit/statisticsTabOpenActions.test.tsx > 统计 Tab 的打开动作（App.tsx `case 'stats'` 的生产接线） > 裸 StatisticsPage（未
+注入回调）= 点击不出路由；接线由 StatisticsTab 负责
+[JsRepo] invalid local extra script: bilimanga.js 
+[JsRepo] invalid local extra script: vomic.js 
+[JsRepo] invalid local extra script: pufei.js 
+[JsRepo] invalid local extra script: aimanhua.js 
+[JsRepo] invalid local extra script: nineteen.js 
+[JsRepo] invalid local extra script: xipi.js 
+
+stderr | tests/unit/statisticsTabOpenActions.test.tsx > 统计 Tab 的打开动作（App.tsx `case 'stats'` 的生产接线） > 裸 StatisticsPage（未
+注入回调）= 点击不出路由；接线由 StatisticsTab 负责
+[library] Restoring unfinished tasks from DB. Count=0
+
+stderr | tests/unit/statisticsTabOpenActions.test.tsx > 统计 Tab 的打开动作（App.tsx `case 'stats'` 的生产接线） > 缺来源（sourceId 为空）→ 
+不导航（= Android 该行 disabled）
+[JsRepo] invalid local extra script: bilimanga.js 
+[JsRepo] invalid local extra script: vomic.js 
+[JsRepo] invalid local extra script: pufei.js 
+[JsRepo] invalid local extra script: aimanhua.js 
+[JsRepo] invalid local extra script: nineteen.js 
+[JsRepo] invalid local extra script: xipi.js 
+
+stderr | tests/unit/statisticsTabOpenActions.test.tsx > 统计 Tab 的打开动作（App.tsx `case 'stats'` 的生产接线） > 缺来源（sourceId 为空）→ 
+不导航（= Android 该行 disabled）
+[library] Restoring unfinished tasks from DB. Count=0
+
+stderr | tests/unit/statisticsTabOpenActions.test.tsx > 统计 Tab 的打开动作（App.tsx `case 'stats'` 的生产接线） > 书已不在书库（记录里 bookId 
+指向已删书）→ 不导航，也不改当前书
+[JsRepo] invalid local extra script: bilimanga.js 
+[JsRepo] invalid local extra script: vomic.js 
+[JsRepo] invalid local extra script: pufei.js 
+[JsRepo] invalid local extra script: aimanhua.js 
+[JsRepo] invalid local extra script: nineteen.js 
+[JsRepo] invalid local extra script: xipi.js 
+
+stderr | tests/unit/statisticsTabOpenActions.test.tsx > 统计 Tab 的打开动作（App.tsx `case 'stats'` 的生产接线） > 书已不在书库（记录里 bookId 
+指向已删书）→ 不导航，也不改当前书
+[library] Restoring unfinished tasks from DB. Count=0
+
+stderr | tests/unit/statisticsTabOpenActions.test.tsx > 统计 Tab 的打开动作（App.tsx `case 'stats'` 的生产接线） > 注入 props 仍然优先：显式 o
+nOpenBook / onOpenRecordDetail 不被生产接线覆盖
+[JsRepo] invalid local extra script: bilimanga.js 
+[JsRepo] invalid local extra script: vomic.js 
+[JsRepo] invalid local extra script: pufei.js 
+[JsRepo] invalid local extra script: aimanhua.js 
+[JsRepo] invalid local extra script: nineteen.js 
+[JsRepo] invalid local extra script: xipi.js 
+
+stderr | tests/unit/statisticsTabOpenActions.test.tsx > 统计 Tab 的打开动作（App.tsx `case 'stats'` 的生产接线） > 注入 props 仍然优先：显式 o
+nOpenBook / onOpenRecordDetail 不被生产接线覆盖
+[library] Restoring unfinished tasks from DB. Count=0
+
+ ✓ tests/unit/statisticsTabOpenActions.test.tsx (8 tests) 2799ms
+   ✓ 统计 Tab 的打开动作（App.tsx `case 'stats'` 的生产接线） (8)
+     ✓ 本地小说：点当日明细行 → 真开书（章节 + 当前书），路由 reader 788ms
+     ✓ 本地漫画：同一路径按 contentType == COMIC → 路由 comicReader 384ms
+     ✓ 在线作品：recordBooks 命中 → comicChapters，且携带完整真实来源身份 322ms
+     ✓ 裸 StatisticsPage（未注入回调）= 点击不出路由；接线由 StatisticsTab 负责 306ms
+     ✓ 缺来源（sourceId 为空）→ 不导航（= Android 该行 disabled） 325ms
+     ✓ 书已不在书库（记录里 bookId 指向已删书）→ 不导航，也不改当前书 342ms
+     ✓ 注入 props 仍然优先：显式 onOpenBook / onOpenRecordDetail 不被生产接线覆盖 328ms
+ ✓ tests/unit/androidBaselineVerify.test.ts (20 tests) 2961ms
+   ✓ verify 对真树：exit 0 + 报出钉住的提交 (2)
+     ✓ stdout 恰好是 docs 里引用的那一行 312ms
+   ✓ verify 不检查 Android 工作区干净度（显式契约，两条独立证据） (2)
+     ✓ CIALLO_ANDROID_ROOT 指到脏工作区（有未提交改动）：仍然 exit 0 643ms
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+stderr | tests/unit/i18nReaderPages.test.tsx > ReaderPage — 控制栏 / 底栏 / 目录面板的语言接线 > 中文态渲染原文；切 EN 出现 Contents / Bookmarks
+ / Next chapter；切回中文恢复
+[reader] keepScreenOn 未生效： 屏幕常亮不可用：需要 Screen Wake Lock API（iOS 需 16.4+；Android 侧原生 FLAG_KEEP_SCREEN_ON 无此限制）。
+[reader] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由
+ CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+stderr | tests/unit/i18nReaderPages.test.tsx > ReaderPage — 控制栏 / 底栏 / 目录面板的语言接线 > 英文态下打开目录、翻到下一章仍照常工作（交互不变）
+[reader] keepScreenOn 未生效： 屏幕常亮不可用：需要 Screen Wake Lock API（iOS 需 16.4+；Android 侧原生 FLAG_KEEP_SCREEN_ON 无此限制）。
+[reader] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由
+ CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+stderr | tests/unit/i18nReaderPages.test.tsx > ReaderPage — 控制栏 / 底栏 / 目录面板的语言接线 > 排版面板的可见文案（分组标题 / 滑杆 aria-label / 重置 
+/ 触控分区入口）在英文态也走词表
+[reader] keepScreenOn 未生效： 屏幕常亮不可用：需要 Screen Wake Lock API（iOS 需 16.4+；Android 侧原生 FLAG_KEEP_SCREEN_ON 无此限制）。
+[reader] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由
+ CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+ ✓ tests/unit/buildIpaMangajanai.test.ts (21 tests) 2395ms
+   ✓ stage-mangajanai-model.sh · 行为 (6)
+     ✓ --check 拒绝字节数对但内容不对的文件 350ms
+     ✓ 拒绝 dist/comic_enhancement 以外的目标（public/ 在这条路上根本不可达） 745ms
+     ✓ --enable 只接受 0 / 1 512ms
+stderr | tests/unit/i18nReaderPages.test.tsx > ComicReaderPage — chrome 的语言接线 > 中文态原文 → 切 EN 出现 Contents / Settings / P
+revious page → 切回中文
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/i18nReaderPages.test.tsx > ComicReaderPage — chrome 的语言接线 > 英文态下「Next page」仍然外翻到下一章（回调被调用一次）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+ ✓ tests/unit/i18nReaderPages.test.tsx (7 tests) 2336ms
+   ✓ ReaderPage — 控制栏 / 底栏 / 目录面板的语言接线 (3)
+     ✓ 中文态渲染原文；切 EN 出现 Contents / Bookmarks / Next chapter；切回中文恢复 606ms
+     ✓ 英文态下打开目录、翻到下一章仍照常工作（交互不变） 544ms
+     ✓ 排版面板的可见文案（分组标题 / 滑杆 aria-label / 重置 / 触控分区入口）在英文态也走词表 530ms
+   ✓ ComicReaderPage — chrome 的语言接线 (2)
+     ✓ 中文态原文 → 切 EN 出现 Contents / Settings / Previous page → 切回中文 386ms
+ ✓ tests/unit/libraryModule.test.ts (61 tests) 2300ms
+   ✓ SourceSearchCoordinator.kt (3)
+     ✓ spaces requests from the same site (spacingMs cooldown) 1096ms
+   ✓ ComicAggregateSearch.kt (9)
+     ✓ collects one group per source and stops loading after the aliases drain 1104ms
+ ✓ tests/unit/mangaJaNaiFull.test.ts (63 tests) 2275ms
+   ✓ 像素格式与缩放倍率 (4)
+     ✓ 大页按「实测吞吐」收缩神经输入，并显式走 createScaledBitmap 1360ms
+stderr | tests/unit/home3dShelfWiring.test.tsx
+[JsRepo] invalid local extra script: bilimanga.js 
+[JsRepo] invalid local extra script: vomic.js 
+[JsRepo] invalid local extra script: pufei.js 
+[JsRepo] invalid local extra script: aimanhua.js 
+[JsRepo] invalid local extra script: nineteen.js 
+[JsRepo] invalid local extra script: xipi.js 
+
+stderr | tests/unit/home3dShelfWiring.test.tsx
+[library] Restoring unfinished tasks from DB. Count=0
+
+ ✓ tests/parity/smallSourceNetworkParity.test.ts (12 tests) 2279ms
+   ✓ GuestNovelTransport.kt：两次有界重试 (3)
+     ✓ 成功即返回；不可重试错误立刻抛；可重试错误重试到第 3 次后抛 2271ms
+ ✓ tests/unit/home3dShelfWiring.test.tsx (6 tests) 2202ms
+   ✓ HomePage × 3D 书架 (6)
+     ✓ ① prefs 缺省 true → 书架渲染 ArchiveShelf（books 映射），不是 .hp-grid 488ms
+     ✓ ④ 多选（phase != BROWSE）时即使 use3dShelf = true 也强制留在网格 594ms
+     ✓ ⑤ 选中分类挂在 app 生命周期：卸载重挂（进阅读器再退回）仍是同一分类 310ms
+ ✓ tests/unit/nativeByteHttpTransport.test.ts (10 tests) 1723ms
+   ✓ byte-preserving native HTTP adapter (10)
+     ✓ crosses the bridge in bounded chunks while preserving byte order and exact request body 1642ms
+ ✓ tests/unit/jsSandbox.test.ts (13 tests) 1592ms
+   ✓ P0-4 — budget enforcement (2)
+     ✓ an uninstrumented busy loop is terminated by the host watchdog and the realm is reset 1100ms
+stderr | tests/unit/orphanComponentWiring.test.tsx
+[JsRepo] invalid local extra script: bilimanga.js 
+[JsRepo] invalid local extra script: vomic.js 
+[JsRepo] invalid local extra script: pufei.js 
+[JsRepo] invalid local extra script: aimanhua.js 
+[JsRepo] invalid local extra script: nineteen.js 
+[JsRepo] invalid local extra script: xipi.js 
+
+stderr | tests/unit/orphanComponentWiring.test.tsx
+[library] Restoring unfinished tasks from DB. Count=0
+
+stderr | tests/unit/comicPagedReaderChapterSwipe.test.tsx > ComicReaderPage — 分页引擎：单指滑动开关（ComicReaderCore.kt L1279-1307
+） > SINGLE：gestureSwipe=false 时真实触摸滑动不翻页、不跨章，但「下一页」按钮仍能翻页并跨章
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicPagedReaderChapterSwipe.test.tsx > ComicReaderPage — 分页引擎：单指滑动开关（ComicReaderCore.kt L1279-1307
+） > DOUBLE：gestureSwipe=false 时真实触摸滑动不翻页、不跨章，但「下一页」按钮仍能翻页并跨章
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicPagedReaderChapterSwipe.test.tsx > ComicReaderPage — 分页引擎：单指滑动开关（ComicReaderCore.kt L1279-1307
+） > SINGLE：gestureSwipe=false + 自定义距离 PAGE 区 —— 手势被压制但绝不提交（关闭设置就不换章）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicPagedReaderChapterSwipe.test.tsx > ComicReaderPage — 分页引擎：单指滑动开关（ComicReaderCore.kt L1279-1307
+） > SINGLE：章内滑动只推进页，不触发章节回调
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicPagedReaderChapterSwipe.test.tsx > ComicReaderPage — 分页引擎：单指滑动开关（ComicReaderCore.kt L1279-1307
+） > SINGLE：末页外翻先翻到末页、再一次外翻才跨章，且重复 pointerup 只派发一次
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicPagedReaderChapterSwipe.test.tsx > ComicReaderPage — 分页引擎：单指滑动开关（ComicReaderCore.kt L1279-1307
+） > SINGLE：首页反向外翻只调一次 onPrevChapter（对称分支）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicPagedReaderChapterSwipe.test.tsx > ComicReaderPage — 分页引擎：单指滑动开关（ComicReaderCore.kt L1279-1307
+） > 分区闸门：末页外翻只在 PAGE 区跨章；NONE / SETTINGS 区不跨章
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicPagedReaderChapterSwipe.test.tsx > ComicReaderPage — 分页引擎：单指滑动开关（ComicReaderCore.kt L1279-1307
+） > 分区闸门：末页外翻只在 PAGE 区跨章；NONE / SETTINGS 区不跨章
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicPagedReaderChapterSwipe.test.tsx > ComicReaderPage — 分页引擎：单指滑动开关（ComicReaderCore.kt L1279-1307
+） > 分区闸门：末页外翻只在 PAGE 区跨章；NONE / SETTINGS 区不跨章
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicPagedReaderChapterSwipe.test.tsx > ComicReaderPage — 磁吸引擎：拖动开关与末页外翻（ComicReaderCore.kt L1409-1
+418） > gestureSwipe=true 时拖动立刻跟手（transform 变化 + transition:none）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicPagedReaderChapterSwipe.test.tsx > ComicReaderPage — 磁吸引擎：拖动开关与末页外翻（ComicReaderCore.kt L1409-1
+418） > gestureSwipe=false 时同一手势连 transform 都不变（真实 CSS 状态，不是 class 名）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+stderr | tests/unit/comicPagedReaderChapterSwipe.test.tsx > ComicReaderPage — 磁吸引擎：拖动开关与末页外翻（ComicReaderCore.kt L1409-1
+418） > 磁吸：末页外翻跨到下一章，且一次手势只跨一次（engine 拖动 + 边缘 hook 不叠加）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+ ✓ tests/unit/orphanComponentWiring.test.tsx (12 tests) 1709ms
+stderr | tests/unit/comicPagedReaderChapterSwipe.test.tsx > ComicReaderPage — 磁吸引擎：拖动开关与末页外翻（ComicReaderCore.kt L1409-1
+418） > 磁吸：末页外翻在 gestureSwipe=false 时完全不跨章（enabled=false 不挂手势）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicPagedReaderChapterSwipe.test.tsx > ComicReaderPage — 条漫边缘外翻：一次手势一次派发（ComicReaderCore.kt 垂直宿主） 
+> gestureSwipe=true：末页上滑外翻只派发一次 onNextChapter（重复 pointerup 不叠加）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicPagedReaderChapterSwipe.test.tsx > ComicReaderPage — 条漫边缘外翻：一次手势一次派发（ComicReaderCore.kt 垂直宿主） 
+> gestureSwipe=false：同一手势完全不派发（enabled=false 时不挂手势）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicPagedReaderChapterSwipe.test.tsx > ComicReaderPage — 条漫边缘外翻：一次手势一次派发（ComicReaderCore.kt 垂直宿主） 
+> 分区闸门：NONE 区不跨章（ComicChapterEdgeGesture.kt L60-61）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicPagedReaderChapterSwipe.test.tsx > ComicReaderPage — 分页 pager 宿主的跨章外翻（ComicReaderCore.kt L1279
+-1289 挂点） > 首页反向（向右）外翻 → onPrevChapter 一次；重复 pointerup 不叠加
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicPagedReaderChapterSwipe.test.tsx > ComicReaderPage — 分页 pager 宿主的跨章外翻（ComicReaderCore.kt L1279
+-1289 挂点） > DOUBLE 首页反向外翻同样跨章一次（两引擎分支共用同一 modifier）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicPagedReaderChapterSwipe.test.tsx > ComicReaderPage — 分页 pager 宿主的跨章外翻（ComicReaderCore.kt L1279
+-1289 挂点） > gestureSwipe=false：同一外翻手势不跨章（enabled=false 不挂手势）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicPagedReaderChapterSwipe.test.tsx > ComicReaderPage — 分页 pager 宿主的跨章外翻（ComicReaderCore.kt L1279
+-1289 挂点） > 单指滑动在默认分区（未自定义）下交回原生引擎，不压制触摸滚动
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicPagedReaderChapterSwipe.test.tsx > ComicReaderPage — 同一挂载内的连续多手势（无任何全局监听隔离） > 分页：连续 3 次章内滑动逐次推
+进页，第 4 次末页外翻只跨一次章
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicPagedReaderChapterSwipe.test.tsx > ComicReaderPage — 同一挂载内的连续多手势（无任何全局监听隔离） > pager 宿主：同一次挂载连做
+两次首页外翻 —— 门闩释放后第二次仍能派发（陈旧监听会吞掉它）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+ ✓ tests/unit/comicPagedReaderChapterSwipe.test.tsx (20 tests) 1542ms
+stderr | tests/unit/statisticsPageAggregation.test.tsx > Kotlin 原文：统计页今日分钟是整除，不是 round（经 androidReference() 读取） > 本周每格分
+钟 = `sumOf { durationSeconds } / 60`（Long 整除，0 仍是 0）
+[JsRepo] invalid local extra script: bilimanga.js 
+[JsRepo] invalid local extra script: vomic.js 
+[JsRepo] invalid local extra script: pufei.js 
+[JsRepo] invalid local extra script: aimanhua.js 
+[JsRepo] invalid local extra script: nineteen.js 
+[JsRepo] invalid local extra script: xipi.js 
+
+stderr | tests/unit/statisticsPageAggregation.test.tsx > Kotlin 原文：统计页今日分钟是整除，不是 round（经 androidReference() 读取） > 本周每格分
+钟 = `sumOf { durationSeconds } / 60`（Long 整除，0 仍是 0）
+[library] Restoring unfinished tasks from DB. Count=0
+
+stderr | tests/unit/statisticsPageAggregation.test.tsx > Kotlin 原文：统计页今日分钟是整除，不是 round（经 androidReference() 读取） > `kotl
+in.math.round` 只出现在书架的 todayReadMinutes（不在统计页）
+[JsRepo] invalid local extra script: bilimanga.js 
+[JsRepo] invalid local extra script: vomic.js 
+[JsRepo] invalid local extra script: pufei.js 
+[JsRepo] invalid local extra script: aimanhua.js 
+[JsRepo] invalid local extra script: nineteen.js 
+[JsRepo] invalid local extra script: xipi.js 
+
+stderr | tests/unit/statisticsPageAggregation.test.tsx > Kotlin 原文：统计页今日分钟是整除，不是 round（经 androidReference() 读取） > `kotl
+in.math.round` 只出现在书架的 todayReadMinutes（不在统计页）
+[library] Restoring unfinished tasks from DB. Count=0
+
+stderr | tests/unit/statisticsPageAggregation.test.tsx > Kotlin 原文：统计页今日分钟是整除，不是 round（经 androidReference() 读取） > `form
+atShortDuration` 不足 60 秒给秒，0 秒给 0（不会被抬成 1 分）
+[JsRepo] invalid local extra script: bilimanga.js 
+[JsRepo] invalid local extra script: vomic.js 
+[JsRepo] invalid local extra script: pufei.js 
+[JsRepo] invalid local extra script: aimanhua.js 
+[JsRepo] invalid local extra script: nineteen.js 
+[JsRepo] invalid local extra script: xipi.js 
+
+stderr | tests/unit/statisticsPageAggregation.test.tsx > Kotlin 原文：统计页今日分钟是整除，不是 round（经 androidReference() 读取） > `form
+atShortDuration` 不足 60 秒给秒，0 秒给 0（不会被抬成 1 分）
+[library] Restoring unfinished tasks from DB. Count=0
+
+stderr | tests/unit/statisticsPageAggregation.test.tsx > Kotlin 原文：统计页今日分钟是整除，不是 round（经 androidReference() 读取） > 周边界用 
+DAY_OF_WEEK（SUNDAY=1），今日列下标是 `(DAY_OF_WEEK + 5) % 7`
+[JsRepo] invalid local extra script: bilimanga.js 
+[JsRepo] invalid local extra script: vomic.js 
+[JsRepo] invalid local extra script: pufei.js 
+[JsRepo] invalid local extra script: aimanhua.js 
+[JsRepo] invalid local extra script: nineteen.js 
+[JsRepo] invalid local extra script: xipi.js 
+
+stderr | tests/unit/statisticsPageAggregation.test.tsx > Kotlin 原文：统计页今日分钟是整除，不是 round（经 androidReference() 读取） > 周边界用 
+DAY_OF_WEEK（SUNDAY=1），今日列下标是 `(DAY_OF_WEEK + 5) % 7`
+[library] Restoring unfinished tasks from DB. Count=0
+
+stderr | tests/unit/statisticsPageAggregation.test.tsx > iOS 侧聚合：整除取整、今日分钟不被夹到 1 > 今日列的下标与 Kotlin `(DAY_OF_WEEK + 5) % 
+7` 逐日相等（7/7）
+[JsRepo] invalid local extra script: bilimanga.js 
+[JsRepo] invalid local extra script: vomic.js 
+[JsRepo] invalid local extra script: pufei.js 
+[JsRepo] invalid local extra script: aimanhua.js 
+[JsRepo] invalid local extra script: nineteen.js 
+[JsRepo] invalid local extra script: xipi.js 
+
+stderr | tests/unit/statisticsPageAggregation.test.tsx > iOS 侧聚合：整除取整、今日分钟不被夹到 1 > 今日列的下标与 Kotlin `(DAY_OF_WEEK + 5) % 
+7` 逐日相等（7/7）
+[library] Restoring unfinished tasks from DB. Count=0
+
+stderr | tests/unit/statisticsPageAggregation.test.tsx > iOS 侧聚合：整除取整、今日分钟不被夹到 1 > 周区间 = 本周一到周日（与 Kotlin weekDatesOf 同构
+，含周日锚点）
+[JsRepo] invalid local extra script: bilimanga.js 
+[JsRepo] invalid local extra script: vomic.js 
+[JsRepo] invalid local extra script: pufei.js 
+[JsRepo] invalid local extra script: aimanhua.js 
+[JsRepo] invalid local extra script: nineteen.js 
+[JsRepo] invalid local extra script: xipi.js 
+
+stderr | tests/unit/statisticsPageAggregation.test.tsx > iOS 侧聚合：整除取整、今日分钟不被夹到 1 > 周区间 = 本周一到周日（与 Kotlin weekDatesOf 同构
+，含周日锚点）
+[library] Restoring unfinished tasks from DB. Count=0
+
+stderr | tests/unit/statisticsPageAggregation.test.tsx > iOS 侧聚合：整除取整、今日分钟不被夹到 1 > 45 秒 / 0 秒的今日记录：柱状图分钟标签是「-」，绝不显示「1分」
+[JsRepo] invalid local extra script: bilimanga.js 
+[JsRepo] invalid local extra script: vomic.js 
+[JsRepo] invalid local extra script: pufei.js 
+[JsRepo] invalid local extra script: aimanhua.js 
+[JsRepo] invalid local extra script: nineteen.js 
+[JsRepo] invalid local extra script: xipi.js 
+
+stderr | tests/unit/statisticsPageAggregation.test.tsx > iOS 侧聚合：整除取整、今日分钟不被夹到 1 > 45 秒 / 0 秒的今日记录：柱状图分钟标签是「-」，绝不显示「1分」
+[library] Restoring unfinished tasks from DB. Count=0
+
+ ✓ tests/unit/privacyService.test.ts (13 tests) 1479ms
+   ✓ persisted privacy authorization (13)
+     ✓ derives the same PIN hash in iOS custom schemes without Web Crypto subtle 431ms
+stderr | tests/unit/statisticsPageAggregation.test.tsx > iOS 侧聚合：整除取整、今日分钟不被夹到 1 > 59 秒 → 0 分钟；60 秒 → 1 分钟；3599 秒 → 59 
+分钟（整除边界）
+[JsRepo] invalid local extra script: bilimanga.js 
+[JsRepo] invalid local extra script: vomic.js 
+[JsRepo] invalid local extra script: pufei.js 
+[JsRepo] invalid local extra script: aimanhua.js 
+[JsRepo] invalid local extra script: nineteen.js 
+[JsRepo] invalid local extra script: xipi.js 
+
+stderr | tests/unit/statisticsPageAggregation.test.tsx > iOS 侧聚合：整除取整、今日分钟不被夹到 1 > 59 秒 → 0 分钟；60 秒 → 1 分钟；3599 秒 → 59 
+分钟（整除边界）
+[library] Restoring unfinished tasks from DB. Count=0
+
+stderr | tests/unit/statisticsPageAggregation.test.tsx > iOS 侧聚合：整除取整、今日分钟不被夹到 1 > todayReadMinutes（书架用）是 kotlin.math.r
+ound 语义：0→0、29→0、30→1、300→5
+[JsRepo] invalid local extra script: bilimanga.js 
+[JsRepo] invalid local extra script: vomic.js 
+[JsRepo] invalid local extra script: pufei.js 
+[JsRepo] invalid local extra script: aimanhua.js 
+[JsRepo] invalid local extra script: nineteen.js 
+[JsRepo] invalid local extra script: xipi.js 
+
+stderr | tests/unit/statisticsPageAggregation.test.tsx > iOS 侧聚合：整除取整、今日分钟不被夹到 1 > todayReadMinutes（书架用）是 kotlin.math.r
+ound 语义：0→0、29→0、30→1、300→5
+[library] Restoring unfinished tasks from DB. Count=0
+
+ ✓ tests/unit/statisticsPageAggregation.test.tsx (9 tests) 1450ms
+   ✓ iOS 侧聚合：整除取整、今日分钟不被夹到 1 (5)
+     ✓ 今日列的下标与 Kotlin `(DAY_OF_WEEK + 5) % 7` 逐日相等（7/7） 337ms
+     ✓ 59 秒 → 0 分钟；60 秒 → 1 分钟；3599 秒 → 59 分钟（整除边界） 675ms
+stderr | tests/unit/hapticsSettingsGate.test.tsx
+[JsRepo] invalid local extra script: bilimanga.js 
+[JsRepo] invalid local extra script: vomic.js 
+[JsRepo] invalid local extra script: pufei.js 
+[JsRepo] invalid local extra script: aimanhua.js 
+[JsRepo] invalid local extra script: nineteen.js 
+[JsRepo] invalid local extra script: xipi.js 
+
+stderr | tests/unit/hapticsSettingsGate.test.tsx
+[library] Restoring unfinished tasks from DB. Count=0
+
+ ✓ tests/unit/deviceTransferPage.test.tsx (6 tests) 1450ms
+   ✓ device transfer visible human consent (6)
+     ✓ waits for the current library operation before leaving and reloads an imported library 1209ms
+ ✓ tests/unit/hapticsSettingsGate.test.tsx (10 tests) 1514ms
+   ✓ 设置页触控反馈开关 —— 写的是 App 级 state (2)
+     ✓ 开关初值来自 `appStore.hapticsEnabled`；翻转后 store 跟着变 384ms
+stderr | tests/unit/i18nPagesHomeLibrary.test.tsx
+[JsRepo] invalid local extra script: bilimanga.js 
+[JsRepo] invalid local extra script: vomic.js 
+[JsRepo] invalid local extra script: pufei.js 
+[JsRepo] invalid local extra script: aimanhua.js 
+[JsRepo] invalid local extra script: nineteen.js 
+[JsRepo] invalid local extra script: xipi.js 
+
+stderr | tests/unit/i18nPagesHomeLibrary.test.tsx
+[library] Restoring unfinished tasks from DB. Count=0
+
+stderr | tests/unit/statisticsOpenRecordProtectedRoute.test.tsx > 统计阅读记录 → 打开书（真实 App 路由 + 受保护分类闸门） > 本地受保护书：点记录 → 打开正确
+的书 id / reader 路由，且不绕过 PIN 闸门
+[JsRepo] invalid local extra script: bilimanga.js 
+[JsRepo] invalid local extra script: vomic.js 
+[JsRepo] invalid local extra script: pufei.js 
+[JsRepo] invalid local extra script: aimanhua.js 
+[JsRepo] invalid local extra script: nineteen.js 
+[JsRepo] invalid local extra script: xipi.js 
+
+stderr | tests/unit/statisticsOpenRecordProtectedRoute.test.tsx > 统计阅读记录 → 打开书（真实 App 路由 + 受保护分类闸门） > 本地受保护书：点记录 → 打开正确
+的书 id / reader 路由，且不绕过 PIN 闸门
+[library] Restoring unfinished tasks from DB. Count=0
+
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+stderr | tests/unit/statisticsOpenRecordProtectedRoute.test.tsx > 统计阅读记录 → 打开书（真实 App 路由 + 受保护分类闸门） > 本地受保护书：点记录 → 打开正确
+的书 id / reader 路由，且不绕过 PIN 闸门
+An update to ReaderPrivacyGate inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+stderr | tests/unit/statisticsOpenRecordProtectedRoute.test.tsx > 统计阅读记录 → 打开书（真实 App 路由 + 受保护分类闸门） > 本地受保护书：点记录 → 打开正确
+的书 id / reader 路由，且不绕过 PIN 闸门
+An update to ReaderPage inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ReaderPage inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+An update to ReaderPage inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/w
+rap-tests-with-act
+
+stderr | tests/unit/statisticsOpenRecordProtectedRoute.test.tsx > 统计阅读记录 → 打开书（真实 App 路由 + 受保护分类闸门） > 本地受保护书：点记录 → 打开正确
+的书 id / reader 路由，且不绕过 PIN 闸门
+[reader] keepScreenOn 未生效： 屏幕常亮不可用：需要 Screen Wake Lock API（iOS 需 16.4+；Android 侧原生 FLAG_KEEP_SCREEN_ON 无此限制）。
+[reader] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由
+ CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/statisticsOpenRecordProtectedRoute.test.tsx > 统计阅读记录 → 打开书（真实 App 路由 + 受保护分类闸门） > 在线来源记录：点记录 → comi
+c_chapters，下游拿到真实 sourceId / comicId
+[JsRepo] invalid local extra script: bilimanga.js 
+[JsRepo] invalid local extra script: vomic.js 
+[JsRepo] invalid local extra script: pufei.js 
+[JsRepo] invalid local extra script: aimanhua.js 
+[JsRepo] invalid local extra script: nineteen.js 
+[JsRepo] invalid local extra script: xipi.js 
+
+stderr | tests/unit/statisticsOpenRecordProtectedRoute.test.tsx > 统计阅读记录 → 打开书（真实 App 路由 + 受保护分类闸门） > 在线来源记录：点记录 → comi
+c_chapters，下游拿到真实 sourceId / comicId
+[library] Restoring unfinished tasks from DB. Count=0
+
+ ✓ tests/unit/statisticsOpenRecordProtectedRoute.test.tsx (2 tests) 1311ms
+   ✓ 统计阅读记录 → 打开书（真实 App 路由 + 受保护分类闸门） (2)
+     ✓ 本地受保护书：点记录 → 打开正确的书 id / reader 路由，且不绕过 PIN 闸门 879ms
+     ✓ 在线来源记录：点记录 → comic_chapters，下游拿到真实 sourceId / comicId 429ms
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+ ✓ tests/unit/i18nPagesHomeLibrary.test.tsx (6 tests) 1592ms
+   ✓ i18n 接线 × HomePage / LibraryPage (6)
+     ✓ ① 中文态：HomePage 渲染中文原文 329ms
+     ✓ ⑤ 切 EN 后关键交互仍工作：书架 3D ↔ 列表、搜索展开 / 清空 483ms
+stderr | tests/unit/mascotUndoStarryWiring.test.tsx
+[JsRepo] invalid local extra script: bilimanga.js 
+[JsRepo] invalid local extra script: vomic.js 
+[JsRepo] invalid local extra script: pufei.js 
+[JsRepo] invalid local extra script: aimanhua.js 
+[JsRepo] invalid local extra script: nineteen.js 
+[JsRepo] invalid local extra script: xipi.js 
+
+stderr | tests/unit/mascotUndoStarryWiring.test.tsx
+[library] Restoring unfinished tasks from DB. Count=0
+
+ ✓ tests/unit/wenkuShelfUi.test.tsx (32 tests) 1304ms
+ ✓ tests/unit/mascotUndoStarryWiring.test.tsx (8 tests) 1151ms
+   ✓ E96 · 书架删除的 8 秒撤销窗口 (4)
+     ✓ ① 删除后卡片立刻消失，但 8 秒窗口内一行 SQL 都没执行 314ms
+stderr | tests/unit/comicSheetsWiring.test.tsx > P0 · 占位文案已彻底删除 > 任意面板打开后，页面里不再出现「本次未移植」
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicSheetsWiring.test.tsx > P0 · ComicSettingsSheet（Kotlin L151-278，七个 Tab） > 打开后是「阅读设置」面板，且七个 Tab
+ 逐字一致（Kotlin L141-149）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicSheetsWiring.test.tsx > P0 · ComicSettingsSheet（Kotlin L151-278，七个 Tab） > 默认 Tab「翻页」：阅读模式五档 / 
+方向三档 / 翻页动画四档（Kotlin L509-526）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicSheetsWiring.test.tsx > P0 · ComicSettingsSheet（Kotlin L151-278，七个 Tab） > 切到「显示」Tab：缩放方式六档 + 间
+距 + 双页排列（Kotlin L615-622 / L718-754）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicSheetsWiring.test.tsx > P0 · ComicSettingsSheet（Kotlin L151-278，七个 Tab） > 切到「图像」Tab：裁边 / 大图拆分 
+/ 旋转 / 画质增强 / 滤镜（Kotlin L783-915）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicSheetsWiring.test.tsx > P0 · ComicSettingsSheet（Kotlin L151-278，七个 Tab） > 切到「主题」Tab：阅读背景五色卡 + 
+场景八档 + 显示（Kotlin L986-991 / L1043-1052）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicSheetsWiring.test.tsx > P0 · ComicSettingsSheet（Kotlin L151-278，七个 Tab） > 切到「自动」Tab：自动翻页 + 自动滚
+动（Kotlin L1228-1240）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicSheetsWiring.test.tsx > P0 · ComicSettingsSheet（Kotlin L151-278，七个 Tab） > 切到「手势」Tab：触控功能分区 + 点
+按区域三行 + 手势开关五行
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicSheetsWiring.test.tsx > P0 · ComicSettingsSheet（Kotlin L151-278，七个 Tab） > 区域标题随 mode/direction
+ 三分支变化（Kotlin L1412-1423 vertical/reverse）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicSheetsWiring.test.tsx > P0 · ComicSettingsSheet（Kotlin L151-278，七个 Tab） > 区域标题随 mode/direction
+ 三分支变化（Kotlin L1412-1423 vertical/reverse）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicSheetsWiring.test.tsx > P0 · ComicSettingsSheet（Kotlin L151-278，七个 Tab） > 区域标题随 mode/direction
+ 三分支变化（Kotlin L1412-1423 vertical/reverse）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicSheetsWiring.test.tsx > P0 · ComicSettingsSheet（Kotlin L151-278，七个 Tab） > 区域标题随 mode/direction
+ 三分支变化（Kotlin L1412-1423 vertical/reverse）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicSheetsWiring.test.tsx > P0 · ComicSettingsSheet（Kotlin L151-278，七个 Tab） > 区域标题随 mode/direction
+ 三分支变化（Kotlin L1412-1423 vertical/reverse）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicSheetsWiring.test.tsx > P0 · ComicSettingsSheet（Kotlin L151-278，七个 Tab） > 区域标题随 mode/direction
+ 三分支变化（Kotlin L1412-1423 vertical/reverse）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicSheetsWiring.test.tsx > P0 · ComicSettingsSheet（Kotlin L151-278，七个 Tab） > 面板底部固定区：预设管理入口 + 本漫画
+独立设置（Kotlin L243-273）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicSheetsWiring.test.tsx > P0 · ComicSettingsSheet（Kotlin L151-278，七个 Tab） > 点「预设管理」→ 切到 ComicPre
+setSheet（Kotlin L274 onOpenPreset）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicSheetsWiring.test.tsx > P0 · ComicSettingsSheet（Kotlin L151-278，七个 Tab） > 图像 Tab 的「手动裁边」→ 切到 C
+omicCropSheet（Kotlin L275 onOpenCrop）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicSheetsWiring.test.tsx > P0 · ComicSettingsSheet（Kotlin L151-278，七个 Tab） > 交互写回 config：改「适配」为「拉
+伸铺满」后立即反映到渲染层
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicSheetsWiring.test.tsx > P0 · ComicTocSheet（Kotlin L1280-1348） > 有目录时渲染章节行（标题 + 选中打勾）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicSheetsWiring.test.tsx > P0 · ComicTocSheet（Kotlin L1280-1348） > 无目录时回落到页缩略图网格（Kotlin L1335-134
+6 本地漫画分支）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicSheetsWiring.test.tsx > P0 · ComicPresetSheet（Kotlin L1395-1608） > 列出三个内置预设并带「内置」徽标 + 「应用」按钮（K
+otlin L1461-1484）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicSheetsWiring.test.tsx > P0 · ComicPresetSheet（Kotlin L1395-1608） > 「新建预设」对话框：标题 + 预设名称占位 + 确定/
+取消（Kotlin L1584-1595 / L1619-1638）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicSheetsWiring.test.tsx > P0 · ComicPresetSheet（Kotlin L1395-1608） > 内置预设只有 收藏 / 设为默认 / 复制 三个动作，
+无重命名/删除（Kotlin L1537）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicSheetsWiring.test.tsx > P0 · ComicCropSheet（Kotlin 1906-1994） > 顶部「手动裁边」+ 读数 + 裁剪画布，保存写回 manua
+lCrop（Kotlin 1986-1991 / Chrome L324-327）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+ ✓ tests/unit/readerTranslationSession.test.ts (20 tests) 1171ms
+stderr | tests/unit/comicSheetsWiring.test.tsx > E1 · 漫画翻译入口隐藏 > 设置面板里不出现「整页自动翻译」开关，也没有引擎选择卡 / 离线模型下载
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicSheetsWiring.test.tsx > 面板接线 · loader 退化路径（Kotlin loadPreview / loadThumb） > 宿主 loader 若原生提供 l
+oadPreview / loadThumb 则优先用宿主实现
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicSheetsWiring.test.tsx > 面板接线 · loader 退化路径（Kotlin loadPreview / loadThumb） > 宿主没有同名方法时退化为 load
+ForDisplay，不抛错
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicSheetsWiring.test.tsx > 面板接线 · 预设系统退化（Kotlin PageTab L631 `store: ComicSettingsStore? = null`）
+ > 宿主仓库缺少预设方法时，预设面板入口存在但面板不渲染（不崩）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+stderr | tests/unit/comicSheetsWiring.test.tsx > 面板接线 · bookState 回写（Kotlin L745 onBookStateChange → saveBookState） > 图
+像 Tab 的「旋转本页 +90°」写进 bookKey 对应的阅读状态
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+stderr | tests/unit/comicSheetsWiring.test.tsx > 面板接线 · bookState 回写（Kotlin L745 onBookStateChange → saveBookState） > 「
+与下一页临时合页」按钮文案随锚点状态翻转（Kotlin L854）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+ ✓ tests/unit/comicSheetsWiring.test.tsx (25 tests) 1099ms
+   ✓ P0 · ComicCropSheet（Kotlin 1906-1994） (1)
+     ✓ 顶部「手动裁边」+ 读数 + 裁剪画布，保存写回 manualCrop（Kotlin 1986-1991 / Chrome L324-327） 341ms
+stderr | tests/unit/statisticsPageGodEmptyState.test.tsx > Kotlin 权威原文（经 tests/helpers/androidReference() 读取） > 整页空态判据是
+持久化计数器 `totalReadTimeSeconds == 0L`，不是阅读记录也不是神回条数
+[JsRepo] invalid local extra script: bilimanga.js 
+[JsRepo] invalid local extra script: vomic.js 
+[JsRepo] invalid local extra script: pufei.js 
+[JsRepo] invalid local extra script: aimanhua.js 
+[JsRepo] invalid local extra script: nineteen.js 
+[JsRepo] invalid local extra script: xipi.js 
+
+stderr | tests/unit/statisticsPageGodEmptyState.test.tsx > Kotlin 权威原文（经 tests/helpers/androidReference() 读取） > 整页空态判据是
+持久化计数器 `totalReadTimeSeconds == 0L`，不是阅读记录也不是神回条数
+[library] Restoring unfinished tasks from DB. Count=0
+
+stderr | tests/unit/statisticsPageGodEmptyState.test.tsx > Kotlin 权威原文（经 tests/helpers/androidReference() 读取） > 神回卡片自己的
+空态是 `preview.isEmpty()`，文案来自 GodRankingShared.kt
+[JsRepo] invalid local extra script: bilimanga.js 
+[JsRepo] invalid local extra script: vomic.js 
+[JsRepo] invalid local extra script: pufei.js 
+[JsRepo] invalid local extra script: aimanhua.js 
+[JsRepo] invalid local extra script: nineteen.js 
+[JsRepo] invalid local extra script: xipi.js 
+
+stderr | tests/unit/statisticsPageGodEmptyState.test.tsx > Kotlin 权威原文（经 tests/helpers/androidReference() 读取） > 神回卡片自己的
+空态是 `preview.isEmpty()`，文案来自 GodRankingShared.kt
+[library] Restoring unfinished tasks from DB. Count=0
+
+stderr | tests/unit/statisticsPageGodEmptyState.test.tsx > Kotlin 权威原文（经 tests/helpers/androidReference() 读取） > 网格顺序：pe
+riod(195) → calendar(208) → trend(218) → god(228) → weekly header(244)
+[JsRepo] invalid local extra script: bilimanga.js 
+[JsRepo] invalid local extra script: vomic.js 
+[JsRepo] invalid local extra script: pufei.js 
+[JsRepo] invalid local extra script: aimanhua.js 
+[JsRepo] invalid local extra script: nineteen.js 
+[JsRepo] invalid local extra script: xipi.js 
+
+stderr | tests/unit/statisticsPageGodEmptyState.test.tsx > Kotlin 权威原文（经 tests/helpers/androidReference() 读取） > 网格顺序：pe
+riod(195) → calendar(208) → trend(218) → god(228) → weekly header(244)
+[library] Restoring unfinished tasks from DB. Count=0
+
+stderr | tests/unit/statisticsPageGodEmptyState.test.tsx > 统计页神回 / 整页空态（真实页面 + 假仓库） > 0 条神回 + 有阅读记录 ⇒ 走神回卡片自己的空态，整页不是空态
+[JsRepo] invalid local extra script: bilimanga.js 
+[JsRepo] invalid local extra script: vomic.js 
+[JsRepo] invalid local extra script: pufei.js 
+[JsRepo] invalid local extra script: aimanhua.js 
+[JsRepo] invalid local extra script: nineteen.js 
+[JsRepo] invalid local extra script: xipi.js 
+
+stderr | tests/unit/statisticsPageGodEmptyState.test.tsx > 统计页神回 / 整页空态（真实页面 + 假仓库） > 0 条神回 + 有阅读记录 ⇒ 走神回卡片自己的空态，整页不是空态
+[library] Restoring unfinished tasks from DB. Count=0
+
+stderr | tests/unit/statisticsPageGodEmptyState.test.tsx > 统计页神回 / 整页空态（真实页面 + 假仓库） > 1 条神回 ⇒ 卡片渲染内容（不再有 GodEmptyState）
+[JsRepo] invalid local extra script: bilimanga.js 
+[JsRepo] invalid local extra script: vomic.js 
+[JsRepo] invalid local extra script: pufei.js 
+[JsRepo] invalid local extra script: aimanhua.js 
+[JsRepo] invalid local extra script: nineteen.js 
+[JsRepo] invalid local extra script: xipi.js 
+
+stderr | tests/unit/statisticsPageGodEmptyState.test.tsx > 统计页神回 / 整页空态（真实页面 + 假仓库） > 1 条神回 ⇒ 卡片渲染内容（不再有 GodEmptyState）
+[library] Restoring unfinished tasks from DB. Count=0
+
+stderr | tests/unit/statisticsPageGodEmptyState.test.tsx > 统计页神回 / 整页空态（真实页面 + 假仓库） > 计数器为 0 但存在阅读记录 ⇒ 仍是整页空态（判据是计数器，不是
+记录）
+[JsRepo] invalid local extra script: bilimanga.js 
+[JsRepo] invalid local extra script: vomic.js 
+[JsRepo] invalid local extra script: pufei.js 
+[JsRepo] invalid local extra script: aimanhua.js 
+[JsRepo] invalid local extra script: nineteen.js 
+[JsRepo] invalid local extra script: xipi.js 
+
+stderr | tests/unit/statisticsPageGodEmptyState.test.tsx > 统计页神回 / 整页空态（真实页面 + 假仓库） > 计数器为 0 但存在阅读记录 ⇒ 仍是整页空态（判据是计数器，不是
+记录）
+[library] Restoring unfinished tasks from DB. Count=0
+
+stderr | tests/unit/statisticsPageGodEmptyState.test.tsx > 统计页神回 / 整页空态（真实页面 + 假仓库） > DOM 顺序 = Kotlin 网格顺序（period → cal
+endar → trend → god → weekly）
+[JsRepo] invalid local extra script: bilimanga.js 
+[JsRepo] invalid local extra script: vomic.js 
+[JsRepo] invalid local extra script: pufei.js 
+[JsRepo] invalid local extra script: aimanhua.js 
+[JsRepo] invalid local extra script: nineteen.js 
+[JsRepo] invalid local extra script: xipi.js 
+
+stderr | tests/unit/statisticsPageGodEmptyState.test.tsx > 统计页神回 / 整页空态（真实页面 + 假仓库） > DOM 顺序 = Kotlin 网格顺序（period → cal
+endar → trend → god → weekly）
+[library] Restoring unfinished tasks from DB. Count=0
+
+ ✓ tests/unit/statisticsPageGodEmptyState.test.tsx (7 tests) 1087ms
+   ✓ 统计页神回 / 整页空态（真实页面 + 假仓库） (4)
+     ✓ 0 条神回 + 有阅读记录 ⇒ 走神回卡片自己的空态，整页不是空态 352ms
+ ✓ tests/unit/autoBackupWiring.test.tsx (9 tests) 961ms
+   ✓ 设置页接线 (4)
+     ✓ ① 开关写 auto_backup_enabled，并自动挂上应用私有目录 359ms
+ ✓ tests/unit/ttsManagerDeferredHandoff.test.ts (7 tests) 917ms
+ ✓ tests/unit/keywordAssembly.test.ts (7 tests) 873ms
+   ✓ keyword assembly (E60) (7)
+     ✓ opens a separate dictionary, emits real bundled aliases and honors live search privacy 840ms
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+stderr | tests/unit/comicReaderPage.test.tsx > ComicReaderPage — 组合结构 > 单页模式渲染 root + pager 容器 + 控制层（Kotlin L563-748）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicReaderPage.test.tsx > ComicReaderPage — 组合结构 > 内部保持暗色（bgType=BLACK → 纯黑，不改浅色主题）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicReaderPage.test.tsx > ComicReaderPage — 组合结构 > 进度上报 rawPage / isFinished（Kotlin L367-375）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicReaderPage.test.tsx > ComicReaderPage — 组合结构 > 末页上报 isFinished=true（Kotlin L371: raw >= totalP
+ages - 1）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicReaderPage.test.tsx > ComicReaderPage — 组合结构 > 双页模式两两配对（Kotlin L643-654 → buildComicLayout）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicReaderPage.test.tsx > ComicReaderPage — 组合结构 > 垂直模式（条漫）渲染滚动容器而非 pager（Kotlin L613-630）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicReaderPage.test.tsx > ComicReaderPage — 组合结构 > 磁吸模式渲染三窗口宿主（Kotlin L1114-1283）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+stderr | tests/unit/comicReaderPage.test.tsx > ComicReaderPage — 组合结构 > CURL + SINGLE 走 GL 引擎标记（Kotlin L943 curlEngineA
+ctive）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicReaderPage.test.tsx > ComicReaderPage — 组合结构 > CURL + WEBTOON 不走 GL 引擎（Kotlin L129-134 的 mode 
+排除项）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicReaderPage.test.tsx > ComicReaderPage — 翻页与章节导航 > 末页 goNext 外翻到下一章（Kotlin L426-434）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicReaderPage.test.tsx > ComicReaderPage — 翻页与章节导航 > 首页 goPrev 外翻到上一章（Kotlin L436-439）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicReaderPage.test.tsx > ComicReaderPage — 翻页与章节导航 > 单飞门闩：同一时刻只允许一次跨章导航（Kotlin L391-398）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicReaderPage.test.tsx > ComicReaderPage — 翻页与章节导航 > 未提供章节回调时外翻不炸且返回未消费（Kotlin L393 action == nul
+l → false）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicReaderPage.test.tsx > ComicReaderPage — 控制层与面板 > 目录面板：点击「目录」chip 打开 ComicTocSheet 并渲染条目（Kotlin
+ L282-290 → ComicReaderSheets L1280-1348）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+stderr | tests/unit/comicReaderPage.test.tsx > ComicReaderPage — 控制层与面板 > CURL 引擎下面板回退纯半透明（Kotlin L136-141）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicReaderPage.test.tsx > ComicReaderPage — 控制层与面板 > 设置面板改阅读模式 → 布局重建（Kotlin L270-281 → ModeTab L5
+09-511 / Kotlin L716 persistConfig）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicReaderPage.test.tsx > ComicReaderPage — 控制层与面板 > 自动阅读开关切换按钮文案（Kotlin L728-729）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicReaderPage.test.tsx > ComicReaderPage — 控制层与面板 > 隐藏控制栏后仅剩空 chrome 层（Kotlin L383/L694 visible=f
+alse）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicReaderPage.test.tsx > ComicReaderPage — 翻译角标与注入端口 > retries the visible page and opens the tra
+nslation tab for configuration failures
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicReaderPage.test.tsx > ComicReaderPage — 翻译角标与注入端口 > 未启用翻译时不显示角标（Kotlin L664 门控）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicReaderPage.test.tsx > ComicReaderPage — 翻译角标与注入端口 > 启用翻译且有在译页时显示「正在翻译…」（Kotlin L665-674）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicReaderPage.test.tsx > ComicReaderPage — 翻译角标与注入端口 > 注入的 loader 收到预载窗口条目（Kotlin L548 preloadWin
+dow）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicReaderPage.test.tsx > ComicReaderPage — 翻译角标与注入端口 > 翻译签名变化触发回调（Kotlin L286-303）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicReaderPage.test.tsx > ComicReaderPage — 点按区与暗色交互 > 栏可见时点击优先隐藏栏而非翻页（第 23 条 / Kotlin L466-473）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicReaderPage.test.tsx > ComicReaderPage — 点按区与暗色交互 > 栏隐藏后再次点击才翻页（第 23 条 / Kotlin L469）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicReaderPage.test.tsx > ComicReaderPage — 点按区与暗色交互 > RTL 下左侧点按区 = 下一页侧（Kotlin L800-804）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+ ✓ tests/unit/comicReaderPage.test.tsx (26 tests) 870ms
+   ✓ ComicReaderPage — 点按区与暗色交互 (3)
+     ✓ 栏隐藏后再次点击才翻页（第 23 条 / Kotlin L469） 362ms
+ ✓ tests/unit/diagnosticsGlassWindowWiring.test.tsx (12 tests) 854ms
+   ✓ StartupDiagnosticsExportButton 接线（SettingsTabScreen.kt L1038） (4)
+     ✓ ① 设置页渲染出 export_startup_diagnostics_button，文案逐字 "导出启动诊断" 318ms
+ ✓ tests/unit/mangaTranslationStatus.test.ts (10 tests) 826ms
+   ✓ 结构化整页翻译结果（MangaTranslationCore.kt:880-905） (10)
+     ✓ AI 降级到免 Key 兜底 → 非阻断 notice，结果可发布且不缓存 806ms
+ ✓ tests/unit/sourceStorageSharedPreferences.test.ts (48 tests) 838ms
+   ✓ the 2 MiB guard — Kotlin L43 / L60 (6)
+     ✓ rejects a body that fits in UTF-16 units but not in UTF-8 bytes 351ms
+ ✓ tests/unit/ttsManagerNextPlayer.test.ts (5 tests) 809ms
+ ✓ tests/unit/readerSelectionImports.test.ts (5 tests) 842ms
+   ✓ @ui/reader/readerSelection 的符号面（改名事故的回归） (5)
+     ✓ 改名残渣不复活：被重构孤立的符号已删且没有第二份实现 694ms
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+stderr | tests/unit/readerRestoreAndChunkParity.test.tsx > ④ ReaderPage 打开越界章号 → 收到最后一章（不是「本章暂无正文」） > 章节表只有 3 行、库里记着 in
+dex 8 ⇒ 落到 index 2 并渲染该章正文
+[reader] keepScreenOn 未生效： 屏幕常亮不可用：需要 Screen Wake Lock API（iOS 需 16.4+；Android 侧原生 FLAG_KEEP_SCREEN_ON 无此限制）。
+[reader] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由
+ CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+stderr | tests/unit/readerRestoreAndChunkParity.test.tsx > ④ ReaderPage 打开越界章号 → 收到最后一章（不是「本章暂无正文」） > `totalChapters`（旧
+计数 9）不得被当成上界
+[reader] keepScreenOn 未生效： 屏幕常亮不可用：需要 Screen Wake Lock API（iOS 需 16.4+；Android 侧原生 FLAG_KEEP_SCREEN_ON 无此限制）。
+[reader] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由
+ CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+stderr | tests/unit/readerRestoreAndChunkParity.test.tsx > ④ ReaderPage 打开越界章号 → 收到最后一章（不是「本章暂无正文」） > 换书瞬间 store 里还挂着上一
+本书的行时不得用它夹取（归属守卫）
+[reader] keepScreenOn 未生效： 屏幕常亮不可用：需要 Screen Wake Lock API（iOS 需 16.4+；Android 侧原生 FLAG_KEEP_SCREEN_ON 无此限制）。
+[reader] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由
+ CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+stderr | tests/unit/readerExitLiveScroll.test.tsx > ReaderPage 退出兜底 —— 实时滚动读数（ReaderScreen.kt:940） > 深滚后立刻退出（防抖未到点）保存的是
+实时偏移
+[reader] keepScreenOn 未生效： 屏幕常亮不可用：需要 Screen Wake Lock API（iOS 需 16.4+；Android 侧原生 FLAG_KEEP_SCREEN_ON 无此限制）。
+[reader] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由
+ CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+ ✓ tests/unit/readerRestoreAndChunkParity.test.tsx (18 tests) 675ms
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+stderr | tests/unit/readerExitLiveScroll.test.tsx > ReaderPage 退出兜底 —— 实时滚动读数（ReaderScreen.kt:940） > 恢复后没交互就退出：实时读数不覆盖快
+照（防止夹紧把进度往回拉）
+[reader] keepScreenOn 未生效： 屏幕常亮不可用：需要 Screen Wake Lock API（iOS 需 16.4+；Android 侧原生 FLAG_KEEP_SCREEN_ON 无此限制）。
+[reader] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由
+ CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+stderr | tests/unit/readerExitLiveScroll.test.tsx > ReaderPage 退出兜底 —— 实时滚动读数（ReaderScreen.kt:940） > 本代出现过真实手势时允许覆盖（滚回顶
+部也是有效读数）
+[reader] keepScreenOn 未生效： 屏幕常亮不可用：需要 Screen Wake Lock API（iOS 需 16.4+；Android 侧原生 FLAG_KEEP_SCREEN_ON 无此限制）。
+[reader] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由
+ CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+stderr | tests/unit/readerExitLiveScroll.test.tsx > ReaderPage 退出兜底 —— 实时滚动读数（ReaderScreen.kt:940） > 陈旧路由（currentBookId
+ 已换）时退回原有快照路径
+[reader] keepScreenOn 未生效： 屏幕常亮不可用：需要 Screen Wake Lock API（iOS 需 16.4+；Android 侧原生 FLAG_KEEP_SCREEN_ON 无此限制）。
+[reader] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由
+ CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+ ✓ tests/unit/readerExitLiveScroll.test.tsx (4 tests) 652ms
+ ✓ tests/unit/zlibraryLibraryLoginDialog.test.tsx (18 tests) 586ms
+stderr | tests/unit/i18nMiscPages.test.tsx
+[JsRepo] invalid local extra script: bilimanga.js 
+[JsRepo] invalid local extra script: vomic.js 
+[JsRepo] invalid local extra script: pufei.js 
+[JsRepo] invalid local extra script: aimanhua.js 
+[JsRepo] invalid local extra script: nineteen.js 
+[JsRepo] invalid local extra script: xipi.js 
+
+stderr | tests/unit/i18nMiscPages.test.tsx
+[library] Restoring unfinished tasks from DB. Count=0
+
+ ✓ tests/unit/i18nMiscPages.test.tsx (5 tests) 667ms
+   ✓ 二级页面界面语言接线 — Statistics / Discover / Sources / Cache / Transfer (5)
+     ✓ StatisticsPage：中文原文 → EN 出现 Reading stats / This week → 切回恢复 340ms
+ ✓ tests/unit/privacyWindowsFlow.test.ts (25 tests) 615ms
+ ✓ tests/unit/anilistSeeding.test.ts (11 tests) 568ms
+   ✓ anilistSeeding (5)
+     ✓ decompresses and parses the bundled public/anilist asset 536ms
+stderr | tests/unit/i18nWiring.test.tsx
+[JsRepo] invalid local extra script: bilimanga.js 
+[JsRepo] invalid local extra script: vomic.js 
+[JsRepo] invalid local extra script: pufei.js 
+[JsRepo] invalid local extra script: aimanhua.js 
+[JsRepo] invalid local extra script: nineteen.js 
+[JsRepo] invalid local extra script: xipi.js 
+
+stderr | tests/unit/i18nWiring.test.tsx
+[library] Restoring unfinished tasks from DB. Count=0
+
+ ✓ tests/unit/i18nWiring.test.tsx (3 tests) 534ms
+ ✓ tests/unit/pinKdfSecurity.test.ts (21 tests) 548ms
+ ✓ tests/unit/wenkuVolumeFlightOverlay.test.tsx (11 tests) 520ms
+ ✓ tests/parity/godRankingSharedParity.test.ts (32 tests) 548ms
+ ✓ tests/unit/touchZoneEditorInteraction.test.tsx (21 tests) 499ms
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+ ✓ tests/unit/newSettingsScreens.test.tsx (27 tests) 533ms
+ ✓ tests/unit/nativeBackgroundDownloads.test.ts (14 tests) 516ms
+   ✓ iOS 后台下载：可恢复中断绑定请求指纹 (4)
+     ✓ 原生报告 recoverable resume 时重试同一请求，而不是丢弃续传数据 509ms
+ ✓ tests/unit/localComicAdjacentVolumes.test.tsx (9 tests) 496ms
+stderr | tests/unit/wenkuSectionHeader.test.tsx
+[JsRepo] invalid local extra script: bilimanga.js 
+[JsRepo] invalid local extra script: vomic.js 
+[JsRepo] invalid local extra script: pufei.js 
+[JsRepo] invalid local extra script: aimanhua.js 
+[JsRepo] invalid local extra script: nineteen.js 
+[JsRepo] invalid local extra script: xipi.js 
+
+stderr | tests/unit/wenkuSectionHeader.test.tsx
+[library] Restoring unfinished tasks from DB. Count=0
+
+ ✓ tests/unit/i18nComponents.test.tsx (6 tests) 350ms
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+ ✓ tests/unit/wenkuSectionHeader.test.tsx (11 tests) 491ms
+ ✓ tests/parity/godMomentSheetParity.test.ts (47 tests) 304ms
+ ✓ tests/unit/readingRecordCoverLocal.test.tsx (5 tests) 349ms
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+stderr | tests/unit/comicCurlChapterEdge.test.tsx > CURL 实路：引擎分支与外翻宿主导（ComicReaderCore.kt L1173-1184 → L1279-1289） > CU
+RL + SINGLE 走 GL 分支，且跨章外翻挂在分页 pager 宿主上
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicCurlChapterEdge.test.tsx > CURL 实路：引擎分支与外翻宿主导（ComicReaderCore.kt L1173-1184 → L1279-1289） > CU
+RL + WEBTOON 不走 GL 分支（mode 排除项，与上一条互为正对照）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+stderr | tests/unit/comicCurlChapterEdge.test.tsx > CURL 实路：首末页外翻（ComicHarismCurl.kt L331-332 / L465-473 的等价判定） > 首页向外（
+右）翻 → onPrevChapter 一次；重复 pointerup 不叠加，spread 不动
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+stderr | tests/unit/comicCurlChapterEdge.test.tsx > CURL 实路：首末页外翻（ComicHarismCurl.kt L331-332 / L465-473 的等价判定） > 末页向外（
+左）翻 → onNextChapter 一次（`atEnd` 需已落定）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+stderr | tests/unit/comicCurlChapterEdge.test.tsx > CURL 实路：首末页外翻（ComicHarismCurl.kt L331-332 / L465-473 的等价判定） > 末页但吸附
+残余 >2% → 不跨章（不把「滑到末页的同一段拖动」当外翻）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+stderr | tests/unit/comicCurlChapterEdge.test.tsx > CURL 实路：首末页外翻（ComicHarismCurl.kt L331-332 / L465-473 的等价判定） > 首页向内（
+左）翻 → 不跨章（方向不符）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+stderr | tests/unit/comicCurlChapterEdge.test.tsx > CURL 实路：首末页外翻（ComicHarismCurl.kt L331-332 / L465-473 的等价判定） > 末页向内（
+右）翻 → 不跨章（方向不符）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+stderr | tests/unit/comicCurlChapterEdge.test.tsx > CURL 实路：首末页外翻（ComicHarismCurl.kt L331-332 / L465-473 的等价判定） > 拖动 40
+px < 48dp 阈值 → 不跨章（不足阈值即不派发）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+ ✓ tests/unit/importSafetyAudit.test.ts (31 tests) 322ms
+stderr | tests/unit/comicCurlChapterEdge.test.tsx > CURL 实路：首末页外翻（ComicHarismCurl.kt L331-332 / L465-473 的等价判定） > 纵向占优（
+dx 60 / dy 200）→ 让给引擎，不跨章
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+stderr | tests/unit/comicCurlChapterEdge.test.tsx > CURL 实路：首末页外翻（ComicHarismCurl.kt L331-332 / L465-473 的等价判定） > point
+ercancel → 整段作废，不跨章（ComicChapterEdgeGesture.kt「取消事件让位」）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicCurlChapterEdge.test.tsx > CURL 实路：首末页外翻（ComicHarismCurl.kt L331-332 / L465-473 的等价判定） > 单 spr
+ead 的整本书：两个方向各能跨一次（atStart 与 atEnd 同时为真）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+stderr | tests/unit/comicCurlChapterEdge.test.tsx > CURL 实路：首末页外翻（ComicHarismCurl.kt L331-332 / L465-473 的等价判定） > 单 spr
+ead 的整本书：两个方向各能跨一次（atStart 与 atEnd 同时为真）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+stderr | tests/unit/comicCurlChapterEdge.test.tsx > CURL 实路：方向极性（RTL 镜像，ComicChapterEdgeGesture.kt L52 sign） > RTL 首页向左
+外翻 → onPrevChapter（sign = -1 后的外翻方向）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+stderr | tests/unit/comicCurlChapterEdge.test.tsx > CURL 实路：方向极性（RTL 镜像，ComicChapterEdgeGesture.kt L52 sign） > RTL 末页向右
+外翻 → onNextChapter
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+stderr | tests/unit/comicCurlChapterEdge.test.tsx > CURL 实路：双页（DOUBLE）分支 > DOUBLE 首页向外（右）翻 → onPrevChapter 一次；6 页合并成 3 
+spread
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+stderr | tests/unit/comicCurlChapterEdge.test.tsx > CURL 实路：双页（DOUBLE）分支 > DOUBLE 末个 spread 向外（左）翻 → onNextChapter 一次
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+stderr | tests/unit/comicCurlChapterEdge.test.tsx > CURL 实路：让位闸门（关闭设置 / 缩放 / 分区） > gestureSwipe=false → 同一外翻手势完全不跨章（ena
+bled=false 不挂手势）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+stderr | tests/unit/comicCurlChapterEdge.test.tsx > CURL 实路：让位闸门（关闭设置 / 缩放 / 分区） > 放大中 → 让位给缩放层，不跨章（Kotlin `zoomed = { 
+childZoomed }`）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+stderr | tests/unit/comicCurlChapterEdge.test.tsx > CURL 实路：让位闸门（关闭设置 / 缩放 / 分区） > 分区闸门：NONE 不跨章 / PAGE 无距离走跨章 hook / P
+AGE 带距离由分区层接管 —— 各自恰好一次
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+stderr | tests/unit/comicCurlChapterEdge.test.tsx > CURL 实路：让位闸门（关闭设置 / 缩放 / 分区） > 分区闸门：NONE 不跨章 / PAGE 无距离走跨章 hook / P
+AGE 带距离由分区层接管 —— 各自恰好一次
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+stderr | tests/unit/comicCurlChapterEdge.test.tsx > CURL 实路：让位闸门（关闭设置 / 缩放 / 分区） > 分区闸门：NONE 不跨章 / PAGE 无距离走跨章 hook / P
+AGE 带距离由分区层接管 —— 各自恰好一次
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+ ✓ tests/unit/comicCurlChapterEdge.test.tsx (18 tests) 374ms
+stdout | tests/parity/parityLedgerSelfCheck.test.ts > parityLedger 自检（账目数字不可静默漂移） > 打印实时总数
+[parityLedger] files 503 | decls 2127 | port 2127 | named 0 | adapt 0 | gap 0
+[parityLedger] lines 138774 | nonBlank 128896 | gap 清单 0 条 | 权威源 novel-reader/app/src/main/java
+
+ ✓ tests/parity/parityLedgerSelfCheck.test.ts (6 tests) 344ms
+ ✓ tests/unit/maxFxWiring.test.tsx (9 tests) 317ms
+ ✓ tests/unit/sourceManagementSurface.test.tsx (18 tests) 292ms
+ ✓ tests/unit/shelfCoverImage.test.tsx (12 tests) 327ms
+ ✓ tests/unit/ttsManagerClipPrefetch.test.ts (3 tests) 317ms
+ ✓ tests/unit/downloadCenterLocalCover.test.tsx (9 tests) 293ms
+stderr | tests/unit/sourceOrderSheet.test.tsx > SourceOrderEntry（SourceOrderSheet.kt L64-86） > 显示「书源排序」与当前模式文案，点击回调一次
+The current testing environment is not configured to support act(...)
+
+stdout | tests/unit/jsSourceRepo.test.ts > JsImageProcessor.kt > registers, reports and clears transforms
+[JsImageProcessor] transform found for u
+
+stdout | tests/unit/jsSourceRepo.test.ts > JsImageProcessor.kt > returns null (keeps the original bytes) when the engine throws
+[JsImageProcessor] transform found for u
+
+stderr | tests/unit/jsSourceRepo.test.ts > JsImageProcessor.kt > returns null (keeps the original bytes) when the engin
+e throws
+[JsImageProcessor] transform failed: u Error: boom
+    at Object.transformImageBlocking (C:/Users/GuanXingRen/Downloads/novel-reader (1)/IOS/tests/unit/jsSourceRepo.test.
+ts:764:17)
+    at Object.transform (C:/Users/GuanXingRen/Downloads/novel-reader (1)/IOS/src/core/source/js/jsImageProcessor.ts:97:
+31)
+    at C:/Users/GuanXingRen/Downloads/novel-reader (1)/IOS/tests/unit/jsSourceRepo.test.ts:769:35
+    at file:///C:/Users/GuanXingRen/Downloads/novel-reader%20(1)/IOS/node_modules/vitest/dist/chunks/run.BTlFXlnv.js:16
+28:35
+    at file:///C:/Users/GuanXingRen/Downloads/novel-reader%20(1)/IOS/node_modules/vitest/dist/chunks/run.BTlFXlnv.js:27
+83:26
+    at file:///C:/Users/GuanXingRen/Downloads/novel-reader%20(1)/IOS/node_modules/vitest/dist/chunks/run.BTlFXlnv.js:33
+21:20
+    at new Promise (<anonymous>)
+    at runWithCancel (file:///C:/Users/GuanXingRen/Downloads/novel-reader%20(1)/IOS/node_modules/vitest/dist/chunks/run
+.BTlFXlnv.js:3316:10)
+    at file:///C:/Users/GuanXingRen/Downloads/novel-reader%20(1)/IOS/node_modules/vitest/dist/chunks/run.BTlFXlnv.js:33
+01:20
+    at new Promise (<anonymous>)
+
+stderr | tests/unit/sourceOrderSheet.test.tsx > SourceOrderSheet：模式页（L115-136） > DEFAULT 不展开附加行；SPEED 给说明；CUSTOM 给「调整顺序
+」
+The current testing environment is not configured to support act(...)
+
+stderr | tests/unit/sourceOrderSheet.test.tsx > SourceOrderSheet：模式页（L115-136） > DEFAULT 不展开附加行；SPEED 给说明；CUSTOM 给「调整顺序
+」
+The current testing environment is not configured to support act(...)
+
+stderr | tests/unit/sourceOrderSheet.test.tsx > SourceOrderSheet：模式页（L115-136） > DEFAULT 不展开附加行；SPEED 给说明；CUSTOM 给「调整顺序
+」
+The current testing environment is not configured to support act(...)
+
+stderr | tests/unit/sourceOrderSheet.test.tsx > SourceOrderSheet：模式页（L115-136） > 只有一个源时「调整顺序」不可点（`enabled = sources.siz
+e > 1`）
+The current testing environment is not configured to support act(...)
+
+stderr | tests/unit/sourceOrderSheet.test.tsx > SourceOrderSheet：模式页（L115-136） > 点模式行立即走 onMode
+The current testing environment is not configured to support act(...)
+
+stdout | tests/unit/jsSourceRepo.test.ts > JsSourceRepo.kt > installs from the index, writing the RAW prefix and stamping the patch version
+[JsRepo] index fetched from: https://example.com/repo/index.json
+
+stdout | tests/unit/jsSourceRepo.test.ts > JsSourceRepo.kt > installs from the index, writing the RAW prefix and stamping the patch version
+[JsRepo] index ok, metas=1
+
+stdout | tests/unit/jsSourceRepo.test.ts > JsSourceRepo.kt > installs from the index, writing the RAW prefix and stamping the patch version
+[JsRepo] installed 1 sources
+
+stderr | tests/unit/jsSourceRepo.test.ts > JsSourceRepo.kt > returns an empty install list when the index is unreachabl
+e
+[JsRepo] index mirror failed: https://example.com/repo/index.json 
+
+stderr | tests/unit/jsSourceRepo.test.ts > JsSourceRepo.kt > returns an empty install list when the index is unreachabl
+e
+[JsRepo] index mirror failed: https://fastly.jsdelivr.net/gh/venera-app/venera-configs@main/index.json 
+
+stderr | tests/unit/jsSourceRepo.test.ts > JsSourceRepo.kt > returns an empty install list when the index is unreachabl
+e
+[JsRepo] index mirror failed: https://gcore.jsdelivr.net/gh/venera-app/venera-configs@main/index.json 
+
+stderr | tests/unit/jsSourceRepo.test.ts > JsSourceRepo.kt > returns an empty install list when the index is unreachabl
+e
+[JsRepo] index mirror failed: https://raw.githubusercontent.com/venera-app/venera-configs/main/index.json 
+
+stderr | tests/unit/jsSourceRepo.test.ts > JsSourceRepo.kt > returns an empty install list when the index is unreachabl
+e
+[JsRepo] fetch index failed: https://example.com/repo/index.json 
+
+stderr | tests/unit/jsSourceRepo.test.ts > JsSourceRepo.kt > keeps the remaining cached sources when one source fails t
+o construct
+[JsRepo] failed to load cached source: bad Error: damaged definition
+    at Object.createSource (C:/Users/GuanXingRen/Downloads/novel-reader (1)/IOS/tests/unit/jsSourceRepo.test.ts:1223:73
+)
+    at Object.loadCached (C:/Users/GuanXingRen/Downloads/novel-reader (1)/IOS/src/core/source/js/jsSourceRepo.ts:393:16
+)
+    at C:/Users/GuanXingRen/Downloads/novel-reader (1)/IOS/tests/unit/jsSourceRepo.test.ts:1222:39
+    at file:///C:/Users/GuanXingRen/Downloads/novel-reader%20(1)/IOS/node_modules/vitest/dist/chunks/run.BTlFXlnv.js:16
+28:35
+    at file:///C:/Users/GuanXingRen/Downloads/novel-reader%20(1)/IOS/node_modules/vitest/dist/chunks/run.BTlFXlnv.js:27
+83:26
+    at file:///C:/Users/GuanXingRen/Downloads/novel-reader%20(1)/IOS/node_modules/vitest/dist/chunks/run.BTlFXlnv.js:33
+21:20
+    at new Promise (<anonymous>)
+    at runWithCancel (file:///C:/Users/GuanXingRen/Downloads/novel-reader%20(1)/IOS/node_modules/vitest/dist/chunks/run
+.BTlFXlnv.js:3316:10)
+    at file:///C:/Users/GuanXingRen/Downloads/novel-reader%20(1)/IOS/node_modules/vitest/dist/chunks/run.BTlFXlnv.js:33
+01:20
+    at new Promise (<anonymous>)
+
+ ✓ tests/unit/jsSourceRepo.test.ts (81 tests) 337ms
+stderr | tests/unit/sourceOrderSheet.test.tsx > SourceOrderSheet：箭头列表页（L137-171） > 草稿按当前顺序铺开，首行上移 / 末行下移禁用
+The current testing environment is not configured to support act(...)
+
+stderr | tests/unit/sourceOrderSheet.test.tsx > SourceOrderSheet：箭头列表页（L137-171） > 点击箭头只改草稿，保存才交出过滤后的可见序列
+The current testing environment is not configured to support act(...)
+
+stderr | tests/unit/sourceOrderSheet.test.tsx > SourceOrderSheet：箭头列表页（L137-171） > 「取消」回到选项页，且不回调 onSave
+The current testing environment is not configured to support act(...)
+
+stderr | tests/unit/sourceOrderSheet.test.tsx > SourceOrderSheet：箭头列表页（L137-171） > 草稿只渲染 id 仍存在的源（已删掉的源不留空行）
+The current testing environment is not configured to support act(...)
+
+stderr | tests/unit/sourceOrderSheet.test.tsx > SourceManagementPage 的书源排序接线 > 入口行取 io.ordering() 的模式；切模式转发 io.setSortM
+ode
+The current testing environment is not configured to support act(...)
+
+ ✓ tests/unit/sourceOrderSheet.test.tsx (9 tests) 298ms
+ ✓ tests/unit/comicSourceImportSheet.test.tsx (6 tests) 259ms
+stderr | tests/unit/comicChromeWiring.test.tsx > ComicReaderPage — 移植组件接线 > ComicReaderChrome 与 comicPanelDesign 真实渲染
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicChromeWiring.test.tsx > ComicReaderPage — 移植组件接线 > 底栏下一页按钮推进页码（Chrome → page state）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicChromeWiring.test.tsx > ComicReaderPage — 移植组件接线 > PanelSlider 键盘 End 跳到末页（comicPanelDesign 交互
+）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicChromeWiring.test.tsx > ComicReaderPage — 移植组件接线 > 双指缩放更新 ZoomableImageLayer 的 transform
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicChromeWiring.test.tsx > ComicReaderPage — 移植组件接线 > 滚动模式的 fraction 来自 ComicScrollMetrics
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicChromeWiring.test.tsx > ComicReaderPage — 移植组件接线 > 垂直模式章节边缘手势回调到 onPrevChapter
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicChromeWiring.test.tsx > ComicReaderPage — 移植组件接线 > 设置面板由 ComicReaderChrome 的 sheets 端口挂载
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+ ✓ tests/unit/comicChromeWiring.test.tsx (7 tests) 239ms
+ ✓ tests/unit/libraryNovelDetailSheet.test.tsx (34 tests) 270ms
+ ✓ tests/unit/sourceManagementLogin.test.tsx (9 tests) 276ms
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+stderr | tests/unit/touchZonesWiring.test.tsx > 漫画阅读器：设置入口 + 编辑器（ComicReaderSheets.kt L1473-1477 / Core L887-945） > 「手势
+」Tab 里出现「触控功能分区」入口，文案与 Kotlin 一致
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+ ✓ tests/unit/ttsManagerChapterPrefetch.test.ts (2 tests) 256ms
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+stderr | tests/unit/touchZonesWiring.test.tsx > 漫画阅读器：设置入口 + 编辑器（ComicReaderSheets.kt L1473-1477 / Core L887-945） > sav
+es the current comic profile from the actual editor
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+ ✓ tests/unit/touchZonesWiring.test.tsx (42 tests) 257ms
+stderr | tests/parity/privacyAndThemeScreensParity.test.ts > PrivacyWindows.kt L56-224：PrivacyPinOverlay > 点 6 个数字后自动提交
+一次（真实 DOM + 异步回调）
+The current testing environment is not configured to support act(...)
+
+stderr | tests/parity/privacyAndThemeScreensParity.test.ts > PrivacyWindows.kt L56-224：PrivacyPinOverlay > 点 6 个数字后自动提交
+一次（真实 DOM + 异步回调）
+The current testing environment is not configured to support act(...)
+
+stderr | tests/parity/privacyAndThemeScreensParity.test.ts > PrivacyWindows.kt L56-224：PrivacyPinOverlay > 点 6 个数字后自动提交
+一次（真实 DOM + 异步回调）
+The current testing environment is not configured to support act(...)
+
+stderr | tests/parity/privacyAndThemeScreensParity.test.ts > PrivacyWindows.kt L56-224：PrivacyPinOverlay > 点 6 个数字后自动提交
+一次（真实 DOM + 异步回调）
+The current testing environment is not configured to support act(...)
+
+stderr | tests/parity/privacyAndThemeScreensParity.test.ts > PrivacyWindows.kt L56-224：PrivacyPinOverlay > 点 6 个数字后自动提交
+一次（真实 DOM + 异步回调）
+The current testing environment is not configured to support act(...)
+
+stderr | tests/parity/privacyAndThemeScreensParity.test.ts > PrivacyWindows.kt L56-224：PrivacyPinOverlay > 点 6 个数字后自动提交
+一次（真实 DOM + 异步回调）
+The current testing environment is not configured to support act(...)
+
+stderr | tests/parity/privacyAndThemeScreensParity.test.ts > PrivacyWindows.kt L56-224：PrivacyPinOverlay > 点 6 个数字后自动提交
+一次（真实 DOM + 异步回调）
+The current testing environment is not configured to support act(...)
+
+stderr | tests/parity/privacyAndThemeScreensParity.test.ts > PrivacyWindows.kt L56-224：PrivacyPinOverlay > 点 6 个数字后自动提交
+一次（真实 DOM + 异步回调）
+The current testing environment is not configured to support act(...)
+
+stderr | tests/parity/privacyAndThemeScreensParity.test.ts > PrivacyWindows.kt L56-224：PrivacyPinOverlay > 点 6 个数字后自动提交
+一次（真实 DOM + 异步回调）
+The current testing environment is not configured to support act(...)
+
+ ✓ tests/parity/privacyAndThemeScreensParity.test.ts (37 tests) 214ms
+ ✓ tests/unit/sourceManagementFileImport.test.tsx (5 tests) 252ms
+ ✓ tests/unit/onboardingSkipBehaviour.test.tsx (12 tests) 215ms
+ ✓ tests/unit/downloadWorkerPersistence.test.ts (9 tests) 229ms
+stderr | tests/unit/comicSettingsTranslationTab.test.tsx > 离线模型下载 · 状态跨面板重开存活（Kotlin 364–375 modelState） > 打开「整页自动翻译」会自
+动补齐模型（Kotlin 311–313）
+You called act(async () => ...) without await. This could lead to unexpected testing behaviour, interleaving multiple a
+ct calls and mixing their scopes. You should - await act(async () => ...);
+You seem to have overlapping act() calls, this is not supported. Be sure to await previous act() calls before making a 
+new one. 
+
+stderr | tests/unit/comicSettingsTranslationTab.test.tsx > 引擎二级页 · 返回可达性（Kotlin 404 BackHandler） > 二级页按 Escape 回到引擎列表且不
+关面板，然后才通知宿主
+You seem to have overlapping act() calls, this is not supported. Be sure to await previous act() calls before making a 
+new one. 
+
+ ✓ tests/unit/comicSettingsTranslationTab.test.tsx (14 tests) 200ms
+ ✓ tests/unit/libraryContentServices.test.ts (4 tests) 227ms
+stderr | tests/parity/comicReaderChromeParity.test.ts > ComicReaderChrome.kt L688-L703：ChromeIconButton / clickableNoRi
+pple > 长按 500ms 触发 onLongPress，且吞掉随后的短按
+The current testing environment is not configured to support act(...)
+
+stderr | tests/parity/comicReaderChromeParity.test.ts > ComicReaderChrome.kt L688-L703：ChromeIconButton / clickableNoRi
+pple > 长按 500ms 触发 onLongPress，且吞掉随后的短按
+The current testing environment is not configured to support act(...)
+
+stderr | tests/parity/comicReaderChromeParity.test.ts > ComicReaderChrome.kt L688-L703：ChromeIconButton / clickableNoRi
+pple > 未提供 onLongPress 时 pointerdown 不排定时器（短按照常）
+The current testing environment is not configured to support act(...)
+
+stderr | tests/parity/comicReaderChromeParity.test.ts > ComicReaderChrome.kt L688-L703：ChromeIconButton / clickableNoRi
+pple > 未提供 onLongPress 时 pointerdown 不排定时器（短按照常）
+The current testing environment is not configured to support act(...)
+
+stderr | tests/parity/comicReaderChromeParity.test.ts > ComicReaderChrome.kt L761-L806：SliderRow / SwitchRow > SwitchRo
+w 点击翻转 checked（真实 DOM 事件）
+The current testing environment is not configured to support act(...)
+
+stderr | tests/parity/comicReaderChromeParity.test.ts > ComicReaderChrome.kt L761-L806：SliderRow / SwitchRow > SwitchRo
+w 点击翻转 checked（真实 DOM 事件）
+The current testing environment is not configured to support act(...)
+
+stderr | tests/parity/comicReaderChromeParity.test.ts > 合页开关：Kotlin `bookState.toggleMerge` 的等价翻转 > 点菜单里的「临时合页 / 取消」把 c
+urrentRaw 加入 mergeAnchors
+The current testing environment is not configured to support act(...)
+
+stderr | tests/parity/comicReaderChromeParity.test.ts > 合页开关：Kotlin `bookState.toggleMerge` 的等价翻转 > 点菜单里的「临时合页 / 取消」把 c
+urrentRaw 加入 mergeAnchors
+The current testing environment is not configured to support act(...)
+
+stderr | tests/parity/comicReaderChromeParity.test.ts > 合页开关：Kotlin `bookState.toggleMerge` 的等价翻转 > 点菜单里的「临时合页 / 取消」把 c
+urrentRaw 加入 mergeAnchors
+The current testing environment is not configured to support act(...)
+
+stderr | tests/parity/comicReaderChromeParity.test.ts > 合页开关：Kotlin `bookState.toggleMerge` 的等价翻转 > 点菜单里的「临时合页 / 取消」把 c
+urrentRaw 加入 mergeAnchors
+The current testing environment is not configured to support act(...)
+
+ ✓ tests/parity/comicReaderChromeParity.test.ts (39 tests) 183ms
+ ✓ tests/unit/godScoreExit.test.tsx (14 tests) 240ms
+ ✓ tests/parity/wenkuAnchorRegistration.test.ts (12 tests) 193ms
+ ✓ tests/unit/comicImageTabFullUi.test.tsx (9 tests) 224ms
+ ✓ tests/unit/onboardingSplash.test.tsx (13 tests) 204ms
+stdout | tests/unit/deviceTransferPageProbe.test.tsx > probe > dumps
+=== DISCOVERING
+‹设备互传Ciallo · 附近设备迁移正在发现设备发送数据接收数据传输内容全部 · 调整已选 7 类解锁并加入受保护内容备份与分享文件将所选书籍、阅读记录和偏好保存为 Ciallo 备份。打开已有文件后可先查看内容。分享数据包打开已有备份或分享文件
+BUTTONS: "‹"/返回 | "发送数据"/ | "接收数据"/ | "全部 · 调整"/ | "解锁并加入受保护内容"/ | "分享数据包"/ | "打开已有备份或分享文件"/
+
+stdout | tests/unit/deviceTransferPageProbe.test.tsx > probe > dumps
+=== AWAITING_CONFIRMATION
+‹设备互传Ciallo · 附近设备迁移等待确认另一台两台设备显示相同的校验码012  345另一台校验码一致，合并接收整机迁移，替换所选数据取消
+BUTTONS: "‹"/返回 | "校验码一致，合并接收"/ | "整机迁移，替换所选数据"/ | "取消"/
+
+stdout | tests/unit/deviceTransferPageProbe.test.tsx > probe > dumps
+=== AWAITING_IMPORT
+‹设备互传Ciallo · 附近设备迁移数据已收到已识别的内容2 本书 · 0 项收藏2 条数据 · 解包约 2 KiB书籍与离线原文件合并会保留本机已有内容。替换所选数据需要再次确认。合并到本机整机迁移，替换所选数据取消恢复
+BUTTONS: "‹"/返回 | "合并到本机"/ | "整机迁移，替换所选数据"/ | "取消恢复"/
+
+stdout | tests/unit/deviceTransferPageProbe.test.tsx > probe > dumps
+=== TRANSFERRING
+‹设备互传Ciallo · 附近设备迁移正在传输50% · 512 B / 1 KiB取消传输
+BUTTONS: "‹"/返回 | "取消传输"/
+
+ ✓ tests/unit/deviceTransferPageProbe.test.tsx (1 test) 231ms
+ ✓ tests/unit/comicImageTabEnhanceSupport.test.tsx (11 tests) 190ms
+stderr | tests/parity/shelfSearchParity.test.ts > ShelfSearch.kt L219-223：250ms 防抖 > 输入后 249ms 不更新结果，250ms 才更新
+The current testing environment is not configured to support act(...)
+
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+stderr | tests/parity/shelfSearchParity.test.ts > ShelfSearch.kt L219-223：250ms 防抖 > 输入后 249ms 不更新结果，250ms 才更新
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | tests/parity/shelfSearchParity.test.ts > ShelfSearch.kt L219-223：250ms 防抖 > 输入后 249ms 不更新结果，250ms 才更新
+The current testing environment is not configured to support act(...)
+
+stderr | tests/parity/shelfSearchParity.test.ts > ShelfSearch.kt L219-223：250ms 防抖 > 输入后 249ms 不更新结果，250ms 才更新
+The current testing environment is not configured to support act(...)
+
+stderr | tests/parity/shelfSearchParity.test.ts > ShelfSearch.kt L112-122：ShelfSearchBackHandler > Web 侧同一条件：active && 
+mounted 才挂 popstate 监听
+The current testing environment is not configured to support act(...)
+
+stderr | tests/parity/shelfSearchParity.test.ts > ShelfSearch.kt L112-122：ShelfSearchBackHandler > Web 侧同一条件：active && 
+mounted 才挂 popstate 监听
+The current testing environment is not configured to support act(...)
+
+stderr | tests/parity/shelfSearchParity.test.ts > ShelfSearch.kt L112-122：ShelfSearchBackHandler > active=false 时不响应返回
+The current testing environment is not configured to support act(...)
+
+stderr | tests/parity/shelfSearchParity.test.ts > ShelfSearch.kt L112-122：ShelfSearchBackHandler > active=false 时不响应返回
+The current testing environment is not configured to support act(...)
+
+stderr | tests/parity/shelfSearchParity.test.ts > ShelfSearch.kt L296-356：SearchBookRow > 点行触发 onClick（真实 DOM）
+The current testing environment is not configured to support act(...)
+
+stderr | tests/parity/shelfSearchParity.test.ts > ShelfSearch.kt L296-356：SearchBookRow > 点行触发 onClick（真实 DOM）
+The current testing environment is not configured to support act(...)
+
+ ✓ tests/parity/shelfSearchParity.test.ts (40 tests) 199ms
+stderr | tests/unit/sourceManagementOrderEntry.test.tsx > SourceManagementPage → SourceOrderSheet：CUSTOM 排序落到真实 SourceM
+anager > 上移一行并保存后，manager 的 ordering / 落盘 / allSources 都是新顺序
+The current testing environment is not configured to support act(...)
+
+ ✓ tests/unit/sourceManagementOrderEntry.test.tsx (1 test) 170ms
+ ✓ tests/unit/coreLayerPurity.test.ts (24 tests) 206ms
+ ✓ tests/unit/readingStatisticsWriter.test.ts (8 tests) 186ms
+ ✓ tests/unit/listeningContractKotlin.test.ts (13 tests) 194ms
+stdout | tests/parity/kotlinLiterals.test.ts > 478 个 Kotlin 文件的字面量门禁（自动，读原文） > 每个 Kotlin 文件的 const/枚举字面量都能在 iOS 侧找到
+literal gate: files=141 tokens=450 templates=48
+
+ ✓ tests/parity/kotlinLiterals.test.ts (1 test) 174ms
+ ✓ tests/unit/godHapticsWiring.test.tsx (11 tests) 162ms
+ ✓ tests/unit/comicImageTabFullAvailability.test.tsx (12 tests) 140ms
+ ✓ tests/unit/pinKdf.test.ts (7 tests) 163ms
+ ✓ tests/unit/comicChapters.test.ts (75 tests) 152ms
+ ✓ tests/unit/onlineFallbackTranslator.test.ts (24 tests) 168ms
+ ✓ tests/unit/helpSheetBehaviour.test.tsx (9 tests) 153ms
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+stderr | tests/unit/librarySearchPrefill.test.tsx
+[JsRepo] invalid local extra script: bilimanga.js 
+[JsRepo] invalid local extra script: vomic.js 
+[JsRepo] invalid local extra script: pufei.js 
+[JsRepo] invalid local extra script: aimanhua.js 
+[JsRepo] invalid local extra script: nineteen.js 
+[JsRepo] invalid local extra script: xipi.js 
+
+stderr | tests/unit/librarySearchPrefill.test.tsx
+[library] Restoring unfinished tasks from DB. Count=0
+
+ ✓ tests/unit/pagedTouchZones.test.tsx (43 tests) 145ms
+ ✓ tests/unit/librarySearchPrefill.test.tsx (2 tests) 151ms
+ ✓ tests/parity/ttsManagerParity.test.ts (29 tests) 139ms
+ ✓ tests/unit/shelfRegionHeading.test.tsx (10 tests) 147ms
+ ✓ tests/unit/downloadQueue.test.ts (17 tests) 168ms
+stderr | tests/unit/comicReaderEnhanceUnavailable.test.tsx > 阅读器加载占位 · 增强状态文案 > MANGAJANAI：提示「增强不可用 · 已保留原图」，不再是「约 0s」的
+假进度
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicReaderEnhanceUnavailable.test.tsx > 阅读器加载占位 · 增强状态文案 > MANGAJANAI_FULL 同样不给假耗时
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicReaderEnhanceUnavailable.test.tsx > 阅读器加载占位 · 增强状态文案 > 其余档位逐字沿用 enhanceHintFor（CAS 仍是「AI 增强处理中
+ · 约 …s」）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+stderr | tests/unit/comicReaderEnhanceUnavailable.test.tsx > 阅读器加载占位 · 增强状态文案 > 关闭增强时没有增强提示（Kotlin `enhanceMode == OFF`
+ 一律 null）
+[comic] 沉浸式状态栏未生效： 沉浸式状态栏不可用：本平台是网页标签（浏览器/WKWebView），没有 OS 状态栏可隐藏（Android `controller.hide(statusBars())` 无等价物）。沉浸式视觉由 
+CSS `env(safe-area-inset-*)` 提供，调用方应在捕获此错误后回退到 safe-area 布局。
+
+ ✓ tests/unit/comicReaderEnhanceUnavailable.test.tsx (5 tests) 158ms
+ ✓ tests/unit/deviceTransferController.test.ts (12 tests) 147ms
+ ✓ tests/parity/liquidGlassAndSourceStorageParity.test.ts (31 tests) 143ms
+ ✓ tests/unit/listeningPanelContract.test.tsx (9 tests) 131ms
+ ✓ tests/unit/dataModuleAudit.test.ts (29 tests) 127ms
+ ✓ tests/unit/mascotOverlay.test.tsx (12 tests) 121ms
+ ✓ tests/unit/comicHapticsWiring.test.tsx (10 tests) 119ms
+ ✓ tests/parity/pinKdfParity.test.ts (9 tests) 114ms
+ ✓ tests/unit/bootstrapAnilist.test.ts (8 tests) 98ms
+ ✓ tests/unit/guestNovelPort.test.ts (8 tests) 103ms
+ ✓ tests/unit/loadingHandoffSkeletons.test.tsx (17 tests) 107ms
+ ✓ tests/unit/onlineNovelListening.test.tsx (1 test) 105ms
+stderr | tests/unit/verticalNovelTouch.test.tsx > VerticalNovelBodyView — iframe 手势接线 > 四个手势 props 全缺省时不接管（保留 BRIDGE_SC
+RIPT 的 chrome 上报）
+The current testing environment is not configured to support act(...)
+
+stderr | tests/unit/verticalNovelTouch.test.tsx > VerticalNovelBodyView — iframe 手势接线 > 四个手势 props 全缺省时不接管（保留 BRIDGE_SC
+RIPT 的 chrome 上报）
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | tests/unit/verticalNovelTouch.test.tsx > VerticalNovelBodyView — iframe 手势接线 > 四个手势 props 全缺省时不接管（保留 BRIDGE_SC
+RIPT 的 chrome 上报）
+The current testing environment is not configured to support act(...)
+
+stderr | tests/unit/verticalNovelTouch.test.tsx > VerticalNovelBodyView — iframe 手势接线 > 提供 touchZones 时在 iframe 的真实 doc
+ument 上挂监听并接管
+The current testing environment is not configured to support act(...)
+
+stderr | tests/unit/verticalNovelTouch.test.tsx > VerticalNovelBodyView — iframe 手势接线 > 提供 touchZones 时在 iframe 的真实 doc
+ument 上挂监听并接管
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | tests/unit/verticalNovelTouch.test.tsx > VerticalNovelBodyView — iframe 手势接线 > 提供 touchZones 时在 iframe 的真实 doc
+ument 上挂监听并接管
+The current testing environment is not configured to support act(...)
+
+stderr | tests/unit/verticalNovelTouch.test.tsx > VerticalNovelBodyView — iframe 手势接线 > 卸载后摘掉监听并还原接管标记
+The current testing environment is not configured to support act(...)
+
+stderr | tests/unit/verticalNovelTouch.test.tsx > VerticalNovelBodyView — iframe 手势接线 > 卸载后摘掉监听并还原接管标记
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | tests/unit/verticalNovelTouch.test.tsx > VerticalNovelBodyView — iframe 手势接线 > 卸载后摘掉监听并还原接管标记
+The current testing environment is not configured to support act(...)
+
+ ✓ tests/unit/verticalNovelTouch.test.tsx (34 tests) 101ms
+ ✓ tests/parity/liquidGlassCoreParity.test.ts (10 tests) 96ms
+stderr | tests/unit/sourceUiParity.test.tsx > ZLibraryNodeManagementScreen — the initial node-table read (Kotlin L70–72
+) > reads scraped/custom/selected from the store on mount
+The current testing environment is not configured to support act(...)
+
+stderr | tests/unit/sourceUiParity.test.tsx > ZLibraryNodeManagementScreen — the initial node-table read (Kotlin L70–72
+) > reads scraped/custom/selected from the store on mount
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | tests/unit/sourceUiParity.test.tsx > ZLibraryNodeManagementScreen — the initial node-table read (Kotlin L70–72
+) > reads scraped/custom/selected from the store on mount
+The current testing environment is not configured to support act(...)
+
+stderr | tests/unit/sourceUiParity.test.tsx > ZLibraryNodeManagementScreen — the initial node-table read (Kotlin L70–72
+) > shows the persisted 当前节点 and both node groups
+The current testing environment is not configured to support act(...)
+
+stderr | tests/unit/sourceUiParity.test.tsx > ZLibraryNodeManagementScreen — the initial node-table read (Kotlin L70–72
+) > shows the persisted 当前节点 and both node groups
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | tests/unit/sourceUiParity.test.tsx > ZLibraryNodeManagementScreen — the initial node-table read (Kotlin L70–72
+) > shows the persisted 当前节点 and both node groups
+The current testing environment is not configured to support act(...)
+
+stderr | tests/unit/sourceUiParity.test.tsx > ZLibraryNodeManagementScreen — the initial node-table read (Kotlin L70–72
+) > marks the selected node 当前使用 and uses the 已验证可用 label
+The current testing environment is not configured to support act(...)
+
+stderr | tests/unit/sourceUiParity.test.tsx > ZLibraryNodeManagementScreen — the initial node-table read (Kotlin L70–72
+) > marks the selected node 当前使用 and uses the 已验证可用 label
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | tests/unit/sourceUiParity.test.tsx > ZLibraryNodeManagementScreen — the initial node-table read (Kotlin L70–72
+) > marks the selected node 当前使用 and uses the 已验证可用 label
+The current testing environment is not configured to support act(...)
+
+stderr | tests/unit/sourceUiParity.test.tsx > ZLibraryNodeManagementScreen — the initial node-table read (Kotlin L70–72
+) > does not double-read the node table on re-render
+The current testing environment is not configured to support act(...)
+
+stderr | tests/unit/sourceUiParity.test.tsx > ZLibraryNodeManagementScreen — the initial node-table read (Kotlin L70–72
+) > does not double-read the node table on re-render
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | tests/unit/sourceUiParity.test.tsx > ZLibraryNodeManagementScreen — the initial node-table read (Kotlin L70–72
+) > does not double-read the node table on re-render
+The current testing environment is not configured to support act(...)
+
+stderr | tests/unit/sourceUiParity.test.tsx > ZLibraryNodeManagementScreen — the initial node-table read (Kotlin L70–72
+) > does not double-read the node table on re-render
+The current testing environment is not configured to support act(...)
+
+ ✓ tests/unit/sourceUiParity.test.tsx (7 tests) 105ms
+ ✓ tests/unit/transferBridgeBatches.test.ts (3 tests) 102ms
+ ✓ tests/unit/nativeMangaJaNaiProcessorRouting.test.ts (5 tests) 76ms
+ ✓ tests/unit/mainViewModel.test.ts (68 tests) 95ms
+ ✓ tests/unit/zlibraryDiamWall.test.ts (21 tests) 85ms
+ ✓ tests/unit/pullOutHostsParity.test.ts (29 tests) 93ms
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+ ✓ tests/unit/customZonePageTurnPreview.test.tsx (7 tests) 91ms
+ ✓ tests/unit/wenkuGlassControls.test.tsx (18 tests) 88ms
+ ✓ tests/unit/mangaJaNaiWorkerTransport.test.ts (5 tests) 66ms
+ ✓ tests/parity/godModelsAndMotionParity.test.ts (27 tests) 89ms
+ ✓ tests/parity/transferReaderOnboardingParity.test.ts (36 tests) 91ms
+ ✓ tests/unit/jsSourcePlatform.test.ts (43 tests) 76ms
+ ✓ tests/parity/godStyleCardParity.test.ts (10 tests) 92ms
+ ✓ tests/unit/aliceSwSource.test.ts (27 tests) 85ms
+ ✓ tests/parity/comicReaderBackgroundParity.test.ts (14 tests) 94ms
+ ✓ tests/unit/paperPageTransition.test.ts (4 tests) 73ms
+ ✓ tests/unit/shelfDownloadDeletion.test.ts (2 tests) 67ms
+ ✓ tests/unit/mobileMangaJaNaiBridge.test.ts (32 tests) 68ms
+ ✓ tests/unit/discover.test.ts (8 tests) 79ms
+ ✓ tests/unit/archiveExporter.test.ts (7 tests) 70ms
+ ✓ tests/unit/onlineNovelLoadingNotice.test.tsx (5 tests) 88ms
+ ✓ tests/parity/wenkuFiveComponentsWiring.test.ts (20 tests) 73ms
+ ✓ tests/unit/transferStagingRows.test.ts (2 tests) 66ms
+ ✓ tests/unit/mobiPalmDocParity.test.ts (27 tests) 61ms
+ ✓ tests/unit/ttsMediaMetadata.test.ts (10 tests) 61ms
+ ✓ tests/unit/comicImporterCoverUpgrade.test.ts (6 tests) 71ms
+ ✓ tests/unit/mangaTranslateNonOnnx.test.ts (69 tests) 60ms
+ ✓ tests/unit/comicSceneParticles.test.ts (43 tests) 63ms
+ ✓ tests/parity/smallCoreSemanticsParity.test.ts (50 tests) 63ms
+ ✓ tests/unit/mangaJaNaiFullModel.test.ts (17 tests) 59ms
+ ✓ tests/unit/appUpdateManager.test.ts (46 tests) 51ms
+ ✓ tests/parity/comicReaderSheetsParity.test.ts (46 tests) 55ms
+ ✓ tests/unit/comicStreamPreview.test.ts (22 tests) 48ms
+ ✓ tests/parity/shelfVolumeRenderParity.test.ts (8 tests) 55ms
+ ✓ tests/unit/comicCacheKeys.test.ts (47 tests) 60ms
+ ✓ tests/unit/toastErrorSkin.test.tsx (3 tests) 47ms
+ ✓ tests/unit/backupRoundTrip.test.ts (11 tests) 42ms
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+stderr | tests/unit/wenkuFiveComponents.test.tsx > WenkuCoverSnapshots.kt > <WenkuCoverSnapshot coverKey={null}> 不写缓存（占
+位封面）
+The current testing environment is not configured to support act(...)
+
+stderr | tests/unit/wenkuFiveComponents.test.tsx > WenkuCoverSnapshots.kt > <WenkuCoverSnapshot coverKey={null}> 不写缓存（占
+位封面）
+The current testing environment is not configured to support act(...)
+
+stderr | tests/unit/wenkuFiveComponents.test.tsx > WenkuFlightBridge.kt > <WenkuFlightOverlay> 视口尺寸变化即取消（L162-163 折叠/旋转
+失效）
+The current testing environment is not configured to support act(...)
+
+stderr | tests/unit/wenkuFiveComponents.test.tsx > WenkuFlightBridge.kt > <WenkuFlightOverlay> 视口尺寸变化即取消（L162-163 折叠/旋转
+失效）
+The current testing environment is not configured to support act(...)
+
+stderr | tests/unit/wenkuFiveComponents.test.tsx > WenkuPageEntrance.kt > 首帧快照语义：同一 routeKey 第二次进入不再注入时钟
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | tests/unit/wenkuFiveComponents.test.tsx > WenkuPageEntrance.kt > 首帧快照语义：同一 routeKey 第二次进入不再注入时钟
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | tests/unit/wenkuFiveComponents.test.tsx > WenkuTextMotion.kt > L78-81 无折变时渲染纯文本（不是 0 进度空壳）
+The current testing environment is not configured to support act(...)
+
+stderr | tests/unit/wenkuFiveComponents.test.tsx > WenkuTextMotion.kt > L78-81 无折变时渲染纯文本（不是 0 进度空壳）
+The current testing environment is not configured to support act(...)
+
+stderr | tests/unit/wenkuFiveComponents.test.tsx > WenkuTextMotion.kt > <WenkuCountUp> 渲染 0→目标值的文本（不播时直接给终值）
+The current testing environment is not configured to support act(...)
+
+stderr | tests/unit/wenkuFiveComponents.test.tsx > WenkuTextMotion.kt > <WenkuCountUp> 渲染 0→目标值的文本（不播时直接给终值）
+The current testing environment is not configured to support act(...)
+
+stderr | tests/unit/wenkuFiveComponents.test.tsx > WenkuAnchors.kt > L20-23 `rememberWenkuAnchor()`：初始 null，set 后可读、可覆盖
+The current testing environment is not configured to support act(...)
+
+stderr | tests/unit/wenkuFiveComponents.test.tsx > WenkuAnchors.kt > L20-23 `rememberWenkuAnchor()`：初始 null，set 后可读、可覆盖
+The current testing environment is not configured to support act(...)
+
+stderr | tests/unit/wenkuFiveComponents.test.tsx > WenkuAnchors.kt > L16-19 锚点只在布局阶段记录，不进重组循环（几何放 ref 不驱动渲染）
+The current testing environment is not configured to support act(...)
+
+stderr | tests/unit/wenkuFiveComponents.test.tsx > WenkuAnchors.kt > L16-19 锚点只在布局阶段记录，不进重组循环（几何放 ref 不驱动渲染）
+The current testing environment is not configured to support act(...)
+
+ ✓ tests/unit/wenkuFiveComponents.test.tsx (25 tests) 45ms
+ ✓ tests/unit/importedComicSourceRuntime.test.ts (35 tests) 41ms
+ ✓ tests/unit/comicCropDefaultParity.test.tsx (6 tests) 44ms
+ ✓ tests/unit/epubRichTextImport.test.ts (10 tests) 49ms
+ ✓ tests/unit/platformCapabilities.test.ts (21 tests) 55ms
+ ✓ tests/unit/onlineReaderRoute.test.tsx (6 tests) 43ms
+ ✓ tests/unit/autoBackupMtimeOrdering.test.ts (14 tests) 42ms
+ ✓ tests/unit/keywordExpansionFlow.test.ts (13 tests) 38ms
+ ✓ tests/unit/wenkuShelfCore.test.ts (86 tests) 41ms
+ ✓ tests/parity/sourceManagementParity.test.ts (63 tests) 41ms
+ ✓ tests/unit/backupManagerJson.test.ts (23 tests) 46ms
+ ✓ tests/parity/favoriteShareAndFaqParity.test.ts (27 tests) 43ms
+ ✓ tests/unit/localBookImport.test.ts (8 tests) 55ms
+ ✓ tests/parity/discoverSettingsParity.test.ts (26 tests) 38ms
+ ✓ tests/unit/homeRenderRecovery.test.tsx (17 tests) 39ms
+ ✓ tests/unit/readerAnnotationsSheet.test.tsx (5 tests) 37ms
+ ✓ tests/unit/zlibrarySource.test.ts (55 tests) 36ms
+ ✓ tests/unit/readerPaginationRandomized.test.ts (5 tests) 34ms
+ ✓ tests/unit/networkPort.test.ts (8 tests) 35ms
+ ✓ tests/parity/portableSettingsParity.test.ts (42 tests) 36ms
+ ✓ tests/parity/smallSessionAndRecoveryParity.test.ts (31 tests) 24ms
+ ✓ tests/unit/platformWebMock.test.ts (6 tests) 37ms
+ ✓ tests/parity/downloadWorkerParity.test.ts (83 tests) 33ms
+ ✓ tests/unit/startupGate.test.tsx (2 tests) 38ms
+ ✓ tests/unit/nativePortableArchivePort.test.ts (8 tests) 33ms
+stderr | tests/unit/comicChapterEdgeGestureWindowLeak.test.tsx > comicChapterEdgeGesture 全局监听归属 > pointerup 之后不残留 windo
+w pointer* 监听
+The current testing environment is not configured to support act(...)
+
+stderr | tests/unit/comicChapterEdgeGestureWindowLeak.test.tsx > comicChapterEdgeGesture 全局监听归属 > pointerup 之后不残留 windo
+w pointer* 监听
+The current testing environment is not configured to support act(...)
+
+stderr | tests/unit/comicChapterEdgeGestureWindowLeak.test.tsx > comicChapterEdgeGesture 全局监听归属 > pointercancel 之后不残留 w
+indow pointer* 监听
+The current testing environment is not configured to support act(...)
+
+stderr | tests/unit/comicChapterEdgeGestureWindowLeak.test.tsx > comicChapterEdgeGesture 全局监听归属 > pointercancel 之后不残留 w
+indow pointer* 监听
+The current testing environment is not configured to support act(...)
+
+stderr | tests/unit/comicChapterEdgeGestureWindowLeak.test.tsx > comicChapterEdgeGesture 全局监听归属 > 手势进行中卸载组件（无 up）也摘掉监听并
+释放捕获
+The current testing environment is not configured to support act(...)
+
+stderr | tests/unit/comicChapterEdgeGestureWindowLeak.test.tsx > comicChapterEdgeGesture 全局监听归属 > 手势进行中卸载组件（无 up）也摘掉监听并
+释放捕获
+The current testing environment is not configured to support act(...)
+
+stderr | tests/unit/comicChapterEdgeGestureWindowLeak.test.tsx > comicChapterEdgeGesture 全局监听归属 > 另一根手指的 move/cancel 不会
+拆掉本次会话的监听
+The current testing environment is not configured to support act(...)
+
+stderr | tests/unit/comicChapterEdgeGestureWindowLeak.test.tsx > comicChapterEdgeGesture 全局监听归属 > 另一根手指的 move/cancel 不会
+拆掉本次会话的监听
+The current testing environment is not configured to support act(...)
+
+ ✓ tests/unit/comicChapterEdgeGestureWindowLeak.test.tsx (4 tests) 30ms
+ ✓ tests/unit/backupJsonEnvelopeWiring.test.ts (9 tests) 31ms
+ ✓ tests/unit/mangaTranslate.test.ts (92 tests) 31ms
+ ✓ tests/unit/backupCrossEndCompatibility.test.ts (22 tests) 32ms
+ ✓ tests/parity/archiveRowsStagingJournalParity.test.ts (19 tests) 32ms
+ ✓ tests/unit/autoBackupKotlinParity.test.ts (25 tests) 29ms
+ ✓ tests/unit/splashQuotes.test.ts (13 tests) 30ms
+ ✓ tests/unit/duplicateFavoriteWiring.test.tsx (12 tests) 37ms
+ ✓ tests/unit/backupArchiveBoundaries.test.ts (31 tests) 28ms
+ ✓ tests/unit/appLifecycle.test.ts (6 tests) 28ms
+ ✓ tests/unit/novelDownloadPanelStatus.test.tsx (19 tests) 31ms
+ ✓ tests/unit/mangaTranslationGates.test.ts (17 tests) 23ms
+ ✓ tests/unit/localBookZipRouting.test.ts (3 tests) 30ms
+ ✓ tests/parity/smallModelBindingsParity.test.ts (11 tests) 22ms
+ ✓ tests/unit/novelDiscoveryApis.test.ts (5 tests) 27ms
+ ✓ tests/unit/splitHtmlIntoChapters.test.ts (11 tests) 27ms
+ ✓ tests/unit/zlibraryNetwork.test.ts (85 tests) 29ms
+ ✓ tests/unit/sourceDialogsCancellation.test.tsx (2 tests) 28ms
+ ✓ tests/unit/readerPagination.test.ts (24 tests) 27ms
+ ✓ tests/unit/comicMobileMangaJaNaiPipeline.test.ts (8 tests) 24ms
+ ✓ tests/unit/novelTextArchiveDisk.test.ts (1 test) 26ms
+ ✓ tests/unit/importedComicSourceAssembly.test.ts (15 tests) 24ms
+ ✓ tests/unit/readerProgress.test.ts (14 tests) 23ms
+ ✓ tests/unit/archiveImporter.test.ts (5 tests) 25ms
+ ✓ tests/unit/autoBackup.test.ts (17 tests) 26ms
+ ✓ tests/unit/libraryAssembly.test.ts (12 tests) 25ms
+ ✓ tests/unit/veneraWorker.test.ts (6 tests) 33ms
+ ✓ tests/unit/godMomentRepository.test.ts (15 tests) 23ms
+ ✓ tests/unit/archiveBookImporter.test.ts (6 tests) 22ms
+ ✓ tests/unit/deviceBrowserOrientationPorts.test.ts (16 tests) 22ms
+stdout | tests/parity/exceptionsAudit.test.ts > PARITY_EXCEPTIONS.md 逐条实测复核 > 解析到的 E 记录数量与文档规模一致
+exceptions: entries=231 fileRefs=627 missing=0 badLines=0 noEvidence=0
+
+stdout | tests/parity/exceptionsAudit.test.ts > PARITY_EXCEPTIONS.md 逐条实测复核 > 每条记录引用的 iOS 文件都必须真实存在
+missingFiles(0): 
+
+stdout | tests/parity/exceptionsAudit.test.ts > PARITY_EXCEPTIONS.md 逐条实测复核 > 每条记录都必须有 Kotlin 行号定位，或显式标注「Kotlin 侧无对应」
+kotlinLocator: 行号=228 显式无对应=3 缺=0 覆盖=100.0%
+withoutKotlinLocator(0): 
+
+stdout | tests/parity/exceptionsAudit.test.ts > PARITY_EXCEPTIONS.md 逐条实测复核 > 引用里给了行号的，行号必须落在文件范围内
+badLines(0): 
+
+stdout | tests/parity/exceptionsAudit.test.ts > PARITY_EXCEPTIONS.md 逐条实测复核 > 自称已关闭/已修复的条目必须点名至少一个真实 iOS 文件
+noEvidence(0): 
+
+stdout | tests/parity/exceptionsAudit.test.ts > PARITY_EXCEPTIONS.md 逐条实测复核 > 状态仍写「未实现」但符号已在 src 里的条目为空（文档过期检测）
+stale(0): 
+
+ ✓ tests/parity/exceptionsAudit.test.ts (6 tests) 24ms
+ ✓ tests/unit/portableArchiveAndroidRoundTrip.test.ts (1 test) 20ms
+ ✓ tests/unit/readerProgressRestore.test.ts (18 tests) 20ms
+ ✓ tests/unit/transferUndoJournal.test.ts (5 tests) 24ms
+ ✓ tests/parity/smallModulesBatch3Parity.test.ts (34 tests) 22ms
+ ✓ tests/parity/anilistModelsAndNearbyConnectorParity.test.ts (41 tests) 19ms
+ ✓ tests/unit/backupService.test.ts (5 tests) 20ms
+ ✓ tests/parity/readerWenkuPagecurlParity.test.ts (40 tests) 11ms
+ ✓ tests/unit/bookDeleteFileCleanup.test.ts (10 tests) 19ms
+ ✓ tests/unit/comicConfigStore.test.ts (61 tests) 20ms
+ ✓ tests/unit/bookRepository.test.ts (17 tests) 19ms
+ ✓ tests/unit/keyboardPort.test.ts (10 tests) 21ms
+ ✓ tests/unit/jsSourcePortable.test.ts (6 tests) 19ms
+ ✓ tests/unit/epubParser.test.ts (7 tests) 18ms
+ ✓ tests/unit/cryptoAes.test.ts (25 tests) 18ms
+ ✓ tests/unit/zlibraryLayoutParsers.test.ts (43 tests) 18ms
+ ✓ tests/unit/importEncodingDetection.test.ts (17 tests) 16ms
+ ✓ tests/unit/zLibraryLibrarySideSession.test.ts (35 tests) 18ms
+ ✓ tests/unit/comicReaderKeysAndRoutesParity.test.ts (30 tests) 17ms
+ ✓ tests/unit/nativeArchiveSettings.test.ts (9 tests) 20ms
+ ✓ tests/parity/miscModelsAndSourcesParity.test.ts (39 tests) 15ms
+ ✓ tests/unit/jsDefinitionLease.test.ts (1 test) 8ms
+ ✓ tests/unit/transferImportJournal.test.ts (6 tests) 18ms
+ ✓ tests/unit/readingStatsCalendar.test.ts (45 tests) 18ms
+ ✓ tests/unit/nativeMangaModelsStatus.test.ts (16 tests) 24ms
+ ✓ tests/parity/readingCalendarCardParity.test.ts (17 tests) 17ms
+ ✓ tests/unit/libraryAuditRound2.test.ts (35 tests) 16ms
+ ✓ tests/unit/uiThemeTheme.test.ts (31 tests) 18ms
+ ✓ tests/unit/docxStyleAndChaptering.test.ts (20 tests) 17ms
+ ✓ tests/unit/sourceContractPin.test.ts (82 tests) 19ms
+ ✓ tests/unit/backupFileAssets.test.ts (2 tests) 17ms
+ ✓ tests/unit/sourceModulesPort.test.ts (47 tests) 16ms
+ ✓ tests/unit/zeroCoverageGaps.test.ts (46 tests) 20ms
+ ✓ tests/parity/listeningHostParity.test.ts (7 tests) 17ms
+ ✓ tests/unit/downloadTaskRepository.test.ts (10 tests) 17ms
+ ✓ tests/unit/readerFormattingPersistence.test.ts (9 tests) 17ms
+ ✓ tests/parity/tuningConstantsParity.test.ts (4 tests) 16ms
+ ✓ tests/unit/zlibraryReviewRegression.test.ts (26 tests) 15ms
+ ✓ tests/parity/zlibraryParserManagerAndGuestCheckpointParity.test.ts (40 tests) 16ms
+ ✓ tests/unit/veneraBridge.test.ts (8 tests) 15ms
+ ✓ tests/parity/shelfSelectionHostParity.test.ts (24 tests) 15ms
+ ✓ tests/parity/comicDownloadWorkerAndZlibCoverLoaderParity.test.ts (57 tests) 14ms
+ ✓ tests/unit/downloadValidator.test.ts (16 tests) 16ms
+ ✓ tests/unit/epubSpinePathGuards.test.ts (6 tests) 16ms
+ ✓ tests/parity/shadowBlurEngineParity.test.ts (26 tests) 18ms
+ ✓ tests/parity/archiveRowsParity.test.ts (11 tests) 17ms
+ ✓ tests/parity/dictionaryStackParity.test.ts (31 tests) 19ms
+ ✓ tests/parity/paperAndAssetsClusterParity.test.ts (62 tests) 18ms
+ ✓ tests/unit/homeShelfParity.test.ts (66 tests) 16ms
+ ✓ tests/unit/autoNovelUpdatedAt.test.ts (4 tests) 15ms
+ ✓ tests/unit/roomV12SchemaFromRoomExport.test.ts (94 tests) 15ms
+ ✓ tests/parity/adaptiveDiscoverParity.test.ts (17 tests) 14ms
+ ✓ tests/parity/remainingBatch2BindingsParity.test.ts (15 tests) 15ms
+ ✓ tests/unit/roundThreeParity.test.ts (33 tests) 17ms
+ ✓ tests/unit/appUpdateDownload.test.ts (33 tests) 15ms
+ ✓ tests/parity/keywordCacheAndRecordResolverParity.test.ts (25 tests) 14ms
+ ✓ tests/unit/comicConfig.test.ts (86 tests) 13ms
+ ✓ tests/parity/readerPanelsParity.test.ts (44 tests) 13ms
+ ✓ tests/unit/settingsPreferencesParity.test.ts (18 tests) 13ms
+ ✓ tests/unit/downloadedCoverIoSelection.test.ts (22 tests) 14ms
+ ✓ tests/unit/comicSettingsStoreKeys.test.ts (37 tests) 13ms
+ ✓ tests/parity/formattedBookTextParity.test.ts (35 tests) 13ms
+stdout | tests/parity/smallZlibAndFavoriteParity.test.ts > JsImageProcessor.kt：图片后处理注册表 > transform：未登记 → null（保持原图，不报错）
+[JsImageProcessor] transform found for scoped
+
+stdout | tests/parity/smallZlibAndFavoriteParity.test.ts > JsImageProcessor.kt：图片后处理注册表 > transform：已登记 → 交引擎处理；引擎抛错 → null 并记 warn
+[JsImageProcessor] transform found for u2
+
+stdout | tests/parity/smallZlibAndFavoriteParity.test.ts > JsImageProcessor.kt：图片后处理注册表 > transform：已登记 → 交引擎处理；引擎抛错 → null 并记 warn
+[JsImageProcessor] transform found for u3
+
+stderr | tests/parity/smallZlibAndFavoriteParity.test.ts > JsImageProcessor.kt：图片后处理注册表 > transform：已登记 → 交引擎处理；引擎抛错 → 
+null 并记 warn
+[JsImageProcessor] transform failed: u3 Error: engine dead
+    at Object.transformImageBlocking (C:/Users/GuanXingRen/Downloads/novel-reader (1)/IOS/tests/parity/smallZlibAndFavo
+riteParity.test.ts:150:15)
+    at transform (C:/Users/GuanXingRen/Downloads/novel-reader (1)/IOS/src/core/source/js/jsImageProcessor.ts:97:31)
+    at C:/Users/GuanXingRen/Downloads/novel-reader (1)/IOS/tests/parity/smallZlibAndFavoriteParity.test.ts:153:18
+    at processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at file:///C:/Users/GuanXingRen/Downloads/novel-reader%20(1)/IOS/node_modules/vitest/dist/chunks/run.BTlFXlnv.js:27
+83:20
+
+ ✓ tests/parity/smallZlibAndFavoriteParity.test.ts (16 tests) 13ms
+ ✓ tests/unit/zlibraryPure.test.ts (25 tests) 13ms
+ ✓ tests/unit/nativeArchiveExportSettings.test.ts (5 tests) 14ms
+ ✓ tests/parity/smallInsetsAndBudgetParity.test.ts (36 tests) 13ms
+ ✓ tests/parity/ciGateInvariants.test.ts (32 tests) 13ms
+ ✓ tests/parity/smallMatchingAndTlsParity.test.ts (28 tests) 13ms
+ ✓ tests/unit/speechClipPlayer.test.ts (21 tests) 13ms
+ ✓ tests/unit/archiveDatabaseRows.test.ts (8 tests) 13ms
+ ✓ tests/unit/roundTwoParity.test.ts (29 tests) 13ms
+ ✓ tests/parity/sourceLayerAndTransitionsParity.test.ts (33 tests) 14ms
+ ✓ tests/parity/parityLedgerFileMap.test.ts (8 tests) 14ms
+ ✓ tests/unit/comicTouchZoneSwipe.test.tsx (29 tests) 13ms
+ ✓ tests/unit/splashKotlinParity.test.ts (12 tests) 14ms
+ ✓ tests/unit/godEasing.test.ts (33 tests) 12ms
+ ✓ tests/unit/comicSheetsEnumOrdinals.test.ts (133 tests) 13ms
+ ✓ tests/unit/comicCurlGeometry.test.ts (67 tests) 12ms
+ ✓ tests/parity/edgeSpeechParity.test.ts (22 tests) 13ms
+ ✓ tests/unit/restrictedSourceHttp.test.ts (12 tests) 12ms
+ ✓ tests/parity/autoNovelAndDragStartEndParity.test.ts (26 tests) 12ms
+ ✓ tests/parity/wenkuMotionAndIconClocksParity.test.ts (59 tests) 12ms
+ ✓ tests/parity/importedComicSourcesParity.test.ts (28 tests) 12ms
+ ✓ tests/parity/paperPaletteStateIconsSettingsParity.test.ts (40 tests) 14ms
+ ✓ tests/parity/heartArtAndCalendarParity.test.ts (28 tests) 12ms
+ ✓ tests/parity/appUpdateStoreAndGlowDrawCacheParity.test.ts (54 tests) 13ms
+ ✓ tests/parity/smallBatch6Parity.test.ts (41 tests) 13ms
+ ✓ tests/unit/databaseLifecycle.test.ts (3 tests) 12ms
+ ✓ tests/parity/kotlinEnums.test.ts (10 tests) 12ms
+ ✓ tests/unit/roomV12SchemaParity.test.ts (50 tests) 12ms
+ ✓ tests/parity/miscModulesParity.test.ts (22 tests) 12ms
+ ✓ tests/unit/i18nStrings.test.ts (25 tests) 12ms
+ ✓ tests/unit/transferChapterIndex.test.ts (4 tests) 12ms
+ ✓ tests/unit/godCoverCompose.test.ts (14 tests) 12ms
+ ✓ tests/unit/onnxruntimeVendor.test.ts (10 tests) 14ms
+ ✓ tests/parity/wenkuMenuHostParity.test.ts (52 tests) 14ms
+ ✓ tests/unit/appUpdateChecker.test.ts (49 tests) 12ms
+ ✓ tests/unit/sourceWorkerLifecycle.test.ts (7 tests) 13ms
+ ✓ tests/parity/mascotControllerAndNetworkCallsParity.test.ts (37 tests) 12ms
+ ✓ tests/parity/miscSurfaceContractsParity.test.ts (21 tests) 12ms
+ ✓ tests/unit/homeViewModel.test.ts (77 tests) 11ms
+ ✓ tests/unit/zLibraryLibrarySideNodeManager.test.ts (49 tests) 12ms
+ ✓ tests/unit/settingsSurfaceParity.test.ts (19 tests) 11ms
+ ✓ tests/unit/speechNativeClipPlayer.test.ts (7 tests) 12ms
+ ✓ tests/unit/readerScreenLogic.test.ts (78 tests) 10ms
+ ✓ tests/parity/novelDownloadPanelParity.test.ts (23 tests) 11ms
+ ✓ tests/unit/appUpdateStore.test.ts (32 tests) 12ms
+ ✓ tests/parity/overlayEntranceAppBackgroundParity.test.ts (31 tests) 12ms
+ ✓ tests/parity/comicChaptersSurfaceParity.test.ts (16 tests) 11ms
+ ✓ tests/parity/smallReadingWindowParity.test.ts (25 tests) 11ms
+ ✓ tests/unit/jsSourcePatches51.test.ts (9 tests) 11ms
+ ✓ tests/unit/comicChapterCardAndCropParity.test.ts (33 tests) 11ms
+ ✓ tests/unit/uiThemeMotion.test.ts (28 tests) 11ms
+ ✓ tests/parity/wenkuCoverFlightParity.test.ts (27 tests) 11ms
+ ✓ tests/parity/smallImageAndDomainParity.test.ts (24 tests) 10ms
+ ✓ tests/parity/archiveShelfParity.test.ts (35 tests) 11ms
+ ✓ tests/unit/guestNovelCheckpoint.test.ts (1 test) 9ms
+ ✓ tests/unit/downloadCoverDirsParity.test.ts (11 tests) 11ms
+ ✓ tests/parity/mangaTranslateTilingParity.test.ts (27 tests) 11ms
+ ✓ tests/parity/remainingModuleEquivalenceParity.test.ts (41 tests) 11ms
+ ✓ tests/unit/legadoRulePort.test.ts (28 tests) 11ms
+ ✓ tests/unit/sourceContractRegression.test.ts (17 tests) 11ms
+ ✓ tests/unit/comicReaderCore.test.ts (68 tests) 10ms
+ ✓ tests/unit/ttsMediaSessionWiring.test.ts (8 tests) 10ms
+ ✓ tests/parity/readerListeningParity.test.ts (17 tests) 11ms
+ ✓ tests/unit/listeningHostClips.test.ts (9 tests) 10ms
+ ✓ tests/unit/importedCoverTransfer.test.ts (8 tests) 11ms
+ ✓ tests/unit/godParityAudit.test.ts (25 tests) 10ms
+ ✓ tests/parity/archiveRowsImportParity.test.ts (11 tests) 10ms
+ ✓ tests/parity/comicSceneFxParity.test.ts (16 tests) 10ms
+ ✓ tests/parity/themePaletteScreenParity.test.ts (19 tests) 11ms
+ ✓ tests/unit/comicTouchProfiles.test.ts (22 tests) 10ms
+ ✓ tests/parity/transferModelsParity.test.ts (27 tests) 12ms
+ ✓ tests/parity/legacyMigrationAndImportJournalParity.test.ts (43 tests) 12ms
+ ✓ tests/unit/downloadWorkerCoverRefresh.test.ts (5 tests) 10ms
+ ✓ tests/unit/nativeMangaJaNaiChunkBudget.test.ts (5 tests) 11ms
+ ✓ tests/unit/webRegionDecoder.test.ts (9 tests) 11ms
+ ✓ tests/parity/smallExportMomentsTilesParity.test.ts (21 tests) 9ms
+ ✓ tests/parity/libraryScreenParity.test.ts (33 tests) 10ms
+ ✓ tests/unit/settingsRepository.test.ts (7 tests) 10ms
+ ✓ tests/parity/godPullParity.test.ts (20 tests) 14ms
+ ✓ tests/unit/librarySourceSpeed.test.ts (13 tests) 10ms
+ ✓ tests/parity/sourceStorageAndResponseParity.test.ts (29 tests) 12ms
+ ✓ tests/parity/speechAndLibraryNavParity.test.ts (43 tests) 10ms
+ ✓ tests/parity/shelfPullOutGlassParity.test.ts (32 tests) 9ms
+ ✓ tests/parity/comicReaderCoreBoundsParity.test.ts (31 tests) 9ms
+ ✓ tests/parity/liquidGlassParity.test.ts (10 tests) 10ms
+ ✓ tests/parity/smallModulesParity.test.ts (11 tests) 10ms
+ ✓ tests/unit/appSourceAssembly.test.ts (4 tests) 10ms
+ ✓ tests/unit/roomMigrations.test.ts (27 tests) 9ms
+ ✓ tests/unit/uiThemeType.test.ts (30 tests) 10ms
+ ✓ tests/unit/zLibraryLibrarySideCoverMetadata.test.ts (28 tests) 9ms
+ ✓ tests/unit/jsonPathResolverPort.test.ts (32 tests) 10ms
+ ✓ tests/parity/godSettingsSectionParity.test.ts (23 tests) 9ms
+ ✓ tests/parity/enumTablesParity.test.ts (18 tests) 13ms
+ ✓ tests/parity/wenkuReflowParity.test.ts (35 tests) 9ms
+ ✓ tests/unit/godReaderBinding.test.ts (59 tests) 10ms
+ ✓ tests/unit/nativeDatabase.test.ts (5 tests) 9ms
+ ✓ tests/unit/favoriteUi.test.ts (60 tests) 10ms
+ ✓ tests/unit/comicPageLayoutCombos.test.ts (50 tests) 8ms
+stderr | tests/unit/http1FallbackWiring.test.ts > E99：JsMessageHandler 的 http 出口 > h2 断连 → 重试一次；第二次成功则返回数据，并把源标记为 HTTP/
+1.1
+[JsSource[demo-source]] E99: HTTP/2 断连，已将源标记为 HTTP/1.1-only 并重试一次: [https://example.com/api] Failed to fetch 
+
+stderr | tests/unit/http1FallbackWiring.test.ts > E99：JsMessageHandler 的 http 出口 > 重试仍失败 → 原错误上抛且只重试一次（不吞、不换成第二次的错误）
+[JsSource[demo-source]] E99: HTTP/2 断连，已将源标记为 HTTP/1.1-only 并重试一次: [https://example.com/api] Failed to fetch 
+
+ ✓ tests/unit/http1FallbackWiring.test.ts (10 tests) 9ms
+ ✓ tests/unit/httpResponseBytes.test.ts (8 tests) 8ms
+ ✓ tests/unit/helpContent.test.ts (18 tests) 9ms
+ ✓ tests/parity/smallMotionMetadataGlassParity.test.ts (20 tests) 9ms
+ ✓ tests/unit/godMoments.test.ts (30 tests) 9ms
+ ✓ tests/unit/comicLoadSupport.test.ts (17 tests) 8ms
+ ✓ tests/unit/keywordCache.test.ts (9 tests) 9ms
+ ✓ tests/parity/comicNeuralBackendAndLoadingHandoffParity.test.ts (28 tests) 9ms
+ ✓ tests/unit/cjkFoldMapParity.test.ts (11 tests) 9ms
+ ✓ tests/unit/zlibraryHtmlDocument.test.ts (22 tests) 10ms
+ ✓ tests/unit/shelfSelectionState.test.ts (50 tests) 9ms
+ ✓ tests/parity/docxBookLayoutParity.test.ts (9 tests) 9ms
+ ✓ tests/parity/homeShelfParity.test.ts (16 tests) 9ms
+ ✓ tests/parity/smallTransferAndSearchParity.test.ts (17 tests) 9ms
+ ✓ tests/unit/xbookcnAuth.test.ts (7 tests) 10ms
+ ✓ tests/parity/smallSourcesAndInstallParity.test.ts (17 tests) 9ms
+ ✓ tests/unit/uiThemeColor.test.ts (19 tests) 9ms
+ ✓ tests/parity/comicMetadataAndFrozenGlassParity.test.ts (27 tests) 9ms
+ ✓ tests/unit/viewTransitionWatchdog.test.ts (2 tests) 8ms
+ ✓ tests/unit/nativeTransferPort.test.ts (7 tests) 8ms
+ ✓ tests/parity/smallSourceAndDownloadParity.test.ts (16 tests) 9ms
+ ✓ tests/parity/transferConnectionAndGodSettingsParity.test.ts (26 tests) 8ms
+ ✓ tests/unit/favoriteShare.test.ts (5 tests) 8ms
+ ✓ tests/unit/searchLocatorAudit.test.ts (29 tests) 7ms
+ ✓ tests/parity/smallTypesAndModelsParity.test.ts (23 tests) 8ms
+ ✓ tests/unit/sourceSwitchColdStart.test.ts (7 tests) 8ms
+ ✓ tests/parity/smallDnsDaoBlobParity.test.ts (17 tests) 9ms
+ ✓ tests/unit/ttsPlugin.test.ts (7 tests) 9ms
+ ✓ tests/parity/jsDiscoverAdapterParity.test.ts (13 tests) 8ms
+ ✓ tests/unit/portableFormat.test.ts (17 tests) 8ms
+ ✓ tests/unit/wenkuVolumeFlightBridge.test.ts (22 tests) 8ms
+ ✓ tests/unit/comicReaderSheets.test.ts (48 tests) 8ms
+ ✓ tests/unit/pageTurnGeometry.test.ts (45 tests) 8ms
+ ✓ tests/parity/discoverTaxonomyCardsParity.test.ts (22 tests) 8ms
+ ✓ tests/parity/chapterMergerParity.test.ts (46 tests) 8ms
+ ✓ tests/parity/glassLayersParity.test.ts (23 tests) 8ms
+ ✓ tests/unit/ipaSecurityDeclaration.test.ts (18 tests) 8ms
+ ✓ tests/parity/mangaTranslateTuningParity.test.ts (3 tests) 9ms
+ ✓ tests/unit/novelTextArchive.test.ts (13 tests) 8ms
+ ✓ tests/unit/glassChasingDotsAndKit.test.ts (31 tests) 7ms
+ ✓ tests/parity/ordinaryControlsParity.test.ts (21 tests) 8ms
+ ✓ tests/unit/readingHistoryMerge.test.ts (3 tests) 8ms
+ ✓ tests/unit/comicSheetsEnums.test.ts (38 tests) 7ms
+ ✓ tests/unit/helpStructureAndTemps.test.ts (25 tests) 8ms
+ ✓ tests/parity/glassKitParity.test.ts (29 tests) 9ms
+ ✓ tests/parity/readerSelectionHostParity.test.ts (16 tests) 7ms
+ ✓ tests/unit/comicLocalImporter.test.ts (7 tests) 8ms
+ ✓ tests/parity/comicScrollMetricsParity.test.ts (23 tests) 7ms
+ ✓ tests/parity/motionHapticsMiscParity.test.ts (16 tests) 8ms
+ ✓ tests/unit/privacyWindows.test.ts (33 tests) 7ms
+ ✓ tests/unit/themeSchemeParity.test.ts (13 tests) 7ms
+ ✓ tests/unit/jsComicMediaCookie.test.ts (4 tests) 7ms
+ ✓ tests/unit/comicZoomTransform.test.ts (41 tests) 7ms
+ ✓ tests/parity/bookSpanAndPageCurlParity.test.ts (23 tests) 7ms
+ ✓ tests/unit/libraryAuditFixes.test.ts (18 tests) 8ms
+ ✓ tests/parity/smallDiscoverDesignCoverParity.test.ts (14 tests) 7ms
+ ✓ tests/parity/htmlNovelDiscoveryParity.test.ts (24 tests) 7ms
+ ✓ tests/parity/volumeFlightWiring.test.ts (17 tests) 6ms
+ ✓ tests/parity/transferTlsParity.test.ts (14 tests) 7ms
+ ✓ tests/parity/readerPanelWiring.test.ts (8 tests) 7ms
+ ✓ tests/unit/appStore.test.ts (7 tests) 11ms
+ ✓ tests/unit/cacheClearSetParity.test.ts (12 tests) 8ms
+ ✓ tests/unit/iosSettingsUpdateRuntime.test.ts (5 tests) 7ms
+ ✓ tests/parity/novelBookUiParity.test.ts (19 tests) 8ms
+ ✓ tests/unit/markupBookRecognize.test.ts (46 tests) 8ms
+ ✓ tests/unit/onlineListeningContinuation.test.ts (12 tests) 6ms
+ ✓ tests/parity/godRankingExhibitsParity.test.ts (29 tests) 8ms
+ ✓ tests/unit/backupKotlinAuthority.test.ts (22 tests) 7ms
+ ✓ tests/parity/discoverCardMapping.test.ts (25 tests) 7ms
+ ✓ tests/unit/mascotEvents.test.ts (23 tests) 7ms
+ ✓ tests/unit/legadoRule.test.ts (12 tests) 7ms
+ ✓ tests/parity/webViewPageLoaderParity.test.ts (13 tests) 6ms
+ ✓ tests/parity/comicPipelineAndDetectorParity.test.ts (9 tests) 7ms
+ ✓ tests/unit/portableSettings.test.ts (18 tests) 7ms
+ ✓ tests/unit/glassColor.test.ts (31 tests) 6ms
+ ✓ tests/parity/wenkuPackageParity.test.ts (4 tests) 6ms
+ ✓ tests/parity/sourceConfigParity.test.ts (23 tests) 7ms
+ ✓ tests/unit/jsChapterOrder.test.ts (16 tests) 7ms
+ ✓ tests/parity/zlibraryLoginDialogParity.test.ts (25 tests) 7ms
+ ✓ tests/unit/mhttuDecrypt.test.ts (9 tests) 7ms
+ ✓ tests/unit/appErrorInterceptor.test.ts (21 tests) 7ms
+ ✓ tests/unit/tabShell.test.ts (14 tests) 6ms
+ ✓ tests/unit/exclusiveDatabase.test.ts (5 tests) 7ms
+ ✓ tests/unit/comicPageLayout.test.ts (29 tests) 7ms
+ ✓ tests/unit/transferBookIdentity.test.ts (6 tests) 6ms
+ ✓ tests/unit/readerImageResolver.test.ts (2 tests) 7ms
+ ✓ tests/unit/sourceOrderingManager.test.ts (15 tests) 7ms
+ ✓ tests/parity/zlibraryAndCatalogParity.test.ts (8 tests) 7ms
+ ✓ tests/unit/jsComicAccount.test.ts (5 tests) 6ms
+ ✓ tests/parity/cacheStatisticsParity.test.ts (17 tests) 6ms
+ ✓ tests/unit/listeningHostForeground.test.ts (4 tests) 7ms
+ ✓ tests/unit/godPull.test.ts (33 tests) 7ms
+ ✓ tests/parity/shelfSearchPanelParity.test.ts (28 tests) 6ms
+ ✓ tests/unit/nativePluginRegistry.reachability.test.ts (18 tests) 6ms
+ ✓ tests/parity/pullOutMotionParity.test.ts (14 tests) 6ms
+ ✓ tests/port/data/favorite/comicReadingLogic.test.ts (20 tests) 6ms
+ ✓ tests/parity/comicHarismCurlParity.test.ts (12 tests) 7ms
+ ✓ tests/parity/discoverCardsParity.test.ts (19 tests) 6ms
+ ✓ tests/unit/navigation.test.ts (33 tests) 6ms
+ ✓ tests/parity/wenkuTokensParity.test.ts (11 tests) 6ms
+stdout | tests/unit/importedMediaTransport.test.ts > imported media keeps its transport and transform scope > selects only the image transform registered for the reference owner
+[JsImageProcessor] transform found for ciallo-imported-media:import_67da24537abf8d38f84f2e88f23f21fd:https%3A%2F%2Fexam
+
+ ✓ tests/unit/importedMediaTransport.test.ts (3 tests) 6ms
+ ✓ tests/unit/schemaV13.test.ts (2 tests) 6ms
+ ✓ tests/unit/archiveFilePort.test.ts (13 tests) 7ms
+ ✓ tests/parity/cacheManagementScreenParity.test.ts (16 tests) 6ms
+ ✓ tests/parity/skeletonProgressParity.test.ts (18 tests) 6ms
+ ✓ tests/unit/importSafety.test.ts (15 tests) 6ms
+ ✓ tests/parity/bookStartupParity.test.ts (13 tests) 6ms
+ ✓ tests/parity/dragGestureAndParallaxParity.test.ts (22 tests) 6ms
+ ✓ tests/unit/pagination.test.ts (20 tests) 6ms
+ ✓ tests/parity/pageCurlDrawParity.test.ts (17 tests) 6ms
+ ✓ tests/parity/legacyEpubLayoutParity.test.ts (12 tests) 6ms
+ ✓ tests/unit/nativeLocalArchiveResources.test.ts (4 tests) 6ms
+ ✓ tests/parity/wenkuIconArtGeometryParity.test.ts (16 tests) 6ms
+ ✓ tests/parity/renamedSurfaceParity.test.ts (16 tests) 5ms
+stdout | tests/unit/__tmp_probe.test.ts > probe > reports the gap between strings.ts and live Kotlin
+KOTLIN pairs=2692 TS pairs=2692 TS keys=2464
+first index mismatch = -1
+--- kotlin keys absent from EN_PAIRS: 0
+--- EN_PAIRS keys not in kotlin: 0
+--- kotlin tail keys: 其他原站分类 | 内容分级 | 限制级 | 成人内容 | 轻度成人 | 原站偏好 | 制服装扮 | 成人关系 | 特殊偏好 | 英文界面补齐 · 分类与统计文案 · 仓库清理 | 3D 书架单时间轴 · 黑封面修复 · 可覆盖安装的正式签名 | 平板布局适配 · 应用内更新检查 | Wenku 界面迁移 · 3D 书架与抽纸动效 | 恢复原正式版包名与固定签名 · 覆盖升级修正 | 动效分档 · 启动异常保护与诊断导出 | 当前版本
+--- ts tail keys: 其他原站分类 | 内容分级 | 限制级 | 成人内容 | 轻度成人 | 原站偏好 | 制服装扮 | 成人关系 | 特殊偏好 | 英文界面补齐 · 分类与统计文案 · 仓库清理 | 3D 书架单时间轴 · 黑封面修复 · 可覆盖安装的正式签名 | 平板布局适配 · 应用内更新检查 | Wenku 界面迁移 · 3D 书架与抽纸动效 | 恢复原正式版包名与固定签名 · 覆盖升级修正 | 动效分档 · 启动异常保护与诊断导出 | 当前版本
+
+ ✓ tests/unit/__tmp_probe.test.ts (1 test) 6ms
+ ✓ tests/parity/coverFlightRenderGeometry.test.ts (17 tests) 6ms
+ ✓ tests/parity/statisticsScreenParity.test.ts (13 tests) 6ms
+ ✓ tests/parity/readerPaginationParity.test.ts (8 tests) 6ms
+ ✓ tests/parity/fluidSliderParity.test.ts (16 tests) 7ms
+ ✓ tests/unit/glassTokens.test.ts (32 tests) 6ms
+ ✓ tests/parity/novelImageAndBookUiParity.test.ts (31 tests) 6ms
+ ✓ tests/parity/pdfComicParity.test.ts (16 tests) 6ms
+ ✓ tests/unit/pageScrubber.test.ts (32 tests) 7ms
+ ✓ tests/unit/readingTimeSlicesAudit.test.ts (16 tests) 6ms
+ ✓ tests/parity/readingStatsParity.test.ts (13 tests) 6ms
+ ✓ tests/parity/glassFxParity.test.ts (11 tests) 6ms
+ ✓ tests/unit/encryptedSecretStoreAudit.test.ts (16 tests) 5ms
+ ✓ tests/unit/godDataFormat.test.ts (19 tests) 6ms
+ ✓ tests/parity/mangaJaNaiMobileParity.test.ts (12 tests) 6ms
+ ✓ tests/parity/discoverModelsParity.test.ts (13 tests) 6ms
+ ✓ tests/unit/readerRangeAnchorRegression.test.ts (22 tests) 6ms
+ ✓ tests/parity/nodeManagerAndComicStoreParity.test.ts (9 tests) 6ms
+ ✓ tests/unit/cacheManagementMangaJaNai.test.ts (7 tests) 7ms
+ ✓ tests/unit/touchZones169Parity.test.ts (15 tests) 5ms
+ ✓ tests/unit/downloadFailureClassification.test.ts (16 tests) 6ms
+ ✓ tests/unit/readerEntryChapterCeiling.test.ts (16 tests) 6ms
+ ✓ tests/parity/cardTweaksAndShadowAnimationParity.test.ts (11 tests) 5ms
+ ✓ tests/unit/localListeningContinuation.test.ts (11 tests) 6ms
+ ✓ tests/unit/novelInlineImages.test.ts (16 tests) 6ms
+ ✓ tests/unit/bookSource.test.ts (11 tests) 6ms
+ ✓ tests/unit/backupFormat.test.ts (10 tests) 5ms
+ ✓ tests/parity/readingTrendCardParity.test.ts (22 tests) 5ms
+ ✓ tests/unit/websiteVerification.test.ts (2 tests) 6ms
+ ✓ tests/parity/favoriteHeartParity.test.ts (16 tests) 6ms
+ ✓ tests/unit/legadoRuleDiff.test.ts (4 tests) 6ms
+ ✓ tests/parity/snapBackZoomableParity.test.ts (16 tests) 5ms
+ ✓ tests/unit/immersiveStatusBar.test.ts (9 tests) 5ms
+ ✓ tests/parity/genericCoverLoaderParity.test.ts (8 tests) 6ms
+ ✓ tests/parity/sourceOrderingParity.test.ts (17 tests) 6ms
+ ✓ tests/parity/comicGestureCoreParity.test.ts (6 tests) 5ms
+ ✓ tests/parity/favoritesPanelAndPageTurnParity.test.ts (13 tests) 5ms
+ ✓ tests/unit/nativeDevicePorts.test.ts (6 tests) 6ms
+ ✓ tests/unit/readerSelectionSheetGeometry.test.ts (10 tests) 5ms
+ ✓ tests/unit/scrollFallback.test.ts (12 tests) 6ms
+ ✓ tests/unit/onboardingKotlinParity.test.ts (18 tests) 6ms
+ ✓ tests/parity/godStarRatingParity.test.ts (10 tests) 5ms
+ ✓ tests/unit/comicDownloadCenterControl.test.ts (5 tests) 6ms
+ ✓ tests/unit/sourceFileStorage.test.ts (3 tests) 5ms
+ ✓ tests/parity/acrylicDialogParity.test.ts (12 tests) 6ms
+ ✓ tests/parity/buttonStyleParity.test.ts (8 tests) 5ms
+ ✓ tests/parity/schemaV15Parity.test.ts (7 tests) 5ms
+ ✓ tests/parity/weeklyReadingChartParity.test.ts (16 tests) 5ms
+ ✓ tests/parity/sourceAvatarAndStatusScopeParity.test.ts (10 tests) 5ms
+ ✓ tests/parity/listeningChapterParity.test.ts (17 tests) 5ms
+ ✓ tests/unit/mascotAssets.test.ts (5 tests) 5ms
+ ✓ tests/unit/archiveResources.test.ts (4 tests) 5ms
+ ✓ tests/unit/routeTransitionParity.test.ts (12 tests) 5ms
+ ✓ tests/parity/libraryLoginDialogParity.test.ts (10 tests) 4ms
+ ✓ tests/parity/pageTurnPreviewParity.test.ts (10 tests) 5ms
+ ✓ tests/parity/themeColorAndAnchorsParity.test.ts (10 tests) 5ms
+ ✓ tests/unit/nativeImportJournalPort.test.ts (2 tests) 5ms
+ ✓ tests/parity/pullOutButtonsParity.test.ts (10 tests) 5ms
+ ✓ tests/parity/shelfGestureSinksParity.test.ts (8 tests) 5ms
+ ✓ tests/unit/readerDictionaryQuerySemantics.test.ts (13 tests) 5ms
+ ✓ tests/parity/shelfCoverArtParity.test.ts (10 tests) 5ms
+ ✓ tests/parity/godMomentModelsParity.test.ts (11 tests) 5ms
+ ✓ tests/parity/comicPanelDesignParity.test.ts (12 tests) 5ms
+ ✓ tests/unit/comicChapterEdgeGesture.test.ts (22 tests) 5ms
+ ✓ tests/unit/jsonPath.test.ts (8 tests) 5ms
+ ✓ tests/port/comic/comicPageLayout.test.ts (15 tests) 5ms
+ ✓ tests/unit/godChapterCard.test.ts (19 tests) 4ms
+ ✓ tests/unit/haptics.test.ts (7 tests) 5ms
+ ✓ tests/parity/wenkuFlightVolumeParity.test.ts (6 tests) 5ms
+ ✓ tests/unit/chapterMerger.test.ts (6 tests) 4ms
+ ✓ tests/unit/schemaV14.test.ts (7 tests) 5ms
+ ✓ tests/unit/sourceTypes.test.ts (8 tests) 4ms
+ ✓ tests/unit/sourceImporterArithmetic.test.ts (12 tests) 4ms
+ ✓ tests/unit/comicScrollMetrics.test.ts (16 tests) 4ms
+ ✓ tests/parity/godReaderBindingParity.test.ts (12 tests) 5ms
+ ✓ tests/unit/nativeSecureStore.test.ts (5 tests) 4ms
+ ✓ tests/unit/godCoverEngine.test.ts (9 tests) 5ms
+ ✓ tests/parity/readingGlassAndActionSheetParity.test.ts (11 tests) 5ms
+ ✓ tests/unit/nativeImportPreferences.test.ts (3 tests) 5ms
+ ✓ tests/unit/nativeUndoJournalPort.test.ts (2 tests) 5ms
+ ✓ tests/unit/comicPanelDesign.test.ts (19 tests) 4ms
+ ✓ tests/unit/paperPageWallpaperParity.test.ts (7 tests) 4ms
+ ✓ tests/unit/luminance.test.ts (11 tests) 4ms
+ ✓ tests/unit/glassScrollTilt.test.ts (19 tests) 4ms
+ ✓ tests/unit/tokens.test.ts (5 tests) 4ms
+ ✓ tests/parity/downloadedCoverParity.test.ts (8 tests) 4ms
+ ✓ tests/unit/nativePluginProxy.test.ts (2 tests) 4ms
+ ✓ tests/unit/keepScreenOn.test.ts (5 tests) 4ms
+stdout | tests/parity/constNameBinding.test.ts > const val 的名字 + 数值双对齐 > 至少绑定了 150 条 const val（规模下限，防规则空转）
+const binding: total=150 bound=125 unbound=25
+
+ ✓ tests/parity/constNameBinding.test.ts (3 tests) 3ms
+ ✓ tests/unit/httpRequestScheduler.test.ts (2 tests) 4ms
+ ✓ tests/parity/switchAndCoverParity.test.ts (9 tests) 4ms
+ ✓ tests/parity/shadowGlowCacheParity.test.ts (9 tests) 4ms
+ ✓ tests/parity/tabScreenHeaderParity.test.ts (10 tests) 4ms
+ ✓ tests/parity/dialogLiquidGlassPlanParity.test.ts (6 tests) 4ms
+ ✓ tests/unit/jsCookiePsl.test.ts (11 tests) 4ms
+ ✓ tests/parity/systemTextTranslationParity.test.ts (5 tests) 4ms
+ ✓ tests/unit/comicReaderLayoutInputs.test.ts (6 tests) 4ms
+ ✓ tests/unit/translationFailure.test.ts (8 tests) 4ms
+ ✓ tests/unit/schemaV12.test.ts (5 tests) 4ms
+ ✓ tests/unit/comicChapterResume.test.ts (10 tests) 4ms
+ ✓ tests/unit/audioSceneTypes.test.ts (4 tests) 4ms
+ ✓ tests/unit/comicTurnGesture.test.ts (11 tests) 3ms
+ ✓ tests/unit/archiveBudget.test.ts (4 tests) 4ms
+ ✓ tests/port/comic/comicScrollMetrics.test.ts (5 tests) 4ms
+ ✓ tests/unit/detailLink.test.ts (10 tests) 4ms
+ ✓ tests/port/comic/comicStreamPreviewScan.test.ts (1 test) 3ms
+ ✓ tests/unit/mobiParser.test.ts (3 tests) 3ms
+ ✓ tests/parity/starryNightBackgroundParity.test.ts (6 tests) 4ms
+ ✓ tests/unit/safariPolyfills.test.ts (2 tests) 3ms
+ ✓ tests/unit/mangaDexLruCache.test.ts (6 tests) 3ms
+ ✓ tests/unit/charsetSniffer.test.ts (6 tests) 3ms
+ ✓ tests/unit/htmlToText.test.ts (4 tests) 3ms
+ ✓ tests/port/comic/comicLoadSupport.test.ts (3 tests) 3ms
+ ✓ tests/port/comic/comicTranslationConfig.test.ts (4 tests) 3ms
+ ✓ tests/unit/audioPlayers.test.ts (5 tests) 3ms
+ ✓ tests/parity/shelfSelectAndTranslationParity.test.ts (3 tests) 3ms
+ ✓ tests/unit/naturalOrder.test.ts (4 tests) 3ms
+ ✓ tests/unit/titleNormalizer.test.ts (4 tests) 3ms
+ ✓ tests/port/comic/lruProbe.test.ts (1 test) 2ms
+ ✓ tests/parity/harness.test.ts (1 test) 2ms
+
+ Test Files  604 passed (604)
+      Tests  11417 passed (11417)
+   Start at  04:44:10
+   Duration  289.31s (environment 66%, tests 24%, import 6%, transform 3%)
+
+    Isolate  604 workers spawned · ~676ms startup each (spawn + environment, per file)
+             at least ~203.52s faster with isolate: false — reuses workers across files instead of one per file
+

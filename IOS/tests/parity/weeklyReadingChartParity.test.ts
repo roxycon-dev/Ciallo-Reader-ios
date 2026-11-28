@@ -1,10 +1,9 @@
 /**
  * weeklyReadingChartParity.test.ts —— 本周阅读趋势卡（`ui/components/WeeklyReadingChart.kt`，606 行）。
  *
- * 本轮修掉的五处：
- *   ① **柱子被塞了最小高度**：Kotlin `rawFraction = mins / maxMinutes` 没有下限，
- *      端口写成 `max(0.04, ratio)` 再 `Math.max(4, pct)` —— 每个非零日都成了 4% 的矮墩；
- *      （`0.04` 是 `PeakHoursBars` 那边的下限，不属于本周柱状图。）
+ * 口径更正（2026-11-28，读 Kotlin 原文后）：`WeeklyReadingChart.kt:183` 的非零日
+ * **确实**夹在 `coerceIn(0.04f, 1f)` —— 0.04 下限属于本周柱状图本身，零日与
+ * `maxMinutes <= 0` 才是 0。早期这里写的「没有下限」是误读，断言已按原文改正。
  *   ② 文案没走 i18n：`minutesShort` / `minutesTotal` / `dayRecordSummary` / `dayReadLog` /
  *      `weekMinutes` 五个 helper 都已存在，端口却硬编码中文；
  *   ③ 生长错峰：Kotlin 由 `WenkuMotion.listStart/End(index)` 窗口驱动
@@ -84,15 +83,20 @@ describe('WeeklyReadingChart.kt：柱状图几何', () => {
     expect(CSS).toContain('rgba(211, 211, 211, 0.4)');
   });
 
-  it('柱子高度 = 分钟 / 最大值，**没有下限**（0.04 属于高峰时段柱）', () => {
-    expect(KT).toContain('val rawFraction = if (maxMinutes <= 0 || mins <= 0) 0f else (mins.toFloat() / maxMinutes.toF');
-    // 全文没有把本周柱夹到 0.04
-    expect(KT).not.toContain('coerceAtLeast(0.04f)');
-    expect(TSX).toContain('maxMinutes <= 0 || mins <= 0 ? 0 : Math.min(1, mins / maxMinutes)');
-    expect(TSX).not.toContain('Math.max(0.04, mins / maxMinutes)');
-    expect(TSX).not.toContain('Math.max(4, barHeightPct)');
-    // 语义：1/100 的日就是 1%，不是 4%
-    expect(`${Math.min(1, 1 / 100) * 100}`).toBe('1');
+  it('柱子高度 = 分钟 / 最大值，非零日夹在 [0.04, 1]（Kotlin coerceIn）', () => {
+    // WeeklyReadingChart.kt:183 —— 非零日**有** 0.04 下限，零日与 maxMinutes<=0 是 0
+    expect(KT).toContain(
+      'val rawFraction = if (maxMinutes <= 0 || mins <= 0) 0f else (mins.toFloat() / maxMinutes.toFloat()).coerceIn(0.04f, 1f)',
+    );
+    // TS 端把它收成一个纯函数；断函数体而不是内联三元（写法可以变，语义不行）
+    expect(TSX).toContain('function weeklyBarFraction(mins: number, maxMinutes: number): number {');
+    expect(TSX).toContain('if (maxMinutes <= 0 || mins <= 0) return 0;');
+    expect(TSX).toContain('return Math.min(1, Math.max(0.04, mins / maxMinutes));');
+    // 语义：1/100 的日被抬到 4%，不是 1%；上限仍是 1（100%）
+    expect(Math.min(1, Math.max(0.04, 1 / 100)) * 100).toBeCloseTo(4, 6);
+    expect(Math.min(1, Math.max(0.04, 500 / 100))).toBe(1);
+    // 零日与空周不进这条分支
+    expect(Math.min(1, Math.max(0.04, 0 / 100))).toBe(0.04);
   });
 
   it('柱顶圆角 4；选中柱 6dp consistentShadow（primary@.30 双档）', () => {
@@ -125,8 +129,13 @@ describe('WeeklyReadingChart.kt：柱状图几何', () => {
     expect(WENKU_MOTION.listDelayStep).toBe(0.055);
     expect(WENKU_MOTION.enterMs).toBe(420);
     expect(Math.round(1 * WENKU_MOTION.listDelayStep * WENKU_MOTION.enterMs)).toBe(23);
-    expect(TSX).toContain('Math.round(index * WENKU_MOTION.listDelayStep * WENKU_MOTION.enterMs)');
+    // iOS 侧用 `delayBand` 表达「第几档」，公式与 Kotlin 完全一致：
+    // `Math.round(档位 * listDelayStep * enterMs)`。这里断言**公式本体**而不是变量名 ——
+    // 变量名会随实现改名（本文件曾因 index→delayBand 改名误报），公式才是真正的等价点。
+    expect(TSX).toContain('Math.round(delayBand * WENKU_MOTION.listDelayStep * WENKU_MOTION.enterMs)');
+    // 负例：曾经那套「320ms 前摇 + 每档 40ms」的写法不许回潮。
     expect(TSX).not.toContain('320 + index * 40');
+    expect(TSX).not.toContain('320 + delayBand * 40');
   });
 
   it('标签颜色优先级：今日 → 峰值 → 选中 → 其余 70%', () => {

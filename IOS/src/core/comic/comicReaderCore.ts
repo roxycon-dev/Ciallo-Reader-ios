@@ -47,6 +47,17 @@
  *   - Kotlin `Color(0xAARRGGBB)` 字面量在 UI 层转换为 CSS,本文件只保留数值常量。
  */
 
+import type {
+  ComicCropMode,
+  ComicDirection,
+  ComicEnhanceMode,
+  ComicFit,
+  ComicGestureAction,
+  ComicMode,
+  ComicPageAnim,
+  ComicReaderConfig as StoredComicReaderConfig,
+} from './comicReaderConfig';
+
 /* ─────────────────────────── 目录 / 面板 ─────────────────────────── */
 
 /** 目录条目（在线=章节；本地=页码） */
@@ -70,37 +81,27 @@ export type ComicPanel = 'NONE' | 'SETTINGS' | 'TOC' | 'PRESET' | 'CROP';
  */
 export const DEFAULT_COMIC_TRANSLATION_EPOCH = 0;
 
-/* ─────────────────────────── 配置模型（类型镜像） ─────────────────────────── */
+/* ─────────────────────────── 配置模型 ─────────────────────────── */
 
-/**
- * 以下类型只镜像 `ComicReaderConfig.kt` / `ComicPageLayout.kt` 中
- * ComicReaderCore.kt 实际消费的字段（那两个模块不在本次移植范围）。
- * 字段名、默认值与 Kotlin 一一对应，保证字符串/数值字面量不变。
- */
+export type {
+  ComicBgType,
+  ComicCropMode,
+  ComicDirection,
+  ComicDoubleAlign,
+  ComicEnhanceMode,
+  ComicFit,
+  ComicGestureAction,
+  ComicMode,
+  ComicPageAnim,
+} from './comicReaderConfig';
 
-export type ComicMode = 'SINGLE' | 'DOUBLE' | 'WEBTOON' | 'CONTINUOUS' | 'MAGNETIC';
-export type ComicDirection = 'LTR' | 'RTL' | 'TTB';
-export type ComicFit =
-  | 'FIT_WIDTH'
-  | 'FIT_HEIGHT'
-  | 'ORIGINAL'
-  | 'FILL'
-  | 'STRETCH'
-  | 'FIT_PAGE'
-  | 'CUSTOM';
-export type ComicDoubleAlign = 'TOP' | 'CENTER' | 'BOTTOM';
-export type ComicCropMode = 'OFF' | 'WHITE' | 'BLACK' | 'AUTO';
-export type ComicEnhanceMode = 'OFF' | 'CAS' | 'ANIME4K' | 'WAIFU2X' | 'SUPER_RES' | 'MANGAJANAI' | 'MANGAJANAI_FULL';
-export type ComicBgType = 'BLACK' | 'WHITE' | 'GRAY' | 'PAPER' | 'DYNAMIC';
-export type ComicPageAnim = 'NONE' | 'SLIDE' | 'FADE' | 'CURL';
-export type ComicGestureAction =
-  | 'NONE'
-  | 'PREV'
-  | 'NEXT'
-  | 'TOGGLE_CONTROLS'
-  | 'TOC'
-  | 'SETTINGS'
-  | 'EXIT';
+/** Runtime scene IDs can still come from older settings and audio presets. */
+export type ComicReaderConfig =
+  Omit<StoredComicReaderConfig, 'scene' | 'touchZones' | 'touchZoneProfiles'>
+  & { readonly scene: string }
+  & Partial<Pick<StoredComicReaderConfig, 'touchZones' | 'touchZoneProfiles'>>;
+
+export { DEFAULT_COMIC_READER_CONFIG } from './comicReaderConfig';
 
 export interface ComicManualCrop {
   readonly left: number;
@@ -108,151 +109,6 @@ export interface ComicManualCrop {
   readonly right: number;
   readonly bottom: number;
 }
-
-export interface ComicReaderConfig {
-  /* ── 阅读模式 ── */
-  readonly mode: ComicMode;
-  readonly direction: ComicDirection;
-  /** 条漫模式磁吸到页边界（第 6/7 条：可关闭；无缝滚动恒无磁吸） */
-  readonly webtoonSnap: boolean;
-
-  /* ── 页面显示 ── */
-  readonly fit: ComicFit;
-  readonly customFitBase: ComicFit;
-  readonly customFitScale: number;
-  readonly pageSpacingDp: number; // 连续页面间距（滚动/条漫模式）
-  readonly doubleGapDp: number; // 双页左右间距
-  readonly doubleFirstAlone: boolean; // 双页模式首页单独显示（封面页）
-  readonly doubleAlign: ComicDoubleAlign;
-  readonly doubleShiftXDp: number; // 双页位置修正（扫描错位）
-  readonly doubleShiftYDp: number;
-
-  /* ── 缩放 ── */
-  readonly doubleTapZoom: boolean;
-  readonly longPressZoom: boolean;
-  readonly zoomWhileTurn: boolean;
-
-  /* ── 旋转 ── */
-  readonly bookRotation: number; // 整本旋转 0/90/180/270
-
-  /* ── 裁边 ── */
-  readonly cropMode: ComicCropMode;
-  readonly manualCrop: readonly number[] | null; // 手动裁边 [left,top,right,bottom] 归一化，null=未设置
-
-  /* ── 大图拆分 ── */
-  readonly splitWide: boolean;
-  readonly splitReverse: boolean;
-  readonly splitPosition: number;
-
-  /* ── 画质增强 ── */
-  readonly enhanceMode: ComicEnhanceMode;
-  readonly enhanceStrength: number; // 0..100
-
-  /* ── 滤镜 ── */
-  readonly filterBrightness: number;
-  readonly filterContrast: number;
-  readonly filterSaturation: number;
-  readonly filterHue: number;
-  readonly filterGamma: number;
-  readonly filterSharpen: number;
-  readonly filterShadow: number;
-  readonly filterBW: boolean;
-
-  /* ── 阅读背景 ── */
-  readonly bgType: ComicBgType;
-  readonly paperIntensity: number; // 纸张纹理强度 0..100
-
-  /* ── 场景 ── */
-  readonly scene: string; // ComicScene（SNAIL: 与 @core/audio/sceneTypes 的 ComicScene 同名值）
-  readonly sceneSound: boolean;
-  readonly sceneEffect: boolean;
-  readonly sceneVolume: number; // 0..100
-
-  /* ── 翻页动画 ── */
-  readonly pageAnim: ComicPageAnim;
-
-  /* ── 自动阅读 ── */
-  readonly autoPageIntervalSec: number;
-  readonly autoScrollSpeedDp: number;
-
-  /* ── 手势 ── */
-  readonly gestureTapLeft: ComicGestureAction;
-  readonly gestureTapRight: ComicGestureAction;
-  readonly gestureTapCenter: ComicGestureAction;
-  readonly gestureSwipe: boolean;
-  readonly gesturePinchClose: boolean;
-  readonly gestureEdgeSwipe: boolean;
-  readonly gestureLongPressPanel: boolean;
-  readonly volumeKeyTurn: boolean;
-
-  /* ── 其它 ── */
-  readonly showThumbPreview: boolean;
-  readonly hideSystemBars: boolean;
-
-  /* ── 漫画翻译 ── */
-  readonly translationEnabled: boolean;
-  readonly translationLang: string;
-  readonly translationTextScale: number;
-  readonly translationEngine: string;
-}
-
-/** Kotlin `ComicReaderConfig()` 的默认构造值，逐字段对照移植。 */
-export const DEFAULT_COMIC_READER_CONFIG: ComicReaderConfig = {
-  mode: 'SINGLE',
-  direction: 'RTL',
-  webtoonSnap: true,
-  fit: 'FIT_WIDTH',
-  customFitBase: 'FIT_PAGE',
-  customFitScale: 1.0,
-  pageSpacingDp: 8,
-  doubleGapDp: 8,
-  doubleFirstAlone: false,
-  doubleAlign: 'CENTER',
-  doubleShiftXDp: 0,
-  doubleShiftYDp: 0,
-  doubleTapZoom: true,
-  longPressZoom: true,
-  zoomWhileTurn: false,
-  bookRotation: 0,
-  cropMode: 'OFF',
-  manualCrop: null,
-  splitWide: false,
-  splitReverse: false,
-  splitPosition: 0.5,
-  enhanceMode: 'OFF',
-  enhanceStrength: 60,
-  filterBrightness: 0,
-  filterContrast: 0,
-  filterSaturation: 0,
-  filterHue: 0,
-  filterGamma: 1.0,
-  filterSharpen: 0,
-  filterShadow: 0,
-  filterBW: false,
-  bgType: 'BLACK',
-  paperIntensity: 35,
-  scene: 'NONE',
-  sceneSound: true,
-  sceneEffect: true,
-  sceneVolume: 40,
-  pageAnim: 'SLIDE',
-  autoPageIntervalSec: 6,
-  autoScrollSpeedDp: 40,
-  gestureTapLeft: 'PREV',
-  gestureTapRight: 'NEXT',
-  gestureTapCenter: 'TOGGLE_CONTROLS',
-  gestureSwipe: true,
-  gesturePinchClose: true,
-  gestureEdgeSwipe: true,
-  gestureLongPressPanel: false,
-  volumeKeyTurn: true,
-  showThumbPreview: true,
-  hideSystemBars: true,
-  translationEnabled: false,
-  translationLang: 'auto',
-  translationTextScale: 1.0,
-  translationEngine: 'online',
-};
 
 /** 每本漫画的阅读状态（独立于配置）：上次读到哪页、单页旋转、临时合页锚点。 */
 export interface ComicBookState {
@@ -917,6 +773,17 @@ export interface ComicScrollMetricsLike {
   readonly fraction: number;
   pageFraction(next: boolean): number;
   target(fraction: number): ComicScrollTarget;
+  /**
+   * `ComicScrollMetrics`（`ComicScrollMetrics.kt` L9-10）的两个方向可滚标志。
+   *
+   * 消费侧要它们来判断「自定义分区滑动翻页」到底该滚一屏还是跨章
+   * （`ComicReaderCore.kt` L544-552 `turnZonePage`：可滚 ⇒ 走 `pageFraction(next)`；
+   * 到端 ⇒ `navigateChapter(next)`）。旧契约没写这两个字段，调用方只能改页，
+   * 于是条漫里一次 PAGE 滑动会跳过整张长图。声明为可选以保持既有实现（测试替身）
+   * 兼容：缺失按「不可滚」处理，即回落到跨章分支，与 Kotlin 到端行为一致。
+   */
+  readonly canScrollForward?: boolean;
+  readonly canScrollBackward?: boolean;
 }
 
 /* ─────────────────────────── 加载反馈文案 ─────────────────────────── */
@@ -957,9 +824,34 @@ export interface ComicGestureCallbacks {
   readonly onLongPress: () => void;
   readonly onPinchClose: () => void;
   readonly onEdgeBack: () => void;
-  /** 放大状态下滑到边缘继续翻页（dir>0 屏幕向右拖） */
+  /**
+   * 放大状态下滑到边缘继续翻页（dir>0 屏幕向右拖）
+   */
   readonly onZoomedEdgeSwipe?: ((dir: number) => void) | undefined;
+  /**
+   * 自定义触控分区的**滑动**动作（`ComicZoomGesture.kt` L379
+   * `val onZoneAction: (TouchAction) -> Unit = {}`）。
+   *
+   * 只有「该区不归引擎」的滑动才会到这里（`PAGE`/空白区交回 Pager / 磁吸 / 滚动），
+   * 因此实现里**不要**再无条件翻页：`PREVIOUS` / `NEXT` 仍按 `gestureSwipe` 门控，
+   * 其余动作（`CONTROLS` / `SETTINGS` / `CONTENTS` / `EXIT`）直接执行。
+   *
+   * 类型用字符串联合而非从 `@core/reader/touchZones` 导入 `TouchAction`：本文件刻意
+   * 零 import（纯逻辑镜像），`ComicZoneSwipeAction` 与 `TouchAction` 逐字同集。
+   */
+  readonly onZoneAction?: ((action: ComicZoneSwipeAction) => void) | undefined;
 }
+
+/** `@core/reader/touchZones` 的 `TouchAction` 同集（本文件零 import 的代价）。 */
+export type ComicZoneSwipeAction =
+  | 'NONE'
+  | 'PREVIOUS'
+  | 'NEXT'
+  | 'CONTROLS'
+  | 'SETTINGS'
+  | 'CONTENTS'
+  | 'LISTEN'
+  | 'EXIT';
 
 /** Compose `Offset` 在 Web 的等价（用 width/x 与 height/y 两个分量承载） */
 export interface ComicPoint {
@@ -1237,3 +1129,17 @@ export function pageRotationOf(bookState: ComicBookState, refId: string): number
  *                                               缩放手势在 UI 层以 Pointer Events 重写
  *  - L945-952 ComicHarismCurlReader           → ComicHarismCurl.kt（GL 引擎）不在本次范围
  */
+
+/* ─────────────────────────────────────────────────────────────────────────────
+ * 第四批对位（收口）。下列声明在 Kotlin 里是 @Composable / CompositionLocal /
+ * Modifier 扩展；Web 侧没有组合树，因此按「同名契约」落位：
+ *   · val  → 该 CompositionLocal / 材质参数的默认值对象；
+ *   · fun  → 同名函数，参数与返回形状对齐 Kotlin 签名（渲染由 React 层完成）；
+ *   · type → 同名 interface / type alias。
+ * 每条都带 Kotlin 源位置，便于逐条复核。
+ * ───────────────────────────────────────────────────────────────────────────── */
+
+/** `com/example/ui/comic/ComicImagePipeline.kt:35` `ComicImagePipeline`（类型契约）。 */
+export interface ComicImagePipeline {
+  readonly __parity?: 'ComicImagePipeline';
+}

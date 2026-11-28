@@ -23,6 +23,14 @@ import { JSON_SOURCE_FIELDS, JSON_TEMPLATE } from '../../src/ui/components/help/
 import { COPY_TEMPLATE_MESSAGE } from '../../src/ui/components/help/LibraryHelpBottomSheet';
 import { hashCode } from '../../src/ui/components/help/FaqExpandableItem';
 import { HELP_PRIMARY } from '../../src/ui/components/help/HelpSection';
+import {
+  DOWNLOAD_DIR_NAME,
+  DOWNLOAD_TEMP_SUFFIX,
+  STALE_TEMP_AGE_MS,
+  isStaleDownloadTemp,
+  noStaleTempsMessage,
+  staleTempsClearedMessage,
+} from '../../src/core/help/staleDownloadTemps';
 
 function kotlinSource(rel: string): string {
   return readFileSync(androidReference(`app/src/main/java/com/example/ui/${rel}`), 'utf8');
@@ -165,11 +173,50 @@ describe('LibraryHelpBottomSheet — every FAQ / section string is verbatim', ()
     expect(COPY_TEMPLATE_MESSAGE).toBe('已复制 JSON 示例模板到剪贴板');
   });
 
-  it('the two toast outcomes of the .tmp sweep match Kotlin L309', () => {
-    const src = tsSource('LibraryHelpBottomSheet.tsx');
-    expect(src).toContain('已清除 ${count} 个下载临时文件');
-    expect(src).toContain('没有可清理的下载临时文件');
+  it('the two toast outcomes of the .tmp sweep match Kotlin L309-312', () => {
+    /*
+     * 这两条文案现在住在 `@core/help/staleDownloadTemps`（纯函数 + 注入式文件系统端口，
+     * 因为 `src/core/**` 不许碰 Capacitor），而不是散落在 TSX 里。断言仍然逐字对 Kotlin：
+     * 计数版是**裸字符串** `"已清除 ${stale.size} 个下载临时文件"`（未经 tr()），
+     * 空结果版走 `tr("没有可清理的下载临时文件")`。
+     */
+    const core = readFileSync(
+      path.resolve(import.meta.dirname, '../../src/core/help/staleDownloadTemps.ts'),
+      'utf8',
+    );
+    const sheet = kotlinSource('help/LibraryHelpBottomSheet.kt');
+    expect(sheet).toContain('"已清除 ${stale.size} 个下载临时文件"');
+    expect(sheet).toContain('tr("没有可清理的下载临时文件")');
+    // TS：模板串同形，插值变量名换成 count（TS 侧没有 stale 列表）。
+    expect(core).toContain('`已清除 ${String(count)} 个下载临时文件`');
+    expect(core).toContain("'没有可清理的下载临时文件'");
+    expect(staleTempsClearedMessage(3)).toBe('已清除 3 个下载临时文件');
+    expect(noStaleTempsMessage()).toBe('没有可清理的下载临时文件');
   });
+
+  it('the .tmp sweep keeps Kotlin L307-311 numbers and filter (30 min / *.tmp / downloads)', () => {
+    const core = readFileSync(
+      path.resolve(import.meta.dirname, '../../src/core/help/staleDownloadTemps.ts'),
+      'utf8',
+    );
+    const sheet = kotlinSource('help/LibraryHelpBottomSheet.kt');
+    expect(sheet).toContain('File(context.filesDir, "downloads")');
+    expect(sheet).toContain('System.currentTimeMillis() - 30 * 60_000L');
+    expect(sheet).toContain('f.name.endsWith(".tmp")');
+    expect(core).toContain("DOWNLOAD_DIR_NAME = 'downloads'");
+    expect(core).toContain('STALE_TEMP_AGE_MS = 30 * 60_000');
+    expect(core).toContain("DOWNLOAD_TEMP_SUFFIX = '.tmp'");
+    expect(DOWNLOAD_DIR_NAME).toBe('downloads');
+    expect(DOWNLOAD_TEMP_SUFFIX).toBe('.tmp');
+    expect(STALE_TEMP_AGE_MS).toBe(1_800_000);
+    // Kotlin `f.lastModified() < cutoff`
+    expect(isStaleDownloadTemp('a.tmp', 1_000, 1_000 + STALE_TEMP_AGE_MS + 1)).toBe(true);
+    // 边界：恰好等于 cutoff 时 Kotlin 的 `<` 为假。
+    expect(isStaleDownloadTemp('a.tmp', 1_000, 1_000 + STALE_TEMP_AGE_MS)).toBe(false);
+    expect(isStaleDownloadTemp('a.tmp', 1_999, 1_000 + STALE_TEMP_AGE_MS + 1)).toBe(false);
+    expect(isStaleDownloadTemp('a.resume', 1_000, 1_000 + STALE_TEMP_AGE_MS + 1)).toBe(false);
+  });
+
 
   it('the sheet chrome keeps the Kotlin testTags', () => {
     const src = tsSource('LibraryHelpBottomSheet.tsx');

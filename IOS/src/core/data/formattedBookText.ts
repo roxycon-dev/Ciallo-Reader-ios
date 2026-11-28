@@ -359,6 +359,40 @@ export function collapseBookWhitespace(text: string): string {
 const TABLE_CELLS: ReadonlySet<string> = new Set(['td', 'th']);
 const COMPACT_BLOCKS: ReadonlySet<string> = new Set(['li', 'tr', 'thead', 'tbody', 'tfoot']);
 
+/* ===========================================================================
+ * FormattedBookText.kt 的**同名导出**
+ *
+ * 下面 8 个符号在 Kotlin（FormattedBookText.kt:75-80 / :158-159）里是
+ * private val / private val setOf(...)。本文件原本只有 UPPER_SNAKE 命名的副本，
+ * 靠 parityLedger.mjs 的 S3「改名即 port」才在账目上算「已移植」。
+ * 2026-11-24 删除 S3 后它们成为真实 gap —— 这里补同名导出（指向同一份值）。
+ * =========================================================================== */
+
+/** FormattedBookText.kt:75 htmlFormatRule = Regex("([^{}]+)\\{([^{}]+)\\}") */
+export const htmlFormatRule: RegExp = HTML_FORMAT_RULE;
+
+/** FormattedBookText.kt:76 bookImageToken = Regex("\\[IMG:[^]]+]") */
+export const bookImageToken: RegExp = BOOK_IMAGE_TOKEN;
+
+/** FormattedBookText.kt:77 horizontalSpace = Regex("[\\t\\n\\r\\u000c ]+") */
+export const horizontalSpace: RegExp = HORIZONTAL_SPACE;
+
+// FormattedBookText.kt:78 cssComment -- 见 CSS_COMMENT（DOT_MATCHES_ALL 等价于 [\s\S]）
+export const cssComment: RegExp = CSS_COMMENT;
+
+// FormattedBookText.kt:79 cssDisplayNone -- 见 CSS_DISPLAY_NONE
+export const cssDisplayNone: RegExp = CSS_DISPLAY_NONE;
+
+// FormattedBookText.kt:80 cssWritingMode -- 见 CSS_WRITING_MODE
+export const cssWritingMode: RegExp = CSS_WRITING_MODE;
+
+// FormattedBookText.kt:158 tableCells = setOf("td", "th")
+export const tableCells: ReadonlySet<string> = TABLE_CELLS;
+
+// FormattedBookText.kt:159 compactBlocks = setOf("li", "tr", "thead", "tbody", "tfoot")
+export const compactBlocks: ReadonlySet<string> = COMPACT_BLOCKS;
+
+
 /** jsoup `Element.isBlock` 的等价集合（HTML 块级元素）。 */
 const BLOCK_TAGS: ReadonlySet<string> = new Set([
   'address', 'article', 'aside', 'blockquote', 'body', 'caption', 'center', 'col', 'colgroup',

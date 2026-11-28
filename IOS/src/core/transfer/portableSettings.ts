@@ -1,5 +1,5 @@
 import { isSafeSettingKey } from '@core/backup/safeSetting';
-import { settingType, isAcceptableFloat, intRangeFor } from '@core/backup/settingTypes';
+import { settingType, isAcceptableFloat } from '@core/backup/settingTypes';
 import { JsSourceRepo, type PortableJsSource } from '@core/source/js/jsSourceRepo';
 import { portableObject, PORTABLE_METADATA_MAX_BYTES } from './portableFormat';
 import { requireTransfer } from './transferWire';
@@ -27,6 +27,25 @@ export function portableNovelKey(key: string): boolean { return isSafeSettingKey
 export function portableCounterKey(key: string): boolean { return TOTAL_KEYS.has(key) || key.startsWith('daily_read_time_'); }
 export function portableComicKey(key: string): boolean { return COMIC_KEYS.has(key) || /^(?:book_cfg_|book_state_|resume_).+/.test(key) && key.length <= 1024 && !key.includes('\0'); }
 export function portableResourceKey(key: string): boolean { return RESOURCE_KEYS.has(key); }
+
+/**
+ * `PortableSettings.kt` L74-80 (`validate`) only range-checks **five** keys:
+ * the two floats `font_size` / `line_height` and the three ints below. Every other
+ * int is accepted as long as it is a 32-bit integer.
+ *
+ * `BackupArchive.kt:139` (`restore`) has a *wider* table — `font_family_index 0..20`,
+ * `app_background_mode 0..1`, `app_background_dim 0..50`,
+ * `daily_goal_minutes`/`rest_reminder_minutes 0..1440` — but that one belongs to the
+ * ZIP-restore path, not to the portable envelope. Applying it here (as this module
+ * did via `intRangeFor`) rejected `font_family_index: 25` and friends with
+ * 「整数设置超出范围」, a message Kotlin never emits for a portable archive: Android
+ * accepts and writes those values, iOS refused the whole package.
+ */
+export const PORTABLE_INT_RANGES: Readonly<Record<string, { readonly min: number; readonly max: number }>> = {
+  reader_theme: { min: 0, max: 5 },
+  page_turn_mode: { min: 0, max: 4 },
+  screen_orientation_lock: { min: 0, max: 2 },
+};
 
 function setting(value: unknown, expected: string): PortableSetting {
   const item = portableObject(value, '设置项格式错误');
@@ -58,7 +77,10 @@ export function validatePortableSettings(input: unknown): PortableSettings {
         requireTransfer(['http:', 'https:'].includes(url.protocol) && !url.username && !url.password && ![...url.searchParams.keys()].some((key) => SENSITIVE.test(key)), '源仓库地址含认证信息或协议无效');
       }
       if (item.type === 'float') requireTransfer(isAcceptableFloat(key, item.value as number), '浮点设置超出范围');
-      if (item.type === 'int') { const range = intRangeFor(key); requireTransfer((item.value as number) >= range.min && (item.value as number) <= range.max, '整数设置超出范围'); }
+      if (item.type === 'int') {
+        const range = PORTABLE_INT_RANGES[key];
+        if (range) requireTransfer((item.value as number) >= range.min && (item.value as number) <= range.max, '整数设置超出范围');
+      }
       settings[key] = item;
     }
     output.novel_reader_prefs = settings;
@@ -108,11 +130,25 @@ export function validatePortableSettings(input: unknown): PortableSettings {
   }
   return output;
 }
+/*
+ * `PortableSettings.kt L104-110` 是**两条独立规则**，不是「按前缀拼新键」：
+ *   L104-106  `Regex("^(?:book_cfg_|book_state_|resume_)(\\d+)(?:_|$)")` → 数字段是 `toIntOrNull()`，
+ *             不在 `bookIds` 里就 `return@forEach`（整条跳过）。超出 Int 范围时 `toIntOrNull()`
+ *             返回 null，于是**不触发**这条跳过 —— 键原样保留。
+ *   L107-110  **只重命名三种确切形状**：`book_cfg_<id>`、`book_state_<id>`（`substringBeforeLast('_')`）
+ *             与 `resume_<id>_…`（`removePrefix`）。`book_cfg_7_`、`resume_7`、`book_cfg_007`
+ *             都不匹配这三种形状，Android 原样写回 —— 端口此前会把它们也改成新 id。
+ */
 export function relocateComicSettingKey(key: string, bookIds: ReadonlyMap<number, number>): string | null {
-  const match = /^(book_cfg_|book_state_|resume_)(\d+)(_|$)/.exec(key);
-  if (!match) return key;
-  const id = bookIds.get(Number(match[2])); if (id === undefined) return null;
-  return `${match[1]}${id}${key.slice(match[1]!.length + match[2]!.length)}`;
+  const digits = /^(?:book_cfg_|book_state_|resume_)(\d+)(?:_|$)/.exec(key)?.[1];
+  const parsed = digits === undefined ? null : Number(digits);
+  const id = parsed !== null && Number.isInteger(parsed) && parsed >= -2147483648 && parsed <= 2147483647 ? parsed : null;
+  if (id !== null && !bookIds.has(id)) return null;
+  for (const [old, next] of bookIds) {
+    if (key === `book_cfg_${old}` || key === `book_state_${old}`) return `${key.slice(0, key.lastIndexOf('_'))}_${next}`;
+    if (key.startsWith(`resume_${old}_`)) return `resume_${next}_${key.slice(`resume_${old}_`.length)}`;
+  }
+  return key;
 }
 export function mergePortableSettings(existing: PortableSettingEntries, incoming: PortableSettingEntries, store: 'novel_reader_prefs' | 'comic_reader_store', mode: TransferImportMode, bookIds: ReadonlyMap<number, number>): PortableSettingEntries {
   const output: PortableSettingEntries = Object.fromEntries(Object.entries(existing).map(([key, item]) => [key, { ...item }]));

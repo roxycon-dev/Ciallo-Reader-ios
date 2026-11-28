@@ -22,6 +22,7 @@ import {
   ANDROID_MIGRATION_CHAIN,
   MIGRATION_10_11,
   MIGRATION_11_12,
+  MIGRATION_14_15,
   MIGRATION_5_6,
   MIGRATION_6_7,
   MIGRATION_7_8,
@@ -196,7 +197,7 @@ describe('LegacyDatabaseMigration.kt', () => {
 });
 
 describe('roomMigrations.ts (AppDatabase.kt 258..481)', () => {
-  it('registers the nine current incremental steps in Android order', () => {
+  it('registers the ten current incremental steps in Android order（1.6.6 新增 14->15）', () => {
     expect(ANDROID_MIGRATION_CHAIN.map((m) => m.name)).toEqual([
       'MIGRATION_5_6',
       'MIGRATION_6_7',
@@ -207,6 +208,7 @@ describe('roomMigrations.ts (AppDatabase.kt 258..481)', () => {
       'MIGRATION_11_12',
       'MIGRATION_12_13',
       'MIGRATION_13_14',
+      'MIGRATION_14_15',
     ]);
     expect(ANDROID_MIGRATION_CHAIN.map((m) => `${m.fromVersion}->${m.toVersion}`)).toEqual([
       '5->6',
@@ -218,6 +220,19 @@ describe('roomMigrations.ts (AppDatabase.kt 258..481)', () => {
       '11->12',
       '12->13',
       '13->14',
+      '14->15',
+    ]);
+  });
+
+  it('MIGRATION_14_15 runs the five exact Kotlin ALTER statements (AppDatabase.kt:273-281)', async () => {
+    const r = recorder();
+    await MIGRATION_14_15.migrate(r.db);
+    expect(r.sql).toEqual([
+      'ALTER TABLE chapters ADD COLUMN formatting TEXT',
+      'ALTER TABLE chapters ADD COLUMN writingMode TEXT',
+      'ALTER TABLE highlights ADD COLUMN startOffset INTEGER',
+      'ALTER TABLE highlights ADD COLUMN endOffset INTEGER',
+      'ALTER TABLE highlights ADD COLUMN markStyle TEXT',
     ]);
   });
 

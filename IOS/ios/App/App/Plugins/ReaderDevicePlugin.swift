@@ -28,7 +28,10 @@ public class ReaderDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         guard ProcessInfo.processInfo.environment["CIALLO_NATIVE_TESTS"] == "1" else { call.reject("Simulator tests are disabled"); return }
         do {
             let root = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            let result: [String: Any] = ["checks": call.getArray("checks") ?? [], "timestamp": Date().timeIntervalSince1970]
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            // `complete` 由 JS 在全部探针产出记录后才置真；CI 只认这一份终态快照。
+            let result: [String: Any] = ["checks": call.getArray("checks") ?? [], "complete": call.getBool("complete") ?? false,
+                "expected": call.getInt("expected") ?? 0, "timestamp": Date().timeIntervalSince1970]
             try JSONSerialization.data(withJSONObject: result).write(to: root.appendingPathComponent("reader-capabilities.json"), options: .atomic)
             call.resolve()
         } catch { call.reject(error.localizedDescription) }

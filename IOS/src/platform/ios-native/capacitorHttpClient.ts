@@ -4,6 +4,7 @@
  * adapters; production native responses carry bytes directly. */
 import type { HttpClient, HttpHeader, HttpRequest, HttpResponse, HttpStreamResponse } from '@platform/interfaces';
 import { httpResponseLimit, readHttpResponseBytes } from '@platform/httpResponseBytes';
+import { MEDIA_SCOPE_HEADER, importedMediaScope } from '@core/source/js/importedComicSources';
 
 /** Android `SharedHttpTransport` 的默认 `Accept`。 */
 export const DEFAULT_HEADERS: HttpHeader = {
@@ -18,6 +19,11 @@ export interface NativeHttpRequestOptions {
   redirect?: 'follow' | 'manual' | 'error';
   /** Per-request custom-source opt-in; never affects browser fetch or other requests. */
   insecureTls?: boolean;
+  /**
+   * Route through the native restricted-source transport (iOS 17+ SOCKS5
+   * loopback proxy). Native-only: absent `ReaderHttp` support must fail closed.
+   */
+  restrictedSource?: boolean;
   disableRedirects?: boolean;
   url: string;
   method: string;
@@ -45,11 +51,115 @@ export interface NativeHttpTransport {
   managesTimeouts?: boolean;
   request(options: NativeHttpRequestOptions): Promise<NativeHttpResponse>;
   consume?<T>(options: NativeHttpRequestOptions, consumer: (response: HttpStreamResponse) => Promise<T>): Promise<T>;
+  /** 受限来源能力（iOS 17+ 的 loopback SOCKS5 代理）；旧原生端没有该方法。 */
+  restrictedSourceCapability?(): Promise<{ available: boolean }>;
 }
 
 /** 原生运行时下 `CapacitorHttp` 缺失时的显式错误（不静默降级到 fetch）。 */
 export const NATIVE_HTTP_UNAVAILABLE =
   'ReaderHttp 原生传输层不可用，请检查 URLSession 插件注册与 WKWebView 桥接。';
+
+/** 受限来源请求拿不到原生受限传输层时的显式错误（绝不回落 `fetch`）。 */
+export const RESTRICTED_SOURCE_UNAVAILABLE =
+  '受限来源 HTTP 传输层不可用：需要 iOS 17+ 且 ReaderHttp 插件支持受限来源能力。';
+
+/** `X-Ciallo-Imported-Source` 标记头重复、取值非法时的显式错误。 */
+export const RESTRICTED_SOURCE_MARKER_INVALID = '受限来源标记头无效';
+
+/** 受限来源不允许同时开启不安全 TLS。 */
+export const RESTRICTED_SOURCE_INSECURE_TLS = '受限来源不能使用 insecureTls';
+
+/** 受限来源只接受绝对远程 HTTP(S) 地址（打包资源 / 相对路径一律拒绝）。 */
+export const RESTRICTED_SOURCE_URL_INVALID = '受限来源请求必须是绝对 HTTP(S) 地址';
+
+/** 标记头解析结果：`request` 已剥掉标记头，`restricted` 表示是否受限来源。 */
+export interface RestrictedSourceRequest {
+  request: HttpRequest;
+  restricted: boolean;
+}
+
+function isScopeHeaderName(name: string): boolean {
+  return name.toLowerCase() === MEDIA_SCOPE_HEADER.toLowerCase();
+}
+
+/**
+ * 把内部标记头 `X-Ciallo-Imported-Source` 翻译成 `HttpRequest.restrictedSource`。
+ *
+ * 四条规则（任一不满足都**抛错**，不静默放行）：
+ *  1. 标记头大小写不敏感；同一请求里出现多次 → `RESTRICTED_SOURCE_MARKER_INVALID`
+ *     （重复标记可能被下游按不同大小写解释，属于走私风险）；
+ *  2. 取值必须通过 `importedMediaScope()`（`import_[a-f0-9]{32}`）校验；
+ *  3. 标记头**永不外发** —— 返回的 `headers` 里已被剥掉；
+ *  4. 受限来源不允许 `insecureTls`（受限传输层负责 TLS，绕不过去也不该开口子）。
+ *
+ * 普通请求（无标记、无显式 `restrictedSource`）原样返回同一个对象，
+ * 因此既有注入适配器与普通网络行为完全不变。
+ */
+export function restrictedSourceRequest(req: HttpRequest): RestrictedSourceRequest {
+  const headers = req.headers;
+  const markerNames = headers === undefined ? [] : Object.keys(headers).filter(isScopeHeaderName);
+  if (markerNames.length > 1) throw new Error(RESTRICTED_SOURCE_MARKER_INVALID);
+  const markerName = markerNames[0];
+  if (markerName !== undefined) {
+    const value = headers?.[markerName];
+    if (typeof value !== 'string' || importedMediaScope(value) === null) {
+      throw new Error(RESTRICTED_SOURCE_MARKER_INVALID);
+    }
+  }
+  const restricted = markerName !== undefined || req.restrictedSource === true;
+  if (!restricted) return { request: req, restricted: false };
+  if (req.insecureTls === true) throw new Error(RESTRICTED_SOURCE_INSECURE_TLS);
+  if (markerName === undefined) return { request: { ...req, restrictedSource: true }, restricted: true };
+  const stripped: HttpHeader = {};
+  for (const [name, value] of Object.entries(headers ?? {})) {
+    if (isScopeHeaderName(name)) continue;
+    stripped[name] = value;
+  }
+  return { request: { ...req, headers: stripped, restrictedSource: true }, restricted: true };
+}
+
+/** 受限来源只处理绝对远程 HTTP(S)：打包资源 / 相对路径直接判否（fail closed）。 */
+function isAbsoluteRemoteHttpUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+/** 原生能力探测；旧原生端没有该方法时记为 `null`（= 不可用）。 */
+async function restrictedSourceCapabilityOf(
+  transport: NativeHttpTransport,
+): Promise<{ available: boolean } | null> {
+  if (transport.restrictedSourceCapability === undefined) return null;
+  try {
+    const result = await transport.restrictedSourceCapability();
+    return result !== null && typeof result === 'object' && typeof result.available === 'boolean'
+      ? result
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 本机是否支持「受限来源 HTTP」：原生运行时 + 已注册的 `ReaderHttp` +
+ * 新原生方法 `restrictedSourceCapability()` 返回 `{ available: true }`。
+ *
+ * 旧原生端（没有该方法）或以任何方式失败 → `false`，绝不抛错；调用方据此
+ * 决定是否禁用本地导入源的联网能力。
+ */
+export async function supportsRestrictedSourceHttp(): Promise<boolean> {
+  if (!(await isNativeRuntime())) return false;
+  try {
+    const transport = await loadNativeHttpTransport();
+    if (transport === null) return false;
+    return (await restrictedSourceCapabilityOf(transport))?.available === true;
+  } catch {
+    return false;
+  }
+}
 
 export interface CapacitorHttpClientOptions {
   /** 注入原生传输层（单测 / 将来换其它原生实现）。 */
@@ -134,18 +244,30 @@ export class CapacitorHttpClient implements HttpClient {
 
   async request(req: HttpRequest): Promise<HttpResponse> {
     httpResponseLimit(req.maxResponseBytes);
+    const { request, restricted } = restrictedSourceRequest(req);
     // Bundled assets are served by WKWebView's capacitor:// URL handler, not
     // NSURLSession. Native HTTP only handles absolute remote HTTP(S) requests.
-    if (req.url.startsWith('/') && !req.url.startsWith('//')) return this.fetchRequest(req);
+    if (restricted) {
+      // Restricted sources never fall back: no bundled asset, no relative path.
+      if (!isAbsoluteRemoteHttpUrl(request.url)) throw new Error(RESTRICTED_SOURCE_URL_INVALID);
+      const transport = await this.resolveRestrictedTransport();
+      return this.nativeRequest(transport, request);
+    }
+    if (request.url.startsWith('/') && !request.url.startsWith('//')) return this.fetchRequest(request);
     const transport = await this.resolveTransport();
-    if (transport === null) return this.fetchRequest(req);
-    return this.nativeRequest(transport, req);
+    if (transport === null) return this.fetchRequest(request);
+    return this.nativeRequest(transport, request);
   }
   async consume<T>(req: HttpRequest, consumer: (response: HttpStreamResponse) => Promise<T>): Promise<T> {
     httpResponseLimit(req.maxResponseBytes);
-    const transport = req.url.startsWith('/') && !req.url.startsWith('//') ? null : await this.resolveTransport();
-    if (transport?.consume) return transport.consume({ ...this.nativeOptions(req), progressive: true }, consumer);
-    const response = await this.request(req);
+    const { request, restricted } = restrictedSourceRequest(req);
+    // Restricted sources never fall back: no bundled asset, no relative path.
+    if (restricted && !isAbsoluteRemoteHttpUrl(request.url)) throw new Error(RESTRICTED_SOURCE_URL_INVALID);
+    const transport = restricted
+      ? await this.resolveRestrictedTransport()
+      : request.url.startsWith('/') && !request.url.startsWith('//') ? null : await this.resolveTransport();
+    if (transport?.consume) return transport.consume({ ...this.nativeOptions(request), progressive: true }, consumer);
+    const response = await this.request(request);
     async function* chunks() { yield response.body; }
     return consumer({ status: response.status, headers: response.headers, url: response.url, size: response.body.length, chunks: chunks() });
   }
@@ -163,17 +285,48 @@ export class CapacitorHttpClient implements HttpClient {
     return null;
   }
 
+  /**
+   * 受限来源传输层：**只有**真正具备该能力的原生传输才算数。
+   *
+   * 三道 fail-closed：非原生运行时、注入的适配器没有新方法（旧适配器）、
+   * 原生端 `restrictedSourceCapability()` 不为 `true` —— 一律抛错，
+   * 绝不回落到 `fetch` 或普通传输层。
+   */
+  private async resolveRestrictedTransport(): Promise<NativeHttpTransport> {
+    let transport: NativeHttpTransport | null;
+    try {
+      transport = await this.resolveTransport();
+    } catch {
+      throw new Error(RESTRICTED_SOURCE_UNAVAILABLE);
+    }
+    if (transport === null) throw new Error(RESTRICTED_SOURCE_UNAVAILABLE);
+    if ((await restrictedSourceCapabilityOf(transport))?.available !== true) {
+      throw new Error(RESTRICTED_SOURCE_UNAVAILABLE);
+    }
+    return transport;
+  }
+
   private nativeOptions(req: HttpRequest): NativeHttpRequestOptions {
+    const restricted = req.restrictedSource === true;
+    // The restricted socket follows (or refuses) redirects itself and keeps
+    // each hop inside the pinned-proxy path. A JS-driven `manual` loop would
+    // re-issue the next hop outside that socket, so it is never requested.
+    const redirect: 'follow' | 'manual' | 'error' | undefined = restricted
+      ? req.redirect === 'error' ? 'error' : 'follow'
+      : req.redirect;
     const options: NativeHttpRequestOptions = {
       url: req.url,
       method: req.method ?? 'GET',
       headers: { ...DEFAULT_HEADERS, ...req.headers },
       responseType: 'arraybuffer',
       ...(req.signal ? { signal: req.signal } : {}),
-      ...(req.redirect ? { redirect: req.redirect } : {}),
+      ...(redirect ? { redirect } : {}),
       ...(req.insecureTls === true ? { insecureTls: true } : {}),
+      ...(restricted ? { restrictedSource: true } : {}),
       ...(req.maxResponseBytes === undefined ? {} : { maxResponseBytes: req.maxResponseBytes }),
-      ...(req.redirect === 'manual' || req.redirect === 'error' ? { disableRedirects: true } : {}),
+      ...(!restricted && (req.redirect === 'manual' || req.redirect === 'error')
+        ? { disableRedirects: true }
+        : {}),
     };
     if (req.body !== undefined) Object.assign(options, encodeNativeBody(req.body));
     if (req.timeoutMs !== undefined && req.timeoutMs > 0) {

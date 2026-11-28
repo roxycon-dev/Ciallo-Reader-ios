@@ -471,7 +471,14 @@ describe('CurlViewArbiter touch arbitration', () => {
     scheduled: (() => void)[]
   }
 
-  function harness(): Harness {
+  function harness(
+    over: {
+      readonly onChapterEdge?: ((next: boolean) => void) | null
+      readonly isAtForwardEdge?: (() => boolean) | null
+      readonly isAtBackwardEdge?: (() => boolean) | null
+      readonly forwardSign?: number
+    } = {},
+  ): Harness {
     const forwarded: CurlInputEvent[] = []
     const index = { value: 0 }
     const quickTaps: [number, number][] = []
@@ -526,14 +533,15 @@ describe('CurlViewArbiter touch arbitration', () => {
         onLongPress: null,
         onSettledIndex: null,
         onZoomGesture: () => {},
-        onChapterEdge: null,
-        isAtForwardEdge: () => false,
-        isAtBackwardEdge: () => false,
+        onChapterEdge: over.onChapterEdge ?? null,
+        isAtForwardEdge: over.isAtForwardEdge ?? (() => false),
+        isAtBackwardEdge: over.isAtBackwardEdge ?? (() => false),
       },
       gl,
       sched,
       { slopPx: 8, density: 2 },
     )
+    if (over.forwardSign !== undefined) arb.forwardSign = over.forwardSign
     return { arb, forwarded, index, quickTaps, scheduled }
   }
 
@@ -631,6 +639,156 @@ describe('CurlViewArbiter touch arbitration', () => {
     h.arb.onTouch(down)
     h.arb.onTouch({ ...down, action: ACTION_MOVE, x: 560, y: 400, eventTime: 20 })
     expect(h.forwarded).toHaveLength(0)
+  })
+
+  /* ── 章边缘外翻（Kotlin ComicHarismCurl.kt L414 / L465-473 仲裁 → 回调） ─────────
+   * Android 在 GL 视图的 View 层仲裁：起手时已停住的首/末页 + 沿轴向朝外拖过 slop
+   * → 整段拖拽被吞掉（不产生卷页），UP 时按 `comicChapterEdgeTarget` 越过 48dp
+   * 才 `onChapterEdge(next)`。iOS `ComicCurlSurface` 只转发指针事件、没有这层回调，
+   * 故这里把引擎已有的等价槽位（`ComicCurlViewHooks.onChapterEdge` +
+   * `isAtForwardEdge`/`isAtBackwardEdge` + `forwardSign`）钉死。 */
+
+  it('forward edge + outward drag on the last spread fires onChapterEdge(true) and never curls', () => {
+    const edges: boolean[] = []
+    const h = harness({ onChapterEdge: (next) => edges.push(next), isAtForwardEdge: () => true })
+    const down = { action: ACTION_DOWN, x: 900, y: 400, pointerCount: 1, downTime: 1, eventTime: 10 }
+    h.arb.onTouch(down)
+    // LTR：forwardSign = -1 → 前进 = 向左拖（dx < 0）
+    h.arb.forwardSign = -1
+    h.arb.onTouch({ ...down, action: ACTION_MOVE, x: 820, y: 400, eventTime: 20 })
+    expect(h.forwarded).toHaveLength(0) // 被边缘仲裁吞掉，没有合成 DOWN/卷页
+    h.arb.onTouch({ ...down, action: ACTION_MOVE, x: 700, y: 400, eventTime: 30 })
+    expect(h.forwarded).toHaveLength(0)
+    h.arb.onTouch({ ...down, action: ACTION_UP, x: 700, y: 400, eventTime: 40 })
+    expect(edges).toEqual([true])
+    expect(h.forwarded).toHaveLength(0)
+  })
+
+  it('backward edge + outward drag on spread 0 fires onChapterEdge(false)', () => {
+    const edges: boolean[] = []
+    const h = harness({ onChapterEdge: (next) => edges.push(next), isAtBackwardEdge: () => true })
+    h.arb.forwardSign = -1
+    const down = { action: ACTION_DOWN, x: 100, y: 400, pointerCount: 1, downTime: 1, eventTime: 10 }
+    h.arb.onTouch(down)
+    h.arb.onTouch({ ...down, action: ACTION_MOVE, x: 200, y: 400, eventTime: 20 })
+    h.arb.onTouch({ ...down, action: ACTION_UP, x: 200, y: 400, eventTime: 30 })
+    expect(edges).toEqual([false])
+    expect(h.forwarded).toHaveLength(0)
+  })
+
+  it('direction still wins inside a page: edge armed but drag goes inward → normal curl', () => {
+    const edges: boolean[] = []
+    const h = harness({ onChapterEdge: (next) => edges.push(next), isAtForwardEdge: () => true })
+    h.arb.forwardSign = -1
+    const down = { action: ACTION_DOWN, x: 900, y: 400, pointerCount: 1, downTime: 1, eventTime: 10 }
+    h.arb.onTouch(down)
+    // 反方向（向右）拖：不是外翻 → 走卷页
+    h.arb.onTouch({ ...down, action: ACTION_MOVE, x: 980, y: 400, eventTime: 20 })
+    expect(h.forwarded.map((e) => e.action)).toEqual([ACTION_DOWN, ACTION_MOVE])
+    h.arb.onTouch({ ...down, action: ACTION_UP, x: 980, y: 400, eventTime: 30 })
+    expect(edges).toEqual([])
+  })
+
+  it('inside-page swipe (no edge armed) never produces a chapter edge', () => {
+    const edges: boolean[] = []
+    const h = harness({ onChapterEdge: (next) => edges.push(next) })
+    h.arb.forwardSign = -1
+    const down = { action: ACTION_DOWN, x: 900, y: 400, pointerCount: 1, downTime: 1, eventTime: 10 }
+    h.arb.onTouch(down)
+    h.arb.onTouch({ ...down, action: ACTION_MOVE, x: 700, y: 400, eventTime: 20 })
+    h.arb.onTouch({ ...down, action: ACTION_UP, x: 700, y: 400, eventTime: 30 })
+    expect(edges).toEqual([])
+    expect(h.forwarded.map((e) => e.action)).toEqual([ACTION_DOWN, ACTION_MOVE, ACTION_UP])
+  })
+
+  it('edge drag that stops short of 48dp does not fire and does not curl', () => {
+    const edges: boolean[] = []
+    const h = harness({ onChapterEdge: (next) => edges.push(next), isAtForwardEdge: () => true })
+    h.arb.forwardSign = -1
+    const down = { action: ACTION_DOWN, x: 900, y: 400, pointerCount: 1, downTime: 1, eventTime: 10 }
+    h.arb.onTouch(down)
+    // density = 2 → 阈值 96px；拖 60px 过 slop 但不够
+    h.arb.onTouch({ ...down, action: ACTION_MOVE, x: 840, y: 400, eventTime: 20 })
+    h.arb.onTouch({ ...down, action: ACTION_UP, x: 840, y: 400, eventTime: 30 })
+    expect(edges).toEqual([])
+    expect(h.forwarded).toHaveLength(0)
+  })
+
+  it('finger tap on the edge does not flip (no drag → quick tap, no chapter edge)', () => {
+    const edges: boolean[] = []
+    const h = harness({ onChapterEdge: (next) => edges.push(next), isAtForwardEdge: () => true })
+    h.arb.forwardSign = -1
+    const down = { action: ACTION_DOWN, x: 900, y: 400, pointerCount: 1, downTime: 1, eventTime: 10 }
+    h.arb.onTouch(down)
+    h.arb.onTouch({ ...down, action: ACTION_UP, x: 900, y: 400, eventTime: 150 })
+    expect(edges).toEqual([])
+    expect(h.quickTaps).toEqual([[900, 400]])
+    expect(h.forwarded).toHaveLength(0)
+  })
+
+  it('cancelled edge drag drops the flip (CANCEL never reaches onChapterEdge)', () => {
+    const edges: boolean[] = []
+    const h = harness({ onChapterEdge: (next) => edges.push(next), isAtForwardEdge: () => true })
+    h.arb.forwardSign = -1
+    const down = { action: ACTION_DOWN, x: 900, y: 400, pointerCount: 1, downTime: 1, eventTime: 10 }
+    h.arb.onTouch(down)
+    h.arb.onTouch({ ...down, action: ACTION_MOVE, x: 700, y: 400, eventTime: 20 })
+    h.arb.onTouch({ ...down, action: ACTION_CANCEL, x: 700, y: 400, eventTime: 30 })
+    expect(edges).toEqual([])
+    expect(h.forwarded).toHaveLength(0)
+    // 取消后同一序列的 UP 也不再外翻
+    h.arb.onTouch({ ...down, action: ACTION_UP, x: 700, y: 400, eventTime: 40 })
+    expect(edges).toEqual([])
+  })
+
+  it('vertical (cross-axis) drag on an edge is not a chapter edge (falls to the curl path)', () => {
+    const edges: boolean[] = []
+    const h = harness({ onChapterEdge: (next) => edges.push(next), isAtForwardEdge: () => true })
+    h.arb.forwardSign = -1
+    const down = { action: ACTION_DOWN, x: 900, y: 300, pointerCount: 1, downTime: 1, eventTime: 10 }
+    h.arb.onTouch(down)
+    // |dy| > |dx| → 不满足 `abs(dx) >= abs(dy)`，回到卷页分支
+    h.arb.onTouch({ ...down, action: ACTION_MOVE, x: 880, y: 500, eventTime: 20 })
+    expect(h.forwarded.map((e) => e.action)).toEqual([ACTION_DOWN, ACTION_MOVE])
+    h.arb.onTouch({ ...down, action: ACTION_UP, x: 880, y: 500, eventTime: 30 })
+    expect(edges).toEqual([])
+  })
+
+  it('a pinch during an edge drag aborts it (zoom wins, no chapter edge)', () => {
+    const edges: boolean[] = []
+    const h = harness({ onChapterEdge: (next) => edges.push(next), isAtForwardEdge: () => true })
+    h.arb.forwardSign = -1
+    const down = { action: ACTION_DOWN, x: 900, y: 400, pointerCount: 1, downTime: 1, eventTime: 10 }
+    h.arb.onTouch(down)
+    h.arb.onTouch({ ...down, action: ACTION_MOVE, x: 780, y: 400, eventTime: 20 })
+    h.arb.onTouch({ ...down, action: ACTION_POINTER_DOWN, pointerCount: 2, eventTime: 30 })
+    h.arb.onTouch({ ...down, action: ACTION_UP, x: 780, y: 400, eventTime: 40 })
+    expect(edges).toEqual([])
+    expect(h.forwarded).toHaveLength(0)
+  })
+
+  it('no onChapterEdge hook → the edge gesture stays disabled (iOS-like wiring gap)', () => {
+    const h = harness({ isAtForwardEdge: () => true })
+    h.arb.forwardSign = -1
+    const down = { action: ACTION_DOWN, x: 900, y: 400, pointerCount: 1, downTime: 1, eventTime: 10 }
+    h.arb.onTouch(down)
+    h.arb.onTouch({ ...down, action: ACTION_MOVE, x: 700, y: 400, eventTime: 20 })
+    h.arb.onTouch({ ...down, action: ACTION_UP, x: 700, y: 400, eventTime: 30 })
+    expect(h.forwarded.map((e) => e.action)).toEqual([ACTION_DOWN, ACTION_MOVE, ACTION_UP])
+  })
+
+  it('edge arming is latched at DOWN (Kotlin L331-332), not re-sampled mid-drag', () => {
+    const edges: boolean[] = []
+    let settled = false
+    const h = harness({ onChapterEdge: (next) => edges.push(next), isAtForwardEdge: () => settled })
+    h.arb.forwardSign = -1
+    const down = { action: ACTION_DOWN, x: 900, y: 400, pointerCount: 1, downTime: 1, eventTime: 10 }
+    // 未到末页停在动画中：DOWN 时采样 false，后续就算 settled 也不外翻
+    h.arb.onTouch(down)
+    settled = true
+    h.arb.onTouch({ ...down, action: ACTION_MOVE, x: 700, y: 400, eventTime: 20 })
+    h.arb.onTouch({ ...down, action: ACTION_UP, x: 700, y: 400, eventTime: 30 })
+    expect(edges).toEqual([])
   })
 
   it('autoFlipping passes only events with the synthetic downTime', () => {

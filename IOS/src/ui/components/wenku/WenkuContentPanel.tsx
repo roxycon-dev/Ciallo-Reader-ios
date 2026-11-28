@@ -7,13 +7,12 @@
  *             content: @Composable ColumnScope.() -> Unit)`
  *                                                              → `WenkuContentPanelProps`
  *   L687-690  `wenkuColors()` / `rememberWenkuAccessibility()` / `MutableInteractionSource` /
- *             `collectIsPressedAsState()`                        → `wenkuColors(isDark)` + `:active` + `data-pressed`
+ *             `collectIsPressedAsState()`                        → `wenkuColorSet(isDark)` + `useWenkuPressScale`
  *   L691-695  `scale = animateFloatAsState(
  *                targetValue = if (pressed && onClick != null && !a11y.reduceMotion) 0.975f else 1f,
  *                animationSpec = if (pressed) WenkuMotion.contactSpec() else WenkuMotion.settleSpec())`
- *                                                              → `.wenku-content-panel--interactive:active`
- *                                                                `transition: transform 120ms cubic-bezier(.215,.61,.355,1)`（contact）
- *                                                                与释放 `420ms cubic-bezier(.2,1.08,.34,1)`（settle）
+ *                                                              → `useWenkuPressScale({ scale: 0.975 })`
+ *                                                                contact 120ms + ease / settle 420ms + settle
  *   L696-711  `Column(modifier.graphicsLayer{scale}.clip(WenkuTokens.shapes.Panel)
  *                .background(if (highContrast) panel else panel@.82)
  *                .border(.7.dp, outline@.42, Panel)
@@ -28,23 +27,32 @@
  *   `outline` 亮 `0xFFD9D5CA` / 暗 `0xFF3C3C3C`（`wenkuColors()` L260 / `OutlineDark` L43）
  *   `.82f` 底色 alpha（L700）、`.42f` 描边 alpha（L701）、`0.7.dp` 描边宽（L701）
  *   `contactSpec()` = 120ms + `WenkuMotion.ease`；`settleSpec()` = 420ms + `WenkuMotion.settle`
- *   （`WenkuTokens.kt` L179-197）→ `WENKU_MOTION.contactMs` / `enterMs` + 两条 `WENKU_CURVE_POINTS`
+ *   （`WenkuTokens.kt` L179-197）→ `WENKU_PRESS_TRANSITION` / `WENKU_SETTLE_TRANSITION`
  *
  * 与 Kotlin 的差异
  * ───────────────
  *  * `Modifier` → `className` / `style`。
- *  * `a11y.highContrast` 在 Web 端没有系统级读取（`WenkuTokens.kt` L283-313 未移植），
- *    这里提升成显式 prop `highContrast`；不传时按 `.82f` 半透明面板（Kotlin 默认分支）。
- *  * 按压缩放走 CSS `:active`（与 `WenkuGlass.tsx` L95 同一做法），不额外跑 rAF：
- *    这样 11 个生产调用点各挂一个面板时也不会各自开一条时钟。
- *  * `pullOutClickable` 的"按下即响应、移出取消"语义用原生 `onClick` 等价表达。
+ *  * `a11y.highContrast` 在 Kotlin 里是 `rememberWenkuAccessibility()` 的系统级读取；Web 端由
+ *    `useWenkuSurfaceA11y()` 复现（`prefers-contrast: more` / `forced-colors: active`，
+ *    见 `WenkuAccessibility.tsx`），显式 prop `highContrast` 只作覆盖用。不传时按系统值，
+ *    系统也没开就落到 `.82f` 半透明面板（Kotlin 的默认分支）。
+ *  * 按压缩放改成**状态驱动**（`useWenkuPressScale`，与 Kotlin 的
+ *    `collectIsPressedAsState → animateFloatAsState` 同一形状），不再只写 CSS `:active`：
+ *    指针取消 / 键盘激活 / jsdom 下都能复现同一组 transform 与时长。
  */
 
 import type { CSSProperties, ReactNode } from 'react';
 
-import { WENKU_MOTION, WENKU_RADII_DP, WENKU_TOKENS } from '@core/wenku/tokens';
-import { useWenkuReducedMotion } from './WenkuGlass';
-import { tintCss, useDocumentDark } from './WenkuLoadingHandoff';
+import {
+  useWenkuDark,
+  useWenkuPressScale,
+  useWenkuReducedMotion,
+  useWenkuSurfaceA11y,
+  wenkuTint,
+  WENKU_PRESS_TRANSITION,
+  WENKU_SETTLE_TRANSITION,
+} from './WenkuGlass';
+import { WENKU_MOTION, WENKU_RADII_DP, wenkuColorSet } from '@core/wenku/tokens';
 import '../../../styles/wenku.css';
 
 /** `WenkuTokens.PanelRadius`（`WenkuTokens.kt` L49）。 */
@@ -63,11 +71,9 @@ export const WENKU_PANEL_PRESS_SCALE = 0.975;
 export const WENKU_PANEL_PRESS_MS = WENKU_MOTION.contactMs;
 /** `WenkuMotion.settleSpec()` 时长（`WenkuTokens.kt` L123 `ENTER_MS`）。 */
 export const WENKU_PANEL_SETTLE_MS = WENKU_MOTION.enterMs;
-
-/** `WenkuMotion.ease` 的 CSS 写法：`CubicBezierEasing(0.215, 0.61, 0.355, 1)`。 */
-export const WENKU_PANEL_PRESS_EASING = 'cubic-bezier(0.215, 0.61, 0.355, 1)';
-/** `WenkuMotion.settle` 的 CSS 写法：`CubicBezierEasing(0.2, 1.08, 0.34, 1)`。 */
-export const WENKU_PANEL_SETTLE_EASING = 'cubic-bezier(0.2, 1.08, 0.34, 1)';
+/** 与 `WenkuGlass.tsx` 同一份已烘好的 CSS 过渡串（contact 120ms + ease / settle 420ms + settle）。 */
+export const WENKU_PANEL_PRESS_TRANSITION = WENKU_PRESS_TRANSITION;
+export const WENKU_PANEL_SETTLE_TRANSITION = WENKU_SETTLE_TRANSITION;
 
 export interface WenkuContentPanelProps {
   /** Kotlin `content: @Composable ColumnScope.() -> Unit`。 */
@@ -76,7 +82,7 @@ export interface WenkuContentPanelProps {
   readonly onClick?: () => void;
   /** Kotlin `contentPadding: PaddingValues = PaddingValues(16.dp)`；数字按 px。 */
   readonly contentPadding?: number | string;
-  /** Kotlin `a11y.highContrast`（Web 端没有系统级来源，改成显式开关）。 */
+  /** Kotlin `a11y.highContrast`；不传时取系统偏好（`useWenkuSurfaceA11y()`）。 */
   readonly highContrast?: boolean;
   /** Kotlin `modifier` 的 className 部分。 */
   readonly className?: string;
@@ -92,22 +98,31 @@ export interface WenkuContentPanelProps {
  * Kotlin: `ui/wenku/WenkuGlass.kt` L679-712（11 处生产引用）。
  */
 export function WenkuContentPanel(props: WenkuContentPanelProps) {
+  const dark = useWenkuDark();
   const reduceMotion = useWenkuReducedMotion();
-  const dark = useDocumentDark();
-
-  // 说明：iOS 的 `wenkuColors(isDark)`（`tokens.ts` L469-485）只带 milk/outline/ink/inkSecondary
-  // 四个字段，`panel` 不在里面，所以这里直接取 `WENKU_TOKENS`（`WenkuTokens.kt` L33 / L40）。
-  const panel = dark ? WENKU_TOKENS.panelDark : WENKU_TOKENS.panelLight;
-  const outline = dark ? WENKU_TOKENS.outlineDark : WENKU_TOKENS.outlineLight;
-  /** Kotlin L700：高对比走不透明 `panel`，否则 `panel@.82`。 */
-  const background =
-    props.highContrast === true ? tintCss(panel, 1) : tintCss(panel, WENKU_PANEL_BACKGROUND_ALPHA);
+  const colors = wenkuColorSet(dark);
+  const panel = colors.panel;
+  const outline = colors.outline;
+  /**
+   * `colors.panel` / `.outline`（`WenkuTokens.kt` L240-266 的亮/暗两支）。
+   * `a11y.highContrast`（L700）在 Kotlin 里是系统级读取；Web 端默认取
+   * `useWenkuAccessibility().highContrast`（`prefers-contrast: more` / `forced-colors: active`），
+   * 显式 prop 仍可覆盖 —— 旧实现只有构建期参数，系统开关永远读不到。
+   */
+  const a11y = useWenkuSurfaceA11y({ highContrast: props.highContrast });
+  const highContrast = a11y.highContrast;
+  const background = highContrast ? wenkuTint(panel, 1) : wenkuTint(panel, WENKU_PANEL_BACKGROUND_ALPHA);
 
   const interactive = typeof props.onClick === 'function';
-  const pressable = interactive && !reduceMotion;
+  const press = useWenkuPressScale({
+    scale: WENKU_PANEL_PRESS_SCALE,
+    enabled: interactive,
+    reduceMotion,
+    baseTransform: typeof props.style?.transform === 'string' ? props.style.transform : undefined,
+  });
 
   const classNames = ['wenku-content-panel'];
-  if (pressable) classNames.push('wenku-content-panel--interactive');
+  if (interactive) classNames.push('wenku-content-panel--interactive');
   if (props.className !== undefined && props.className !== '') classNames.push(props.className);
 
   const padding =
@@ -123,12 +138,17 @@ export function WenkuContentPanel(props: WenkuContentPanelProps) {
     '--wenku-panel-press': `${String(WENKU_PANEL_PRESS_SCALE)}`,
     '--wenku-panel-press-ms': `${String(WENKU_PANEL_PRESS_MS)}ms`,
     '--wenku-panel-settle-ms': `${String(WENKU_PANEL_SETTLE_MS)}ms`,
-    '--wenku-panel-press-ease': WENKU_PANEL_PRESS_EASING,
-    '--wenku-panel-settle-ease': WENKU_PANEL_SETTLE_EASING,
     background,
-    border: `${String(WENKU_PANEL_BORDER_PX)}px solid ${tintCss(outline, WENKU_PANEL_BORDER_ALPHA)}`,
+    border: `${String(WENKU_PANEL_BORDER_PX)}px solid ${wenkuTint(outline, WENKU_PANEL_BORDER_ALPHA)}`,
     padding,
+    /**
+     * L699 `clip(WenkuTokens.shapes.Panel)`：Kotlin 用圆角把内容裁在面板内，
+     * CSS 的 `border-radius` 只圆边框、不裁子元素。这里补 `overflow: hidden`。
+     */
+    overflow: 'hidden',
+    /** `press` 后展开（Kotlin `modifier.graphicsLayer{}` 叠在调用点 modifier 之外）。 */
     ...props.style,
+    ...press.style,
   } as CSSProperties;
 
   if (!interactive) {
@@ -149,6 +169,7 @@ export function WenkuContentPanel(props: WenkuContentPanelProps) {
       className={classNames.join(' ')}
       style={style}
       data-wenku-content-panel=""
+      data-wenku-pressed={press.pressed ? 'true' : 'false'}
       data-testid={props.testId}
       role="button"
       tabIndex={0}
@@ -160,6 +181,7 @@ export function WenkuContentPanel(props: WenkuContentPanelProps) {
         event.preventDefault();
         props.onClick?.();
       }}
+      {...press.handlers}
     >
       {props.children}
     </div>

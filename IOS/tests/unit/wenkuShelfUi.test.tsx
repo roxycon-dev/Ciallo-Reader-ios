@@ -26,6 +26,7 @@ import {
   ArchiveShelf,
   ArchiveShelfMemory,
   MAX_SHELF_BOOKS,
+  SHELF_CENTRE_MS,
   SHELF_LONG_PRESS_MS,
   SHELF_REVEAL_MS,
   defaultShelfMenuEntries,
@@ -204,6 +205,24 @@ afterEach(() => {
 /* ───────────────────────────── 书架：槽位与选中项 ───────────────────────────── */
 
 describe('3D 书架：槽位与选中项', () => {
+  it('exposes the active book and its neighbours once even when visual slots repeat', () => {
+    const books = booksFixture(4);
+    const open = vi.fn();
+    const host = mount(<>
+      <ArchiveShelf books={books} scopeKey="semantics-shelf" reduceMotion initialIndex={1} onOpen={open} />
+      <ArchiveShelf books={books} scopeKey="semantics-favorites" favorites reduceMotion initialIndex={1} />
+    </>);
+    const stages = host.querySelectorAll('[role="listbox"]');
+    const [shelf, favorites] = [need(stages[0], 'shelf stage'), need(stages[1], 'favorites stage')];
+    expect([...shelf.querySelectorAll('[role="option"]')].map((slot) => slot.getAttribute('data-book-id')).sort()).toEqual(['1', '2', '3']);
+    const selected = shelf.querySelectorAll('[aria-selected="true"]');
+    expect(selected).toHaveLength(1);
+    expect(selected[0]?.id).toBe(shelf.getAttribute('aria-activedescendant'));
+    expect(favorites.getAttribute('aria-activedescendant')).not.toBe(selected[0]?.id);
+    act(() => fireClick(need(selected[0], 'active book')));
+    expect(open).toHaveBeenCalledExactlyOnceWith(books[1], 1);
+  });
+
   it('渲染 core 算出的全部可见槽位，书号对 count 取模', () => {
     const books = booksFixture(5);
     const host = mount(
@@ -678,6 +697,83 @@ describe('3D 书架：空态 / 减少动效 / 记忆', () => {
     ).toBe('3');
     expect(ArchiveShelfMemory.indexFor('favorites', books)).toBe(3);
     expect(ArchiveShelfMemory.indexFor('shelf', books)).toBeNull();
+  });
+
+  it('列表同步不重挂载：保留滑到的位置与入场，菜单仍指向同一本书（ArchiveShelf.kt L202-243）', () => {
+    const scope = 'scope-sync-rerender';
+    ArchiveShelfMemory.forget(scope);
+    const books = booksFixture(5);
+    const onMenuAction = vi.fn();
+    const host = document.createElement('div');
+    document.body.append(host);
+    const liveRoot = createRoot(host);
+    mounted.push({ root: liveRoot, host });
+    const render = (list: readonly ArchiveShelfBook[]): void => {
+      act(() => {
+        liveRoot.render(
+          <ArchiveShelf
+            books={list}
+            scopeKey={scope}
+            initialIndex={0}
+            stageWidthVar={VIEWPORT}
+            onOpen={() => {}}
+            onLongPress={() => {}}
+            onMenuAction={onMenuAction}
+          />,
+        );
+      });
+    };
+    render(books);
+    const slots = (): number => host.querySelectorAll('[data-testid="wenku-shelf-slot"]').length;
+    expect(slots()).toBe(0);
+    settleEntry();
+    expect(slots()).toBe(slotsFor(books).length);
+    const stage = need(q<HTMLElement>(host, '[data-testid="wenku-archive-shelf-stage"]'), 'stage');
+    const step = (): void => {
+      act(() => {
+        stage.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+        vi.advanceTimersByTime(SHELF_CENTRE_MS + 80);
+      });
+    };
+    step();
+    step();
+    const activeIndex = (): string | null =>
+      need(q(host, '[data-testid="wenku-archive-shelf"]'), 'shelf').getAttribute(
+        'data-wenku-active-index',
+      );
+    expect(activeIndex()).toBe('2');
+    const shelfNode = need(q(host, '[data-testid="wenku-archive-shelf"]'), 'shelf');
+    const stageNode = stage;
+
+    // 数据库发射：末尾新增一本（同 scope）
+    const grown = [...books, { id: 6, title: '追加', author: 'YG', lastReadTime: 0 }];
+    render(grown);
+    // 同一 DOM 节点 = 没有 remount；焦点没被弹回 0；入场没有重放（不推进时钟也是全量槽位）
+    expect(need(q(host, '[data-testid="wenku-archive-shelf"]'), 'shelf')).toBe(shelfNode);
+    expect(need(q(host, '[data-testid="wenku-archive-shelf-stage"]'), 'stage')).toBe(stageNode);
+    expect(activeIndex()).toBe('2');
+    expect(slots()).toBe(slotsFor(grown, 2).length);
+
+    // 菜单打开期间列表再变（前面插入一本）：菜单仍按 bookId 指向原来那本
+    act(() => {
+      need(q(host, '[data-wenku-book][data-book-id="3"]'), 'book 3').dispatchEvent(
+        new MouseEvent('contextmenu', { bubbles: true, cancelable: true }),
+      );
+    });
+    const menuTitle = (): string | null =>
+      need(q(host, '[data-testid="wenku-menu-title"]'), 'menu title').textContent;
+    expect(menuTitle()).toBe(books[2]?.title);
+    const shifted: ArchiveShelfBook[] = [
+      { id: 99, title: '插队', author: 'YG', lastReadTime: 0 },
+      ...grown,
+    ];
+    render(shifted);
+    expect(menuTitle()).toBe(books[2]?.title);
+    act(() => {
+      fireClick(need(q(host, '[data-wenku-entry="share"]'), 'share item'));
+    });
+    expect(onMenuAction).toHaveBeenCalledWith('share', expect.objectContaining({ id: 3 }), 3);
+    ArchiveShelfMemory.forget(scope);
   });
 
   it('菜单锚点用 core 的 semanticBoxRect（书架的语义盒）', () => {

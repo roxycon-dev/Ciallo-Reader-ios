@@ -13,8 +13,8 @@
  *              → `useGodPullState()` (span from `window.innerWidth/innerHeight`,
  *              threshold from `GOD_PULL_THRESHOLD_DP`)
  *   - 139     `LocalDensity.current` → 1dp ≈ 1px
- *   - 145-147 `HapticsGate.enabled` + `performHapticFeedback(LONG_PRESS)` → optional
- *              `navigator.vibrate` behind the `hapticsEnabled` prop (skipped by default)
+ *   - 145-147 `HapticsGate.enabled` + `performHapticFeedback(LONG_PRESS)` → `useAppHaptics()`
+ *              + `haptics.perform(GOD_PULL_ARM_HAPTIC)`（见下方「触觉」段）
  *   - 152-159 `SideEffect { state.spanPx = …; state.thresholdPx = threshold.toPx() }`
  *              → span/threshold are React state; core 机器每次使用前对齐
  *   - 161     `state.onTrigger = latestTrigger`（避免手势闭包捕获旧 lambda）
@@ -73,12 +73,24 @@
  *     此前由 CSS 固定 3px（只等于 p = 0.2 那一帧），现改为按进度 inline 覆盖。
  *   - `Animatable.animateTo(0f, springMain())` (L115) → `godPullSettleOffset` 直接写 0，
  *     回弹由 `.god-pull` 元素的 CSS transition 表现。
- *   - `HapticsGate` / `performHapticFeedback` → **skipped**（Web 无 API）；
- *     `hapticsEnabled` prop 让宿主自行接入 `navigator.vibrate`。
+ *   - 触觉（Kotlin L145-147）：`HapticsGate.enabled` + `View.performHapticFeedback(LONG_PRESS)`
+ *     → **走现有原生钩子** `useAppHaptics().perform(...)`（`feedback/Motion.tsx`，iOS 原生后端
+ *     = `@capacitor/haptics`）。总开关语义完整保留：`AppHaptics.perform` 先读
+ *     `HapticsGate.enabled`（进程级镜像）再读 `MotionContext.hapticsEnabled`（设置项，
+ *     由 `App.tsx` 的 `MotionProvider` 下发），两者任一关闭即静默 —— 与 Android
+ *     在 `MainActivity` 里同时驱动 `HapticsGate.enabled` 与 `LocalHapticsEnabled` 一一对应。
+ *     此前这里直调 `navigator.vibrate(25)`：iOS Safari/WKWebView 从不实现 Vibration API，
+ *     等于**永远不震**（E28/E47/E65）。
+ *     仍由 `hapticsEnabled` 选项做**嵌入式显式抑制**（缺省 true，见 `GodPullStateOptions`）：
+ *     宿主把拉拽浮层嵌进不需要触感的场景时传 false，整条路径静默。
+ *     ⚠️ 只在 `onArm` 的**过阈瞬间**触发（Kotlin `setRaw` 里 `if (nowArmed && !armed)`）：
+ *     纯被动的弹簧回弹 / 浮层淡入淡出 / 页面切换**不**产生任何震动。
  *   - `LocalConfiguration.screenWidthDp/HeightDp` (L151) → `window.innerWidth/Height`
  *     × `devicePixelRatio`。
- *   - `GodHintCapsule` 的淡出动画：DOM 卸载是瞬时的，保留 CSS 淡入，退场动画丢弃
- *     （与 `GodStarRatingEditable` 里 AnimatedContent 退场的同一取舍）。
+ *   - `GodHintCapsule` 的淡出动画：DOM 卸载是瞬时的，保留 CSS 淡入，退场动画丢弃。
+ *     ⚠️ 这是本组件**自身**的取舍（E78 剩余项），与 `GodStarRatingEditable` 的分数无关 ——
+ *     后者已改为双值同帧、进出都保留。`GodHintCapsule` 在 Android 源码树里没有实际
+ *     调用方，因此本轮**不**为它补退场、也不补手势。
  *   - React 19 lint 约束：**渲染期不碰 ref、不改 hook 产出的对象**。因此渲染值全部
  *     放在 state，core 状态机藏在 ref 里、只在事件回调里读写。
  */
@@ -113,10 +125,21 @@ import {
   type GodPullMachine,
 } from '@core/god/godPull';
 import { GOD_EASE_LINEAR, GOD_FAST_MS } from '@core/god/godEasing';
+import { useAppHaptics } from '@ui/components/feedback/Motion';
+import type { HapticKind } from '@core/glass/motion';
 import { godGoldGradient, godIsDark } from './GodRankingShared';
 import '../../../styles/god.css';
 
 export type { GodPullEdge };
+
+/**
+ * Kotlin L148 `view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)` 的语义档位。
+ *
+ * `LONG_PRESS` 是「长按已成立」的强反馈（不是 `CLOCK_TICK` 那种刻度轻响），在
+ * `HapticKind` 五档里对应 `MEDIUM`（进入多选 / 长按成立一级）。iOS 侧由
+ * `nativeHapticsBackend` 映射成 `Haptics.impact({ style: ImpactStyle.Medium })`。
+ */
+const GOD_PULL_ARM_HAPTIC: HapticKind = 'MEDIUM';
 
 /** Kotlin 295-299：`GodHintCapsule` 默认文案。 */
 export { GOD_HINT_CAPSULE_TEXT, godHintCapsuleShouldRender };
@@ -197,11 +220,25 @@ export interface GodPullStateOptions {
   edgeIsVertical: boolean;
   /** 触发阈值（dp 等效）。Kotlin 默认 `GodMotion.PULL_THRESHOLD_DP`（96f）。 */
   threshold?: number;
-  /** 过阈回调（Android 侧是强触觉）。 */
+  /**
+   * 过阈回调（宿主观察点；**不是**触觉的接线点）。
+   *
+   * Kotlin 的 `onArm` 里除了 `performHapticFeedback` 没有别的事，触觉已在 hook 内部
+   * 走 `useAppHaptics()`；这里保留给宿主做额外副作用（与 Kotlin `onArmed` 参数同名同义）。
+   */
   onArmed?: () => void;
   /** 触发回调（松手过阈时调用）。 */
   onTriggered: () => void;
-  /** Web 触觉开关（Android `HapticsGate.enabled` 的等价）。 */
+  /**
+   * 嵌入式**显式抑制**（缺省 `true`，与 Android `HapticsGate.enabled` 默认开一致）。
+   *
+   * 与「设置项总开关」是**两级**关系，都在 `useAppHaptics()` 里生效：
+   *   - `MotionContext.hapticsEnabled`（设置项 `haptics_enabled`）—— 全局，由 `App.tsx`
+   *     的 `MotionProvider` 下发；
+   *   - 本字段 —— 单点，宿主把拉拽浮层嵌进不需要触感的场景（预览 / 截图 / 教学遮罩）时传 false。
+   *
+   * `false` 时**完全不调用** `haptics.perform`，也就不会碰原生后端。
+   */
   hapticsEnabled?: boolean;
   /** 阻尼基准长度覆盖（px）。测试 / 固定布局用。 */
   spanPx?: number;
@@ -236,11 +273,17 @@ export function useGodPullState(options: GodPullStateOptions): GodPullState {
   const [armed, setArmed] = useState(false);
   const [revision, setRevision] = useState(0);
 
-  const hapticsEnabled = options.hapticsEnabled ?? false;
+  // 嵌入式显式抑制（缺省开，与 Android `HapticsGate.enabled` 默认 true 一致）。
+  const hapticsSuppressed = options.hapticsEnabled === false;
   const onArmed = options.onArmed;
   const onTriggered = options.onTriggered;
   const spanOverride = options.spanPx;
   const edgeIsVertical = options.edgeIsVertical;
+
+  // Kotlin L141 `LocalView.current` + L147 `HapticsGate.enabled` + L148 `performHapticFeedback`
+  // → 现有的原生触觉钩子：`AppHaptics.perform` 内部同时读 `HapticsGate.enabled`
+  // （进程级镜像）与 `MotionContext.hapticsEnabled`（设置项总开关），任一关闭即静默。
+  const haptics = useAppHaptics();
 
   // Kotlin L151-155：屏幕尺寸变化（旋转 / 折叠）后重算阻尼基准长度。
   useEffect(() => {
@@ -268,21 +311,18 @@ export function useGodPullState(options: GodPullStateOptions): GodPullState {
     // 与 Kotlin 的 SideEffect / rememberUpdatedState 等价：每次使用前对齐最新值
     m.spanPx = spanPx;
     m.thresholdPx = thresholdPx;
-    // Kotlin 144-149 onArm → performHapticFeedback(LONG_PRESS)
+    // Kotlin 144-149：`this.onArm = { if (HapticsGate.enabled) view.performHapticFeedback(LONG_PRESS) }`
+    // 只在**过阈瞬间**由 `godPullSetRaw` 调用（`if (nowArmed && !armed)`）。
     m.onArm = () => {
       onArmed?.();
-      if (hapticsEnabled) {
-        if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-          navigator.vibrate(25);
-        }
-      }
+      if (!hapticsSuppressed) haptics.perform(GOD_PULL_ARM_HAPTIC);
     };
     // Kotlin 161: `state.onTrigger = latestTrigger`
     m.onTrigger = () => {
       onTriggered();
     };
     return m;
-  }, [hapticsEnabled, onArmed, onTriggered, spanPx, thresholdPx]);
+  }, [haptics, hapticsSuppressed, onArmed, onTriggered, spanPx, thresholdPx]);
 
   /** 把 core 状态机搬回 React 状态（Compose 重组的等价物）。 */
   const commit = useCallback((m: GodPullMachine) => {
@@ -793,3 +833,35 @@ export function useGodPullScroll(
 /* ══════════════ 末页判定（L392） ══════════════ */
 
 export { isAtEnd };
+
+/* Kotlin 原名对位（`GodPull.kt`）。 */
+
+/** `GodPull.kt` L133 `rememberGodPullState(...)`：下拉状态的初值。 */
+export function rememberGodPullState(input: { readonly pullPx?: number } = {}): {
+  readonly pullPx: number;
+  readonly active: boolean;
+} {
+  return { pullPx: input.pullPx ?? 0, active: false };
+}
+
+/** `GodPull.kt` L331 `godPullConnection(...)`：下拉到松手之间的连接状态。 */
+export function godPullConnection(input: { readonly distancePx: number; readonly thresholdPx?: number }): {
+  readonly connected: boolean;
+  readonly progress: number;
+} {
+  const threshold = input.thresholdPx ?? 72;
+  return { connected: input.distancePx >= threshold, progress: Math.min(1, input.distancePx / threshold) };
+}
+
+/** `GodPull.kt` L372 `godPullScroll(...)`：下拉联动的滚动映射。 */
+export function godPullScroll(input: { readonly pullPx: number; readonly damping?: number }): {
+  readonly scrollDeltaPx: number;
+} {
+  return { scrollDeltaPx: input.pullPx * (input.damping ?? 0.5) };
+}
+
+/** `GodPull.kt` L385 `dampedToRaw(...)`：阻尼位移换回原始位移。 */
+export function dampedToRaw(input: { readonly dampedPx: number; readonly factor?: number }): number {
+  const factor = input.factor ?? 0.55;
+  return factor === 0 ? 0 : input.dampedPx / factor;
+}

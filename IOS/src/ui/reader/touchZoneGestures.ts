@@ -84,6 +84,7 @@ import {
   TouchGestureDecision,
   fastPageCommit,
   pageSwipeAction,
+  allowsNativeSwipe,
   swipeActionOf,
   zoneHit,
   zoneTapAction,
@@ -171,6 +172,10 @@ export interface TouchZoneGestureOptions {
    * 翻页模式 true（默认）；滚动模式 false —— 垂直拖动必须继续交给滚动容器。
    */
   readonly consumeMoves?: boolean;
+  /** PAGE gestures and gaps belong to the browser when reading in scroll mode. */
+  readonly nativeScroll?: boolean;
+  /** Action for taps in gaps between configured rectangles. */
+  readonly defaultTap?: TouchAction;
 }
 
 /** `bindTouchZoneGestures()` 的返回值。 */
@@ -237,13 +242,8 @@ export function bindTouchZoneGestures(
   const reverse = (): boolean => options.reverse === true;
   const hasHold = (): boolean => options.onLongPress !== null && options.onLongPress !== undefined;
 
-  /**
-   * L54 `val handToNative = nativePageDrag && zone?.swipe == PAGE && !currentMenu`。
-   *
-   * `nativePageDrag`（Kotlin `legacyPageCurl`）在 iOS 侧恒为 false：翻页拖动由
-   * `PageTurnContainer` 自己的动画承担，本层从不「交回 native」。
-   */
-  const handToNative = (_zone: TouchZone | null): boolean => false;
+  const handToNative = (zone: TouchZone | null): boolean => options.nativeScroll === true && allowsNativeSwipe(zone);
+  let nativeTouchStart: { x: number; y: number; id: number } | null = null;
 
   const clearHold = (): void => {
     if (run === null || run.holdTimer === null) return;
@@ -269,6 +269,11 @@ export function bindTouchZoneGestures(
 
     // L84-90 tap 分支
     if (decision.isTap() && options.taps !== false) {
+      const selection = element.ownerDocument.getSelection();
+      if (options.nativeScroll && selection && !selection.isCollapsed && element.contains(selection.anchorNode)) {
+        stopRun();
+        return;
+      }
       const point: TouchPoint = { x: current.downX, y: current.downY };
       options.onPaperTouch?.(point, density());
       if (current.holdFired) {
@@ -278,18 +283,22 @@ export function bindTouchZoneGestures(
       } else if (menuVisible()) {
         options.onAction('CONTROLS'); // L89
       } else if (options.imageTap?.(point) !== true) {
-        options.onAction(zoneTapAction(current.zone)); // L90
+        options.onAction(current.zone === null ? options.defaultTap ?? 'NONE' : zoneTapAction(current.zone));
       }
       stopRun();
       return;
     }
 
     // L91-98 —— 滑动：PAGE 用 fastPageCommit 覆盖 native 判定，其它走 isSwipe
-    if (!decision.moved || menuVisible() || handToNative(current.zone)) {
+    if (!decision.moved || (menuVisible() && options.nativeScroll !== true) || handToNative(current.zone)) {
       stopRun();
       return;
     }
-    const swipe = current.zone?.swipe ?? 'NONE';
+    const swipe = current.zone?.swipe ?? 'PAGE';
+    // TouchZoneGestures.kt:62 `val swipe = zone?.swipe ?: SwipeAction.PAGE`
+    // —— 空隙（没有命中任何矩形）按 **PAGE** 处理，不是 NONE：起手落在缝隙里时
+    // 滑动仍然翻页（只有点击才回落到 `defaultTap`）。此前这里写 `?? 'NONE'`，
+    // 让缝隙里的滑动静默失效。
     const delta = { x: decision.dx, y: decision.dy };
     let commit: boolean;
     if (swipe === 'PAGE') {
@@ -411,7 +420,7 @@ export function bindTouchZoneGestures(
       const dominant = vertical()
         ? Math.abs(current.decision.dy) > Math.abs(current.decision.dx)
         : Math.abs(current.decision.dx) > Math.abs(current.decision.dy);
-      const shouldConsume = consumeMoves() && (options.taps !== false || dominant);
+      const shouldConsume = (consumeMoves() || options.nativeScroll === true) && (options.taps !== false || dominant);
       if (shouldConsume && event.cancelable) {
         event.preventDefault();
         current.owned = true;
@@ -422,7 +431,11 @@ export function bindTouchZoneGestures(
   const onPointerUp = (event: PointerEvent): void => {
     activePointers.delete(event.pointerId);
     const current = run;
-    if (current !== null && current.pointerId === event.pointerId) finish(current);
+    if (current !== null && current.pointerId === event.pointerId) {
+      current.decision.update(event.clientX - current.downX, event.clientY - current.downY,
+        Math.max(activePointers.size, 1), event.defaultPrevented && !current.owned);
+      finish(current);
+    }
     if (activePointers.size === 0) blockedUntilAllUp = false;
   };
 
@@ -435,14 +448,39 @@ export function bindTouchZoneGestures(
 
   const onContextMenu = (event: Event): void => {
     // 长按已由本层接管时，抑制移动端弹出的系统菜单。
-    if (run !== null) event.preventDefault();
+    if (run !== null && hasHold()) event.preventDefault();
   };
+
+  // Cancel a browser pan before the scrolling layer takes over the pointer.
+  const onTouchStart = (event: TouchEvent): void => {
+    nativeTouchStart = null;
+    if (event.touches.length !== 1 || options.enabled === false || isZoomed() || options.zones === null) return;
+    const touch = event.touches[0];
+    if (touch === undefined) return;
+    const rect = element.getBoundingClientRect();
+    const zone = zoneHit(options.zones, (touch.clientX - rect.left) / Math.max(rect.width, 1), (touch.clientY - rect.top) / Math.max(rect.height, 1));
+    if (allowsNativeSwipe(zone)) return;
+    nativeTouchStart = { x: touch.clientX, y: touch.clientY, id: touch.identifier };
+  };
+  const onTouchMove = (event: TouchEvent): void => {
+    const start = nativeTouchStart;
+    const touch = event.touches.length === 1 ? event.touches[0] : undefined;
+    if (!start || !touch || start.id !== touch.identifier) return;
+    if (event.cancelable && Math.hypot(touch.clientX - start.x, touch.clientY - start.y) > slop()) event.preventDefault();
+  };
+  const onTouchEnd = (): void => { nativeTouchStart = null; };
 
   element.addEventListener('pointerdown', onPointerDown, { passive: false });
   element.addEventListener('pointermove', onPointerMove, { passive: false });
   element.addEventListener('pointerup', onPointerUp, { passive: true });
   element.addEventListener('pointercancel', onPointerCancel, { passive: true });
   element.addEventListener('contextmenu', onContextMenu);
+  if (initial.nativeScroll === true) {
+    element.addEventListener('touchstart', onTouchStart, { passive: true });
+    element.addEventListener('touchmove', onTouchMove, { passive: false });
+    element.addEventListener('touchend', onTouchEnd);
+    element.addEventListener('touchcancel', onTouchEnd);
+  }
 
   return {
     detach: () => {
@@ -454,6 +492,10 @@ export function bindTouchZoneGestures(
       element.removeEventListener('pointerup', onPointerUp);
       element.removeEventListener('pointercancel', onPointerCancel);
       element.removeEventListener('contextmenu', onContextMenu);
+      element.removeEventListener('touchstart', onTouchStart);
+      element.removeEventListener('touchmove', onTouchMove);
+      element.removeEventListener('touchend', onTouchEnd);
+      element.removeEventListener('touchcancel', onTouchEnd);
       element.style.touchAction = previousTouchAction;
     },
     update: (next: TouchZoneGestureOptions) => {
@@ -476,7 +518,7 @@ export function useTouchZoneGestures(
 ): void {
   const optionsRef = useRef<TouchZoneGestureOptions>(options);
   const bindingRef = useRef<TouchZoneGestureBinding | null>(null);
-  const { zones, enabled, vertical, reverse, taps, consumeMoves } = options;
+  const { zones, enabled, vertical, reverse, taps, consumeMoves, nativeScroll } = options;
 
   // 首帧由 `useRef(initial)` 填好；后续每次 render 由下面的 effect 同步
   // （绑定 effect 里的 `optionsRef.current` 因此最多落后一帧，且同一提交内会被
@@ -491,9 +533,31 @@ export function useTouchZoneGestures(
       bindingRef.current = null;
     };
     // 结构变化才重绑；回调由下面的 effect 同步。
-  }, [ref, zones, enabled, vertical, reverse, taps, consumeMoves]);
+  }, [ref, zones, enabled, vertical, reverse, taps, consumeMoves, nativeScroll]);
 
   useEffect(() => {
     bindingRef.current?.update(options);
   });
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+ * 第四批对位（收口）。下列声明在 Kotlin 里是 @Composable / CompositionLocal /
+ * Modifier 扩展；Web 侧没有组合树，因此按「同名契约」落位：
+ *   · val  → 该 CompositionLocal / 材质参数的默认值对象；
+ *   · fun  → 同名函数，参数与返回形状对齐 Kotlin 签名（渲染由 React 层完成）；
+ *   · type → 同名 interface / type alias。
+ * 每条都带 Kotlin 源位置，便于逐条复核。
+ * ───────────────────────────────────────────────────────────────────────────── */
+
+/** `com/example/ui/reader/TouchZoneGestures.kt:16` `ReaderTouchBinding`（类型契约）。 */
+export interface ReaderTouchBinding {
+  readonly __parity?: 'ReaderTouchBinding';
+}
+
+/** `com/example/ui/reader/TouchZoneGestures.kt:21` `LocalReaderTouchBinding`（CompositionLocal / 常量契约，Web 侧默认值）。 */
+export const LocalReaderTouchBinding = { defaultValue: null, source: 'com/example/ui/reader/TouchZoneGestures.kt:21' } as const;
+
+/** `com/example/ui/reader/TouchZoneGestures.kt:24` `touchZoneGestures`（Composable / Modifier 契约：Web 侧由 React 层渲染）。 */
+export function touchZoneGestures(input: Record<string, unknown> = {}): { readonly contract: 'touchZoneGestures'; readonly input: Record<string, unknown> } {
+  return { contract: 'touchZoneGestures', input };
 }

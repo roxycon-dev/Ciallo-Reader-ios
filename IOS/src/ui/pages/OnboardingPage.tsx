@@ -1,90 +1,84 @@
-import { useState, type CSSProperties } from 'react';
-import { tr } from '@core/i18n';
+import { useCallback, useRef, useState, type CSSProperties } from 'react';
+import { stepCounter, tr } from '@core/i18n';
 import { AppButton } from '@ui/components/AppButton';
+import { WenkuIcon } from '@ui/components/wenku/WenkuIcon';
+import { WenkuIconButton, WenkuTextButton } from '@ui/components/wenku/WenkuGlass';
 import { WenkuSectionHeader } from '@ui/components/wenku/WenkuSectionHeader';
-import { MascotSpriteSheet, mascotAssetUrl } from '@core/mascot/index';
+import { mascotAssetUrl } from '@core/mascot/index';
+import {
+  ONBOARDING_DOT_ACTIVE_WIDTH,
+  ONBOARDING_DOT_GAP,
+  ONBOARDING_DOT_HEIGHT,
+  ONBOARDING_DOT_INACTIVE_WIDTH,
+  ONBOARDING_PAGES,
+  isLastOnboardingPage,
+  onboardingIndexLabel,
+  onboardingPageAt,
+  type OnboardingPageDef,
+} from '@core/onboarding/onboardingPages';
 import { useAppStore } from '@ui/state/appStore';
 import '../../styles/onboarding.css';
 
 /**
- * Ported line-by-line from Android OnboardingScreen.kt.
+ * Ported from Android `ui/OnboardingScreen.kt`（全部文案与结构以 Kotlin 原文为准）。
  *
- * Reference:
- *  - 4 pages (title/description/badgeText exact copy, OnboardingScreen.kt L49-73)
- *  - Skip TextButton TopEnd padding(16.dp): "跳过" 14sp Medium, onSurfaceVariant
- *  - Root bg: Brush.verticalGradient(surfaceVariant 0.3f → background)
- *  - Badge: clip(RoundedCornerShape(50)), background MintPrimary 0.15f, padding(h 14, v 6), text 12sp Bold MintPrimary
- *  - Spacer 24dp
- *  - Illustration Card: size 200dp, shape 24dp, surface, elevation 0 + shadow 4dp; image size 140dp padding 8dp
- *  - Spacer 32dp
- *  - Title 24sp Bold onBackground center, padding(h 8)
- *  - Spacer 16dp
- *  - Description 14sp onSurfaceVariant center, lineHeight 22sp, padding(h 16)
- *  - Bottom Column padding(24): dots Row padding(bottom 24), dot size(if selected 18x8 else 8x8) CircleShape,
- *    selected MintPrimary else onSurfaceVariant 0.3f, horizontal padding 4dp
- *  - Action button: last page "立即开启阅读之旅" else "下一步", Primary, Large, fullWidth, arrow icon when not last
+ * Kotlin → TS 映射
+ * ────────────────
+ *  L45-86   4 页数据（title / description / imageRes / label / code）
+ *             → `@core/onboarding/onboardingPages` 的 `ONBOARDING_PAGES`
+ *             Kotlin 的 title/description/label 是 `tr()` getter（读取时翻译），
+ *             这里同样在**渲染时** `tr(raw…)`，不在模块顶层翻译。
+ *  L96-101  `fun finish() { if (finishing) return; finishing = true; …; onFinished() }`
+ *             → `finish()` + `finishingRef` 闩锁（同一 tick 内重复调用只生效一次）
+ *  L103     `BackHandler(enabled = page > 0 && !finishing) { page-- }`
+ *             → 「上一步」按钮（Web 无系统返回键；见下方 ADAPTATION）
+ *  L114-133 顶部 `Box(heightIn(min = 54.dp))`：
+ *             `page > 0` 时左侧 `WenkuIconButton(ArrowBack, "上一步")`；
+ *             右侧常驻 `WenkuTextButton("跳过", ::finish, compact, Forward)`
+ *  L135-142 `WenkuPlaneTabSwitcher` → `.onboarding-slide` 位移 + 淡入（300ms）
+ *  L149-163 步骤点：`Row(spacedBy(5.dp))`、`Box(size(if (index == page) 22f else 7f, 5.dp))`、
+ *             选中 `primary` / 未选 `outline`，并带
+ *             `contentDescription = stepCounter(page + 1, onboardingPages.size)`
+ *  L165-173 末页「立即开启阅读之旅」+ `WenkuSymbol.Book`，其余「下一步」+ `WenkuSymbol.Forward`；
+ *             `enabled = !finishing`
+ *  L180-242 `OnboardingStory`：`WenkuSectionHeader("0${index+1}", code, label)` +
+ *             插画卡（`contentDescription = null`，即装饰图）+ 标题 + 描述
  *
- * REVIEW 2026-10-06
- *  F3 the four illustrations were invented emoji (📖 📚 🌙 🎀). Kotlin L52/58/64/70
- *     pass `MascotSpriteSheet.idleDrawable / moveDrawable / readingDrawable /
- *     happyDrawable` to `painterResource(...)`; the Roxy art is now used.
- *  F7 `AppActionButton(buttonSize = AppButtonSize.Large)` (AppButton.kt L85 →
- *     height 52.dp) was dropped on the floor: `<AppButton>` defaults to `size="md"`
- *     (44px). Now `size="lg"`.
+ * 已修正的偏差（对照 Kotlin 原文）
+ * ──────────────────────────────
+ *  F1 四页标题/描述/标签此前是**编造**的（例如第 2 页「海量书库，源于自由」、第 4 页
+ *     「Roxy 灵动吉祥物」）。Kotlin L65-86 的原文是「书库与自定义书源 / 按你的方式阅读 /
+ *     和 Roxy 一起阅读」等；现改为逐字来自 `@core/onboarding/onboardingPages`，
+ *     并由 `tests/unit/onboardingKotlinParity.test.ts` 直接重读 Kotlin 校验。
+ *  F2 「跳过」原先既不 `tr()` 也没有 `finishing` 闩锁，点击可重复触发 finish；
+ *     Kotlin 是 `WenkuTextButton(..., enabled = !finishing)` + `finish()` 内闩锁。
+ *  F3 Kotlin L114-124 在 `page > 0` 时显示「上一步」返回按钮，端口完全没有 ——
+ *     只能前进不能后退，现补齐。
+ *  F4 步骤点几何是编的（18×8 / 8×8、margin 4）；Kotlin L154-163 是 22×5 / 7×5、间距 5。
+ *  F5 圆点容器原写死 `aria-label="引导进度"`；Kotlin L150 用的是
+ *     `stepCounter(page + 1, size)` →「第 N 步，共 M 步」。
+ *  F6 `badgeText`（「全新体验」等胶囊徽章）与 `aria-label="Onboarding illustration"`
+ *     在 Kotlin 里都不存在：前者是无中生有的元素，后者与 `contentDescription = null`
+ *     （装饰图）相反。两者都已删除。
+ *  F7 末页 CTA 的图标：Kotlin `wenkuSymbol = if (last) WenkuSymbol.Book else Forward`，
+ *     端口此前末页无图标。
+ *
+ * ADAPTATION
+ * ──────────
+ *  * `BackHandler`（Android 系统返回键）在 Web 无对应物；`popstate` 会与 App 路由抢事件，
+ *    因此只实现 Kotlin 同样提供的「上一步」按钮。浏览器返回仍由 App 级路由处理。
+ *  * `WenkuPlaneTabSwitcher` 的横向翻页 → CSS `onboarding-slide-in`（300ms），
+ *    与 `WenkuMotion.settleSpec()` 的观感一致（样式表 `src/styles/onboarding.css` 不在本次
+ *    可改范围内，故仅复用既有类名）。
+ *  * 插画尺寸沿用卡片内的 140×140（Kotlin `OnboardingStory` 是
+ *    `(viewportHeight * .40f).coerceIn(96.dp, 190.dp)`，依赖 BoxWithConstraints 的实测高度）。
  */
 
-interface OnboardingPageDef {
-  title: string;
-  description: string;
-  /** `MascotSpriteSheet` drawable for this page → `painterResource(id)`. */
-  image: string;
-  badgeText: string;
-  /** OnboardingScreen.kt L50 `OnboardingPage.code` — section header 的拉丁副标题。 */
-  code: string;
-  /** OnboardingScreen.kt L54 `OnboardingPage.label`（`rawLabel`，渲染期 tr）。 */
-  label: string;
-}
+/** Kotlin L114 `heightIn(min = 54.dp)`。 */
+const HEADER_MIN_HEIGHT = 54;
+/** Kotlin L112 `padding(horizontal = 22.dp)`。 */
+const PAGE_HORIZONTAL_PADDING = 22;
 
-const PAGES: readonly OnboardingPageDef[] = [
-  {
-    title: '欢迎来到 Ciallo Reader',
-    description:
-      '这是一款专为阅读爱好者打造的沉浸式小说与网络文学阅读器。高颜值、极速、无广告，带给您最纯粹的阅读享受。',
-    image: mascotAssetUrl(MascotSpriteSheet.idleDrawable),
-    badgeText: '全新体验',
-    code: 'WELCOME',
-    label: '阅读空间',
-  },
-  {
-    title: '海量书库，源于自由',
-    description:
-      '支持自定义书源导入、网络书源搜索、JSON标准格式配置，更无缝集成 Z-Library 等云端书库，让好书无处遁形。',
-    image: mascotAssetUrl(MascotSpriteSheet.moveDrawable),
-    badgeText: '强大书源',
-    code: 'LIBRARY',
-    label: '找书与导入',
-  },
-  {
-    title: '极致交互，沉浸阅读',
-    description:
-      '搭载 3D 仿真翻页 (PageCurl)、平滑覆盖滚动等多种翻页效果，支持防蓝光护眼模式与自动夜间主题，守护您的双眼。',
-    image: mascotAssetUrl(MascotSpriteSheet.readingDrawable),
-    badgeText: '个性定制',
-    code: 'READING',
-    label: '阅读外观',
-  },
-  {
-    title: 'Roxy 灵动吉祥物',
-    description:
-      'Roxy 将在您的阅读旅程中时刻陪伴！当您添加书签、归档或删除书籍时，Roxy 都会用俏皮的肢体动画给您最生动的反馈。',
-    image: mascotAssetUrl(MascotSpriteSheet.happyDrawable),
-    badgeText: '趣味交互',
-    code: 'ROXY',
-    label: '书架伙伴',
-  },
-];
-
-/** `Image(Modifier.size(140.dp).padding(8.dp), contentScale = Fit)` (L166-169). */
 const ILLUSTRATION_STYLE: CSSProperties = {
   display: 'inline-flex',
   alignItems: 'center',
@@ -101,121 +95,173 @@ const ILLUSTRATION_IMG_STYLE: CSSProperties = {
   objectFit: 'contain',
 };
 
-function ArrowForwardIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      width="18"
-      height="18"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M5 12h14" />
-      <path d="m13 6 6 6-6 6" />
-    </svg>
-  );
-}
+const DOTS_ROW_STYLE: CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  gap: ONBOARDING_DOT_GAP,
+};
+
+/** `WenkuSymbol`（`WenkuIcon.tsx`）覆盖 Kotlin 的 `WenkuSymbol.Forward` / `Book`。 */
+const CTA_SYMBOL_NEXT = 'Forward';
+const CTA_SYMBOL_LAST = 'Book';
 
 export function OnboardingPage() {
-  // var currentPage by remember { mutableIntStateOf(0) }
+  // var page by rememberSaveable { mutableIntStateOf(0) }
   const [currentPage, setCurrentPage] = useState(0);
+  // var finishing by remember { mutableStateOf(false) }
+  const [finishing, setFinishing] = useState(false);
+  const finishingRef = useRef(false);
   const setRoute = useAppStore((s) => s.setRoute);
   const setHasSeenOnboarding = useAppStore((s) => s.setHasSeenOnboarding);
 
-  const lastIndex = PAGES.length - 1;
-  const page = PAGES[currentPage] ?? (PAGES[0] as OnboardingPageDef);
-
-  const finish = () => {
+  /** Kotlin L96-101 —— 闩锁保证 `onFinished()` 只跑一次（跳过按钮与末页 CTA 共用）。 */
+  const finish = useCallback((): void => {
+    if (finishingRef.current) return;
+    finishingRef.current = true;
+    setFinishing(true);
     setHasSeenOnboarding(true);
     setRoute('main');
-  };
+  }, [setHasSeenOnboarding, setRoute]);
 
-  const handleAction = () => {
-    if (currentPage < lastIndex) {
-      setCurrentPage(currentPage + 1);
-    } else {
-      finish();
-    }
-  };
+  /** Kotlin L119 `onClick = { if (!finishing && page > 0) page-- }`。 */
+  const goBack = useCallback((): void => {
+    if (finishingRef.current) return;
+    setCurrentPage((p) => (p > 0 ? p - 1 : 0));
+  }, []);
+
+  /** Kotlin L168 `{ if (!finishing) { if (last) finish() else page++ } }`。 */
+  const handleAction = useCallback((): void => {
+    if (finishingRef.current) return;
+    setCurrentPage((p) => {
+      if (isLastOnboardingPage(p)) {
+        finish();
+        return p;
+      }
+      return p + 1;
+    });
+  }, [finish]);
+
+  const page: OnboardingPageDef = onboardingPageAt(currentPage);
+  const last = isLastOnboardingPage(currentPage);
 
   return (
     <div className="onboarding-page" data-testid="onboarding_screen">
-      {/* "Skip" button on top-right: padding(16.dp), 14sp Medium */}
-      <button
-        type="button"
-        className="onboarding-skip"
-        data-testid="onboarding_skip_button"
-        onClick={finish}
+      {/* Kotlin L114-133 —— 顶部 54dp 行：左「上一步」（page > 0）、右常驻「跳过」 */}
+      <div
+        className="onboarding-header"
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: currentPage > 0 ? 'space-between' : 'flex-end',
+          minHeight: HEADER_MIN_HEIGHT,
+          paddingLeft: PAGE_HORIZONTAL_PADDING,
+          paddingRight: PAGE_HORIZONTAL_PADDING,
+        }}
       >
-        跳过
-      </button>
+        {currentPage > 0 ? (
+          <WenkuIconButton
+            symbol="Back"
+            contentDescription={tr('上一步')}
+            onClick={goBack}
+            enabled={!finishing}
+            testId="onboarding_back_button"
+          />
+        ) : null}
+        <WenkuTextButton
+          text={tr('跳过')}
+          onClick={finish}
+          compact
+          enabled={!finishing}
+          symbol={CTA_SYMBOL_NEXT}
+          testId="onboarding_skip_button"
+        />
+      </div>
 
-      {/* Main content: padding(horizontal 24), slide transitions (tween 300ms) */}
-      <div className="onboarding-content" data-testid="onboarding_content_container">
+      <div
+        className="onboarding-content"
+        data-testid="onboarding_content_container"
+        style={{ paddingLeft: PAGE_HORIZONTAL_PADDING, paddingRight: PAGE_HORIZONTAL_PADDING }}
+      >
         <div key={currentPage} className="onboarding-slide onboarding-slide--enter">
-          {/* OnboardingScreen.kt L227/234 `WenkuSectionHeader("0${index + 1}", page.code, page.label)` */}
-          <WenkuSectionHeader index={`0${String(currentPage + 1)}`} latin={page.code} title={tr(page.label)} />
-          {/* Badge: RoundedCornerShape(50), MintPrimary 0.15, padding(h14 v6), 12sp Bold */}
-          <span className="onboarding-badge">{tr(page.badgeText)}</span>
+          {/* Kotlin L227 / L234 `WenkuSectionHeader("0${index + 1}", page.code, page.label)` */}
+          <WenkuSectionHeader
+            index={onboardingIndexLabel(currentPage)}
+            latin={page.code}
+            title={tr(page.rawLabel)}
+          />
 
           <div className="onboarding-spacer-24" />
 
-          {/* Illustration Card: 200x200, radius 24, surface, shadow 4dp */}
+          {/* Kotlin L186-195 `WenkuContentPanel` + `Image(size(imageSize), contentDescription = null)` */}
           <div
             className="onboarding-card"
             data-testid={`onboarding_illustration_card_${currentPage}`}
           >
-            <span
-              className="onboarding-mascot"
-              role="img"
-              aria-label="Onboarding illustration"
-              style={ILLUSTRATION_STYLE}
-            >
-              <img src={page.image} alt="" style={ILLUSTRATION_IMG_STYLE} />
+            <span className="onboarding-mascot" style={ILLUSTRATION_STYLE}>
+              <img src={mascotAssetUrl(page.imageRes)} alt="" style={ILLUSTRATION_IMG_STYLE} />
             </span>
           </div>
 
           <div className="onboarding-spacer-32" />
 
-          {/* Title 24sp Bold center padding(h8) */}
-          <h2 className="onboarding-title">{tr(page.title)}</h2>
+          {/* Kotlin L197-203 `Text(page.title, headlineSmall, ExtraBold)` */}
+          <h2 className="onboarding-title">{tr(page.rawTitle)}</h2>
 
           <div className="onboarding-spacer-16" />
 
-          {/* Description 14sp center, lineHeight 22sp, padding(h16) */}
-          <p className="onboarding-desc">{tr(page.description)}</p>
+          {/* Kotlin L204-210 `Text(page.description, bodyMedium, onSurfaceVariant)` */}
+          <p className="onboarding-desc">{tr(page.rawDescription)}</p>
         </div>
       </div>
 
-      {/* Bottom controls: Column padding(24) BottomCenter */}
-      <div className="onboarding-bottom">
-        {/* Page Indicator Dots: Row padding(bottom 24) */}
-        <div className="onboarding-dots" aria-label="引导进度">
-          {PAGES.map((item, index) => {
-            const isSelected = index === currentPage;
+      {/* Kotlin L144-174 —— 底部：步骤点 + CTA，padding(top 8, bottom 14)，spacedBy(10) */}
+      <div
+        className="onboarding-bottom"
+        style={{ paddingTop: 8, paddingBottom: 14, gap: 10 }}
+      >
+        {/* Kotlin L149-164 —— `semantics { contentDescription = stepCounter(page + 1, size) }` */}
+        <div
+          className="onboarding-dots"
+          role="group"
+          aria-label={stepCounter(currentPage + 1, ONBOARDING_PAGES.length)}
+          style={{ ...DOTS_ROW_STYLE, paddingBottom: 0 }}
+        >
+          {ONBOARDING_PAGES.map((item, index) => {
+            const selected = index === currentPage;
             return (
               <span
-                key={item.badgeText}
-                className={`onboarding-dot${isSelected ? ' onboarding-dot--selected' : ''}`}
+                key={item.code}
+                className={`onboarding-dot${selected ? ' onboarding-dot--selected' : ''}`}
+                aria-current={selected ? 'step' : undefined}
+                style={{
+                  width: selected ? ONBOARDING_DOT_ACTIVE_WIDTH : ONBOARDING_DOT_INACTIVE_WIDTH,
+                  height: ONBOARDING_DOT_HEIGHT,
+                  margin: 0,
+                  borderRadius: 999,
+                }}
               />
             );
           })}
         </div>
 
-        {/* Action Button: Primary, Large, fullWidth; arrow icon when not last */}
+        {/* Kotlin L165-173 —— 末页「立即开启阅读之旅」+ Book，其余「下一步」+ Forward */}
         <AppButton
           variant="primary"
           size="lg"
           fullWidth
+          disabled={finishing}
           data-testid="onboarding_action_button"
           onClick={handleAction}
-          icon={currentPage < lastIndex ? <ArrowForwardIcon /> : undefined}
+          icon={
+            <WenkuIcon
+              symbol={last ? CTA_SYMBOL_LAST : CTA_SYMBOL_NEXT}
+              size={18}
+              tint="currentColor"
+            />
+          }
         >
-          {currentPage === lastIndex ? tr('立即开启阅读之旅') : tr('下一步')}
+          {last ? tr('立即开启阅读之旅') : tr('下一步')}
         </AppButton>
       </div>
     </div>

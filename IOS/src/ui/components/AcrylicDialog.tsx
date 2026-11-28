@@ -131,6 +131,7 @@ export interface AcrylicDialogProps {
   surface?: string;
   /** Test id passthrough. */
   'data-testid'?: string;
+  'aria-label'?: string;
   childrenClassName?: string;
 }
 
@@ -148,7 +149,7 @@ export function AcrylicDialog(props: AcrylicDialogProps) {
   const film = filmGrainLayerCss(0.035);
 
   return (
-    <div className="acrylic-dialog-root" role="dialog" aria-modal="true">
+    <div className="acrylic-dialog-root" role="dialog" aria-modal="true" aria-label={props['aria-label']}>
       <ScrimEntrance>
         <div
           className="acrylic-dialog-scrim"

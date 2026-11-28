@@ -1,17 +1,17 @@
 /**
  * 中文 key → 英文文案表，以及「带数字/参数」的语言相关拼接函数。
  *
- * 权威源：`novel-reader/app/src/main/java/com/example/i18n/Strings.kt`（1.6.4 / versionCode 264，只读）。
+ * 权威源：`novel-reader/app/src/main/java/com/example/i18n/Strings.kt`（1.6.9 / versionCode 270，只读）。
  *
  * 表不是手敲的：`EN` 由 Node 脚本解析 Kotlin 的 `private val EN: Map<String, String> = mapOf(...)`
- * （Strings.kt:276-3056）后逐字落盘，包含 Kotlin 字符串转义（`\"`、`\\`、`\n`、`\t`、`\$`、`\uXXXX`）的还原。
- * 解析结果与 Kotlin 侧对得上：
- * - **2535 组** `"中文" to "English"` 条目（其中 2368 组写在同一行，167 组因为太长被折成两行）；
- * - 去重后 **2307 个唯一 key**，差值 228 组是「同 key 又写了一遍」，其中 63 组 value 不同 ——
- *   Kotlin 的 `mapOf` 是 `LinkedHashMap.put`，**后写胜出**，所以这里保留全部 2535 组原样进 `EN_PAIRS`，
+ * （Strings.kt:276-3216）后逐字落盘，包含 Kotlin 字符串转义（`\"`、`\\`、`\n`、`\t`、`\$`、`\uXXXX`）的还原。
+ * 解析结果与 Kotlin 侧对得上（数字由 `.tmp/i18n-parity-diff.mjs` 逐次实测，别手改）：
+ * - **2692 组** `"中文" to "English"` 条目（其中 2522 组写在同一行，170 组因为太长被折成两行）；
+ * - 去重后 **2464 个唯一 key**，差值 228 组是「同 key 又写了一遍」，其中 63 组 value 不同 ——
+ *   Kotlin 的 `mapOf` 是 `LinkedHashMap.put`，**后写胜出**，所以这里保留全部 2692 组原样进 `EN_PAIRS`，
  *   再用 `Object.fromEntries` 折叠成 `EN`，语义与 Kotlin 完全一致（后写值覆盖先写值）。
  *
- * 为什么不直接写成一个 2535 行的大对象字面量：ESLint 的 `no-dupe-keys`（recommended 里默认开）会把
+ * 为什么不直接写成一个 2464 行的大对象字面量：ESLint 的 `no-dupe-keys`（recommended 里默认开）会把
  * 228 组重复 key 判成错误，而 `eslint --max-warnings=0` 是硬门禁。`EN_PAIRS` + `Object.fromEntries`
  * 既保住逐字原文，又不触发规则。
  *
@@ -19,7 +19,7 @@
  * 其余中文与标点保持原样（UTF-8 源文件），所以中文 key 与英文 value 是逐字一致的 —— 包括
  * 全角标点、`·`、`—`、省略号 `…`、以及 key 自己带的尾随空格 / 换行。
  *
- * 本文件里另有 36 个 Kotlin 顶层辅助函数（Strings.kt:3063-3216）：`compactCount`、`weekdayName`、
+ * 本文件里另有 36 个 Kotlin 顶层辅助函数（Strings.kt:3223-3376）：`compactCount`、`weekdayName`、
  * `pinFilled`、`pageOf`、`loadingPercent` 等，分支顺序与空格逐条照抄。
  * 其中 `periodDaysLine` / `itemsCount` / `shareReportTitle` 等在原 Kotlin 里用 `+` 拼 if 表达式，
  * 这里**连运算符优先级导致的怪结果一起照抄**（见各函数注释），不「顺手修好」。
@@ -36,7 +36,7 @@
 import { AppLanguage, getAppLanguage, tr } from './locale';
 
 /**
- * Kotlin `private val EN` 的逐字落盘：2535 组 `[中文, English]`，顺序即 Kotlin 源码顺序，
+ * Kotlin `private val EN` 的逐字落盘：2692 组 `[中文, English]`，顺序即 Kotlin 源码顺序，
  * 重复 key 也原样保留（折叠成 `EN` 时后写胜出，与 `mapOf` 一致）。
  */
 export const EN_PAIRS: ReadonlyArray<readonly [string, string]> = [
@@ -92,6 +92,23 @@ export const EN_PAIRS: ReadonlyArray<readonly [string, string]> = [
   ["播放设置", "Playback settings"],
   ["语速", "Voice speed"],
   ["音调", "Pitch"],
+  ["书源排序", "Source order"],
+  ["自定义排序", "Custom order"],
+  ["按加载速度", "By load speed"],
+  ["调整顺序", "Reorder sources"],
+  ["保存顺序", "Save order"],
+  ["向上移动", "Move up"],
+  ["向下移动", "Move down"],
+  ["按实际搜索的成功响应耗时排序，未测量的书源排在后面。", "Ranks successful search times. Sources without a measurement appear last."],
+  ["用箭头移动书源，保存后立即生效。", "Use the arrows to move sources, then save."],
+  ["条下载记录", "download records"],
+  ["校验入库…", "Checking and saving…"],
+  ["正在加载下一章", "Loading the next chapter"],
+  ["未完成的任务会停止，已存入书架的书籍保留。", "Unfinished downloads will stop. Books on the shelf will stay."],
+  ["优先使用已配置的 AI，其次系统翻译与免 Key 在线翻译", "Uses configured AI, then system translation or free online translation"],
+  ["阿里百炼 Qwen Flash 需要中国内地地区的 API Key", "Alibaba Cloud Qwen Flash requires a mainland China API key"],
+  ["已切换备用翻译", "Used a fallback translator"],
+  ["系统翻译对白…", "Translating with Android…"],
   ["段落间隔", "Paragraph pause"],
   ["跟随朗读段落", "Follow spoken text"],
   ["定时停止", "Sleep timer"],
@@ -711,6 +728,17 @@ export const EN_PAIRS: ReadonlyArray<readonly [string, string]> = [
   ["帮助中心", "Help centre"],
   ["整页自动翻译", "Auto-translate page"],
   ["免费免 Key 在线机翻", "Free online translation, no key"],
+  ["免 Key 翻译", "Key-free translation"],
+  ["开启整页自动翻译即可使用", "Turn on full-page auto-translation to start"],
+  ["仅将识别到的对白发送给在线翻译服务。", "Only recognized dialogue is sent to the online translation service."],
+  ["使用自定义 AI 接口", "Use custom AI provider"],
+  ["未配置 · 点击设置", "Not configured · Tap to set up"],
+  ["免 Key 翻译达到服务限额，请稍后重试", "The key-free translation service reached its limit. Try again later."],
+  ["免 Key 翻译服务拒绝了请求，请稍后重试", "The key-free translation service rejected the request. Try again later."],
+  ["免 Key 翻译服务暂时不可用，请稍后重试", "Key-free translation is temporarily unavailable. Try again later."],
+  ["免 Key 翻译请求超时，请检查网络后重试", "Key-free translation timed out. Check your network and retry."],
+  ["在线翻译返回的对白格式有误，请重试", "The translation service returned an invalid dialogue format. Try again."],
+  ["未获得有效译文，请检查原文语言后重试", "No usable translation. Check the source language and retry."],
   ["自定义 AI 接口", "Custom AI endpoint"],
   ["Gemini 接口格式", "Gemini API format"],
   ["文字检测模型", "Text detection model"],
@@ -985,6 +1013,41 @@ export const EN_PAIRS: ReadonlyArray<readonly [string, string]> = [
   ["圆角、色调与不透明度即时更新", "Corner radius, tint and opacity update live"],
   ["原尺寸阅读画面 · 拖动移动 / 四角缩放", "Full-size view · drag to move, corners to resize"],
   ["自定义触控分区", "Custom touch zones"],
+  ["分区动作", "Zone actions"],
+  ["全屏调整", "Resize full screen"],
+  ["完成调整", "Done resizing"],
+  ["拖动分区移动，拉动边或角缩放。空白处沿用当前模式的手势。", "Drag to move, or pull an edge or corner to resize. Uncovered areas use the current reading gestures."],
+  ["跟随阅读模式", "Use reading mode gesture"],
+  ["禁用此区滑动", "Disable swipes here"],
+  ["重置当前模式", "Reset current mode"],
+  ["校准滑动", "Calibrate swipe"],
+  ["使用默认距离", "Use default distance"],
+  ["当前模式单独保存。拖动调整位置，四角缩放。空白区域沿用默认手势。", "Saved for this mode. Drag to move and use the corners to resize. Uncovered areas use default gestures."],
+  ["当前模式单独保存点按分区，滑动始终沿用原生滚动。", "This mode saves tap zones separately and keeps native scrolling."],
+  ["导入漫画源 JS 文件", "Import comic source JS files"],
+  ["导入小说书源 JSON 文件", "Import novel source JSON files"],
+  ["导入漫画源", "Import comic sources"],
+  ["自定义漫画源", "Custom comic sources"],
+  ["自定义小说源", "Custom novel sources"],
+  ["仅安装你信任的 Venera 兼容脚本。", "Install Venera-compatible scripts that you trust."],
+  ["正在识别 JS 文件…", "Checking JS files…"],
+  ["正在导入漫画源…", "Installing comic sources…"],
+  ["替换现有版本", "Replace installed version"],
+  ["每次最多导入 20 个，另有 %d 个未检查", "Up to 20 files per batch. %d additional files were skipped."],
+  ["导入所选（%d）", "Import selected (%d)"],
+  ["已导入 %d 个漫画源", "Imported %d comic sources"],
+  ["已导入 %d 个漫画源，%d 个失败", "Imported %d comic sources. %d failed."],
+  ["漫画源导入失败", "Comic source import failed"],
+  ["删除漫画源失败", "Couldn't delete comic source"],
+  ["同一批次已包含这个源", "This source is already in the batch"],
+  ["这个源已安装", "This source is already installed"],
+  ["请选择 UTF-8 编码的 JS 文件", "Choose a UTF-8 encoded JavaScript file"],
+  ["无法读取此文件", "Couldn't read this file"],
+  ["JS 文件为空或超过 512 KB", "The JS file is empty or larger than 512 KB"],
+  ["JS 文件语法无效或内容过于复杂", "The JS file has invalid syntax or is too complex"],
+  ["每个文件须声明一个继承 ComicSource 的类", "Each file must define one class extending ComicSource"],
+  ["漫画源须声明有效的 name 和 key", "A comic source must declare a valid name and key"],
+  ["已达到本地漫画源数量上限", "Local comic source limit reached"],
   ["已解锁受保护内容 · 点击排除", "Protected content unlocked · tap to exclude"],
   ["解锁受保护内容", "Unlock protected content"],
   ["解锁并加入受保护内容", "Unlock and include protected content"],
@@ -2335,9 +2398,12 @@ export const EN_PAIRS: ReadonlyArray<readonly [string, string]> = [
   ["番茄未返回可用书名，作品可能已下架", "Fanqie returned no usable title — the work may be removed"],
   ["番茄未返回当前栏目", "Fanqie did not return the current section"],
   ["番茄正文接口暂时不可用", "The Fanqie content API is unavailable right now"],
+  ["番茄正文接口暂时无法提供此内容，请稍后重试或换源", "The Fanqie content API cannot serve this chapter right now — retry later or switch source"],
+  ["番茄章节暂时需要登录或购买，未保存不完整正文", "This Fanqie chapter currently needs a login or a purchase; the incomplete text was not saved"],
   ["番茄目录为空、重复或不完整", "The Fanqie chapter list is empty, duplicated or incomplete"],
   ["番茄章节标题缺失", "A Fanqie chapter title is missing"],
   ["番茄详情归属异常", "Fanqie details belong to a different work"],
+  ["番茄章节为空、缺失或未完整公开，未保存不完整正文", "The Fanqie chapter is empty, missing or not fully public; the incomplete text was not saved"],
   ["番茄返回了不支持的正文格式", "Fanqie returned an unsupported text format"],
   ["番茄小说标识无效", "Invalid Fanqie novel id"],
   ["话本未返回公开目录", "Huaben returned no public catalogue"],
@@ -2688,7 +2754,7 @@ const MONTH_NAMES: readonly string[] = [
 ];
 
 /**
- * Kotlin:3063-3078 —— 大数字的紧凑写法：中文用 亿 / 万，英文用 M / k。
+ * Kotlin:3223-3238 —— 大数字的紧凑写法：中文用 亿 / 万，英文用 M / k。
  * `null` 走 `t("未提供")`（英文查表得 `Not provided`，中文原样）。
  * `%.1f` 用 `toFixed(1)`：两者对正数都是「四舍五入（远处零）」，位数一致。
  */
@@ -2704,31 +2770,31 @@ export function compactCount(value: number | null | undefined): string {
   return `${value}`;
 }
 
-/** Kotlin:3080-3082 —— 中文是全角冒号「：」。 */
+/** Kotlin:3240-3242 —— 中文是全角冒号「：」。 */
 export function modelDownloadFailed(code: number): string {
   if (getAppLanguage() === AppLanguage.EN) return `Model download failed: HTTP ${code}`;
   return `完整模型下载失败：HTTP ${code}`;
 }
 
-/** Kotlin:3085-3086。 */
+/** Kotlin:3245-3246。 */
 export function modelSizeMb(mb: number): string {
   if (getAppLanguage() === AppLanguage.EN) return `Full model ${mb} MB`;
   return `完整模型 ${mb} MB`;
 }
 
-/** Kotlin:3089-3090。 */
+/** Kotlin:3249-3250。 */
 export function enhanceProgress(percent: number): string {
   if (getAppLanguage() === AppLanguage.EN) return `Enhancing ${percent}%`;
   return `增强 ${percent}%`;
 }
 
-/** Kotlin:3092-3093。 */
+/** Kotlin:3252-3253。 */
 export function fullEnhanceProgress(percent: number): string {
   if (getAppLanguage() === AppLanguage.EN) return `Full enhance ${percent}%`;
   return `完整增强 ${percent}%`;
 }
 
-/** Kotlin:3095-3104 —— 图表里的星期名：`周一` → `Mon`；认不出的原样返回。 */
+/** Kotlin:3255-3264 —— 图表里的星期名：`周一` → `Mon`；认不出的原样返回。 */
 export function weekdayName(zh: string): string {
   switch (zh) {
     case '周一':
@@ -2750,50 +2816,50 @@ export function weekdayName(zh: string): string {
   }
 }
 
-/** Kotlin:3106-3108 —— 中文「共 N 本 · 详情见下方封面」。 */
+/** Kotlin:3266-3268 —— 中文「共 N 本 · 详情见下方封面」。 */
 export function dayRecordSummary(count: number): string {
   if (getAppLanguage() === AppLanguage.ZH) return `共 ${count} 本 · 详情见下方封面`;
   return count === 1 ? '1 book · see the cover below' : `${count} books · see the covers below`;
 }
 
-/** Kotlin:3110-3112。 */
+/** Kotlin:3270-3272。 */
 export function minutesTotal(minutes: number): string {
   if (getAppLanguage() === AppLanguage.ZH) return `共 ${minutes} 分钟`;
   return minutes === 1 ? '1 min in total' : `${minutes} min in total`;
 }
 
-/** Kotlin:3114-3115 —— 中文是全角冒号「：」。 */
+/** Kotlin:3274-3275 —— 中文是全角冒号「：」。 */
 export function readDateOf(date: string): string {
   if (getAppLanguage() === AppLanguage.ZH) return `阅读日期：${date}`;
   return `Read on ${date}`;
 }
 
-/** Kotlin:3117-3118。 */
+/** Kotlin:3277-3278。 */
 export function durationOf(duration: string): string {
   if (getAppLanguage() === AppLanguage.ZH) return `时长：${duration}`;
   return `Duration: ${duration}`;
 }
 
-/** Kotlin:3120-3121 —— 中文把「共 6 位」写死。 */
+/** Kotlin:3280-3281 —— 中文把「共 6 位」写死。 */
 export function pinFilled(filled: number): string {
   if (getAppLanguage() === AppLanguage.ZH) return `已输入 ${filled} 位，共 6 位`;
   return `${filled} of 6 digits entered`;
 }
 
-/** Kotlin:3124-3127 —— 中文 `3月`，英文 `Mar`；越界月按 `coerceIn(0, 11)` 夹到两端。 */
+/** Kotlin:3284-3287 —— 中文 `3月`，英文 `Mar`；越界月按 `coerceIn(0, 11)` 夹到两端。 */
 export function monthName(month: number): string {
   if (getAppLanguage() === AppLanguage.ZH) return `${month}月`;
   const index = Math.min(11, Math.max(0, month - 1));
   return MONTH_NAMES[index] ?? `${month}`;
 }
 
-/** Kotlin:3130-3131 —— 中文 `2026年3月`，英文 `Mar 2026`。 */
+/** Kotlin:3290-3291 —— 中文 `2026年3月`，英文 `Mar 2026`。 */
 export function yearMonthLabel(year: string, month: number): string {
   if (getAppLanguage() === AppLanguage.ZH) return `${year}年${month}月`;
   return `${monthName(month)} ${year}`;
 }
 
-/** Kotlin:3134-3143 —— 日历表头：中文 `一`，英文 `M`；`二/四` 都是 `T`，`六/日` 都是 `S`。 */
+/** Kotlin:3294-3303 —— 日历表头：中文 `一`，英文 `M`；`二/四` 都是 `T`，`六/日` 都是 `S`。 */
 export function weekdayShort(zh: string): string {
   switch (zh) {
     case '一':
@@ -2815,7 +2881,7 @@ export function weekdayShort(zh: string): string {
   }
 }
 
-/** Kotlin:3145-3147 —— 中文用《》，英文用真双引号 + em dash。 */
+/** Kotlin:3305-3307 —— 中文用《》，英文用真双引号 + em dash。 */
 export function archiveMissingBook(title: string): string {
   if (getAppLanguage() === AppLanguage.ZH) {
     return `《${title}》未在本机找到，相关标注和记录已跳过；选择书籍类别可完整传送`;
@@ -2823,20 +2889,20 @@ export function archiveMissingBook(title: string): string {
   return `"${title}" was not found on this device; its notes and records were skipped — select the book categories for a complete transfer`;
 }
 
-/** Kotlin:3149-3150 —— 图表里的「12分」/「12m」。 */
+/** Kotlin:3309-3310 —— 图表里的「12分」/「12m」。 */
 export function minutesShort(minutes: number): string {
   if (getAppLanguage() === AppLanguage.ZH) return `${minutes}分`;
   return `${minutes}m`;
 }
 
-/** Kotlin:3153-3154。 */
+/** Kotlin:3313-3314。 */
 export function peerWantsToSend(peer: string): string {
   if (getAppLanguage() === AppLanguage.ZH) return `${peer} 想发送数据`;
   return `${peer} wants to send data`;
 }
 
 /**
- * Kotlin:3157-3159 —— 关键词补充状态里的「正在…」：中英都要认，
+ * Kotlin:3317-3319 —— 关键词补充状态里的「正在…」：中英都要认，
  * 否则英文模式下重试按钮不会出现。前缀判定，大小写敏感（英文首字母大写）。
  */
 export function isBusyStatus(status: string): boolean {
@@ -2850,7 +2916,7 @@ export function isBusyStatus(status: string): boolean {
   );
 }
 
-/** Kotlin:3161-3164 —— 失败状态：中文按「失败 / 超时 / 未找到更多」，英文按大小写不敏感的子串。 */
+/** Kotlin:3321-3324 —— 失败状态：中文按「失败 / 超时 / 未找到更多」，英文按大小写不敏感的子串。 */
 export function isFailureStatus(status: string): boolean {
   const lower = status.toLowerCase();
   return (
@@ -2863,38 +2929,38 @@ export function isFailureStatus(status: string): boolean {
   );
 }
 
-/** Kotlin:3166-3167。 */
+/** Kotlin:3326-3327。 */
 export function scalePresetName(percent: number): string {
   if (getAppLanguage() === AppLanguage.ZH) return `缩放 ${percent}%`;
   return `Zoom ${percent}%`;
 }
 
-/** Kotlin:3169-3171。 */
+/** Kotlin:3329-3331。 */
 export function lastPageRead(page: number, total: number): string {
   if (getAppLanguage() === AppLanguage.ZH) return `上次读到第 ${page} 页 · 共 ${total} 页`;
   return `Last read page ${page} of ${total}`;
 }
 
-/** Kotlin:3173-3174 —— 原写法是 `"$period" + "阅读时长"`，等价于直接拼。 */
+/** Kotlin:3333-3334 —— 原写法是 `"$period" + "阅读时长"`，等价于直接拼。 */
 export function readDurationOf(period: string): string {
   if (getAppLanguage() === AppLanguage.ZH) return `${period}阅读时长`;
   return `${period} reading time`;
 }
 
-/** Kotlin:3176-3177。 */
+/** Kotlin:3336-3337。 */
 export function daysCount(days: number): string {
   if (getAppLanguage() === AppLanguage.ZH) return `${days} 天`;
   return days === 1 ? '1 day' : `${days} days`;
 }
 
-/** Kotlin:3179-3180。 */
+/** Kotlin:3339-3340。 */
 export function streakLine(days: number): string {
   if (getAppLanguage() === AppLanguage.ZH) return `连续阅读 ${days} 天`;
   return days === 1 ? '1-day streak' : `${days}-day streak`;
 }
 
 /**
- * Kotlin:3182-3184 —— 英文分支原文是
+ * Kotlin:3342-3344 —— 英文分支原文是
  * `else "$period: $days" + if (days == 1) " day" else " days" + " · $finished finished"`，
  * 由于 `+` 左结合且 `if` 只吃紧跟的表达式，**`days == 1` 时「读完 N 本」会被整段丢掉**。
  * 这里照抄这个行为，不做「修复」：单复数与外层顺序全部与 Kotlin 一致。
@@ -2904,44 +2970,44 @@ export function periodDaysLine(period: string, days: number, finished: number): 
   return `${period}: ${days}` + (days === 1 ? ' day' : ` days · ${finished} finished`);
 }
 
-/** Kotlin:3186-3187。 */
+/** Kotlin:3346-3347。 */
 export function periodReadOnly(period: string, duration: string): string {
   if (getAppLanguage() === AppLanguage.ZH) return `${period}只读了 ${duration}`;
   return `${period}: only ${duration} so far`;
 }
 
-/** Kotlin:3189-3190 —— 英文原文 `"My $period" + " reading report · Ciallo Reader"`。 */
+/** Kotlin:3349-3350 —— 英文原文 `"My $period" + " reading report · Ciallo Reader"`。 */
 export function shareReportTitle(period: string): string {
   if (getAppLanguage() === AppLanguage.ZH) return `我的阅读${period}报 · Ciallo Reader`;
   return `My ${period} reading report · Ciallo Reader`;
 }
 
-/** Kotlin:3192-3193。 */
+/** Kotlin:3352-3353。 */
 export function findWhatYouWant(kind: string): string {
   if (getAppLanguage() === AppLanguage.ZH) return `找你想看的${kind}`;
   return `Find ${kind} to read`;
 }
 
-/** Kotlin:3195-3196。 */
+/** Kotlin:3355-3356。 */
 export function allOf(label: string): string {
   if (getAppLanguage() === AppLanguage.ZH) return `全部${label}`;
   return `All ${label}`;
 }
 
-/** Kotlin:3198-3199 —— 中文是「` · N` + `本`」，英文只有「` · N`」。 */
+/** Kotlin:3358-3359 —— 中文是「` · N` + `本`」，英文只有「` · N`」。 */
 export function itemsCount(count: number): string {
   if (getAppLanguage() === AppLanguage.ZH) return ` · ${count}本`;
   return ` · ${count}`;
 }
 
-/** Kotlin:3201-3202。 */
+/** Kotlin:3361。 */
 export function applyFilters(count: number): string {
   if (getAppLanguage() === AppLanguage.ZH) return `应用 ${count} 项`;
   return `Apply ${count}`;
 }
 
 /**
- * Kotlin:3202 —— 注意原文件里 `applyFilters` 与 `sourcesOf` 挤在同一行（`… else "Apply $count"fun sourcesOf(…)`），
+ * Kotlin:3362-3363 —— 注意原文件里 `applyFilters` 与 `sourcesOf` 挤在同一行（`… else "Apply $count"fun sourcesOf(…)`），
  * 是源码排版的粘连，不是语法；这里按两个函数拆开，函数体逐字照抄。
  */
 export function sourcesOf(active: number, total: number): string {
@@ -2949,25 +3015,25 @@ export function sourcesOf(active: number, total: number): string {
   return `Sources ${active} / ${total}`;
 }
 
-/** Kotlin:3206-3207。 */
+/** Kotlin:3366-3367。 */
 export function pageOf(page: string): string {
   if (getAppLanguage() === AppLanguage.ZH) return `第 ${page} 页`;
   return `Page ${page}`;
 }
 
-/** Kotlin:3209-3210 —— 中文用「·」（U+00B7）。 */
+/** Kotlin:3369-3370 —— 中文用「·」（U+00B7）。 */
 export function loadingPercent(percent: number): string {
   if (getAppLanguage() === AppLanguage.ZH) return `正在加载 · ${percent}%`;
   return `Loading · ${percent}%`;
 }
 
-/** Kotlin:3212-3213。 */
+/** Kotlin:3372-3373。 */
 export function receivedKb(kb: number): string {
   if (getAppLanguage() === AppLanguage.ZH) return `已接收 ${kb} KB`;
   return `Received ${kb} KB`;
 }
 
-/** Kotlin:3215-3216。 */
+/** Kotlin:3375-3376。 */
 export function preparingOcr(percent: number): string {
   if (getAppLanguage() === AppLanguage.ZH) return `准备 OCR 模型 · ${percent}%`;
   return `Preparing OCR model · ${percent}%`;

@@ -360,6 +360,8 @@ describe('comicConfig — DEFAULT_COMIC_READER_CONFIG (Kotlin L16-104)', () => {
       autoScrollSpeedDp: 40,
       // Kotlin L86 `val touchZones: List<TouchZone>? = null`（null = 完整 legacy 手势）
       touchZones: null,
+      // Kotlin L88 `val touchZoneProfiles: Map<String, List<TouchZone>> = emptyMap()`
+      touchZoneProfiles: {},
       gestureTapLeft: 'PREV',
       gestureTapRight: 'NEXT',
       gestureTapCenter: 'TOGGLE_CONTROLS',

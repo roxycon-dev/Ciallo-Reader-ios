@@ -206,7 +206,7 @@ CSS 我另做了独立校验（§2.3）。
 |---|---|
 | 不可达状态 | **不是 import 图不可达，而是"路由死"**：`CacheManagementPage.tsx`(964) 进了包，但 `setRoute('cacheManagement')` **全仓库零调用** |
 | 对应 Kotlin | `ui/CacheManagementScreen.kt`(903) |
-| Android 入口 | `SettingsTabScreen.kt:1440-1443` `if (showCacheManager) { CacheManagementScreen(onBack = …) }`（**内联状态，不是 NavHost 路由**） |
+| Android 入口 | `MainActivity.kt:2044-2045` 的 `paperComposable("cache_management") { CacheManagementScreen(onBack = { navController.dismissPaperPage() }) }`（**是 NavHost 目的地**，只是用纸页包装声明；整个 Android 树里搜不到 `showCacheManager` 这个布尔量，`SettingsTabScreen.kt` 也没有对应内联层） |
 | 缺的那条接线 | `SettingsPage.tsx:2244` 点了入口只 `showToast('…CacheManagementScreen')`；`SettingsPage.tsx:2599` 也承认"暂未接线"。⇒ 必须把 `setRoute('cacheManagement')` 挂到那个入口行上。 |
 
 ---
@@ -225,11 +225,11 @@ CSS 我另做了独立校验（§2.3）。
 
 | 项 | 内容 |
 |---|---|
-| 不可达文件 | `src/ui/components/god/GodMomentSheet.tsx`(1,028)、`GodPull.tsx`(628)、`GodStarRatingEditable.tsx`(401)、`GodChapterCard.tsx`(272)、`src/core/god/godChapterCard.ts`(219)、`src/core/god/godPull.ts`、`src/core/god/godReaderBinding.ts`(637，tree-shaken) |
+| 不可达文件 | **（2026-11-28 修订）** 仍无人 import：`src/ui/components/god/GodPull.tsx`(628)、`GodChapterCard.tsx`(272)、`src/core/god/godChapterCard.ts`(219)、`src/core/god/godPull.ts`。~~`GodMomentSheet.tsx`(1,028)、`GodStarRatingEditable.tsx`(401)、`godReaderBinding.ts`(637，tree-shaken)~~ **已可达**：`GodMomentSheet.tsx` ⇦ `GodEditorPage.tsx:3`（`godEditor` 是真路由，`App.tsx` 里 `lazy(() => import('@ui/pages/GodEditorPage'))`），`GodStarRatingEditable.tsx` ⇦ `GodMomentSheet.tsx:173`，`godReaderBinding.ts` ⇦ 见下两行 |
 | 对应 Kotlin | `god/GodMomentSheet.kt`(1,334)、`GodPull.kt`(378)、`GodStarRating.kt`(313)、`GodChapterCard.kt`(257)、`GodReaderBinding.kt`(163) |
 | Android 入口 | `GodReaderBinding.kt:112, 172`（在**阅读器里**弹 `GodMomentSheet`） |
-| 缺的那条接线 | `godReaderBinding.ts` 只被 `GodCoverCropPage.tsx:83` 以 `import type` 引用 → 被 tree-shake。`GodMomentSheet` 只被 `GodMomentSheet.tsx:141` 自己 import。⇒ **整条阅读端神回链路无人 import。** |
-| 连带 | `GodCoverCropPage`（631 行）+ `GodCoverCropPage.css` 也基本不可达：`setGodCropTarget()` **零调用**，所以 `App.tsx:111 if (target === null) { goBack(); return null }` 永远命中，`godCoverCrop` 路由永远返回 `null`。 |
+| 缺的那条接线 | **（2026-11-28 修订）原判「`godReaderBinding.ts` 只被 `GodCoverCropPage.tsx:83` 以 `import type` 引用 → 被 tree-shake」已过期，现已有 6 个模块逐个 import 值。** 值导入方清单（逐句核对，全部为 `import { … } from '@core/god/godReaderBinding'`，不是 `import type`）：① `src/ui/pages/ComicReaderPage.tsx:199` `godBindingBuildRequest` / `godPageHeaders`；② `src/ui/components/god/GodStarRatingEditable.tsx:92-100` `clampRating` / `godRatingCommit` / `godRatingFromX` / `godSparkParticles` / `godStarFill` / `godStarScaleTarget` / `nextGodSparkKey`；③ `src/ui/components/god/GodPull.tsx:106-110` `GOD_HINT_CAPSULE_TEXT` / `godHintCapsuleShouldRender` / `godPullOverlayText`；④ `src/ui/components/god/GodMomentSheet.tsx` `godSheetDefaultTitle` / `godSheetInitialCoverTag` / `godSheetInitialRating` / `godSheetInitialTitleState` / `godSheetIsDirty` / `godSheetNormalizedCropTag` / `godSheetNoteChanged` / `godSheetPickPage` / `godSheetShownTitle` / `godSheetTitleChanged` / `godBindingNeedsRemoteLoader` 等；⑤ `src/ui/pages/GodEditorPage.tsx:36-41` `godSheetInitialCoverTag` / `godBindingOpenEdit`；⑥ `src/platform/web/webGodCoverComposer.ts:62` `GOD_DECODE_MAX_EDGE` / `GOD_THUMB_MAX_EDGE`。另有 4 个纯类型导入方（`GodCoverCropPage.tsx:96`、`LocalComicReaderRoute.tsx:11`、`ProductionComicSurface.tsx:5`、`platform/godCoverStorage.ts:1`）。⇒ **这条核心模块不再被 tree-shake**；仍缺接线的是 `GodPull.tsx` / `GodChapterCard.tsx` 两个**组件**（零 import）。 |
+| 连带 | **（2026-11-28 修订）** ~~`GodCoverCropPage`（631 行）+ `GodCoverCropPage.css` 也基本不可达：`setGodCropTarget()` **零调用**，所以 `App.tsx` 里 `if (target === null) { goBack(); return null }` 永远命中，`godCoverCrop` 路由永远返回 `null`。~~ 结论不变但成因写反了：不是「页面不可达」，而是「**路由**不可达，页面本来就走内联」。`GodCoverCropPage.tsx`(631) + CSS **可达**——由 `GodMomentSheet.tsx` 的 `showCrop` 分支内联渲染（对应 `GodMomentSheet.kt:597-607`），e2e `god-moment-album.spec.ts:49-53` 已证明能点到。那条 `godCoverCrop` 路由、`GodCropTarget` 类型与 `setGodCropTarget` / `getGodCropTarget` / `clearGodCropTarget` / `setGodCropResult` / `takeGodCropResult` 五个访问器**已于 2026-11-28 删除**（见 §7 组 2.2 收口结论）。 |
 
 ---
 
@@ -321,7 +321,7 @@ CSS 我另做了独立校验（§2.3）。
 | 10 | `comicReaderOnline` (L179) | `ComicReaderOnlinePage` | ✅ | ✅ | `ComicChaptersPage:1740/1966/2035` | ✅ 完整 |
 | 11 | `godRanking` (L180) | `GodRankingPage` | ✅ | ✅ | `GodSettingsSection:224`、`StatisticsPage:1671` | ✅ 完整（`GodRankingBody`/`GodRankingShared`/`GodSettingsSection` 都在包里） |
 | 12 | `godEditor` (L181) | `GodEditorPage` | ✅ | ✅ | `GodRankingPage:132`、`ComicChaptersPage:1983`（`as never` 强转）、`StatisticsPage:1605` | ✅ 完整（**但见下方类型问题**） |
-| 13 | `godCoverCrop` (L182) | `GodCoverCropRoute` → `GodCoverCropPage` | ✅ | ⚠️ **永远返回 `null`** | ⚠️ `setGodCropTarget()` **零调用** ⇒ `App.tsx:111` 恒命中 ⇒ `goBack(); return null` | ❌ **事实上不可达**（P1-12） |
+| 13 | ~~`godCoverCrop` (L182)~~ **已删除（2026-11-28）** | ~~`GodCoverCropRoute` → `GodCoverCropPage`~~ 现由 `GodMomentSheet.tsx` 的 `showCrop` 分支内联渲染同一个 `GodCoverCropPage` | ✅ 仍被 import（`GodMomentSheet.tsx:174`） | ✅ **可达**（e2e `god-moment-album.spec.ts:49-53`） | — 没有路由可去，也不需要：上游 `GodMomentSheet.kt:597-607` 就是 `if (showCrop)` 内联 | ✅ **已收口**：删除死路由（原判「事实上不可达 P1-12」成立，但修法是删除而非接线，见 §7 组 2.2 收口结论） |
 | 14 | `cacheManagement` (L183) | `CacheManagementPage` | ✅ | ⚠️ | ❌ **零调用** | ❌ **死路由**（P1-10） |
 | — | `<Toast />` (L184) | `@ui/toast` | ✅ | ✅ | — | ✅ |
 
@@ -336,7 +336,7 @@ CSS 我另做了独立校验（§2.3）。
 
 2. **`App.tsx:57-63` 的 `AppRoute` 联合类型和 `RouteKey` 不一致** —— `AppRoute` 多出 `'godEditor' | 'downloadManager' | 'novelReaderOnline' | 'comicReaderOnline' | 'cacheManagement'`，其中后 4 个**已经在** `RouteKey` 里（重复），只有 `'godEditor'` 是新的。
 
-3. **3 条路由（`downloadManager` / `cacheManagement` / `godCoverCrop`）是"渲染了但没人去"** —— 它们把页面代码拉进了 bundle（所以 `vite build` 看不到问题），但**运行时永远到不了**。这类"半成品"比纯不可达更隐蔽，因为它骗过了构建期检查。
+3. **死路由从 3 条降到 1 条** —— 原始清单是 `downloadManager` / `cacheManagement` / `godCoverCrop`：`downloadManager` 组 1 已删（Android 无此界面），`godCoverCrop` 于 2026-11-28 删除（上游是内联层，见 §7 组 2.2 收口结论）。**现在只剩 `cacheManagement`** 一条属于"把页面代码拉进了 bundle（所以 `vite build` 看不到问题）但运行时永远到不了"。这类"半成品"比纯不可达更隐蔽，因为它骗过了构建期检查。
 
 ---
 
@@ -369,7 +369,7 @@ CSS 我另做了独立校验（§2.3）。
 
 | 符号 | 文件 | 含义 |
 |---|---|---|
-| `setGodCropTarget` / `takeGodCropResult` | `appStore.ts:36 / 54` | God 封面裁剪入口信号 —— **零调用**（P1-12） |
+| ~~`setGodCropTarget` / `takeGodCropResult`~~ | ~~`appStore.ts:36 / 54`~~ | **（2026-11-28）已删除** —— 零调用是**结论而非缺陷**：Kotlin 的裁剪屏是 `GodMomentSheet.kt:597-607` 的内联 if 分支，从来不需要"填 target → 跳路由"的信标。整族（`GodCropTarget` + 五个访问器）连同 `godCoverCrop` 路由一并移除，见 §7 组 2.2 收口结论。 |
 | `setLibraryRuntime` / `createLibraryViewModel` | `libraryRuntime.ts:51 / 60` | 书库整屏的接线闸门 —— **零调用**（P0-1） |
 | `resetLibraryBootstrapForTest`, `setBookRepository`, `bookFromRow` | `appStore.ts:500/102/115` | 仅测试用 |
 | `NAV_INTENTS`, `ROUTES`, `comicJump`, `sanitizeFileName`, `isChapterDownloadedLocally`, `formatShelfBytes`, `BOOT_GUARD_MAX_CRASHES`, `NAV_FADE_MS` | `src/core/app/navigation.ts`（仅 `ROUTES`/`TAB_ITEMS` 被 `TabShell.tsx:16` 用） | 其余全 orphan |
@@ -562,8 +562,36 @@ CSS 我另做了独立校验（§2.3）。
 | # | 动作 | 涉及文件 | Kotlin 依据 |
 |---|---|---|---|
 | 2.1 | `SettingsPage.tsx:2244` 的 toast → `setRoute('cacheManagement')`；`CacheManagementPage` 已有 `onBack`（`:527`） | `SettingsPage.tsx` 单文件 | `SettingsTabScreen.kt:1440-1443` |
-| 2.2 | `setGodCropTarget` 真正接线：`GodEditorPage`（或 `GodMomentSheet`）填 target → `setRoute('godCoverCrop')` | `GodEditorPage.tsx`、`GodRankingPage.tsx` | `GodMomentSheet.kt:588-598 showCrop` → `GodCoverCropScreen.kt` |
+| 2.2 | ~~`setGodCropTarget` 真正接线：`GodEditorPage`（或 `GodMomentSheet`）填 target → `setRoute('godCoverCrop')`~~ **已收口（2026-11-28）：处方本身不成立 → 改为删掉整条死路由** | `src/App.tsx`、`src/ui/state/appStore.ts`（只删不加） | 见下方「2.2 收口结论」 |
 | 2.3 | `AppUpdateDialog.tsx` 接到 `SettingsPage` 的"检查更新"入口；`SettingsPage.tsx:83` 的 toast → 真检查 | `SettingsPage.tsx`、`AppUpdateDialog.tsx`、`core/update/index.ts` | `SettingsTabScreen.kt:83-84, 138-139`；`MainActivity.kt:115` |
+
+> **2.2 收口结论（2026-11-28）—— 判定：审计给的处方在上游不存在，采纳「删掉死路由」而不是「接线」。**
+>
+> **Verdict: TS is structurally identical to Kotlin — inline, reachable; the audit's prescription (a route) does not exist upstream.**
+>
+> 逐条证据（本次全部重新核对，`../novel-reader@a9c3baa4` 只读）：
+>
+> 1. **Kotlin 没有这条路由。** `MainActivity.kt` 的 NavHost 现有 **18** 条 `composable` / `paperComposable`：`splash`、`onboarding`、`home`、`settings`、`god_ranking`、`god_editor`、`reader`、`comic_reader`、`comic_chapters`、`comic_reader_online`、`novel_reader_online`、`downloads`、`cache_management`、`theme_palette`、`card_appearance`、`source_management`、`source_nodes`、`device_transfer`。**没有 `godCoverCrop` / `god_cover_crop`**：整个 `MainActivity.kt` 里 `GodCoverCrop` 的出现次数是 **0**。
+> 2. **上游把它做成内联层。** `god/GodMomentSheet.kt:597-607`：
+>    `if (showCrop) { GodCoverCropScreen(source = sourceBitmap, initialCrop = crop, onCancel = { showCrop = false }, onConfirm = { newCrop -> setCrop(newCrop); showCrop = false }) }`。
+>    `showCrop` 由同一函数的 `:291 var showCrop by remember { mutableStateOf(false) }` 持有，`:504-507` 的 `onCrop = { if (sourceBitmap != null) showCrop = true else Toast… }` 置真。**裁剪屏是同一棵 Composable 树里的 if 分支，不是导航目的地**，所以上游从来不需要"填 target → 跳路由"这套信标。
+> 3. **TS 侧结构同构，而且可达。** `src/ui/components/god/GodMomentSheet.tsx`（当前 **:1157-1180**，本文件正文同时在途改动，行号以最新工作树为准）里 `const [showCrop, setShowCrop] = useState(false)`（`:830`）+ `{showCrop ? <GodCoverCropPage … /> : null}`（内联渲染，`onCancel` 关窗、确认后经 `onCropApplied` 回填）。e2e `tests/e2e/god-moment-album.spec.ts:49-53` 点「裁剪」→ 断言 `getByRole('dialog', { name: '裁剪封面' })` 的 `.gocc-image` 可见再取消 —— **这条内联路径是被测试证明可达的**。
+> 4. **被审的那条路由本身恒渲染 `null`。** `setGodCropTarget` / `takeGodCropResult` 在 `src/**` 里各自**只出现一次**（即它们在 `appStore.ts` 的**定义**），零调用方 ⇒ `GodCoverCropRoute` 永远命中 `target === null → goBack(); return null`。这不是"少接一根线"，是"这条线在上游根本没有对应的插座"。
+>
+> **已执行的动作（只删不加）**：`appStore.ts` 删 `RouteKey` 的 `'godCoverCrop'`、`GodCropTarget` 接口、`godCropTargetValue` / `godCropResultValue` 两个模块级变量与 `setGodCropTarget` / `getGodCropTarget` / `clearGodCropTarget` / `setGodCropResult` / `takeGodCropResult` 五个访问器（连带删掉只被它们用到的 `import type { CropParams }`）；`App.tsx` 删 `GodCoverCropPage` import、三个 `godCrop*` import、`ROUTE_NAME_BY_KEY.godCoverCrop`、`GodCoverCropRoute` 整函数、以及渲染分支 `{route === 'godCoverCrop' ? … : null}`。
+> `GodCoverCropPage.tsx`(631) 与 `GodCoverCropPage.css` **保留**：`GodMomentSheet.tsx` 内联使用它们，因此也从 §2.2 的"不可达 / 连带不可达"名单里除名（见上表 §2.2 P1-12 的修订）。
+> **验证（2026-11-28 实跑）**：
+> - `npx tsc --noEmit` → **exit 0，零输出**（全仓库再无任何符号引用被删的名字；`RouteKey` 少一个成员也没有留下未穷尽的 `switch`）。
+> - `npx eslint src/App.tsx src/ui/state/appStore.ts src/ui/components/god/GodMomentSheet.tsx --max-warnings=0` → **exit 0**。
+> - `npx vitest run tests/unit/godEditorHostBehavior.test.tsx tests/unit/godReaderBindingKotlinAudit.test.ts tests/unit/orphanComponentWiring.test.tsx` → **3 files / 58 tests passed**。（`tests/parity/godParityAudit.test.ts`、`tests/parity/zeroCoverageGaps.test.ts` 在本仓库不存在，未跑。）
+> - `grep` 复检：`GodCropTarget` / `setGodCropTarget` / `getGodCropTarget` / `clearGodCropTarget` / `setGodCropResult` / `takeGodCropResult` / `GodCoverCropRoute` 在 `src/**` 里现在**只剩注释**：`appStore.ts:102-104`、`App.tsx:30`，加上本次清理 `navigation.ts` 时补写的历史记录 `navigation.ts:241-242`（`GodCoverCropRoute` 零残留）；`godCoverCrop` 只剩 5 处注释（`App.tsx:26`、`App.tsx:134`、`navigation.ts:237`、`GodMomentSheet.tsx:63`、`appStore.ts:107`）。`src/core/app/navigation.ts` 那条过期注释**已在本次会话清理**：L230-252 现在是「`ROUTES` 16 个名字 ↔ `ROUTE_NAME_BY_KEY` 16 个键一一对应」的复核注释，L235 明确写着 `cache_management` 在 `MainActivity.kt:2044` 有 `paperComposable` 对应物，`godCoverCrop` / `GodCropTarget` 只留在同段「历史上多出来的两个键都已删除」的历史记录里（该记录按 `tests/unit/noDeadRouteRefs.test.ts` 的注释剥离口径允许保留）。
+>
+> **本次**没有**改的过期口径（同属本文档，但不在这条收口的指令范围内，列出来免得下次又被当成"现状"）**：
+> - §2.1 表里 `637 src/core/god/godReaderBinding.ts ← GodCoverCropPage.tsx:83 只 import type` —— 已不成立（见 §2.2 修订：6 个值导入方）。
+> - §3 前言「共 13 个路由分支（Android NavHost 有 12 个 composable）」—— 现为 **17 个渲染分支**（16 条 `route === '…'` + 1 条 `isLibrarySearchRoute(route)`），Android 侧现有 **18** 条 `composable`/`paperComposable`。
+> - §3 表第 8 行 `downloadManager`（L177）—— 该键与 `DownloadManagerPage` 早已删除，行还在。
+> - §3.1 第 1 条「`RouteKey` 缺 `'godEditor'`」与第 2 条「`AppRoute` 多出 `'downloadManager'`」—— 两条都已不成立（`RouteKey` 现有 `'godEditor'`，`AppRoute` 已无 `'downloadManager'`）。
+> - §4.1 表里 `src/ui/components/god/*` 判「**全部** MISSING（P1-12）」—— `GodMomentSheet` / `GodStarRatingEditable` 已可达，只剩 `GodPull` / `GodChapterCard` 两个组件是真孤儿。
 
 ### 组 3 —— 手写副本换回真移植版（**4 个代理并行，文件集合完全不重叠**）
 
@@ -619,7 +647,7 @@ CSS 我另做了独立校验（§2.3）。
 |---|---|---|
 | Android 能点到 / TS 完全不可达（import 图） | 258 文件 / 90.6k 行 | §2.2 |
 | Android 能点到 / TS 图可达但 tree-shaken | 20 文件 / 3.1k 行 | §2.1 |
-| Android 能点到 / TS 渲染了但路由没人去 | 3 条路由（`downloadManager`/`cacheManagement`/`godCoverCrop`） | §3 |
+| Android 能点到 / TS 渲染了但路由没人去 | **1 条路由**（`cacheManagement`）—— `downloadManager` 组 1 已删、`godCoverCrop` 2026-11-28 已删（上游是内联层） | §3 |
 | Android 能点到 / TS 有手写简化替代品 | 60+ 例（脚本检出） | §5.4 |
 | 合理豁免（平台无等价物 / Android 自身死代码 / 第三方库） | 约 15 处 | §5.3 已逐条标注 |
 

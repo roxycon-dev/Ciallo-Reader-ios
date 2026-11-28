@@ -72,7 +72,7 @@ const receive = (event: MessageEvent<SourceWorkerRequest>): void => {
           ]);
         }
         return result.verified;
-      }, isChallengeResponse: (status) => status === 403 || status === 503,
+      }, isChallengeResponse: (status) => boot.importedScope == null && (status === 403 || status === 503),
       systemProxy: () => null, gunzipIfNeeded: (bytes) => bytes[0] === 0x1f && bytes[1] === 0x8b ? gunzipSync(bytes) : bytes,
       timeouts: { connectMs: 20_000, readMs: 30_000, callMs: 60_000 },
       decodeCharset: (label, bytes) => iconv.decode(Buffer.from(bytes), label),
@@ -87,7 +87,7 @@ const receive = (event: MessageEvent<SourceWorkerRequest>): void => {
     engine = new JsSourceEngine(boot.runtimeJs, boot.script, boot.sourceKey, {
       runtime: createWorkerLocalRuntime(), readAsset: (path) => boot.assets[path] ?? '',
       elapsedRealtime: () => performance.now(), handler,
-    }, boot.insecureTls);
+    }, boot.insecureTls, boot.className);
     if (boot.initializationCode) {
       operations = engine.call(boot.initializationCode).then(() => { send({ type: 'ready' }); }, (error: unknown) => { send({ type: 'bootError', error: error instanceof Error ? error.message : '书源恢复初始化失败' }); });
     } else send({ type: 'ready' });
@@ -104,7 +104,11 @@ const receive = (event: MessageEvent<SourceWorkerRequest>): void => {
       else if (operation.method === 'transform') {
         images.prepare(operation.bytes, operation.bitmap);
         value = await engine.transformImageBlocking(operation.code, operation.bytes);
-      } else engine.setLoggedIn(operation.logged);
+      } else {
+        engine.setLoggedIn(operation.logged);
+        // The queued preference snapshot must reach the host before the login result.
+        await Promise.resolve();
+      }
       send({ type: 'result', id: message.id, ok: true, value, logged: engine.isLoggedIn() });
     } catch (error) {
       send({ type: 'result', id: message.id, ok: false, error: error instanceof Error ? error.message : '书源执行失败', logged: engine?.isLoggedIn() ?? false });

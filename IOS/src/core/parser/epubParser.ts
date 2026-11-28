@@ -11,7 +11,7 @@
  */
 
 import { unzipSync } from 'fflate';
-import { decodeTextWithCharsetDetection } from './charsetSniffer';
+import { decodeTextWithCharsetDetection, javaCharsetLabel } from './charsetSniffer';
 import {
   EPUB_SUPPORTED_IMAGE_EXTENSIONS,
   buildImageToken,
@@ -22,17 +22,35 @@ import {
 } from './epubImageTokens';
 import { extractCleanTextFromHtml } from './htmlToText';
 import { probeImageMime, probeImageSize } from './imageBytes';
-import { MAX_CHAPTER_LENGTH, splitChapterText } from '@core/data/splitChapterText';
+import {
+  createFormattedBookText,
+  formattedBookChapters,
+  normalizeWritingMode,
+  readBookHtml,
+} from '@core/data/formattedBookText';
+import {
+  HtmlDataNode,
+  parseHtmlDocument,
+} from '@core/source/zlibrary/parser/htmlDocument';
 
 export function isEpubFile(fileName: string): boolean {
   return fileName.toLowerCase().endsWith('.epub');
+}
+
+export interface ParsedEpubChapter {
+  title: string;
+  content: string;
+  /** `chapters.formatting` — span encoding (`start,end,style;…`), null when plain. */
+  formatting: string | null;
+  /** `chapters.writingMode` — `vertical-rl` / `vertical-lr` / `horizontal-tb` / null. */
+  writingMode: string | null;
 }
 
 export interface ParsedEpub {
   title: string | null;
   author: string | null;
   coverHref: string | null;
-  chapters: Array<{ title: string; content: string }>;
+  chapters: ParsedEpubChapter[];
 }
 
 /** Kotlin L57 — allowed (non-DRM) `EncryptionMethod/@Algorithm` values. */
@@ -97,6 +115,30 @@ function normalizeZipPath(path: string): string {
 
 function joinZipPath(dir: string, rel: string): string {
   return normalizeZipPath(dir ? `${dir}/${rel}` : rel);
+}
+
+/**
+ * Would `rel`, resolved against `dir`, walk out of the archive root?
+ *
+ * Kotlin answers this with real paths: `File(opfDir, decodeUrl(href)).canonicalFile`, then
+ * `require(canonicalPath.startsWith(tempDir…))` → 「EPUB正文路径越界」 (EpubParser.kt L117-118,
+ * and the same guard at L770 for image sources, where an escape just yields no token).
+ * `normalizeZipPath` clamps `..` at the root instead of reporting it, so the escape has to be
+ * detected on the raw segments. A `..` that merely rises above the OPF directory (e.g.
+ * `OEBPS/content.opf` → `../Text/ch1.xhtml`) is legal and stays inside the container.
+ */
+function escapesZipRoot(dir: string, rel: string): boolean {
+  const stack = dir.split('/').filter((segment) => segment !== '' && segment !== '.');
+  for (const segment of decodeUrl(rel).replace(/\\/g, '/').split('/')) {
+    if (segment === '' || segment === '.') continue;
+    if (segment === '..') {
+      if (stack.length === 0) return true;
+      stack.pop();
+      continue;
+    }
+    stack.push(segment);
+  }
+  return false;
 }
 
 function dirnameZip(path: string): string {
@@ -222,61 +264,6 @@ function unzipEpub(zipBytes: Uint8Array): ZipIndex {
 /** Kotlin L618 — `(?:xml.*encoding|charset)\s*=\s*["']?([a-zA-Z0-9_-]+)["']?` (IGNORE_CASE, no DOTALL, greedy `.*`). */
 const DECLARED_ENCODING_RE = /(?:xml.*encoding|charset)\s*=\s*["']?([a-zA-Z0-9_-]+)["']?/i;
 
-/** Kotlin `Charset.forName(name)` aliases → WHATWG TextDecoder labels. */
-const JAVA_CHARSET_LABELS: Record<string, string> = {
-  'utf-8': 'utf-8',
-  utf8: 'utf-8',
-  'unicode-1-1-utf-8': 'utf-8',
-  'utf-16': 'utf-16',
-  'utf-16le': 'utf-16le',
-  'utf-16be': 'utf-16be',
-  'x-utf-16le': 'utf-16le',
-  'x-utf-16be': 'utf-16be',
-  gbk: 'gbk',
-  cp936: 'gbk',
-  'windows-936': 'gbk',
-  gb2312: 'gbk',
-  'euc-cn': 'gbk',
-  'x-euc-cn': 'gbk',
-  'iso-ir-58': 'gbk',
-  gb18030: 'gb18030',
-  'gb18030-2000': 'gb18030',
-  big5: 'big5',
-  'big5-hkscs': 'big5',
-  'cn-big5': 'big5',
-  csbig5: 'big5',
-  shift_jis: 'shift_jis',
-  sjis: 'shift_jis',
-  ms_kanji: 'shift_jis',
-  'ms-kanji': 'shift_jis',
-  'windows-31j': 'shift_jis',
-  csshiftjis: 'shift_jis',
-  'x-sjis': 'shift_jis',
-  'euc-jp': 'euc-jp',
-  'euc-kr': 'euc-kr',
-  euc_kr: 'euc-kr',
-  korean: 'euc-kr',
-  ks_c_5601_1987: 'euc-kr',
-  'ks_c_5601-1987': 'euc-kr',
-  'windows-949': 'euc-kr',
-  'x-euc-kr': 'euc-kr',
-  ibm949: 'euc-kr',
-};
-
-/** null when Java would throw `UnsupportedCharsetException` → Kotlin falls back to the sniffer. */
-function javaCharsetLabel(name: string): string | null {
-  const key = name.toLowerCase().replace(/_/g, '-');
-  const mapped = JAVA_CHARSET_LABELS[key];
-  if (mapped) return mapped;
-  try {
-    // WhatWG Encoding Standard labels (iso-8859-*, windows-125x, koi8-*, ...).
-    new TextDecoder(name);
-    return name;
-  } catch {
-    return null;
-  }
-}
-
 /**
  * Kotlin L605-633. Order is load-bearing: UTF-8 BOM → declared encoding →
  * `CharsetSniffer.detect`. Any failure raises `EPUB 文本编码无法识别：<basename>`.
@@ -318,12 +305,28 @@ function getAttr(tag: string, name: string): string | null {
 }
 
 /**
- * jsoup `Element.attr(name)` — the XML parser keeps attribute case, so the lookup
- * is exact. Only used where Kotlin calls `node.attr(...)`/`getAttributeValue(...)`
- * instead of the namespace-unaware pull parser's lowercased name scan.
+ * XmlPullParser `getAttributeValue(null, name)` — the pull parser is namespace-unaware
+ * but attribute *names* stay case-sensitive, so this lookup is exact. Only for the
+ * container.xml `full-path` read (Kotlin L357), which goes through the pull parser.
  */
 function getAttrCaseSensitive(tag: string, name: string): string | null {
   const re = new RegExp(`(?:^|\\s)${name}\\s*=\\s*["']([^"']*)["']`);
+  return re.exec(tag)?.[1] ?? null;
+}
+
+/**
+ * jsoup `Element.attr(name)` — `Attributes.getIgnoreCase`, i.e. the attribute name is
+ * matched case-insensitively but must match in full (no namespace-prefix fallback).
+ *
+ * Verified against the pinned jsoup (1.18.3, the version in the Android build):
+ * `Jsoup.parse("<Relationship Id='x'/>", "", xmlParser()).selectFirst("Relationship")
+ * .attr("ID")` returns `x`. So Kotlin's `node.attr("Algorithm")` (EpubParser.kt L59)
+ * reads `<EncryptionMethod ALGORITHM=…>` / `<encryptionmethod algorithm=…>` too, and the
+ * allow-list comparison runs on that value — an exact-case lookup would see `""` and
+ * wrongly declare the book DRM-protected.
+ */
+function getAttrIgnoreCase(tag: string, name: string): string | null {
+  const re = new RegExp(`(?:^|\\s)${name}\\s*=\\s*["']([^"']*)["']`, 'i');
   return re.exec(tag)?.[1] ?? null;
 }
 
@@ -748,9 +751,12 @@ function parseOpfXml(xml: string): OpfData {
   return { title, author, coverHref, coverSource, epubVersion, manifest, spine };
 }
 
-/** Byte ranges of every `<nav>…</nav>` element, honouring nesting. */
-function collectNavRanges(xml: string): Array<[number, number]> {
-  const re = /<(\/?)nav\b[^>]*>/gi;
+/**
+ * Byte ranges of every `<tag>…</tag>` element, honouring nesting, in document order.
+ * Self-closing occurrences carry no content and are dropped.
+ */
+function collectTagRanges(xml: string, tag: string): Array<[number, number]> {
+  const re = new RegExp(`<(/?)${tag}\\b[^>]*>`, 'gi');
   const stack: number[] = [];
   const out: Array<[number, number]> = [];
   let m: RegExpExecArray | null;
@@ -763,6 +769,11 @@ function collectNavRanges(xml: string): Array<[number, number]> {
     }
   }
   return out.sort((a, b) => a[0] - b[0]);
+}
+
+/** Byte ranges of every `<nav>…</nav>` element, honouring nesting. */
+function collectNavRanges(xml: string): Array<[number, number]> {
+  return collectTagRanges(xml, 'nav');
 }
 
 /**
@@ -797,14 +808,24 @@ function readTocTitles(index: ZipIndex, opfDir: string, opfXml: string): Map<str
     if (text === null) continue;
     const tocDir = dirnameZip(tocPath);
     if (imageExtOf(tocPath) === 'ncx') {
-      // Kotlin L646 `doc.select("navPoint")`, L648-649 `selectFirst("content")/@src`
-      // and `selectFirst("navLabel").text()`.
-      const re =
-        /<navLabel\b[^>]*>([\s\S]*?)<\/navLabel>\s*<content\b[^>]*?\ssrc\s*=\s*["']([^"']+)["']/gi;
-      for (const m of text.matchAll(re)) {
-        const title = cleanInline(m[1] ?? '');
-        const src = m[2] ?? '';
-        if (!title || !src) continue;
+      // Kotlin L646-649: `doc.select("navPoint")` in document order, then per navPoint
+      // `selectFirst("content").attr("src")` and `selectFirst("navLabel").text()`. Both
+      // lookups are *independent* searches inside the navPoint, so their relative order in
+      // the markup does not matter, and a parent navPoint without its own `<content>`
+      // falls back to the first descendant one. A single "navLabel then content" regex
+      // (the previous implementation) drops every navPoint that writes `<content>`
+      // before `<navLabel>`, which is legal NCX.
+      for (const [start, end] of collectTagRanges(text, 'navPoint')) {
+        const block = text.slice(start, end);
+        // Kotlin L648 `link.selectFirst("content")?.attr("src")` — the FIRST `<content>`
+        // element, and its `src` even when the attribute is missing (i.e. "" → the entry is
+        // skipped). Scanning for the first `<content … src=…>` instead would happily jump
+        // past a src-less first `<content>` to a later one, which Kotlin never does.
+        const contentTag = /<content\b[^>]*>/i.exec(block)?.[0] ?? '';
+        const src = (/(?:^|\s)src\s*=\s*["']([^"']*)["']/i.exec(contentTag)?.[1] ?? '').trim();
+        const label = /<navLabel\b[^>]*>([\s\S]*?)<\/navLabel>/i.exec(block)?.[1] ?? '';
+        const title = cleanInline(label);
+        if (!src || !title) continue;
         const target = joinZipPath(tocDir, src.split('#')[0] ?? '');
         const key = relativeToZip(opfDir, target);
         if (key && !result.has(key)) result.set(key, title);
@@ -865,7 +886,11 @@ function findMatchingCoverFile(
 
   // 3. case-insensitive walk of opfDir  4. case-insensitive walk of the root.
   // `Object.keys` preserves zip order, which is the same order `walkTopDown` sees
-  // on Android for a tree extracted entry-by-entry.
+  // on Android for a tree extracted entry-by-entry. Kotlin compares
+  // `file.relativeToOrNull(scope).path` OR the bare file name (L406/L416); the bare-name
+  // comparison is the weaker of the two and subsumes the path comparison (equal relative
+  // paths imply equal base names), so matching on the archive key plus the base name has
+  // the same result — verified by `epubArchiveContainmentAndToc.test.ts`.
   for (const scope of [opfDir, '']) {
     for (const key of Object.keys(index.entries)) {
       if (key.endsWith('/') || !under(scope, key)) continue;
@@ -969,6 +994,144 @@ export const EPUB_IMAGE_MIME_EXT = {
   'image/gif': 'gif',
 } as const;
 
+// ---------------------------------------------------------------------------
+// Stylesheet collection — Kotlin L819-853 `epubStyleSheets`
+// ---------------------------------------------------------------------------
+
+/** Kotlin L853 — `Regex("""(?i)@import\s+(?:url\(\s*)?["']?([^"')\s;]+)["']?\s*\)?[^;]*;""")`. */
+export const EPUB_CSS_IMPORT = /@import\s+(?:url\(\s*)?["']?([^"')\s;]+)["']?\s*\)?[^;]*;/gi;
+
+/** Kotlin L828 — `depth > 4` / `visited.size >= 24`; L833 — `file.length() > 512_000`; L835 — `cache.size < 48`. */
+export const EPUB_STYLE_MAX_DEPTH = 4;
+export const EPUB_STYLE_MAX_SHEETS = 24;
+export const EPUB_STYLE_MAX_BYTES = 512_000;
+export const EPUB_STYLE_CACHE_LIMIT = 48;
+
+/** jsoup `Element.data()` — the concatenated `DataNode` payload of a `<style>`/`<script>`. */
+function elementData(element: { childNodes: ReadonlyArray<unknown> }): string {
+  let out = '';
+  for (const child of element.childNodes) {
+    if (child instanceof HtmlDataNode) out += child.data;
+  }
+  return out;
+}
+
+/**
+ * Kotlin L819-853 `epubStyleSheets(html, chapter, root, cache)`.
+ *
+ * Collects, in order, the content of every `<link rel="stylesheet" href>` sheet
+ * (recursively resolving `@import` up to depth 4 / 24 files) **and** the literal
+ * text of each inline `<style>` block. Kotlin returns only the linked sheets here
+ * and lets `readBookHtml` pick up inline `<style>` bodies via `it.data()`; the port
+ * has no `data()` on `readBookHtml`'s path (a `<style>` body is an `HtmlDataNode`,
+ * which `Element.text()` ignores), so the inline rules are appended here instead.
+ * That is the same final declaration order (`readBookHtml` appends its own
+ * `document.select("style")` rules after the passed sheets) — appending twice
+ * would be idempotent, so the explicit append cannot double-apply anything.
+ *
+ * Refused references (`relative.startsWith('/') || ':' in relative || '\'`) mirror
+ * Kotlin byte-for-byte: absolute paths, any scheme (`http:`, `data:`), and
+ * Windows-style separators never load.
+ */
+function epubStyleSheets(
+  index: ZipIndex,
+  html: string,
+  chapterPath: string,
+  cache: Map<string, string>,
+): string[] {
+  const sheets: string[] = [];
+  const visited = new Set<string>();
+  const chapterDir = dirnameZip(chapterPath);
+
+  const load = (reference: string, parentDir: string, depth: number): void => {
+    if (depth > EPUB_STYLE_MAX_DEPTH || visited.size >= EPUB_STYLE_MAX_SHEETS) return;
+    if (reference.trim() === '') return;
+    // Kotlin L829 — `decodeUrl(reference.substringBefore('#').substringBefore('?').trim())`.
+    const relative = decodeUrl(reference.split('#')[0]?.split('?')[0]?.trim() ?? '');
+    if (relative.startsWith('/') || relative.includes(':') || relative.startsWith('\\')) return;
+    const filePath = joinZipPath(parentDir, relative);
+    const key = filePath.toLowerCase(); // canonicalFile equality → case-insensitive on iOS
+    if (visited.has(key)) return;
+    const bytes = zipLookup(index, filePath);
+    if (!bytes || bytes.length > EPUB_STYLE_MAX_BYTES) return;
+    visited.add(key);
+
+    let css = cache.get(key);
+    if (css === undefined) {
+      css = decodeEntryBytes(bytes, basenameZip(filePath));
+      if (cache.size < EPUB_STYLE_CACHE_LIMIT) cache.set(key, css);
+    }
+    // Kotlin L837-839 — imports are loaded (and therefore appended) *before* the
+    // sheet that imports them, so `@import`ed rules land earlier in the cascade.
+    const sheetDir = dirnameZip(filePath);
+    EPUB_CSS_IMPORT.lastIndex = 0;
+    let match: RegExpExecArray | null;
+    while ((match = EPUB_CSS_IMPORT.exec(css)) !== null) {
+      load(match[1] ?? '', sheetDir, depth + 1);
+    }
+    sheets.push(css.replace(EPUB_CSS_IMPORT, ''));
+  };
+
+  const doc = parseHtmlDocument(html);
+  // Kotlin L843 `page.select("link[rel=stylesheet][href]")`: jsoup's `[attr=value]`
+  // compares the *whole* attribute value case-insensitively, so `rel="STYLESHEET"`
+  // matches while `rel="alternate stylesheet"` does not.
+  for (const link of doc.select('link[href]')) {
+    if (link.attr('rel').trim().toLowerCase() !== 'stylesheet') continue;
+    load(link.attr('href'), chapterDir, 0);
+  }
+  for (const style of doc.select('style')) {
+    const css = elementData(style);
+    EPUB_CSS_IMPORT.lastIndex = 0;
+    let match: RegExpExecArray | null;
+    while ((match = EPUB_CSS_IMPORT.exec(css)) !== null) {
+      load(match[1] ?? '', chapterDir, 0);
+    }
+    sheets.push(css.replace(EPUB_CSS_IMPORT, ''));
+  }
+  return sheets;
+}
+
+/**
+ * Kotlin L106-112 — the package-level `primary-writing-mode`.
+ *
+ * `Jsoup.parse(opf, "", xmlParser()).select("meta")` then, for each meta that is
+ * either `name="primary-writing-mode"` (case-insensitive) or whose `property`
+ * ends in `:writing-mode` (`substringAfter(':')`), keep
+ * `normalizeWritingMode(content.ifBlank { text() })`. `mapNotNull` drops both
+ * non-writing-mode metas **and** values that do not normalize, and `lastOrNull`
+ * keeps the last survivor — so an unknown later value cannot erase a valid earlier
+ * one.
+ */
+function parsePackageWritingMode(opfText: string): string | null {
+  let mode: string | null = null;
+  for (const m of opfText.matchAll(/<meta\b[^>]*>/gi)) {
+    const tag = m[0];
+    const name = getAttr(tag, 'name') ?? '';
+    const property = getAttr(tag, 'property') ?? '';
+    // Kotlin `property.substringAfter(':')` returns the whole string when there is no ':'.
+    const afterColon = property.includes(':') ? property.slice(property.indexOf(':') + 1) : property;
+    if (name.toLowerCase() !== 'primary-writing-mode' && afterColon.toLowerCase() !== 'writing-mode') {
+      continue;
+    }
+    const content = getAttr(tag, 'content') ?? '';
+    // `meta.text()` — the element's own text run. OPF metas are empty elements, so this
+    // is normally "", and `content.ifBlank { text() }` only reaches it for the rare
+    // `<meta name="primary-writing-mode">vertical-rl</meta>` form.
+    const after = opfText.slice((m.index ?? 0) + tag.length);
+    const close = after.indexOf('<');
+    const text = collapseBookWhitespace(stripTags(close < 0 ? after : after.slice(0, close)));
+    const normalized = normalizeWritingMode(content.trim() !== '' ? content : text);
+    if (normalized !== null) mode = normalized;
+  }
+  return mode;
+}
+
+/** Whitespace-only helper for the `meta.text()` fallback above; keeps the Kotlin shape. */
+function collapseBookWhitespace(text: string): string {
+  return text.replace(/[\t\n\r\f ]+/g, ' ');
+}
+
 export function parseEpubFromZip(zipBytes: Uint8Array, options: EpubParseOptions = {}): ParsedEpub {
   const index = unzipEpub(zipBytes);
   const writeImage = options.writeImage ?? null;
@@ -987,13 +1150,15 @@ export function parseEpubFromZip(zipBytes: Uint8Array, options: EpubParseOptions
   if (encBytes) {
     // Kotlin L55 uses `encryption.readText()` (platform default = UTF-8).
     const encText = new TextDecoder('utf-8').decode(encBytes);
-    // jsoup's xmlParser() preserves tag AND attribute case, so `select("EncryptionMethod")`
-    // and `attr("Algorithm")` are case-sensitive on Android — case-insensitive
-    // matching here would reject books Android happily imports.
-    for (const m of encText.matchAll(/<EncryptionMethod\b[^>]*>/g)) {
+    // jsoup's `select("EncryptionMethod")` matches the tag name **case-insensitively**
+    // (verified on the pinned 1.18.3: `select("Relationship")` finds `<relationship>`),
+    // and `attr("Algorithm")` is `Attributes.getIgnoreCase`. Both sides of the Android
+    // check are therefore case-insensitive: a lowercase `<encryptionmethod>` with an
+    // unknown algorithm is DRM on Android, and must be DRM here too.
+    for (const m of encText.matchAll(/<EncryptionMethod\b[^>]*>/gi)) {
       // jsoup `node.attr("Algorithm")` is "" when the attribute is absent, and
       // "" is not in the allowed set → DRM error (Kotlin L56-58).
-      const algo = getAttrCaseSensitive(m[0], 'Algorithm') ?? '';
+      const algo = getAttrIgnoreCase(m[0], 'Algorithm') ?? '';
       if (!DRM_ALLOWED.has(algo)) {
         throw new Error('EPUB 正文受 DRM 加密，无法导入');
       }
@@ -1019,13 +1184,37 @@ export function parseEpubFromZip(zipBytes: Uint8Array, options: EpubParseOptions
   const opfDir = dirnameZip(opfPath);
   const opf = parseOpfXml(opfText);
   const tocTitles = readTocTitles(index, opfDir, opfText);
+  // Kotlin L106-112 — package-level `primary-writing-mode`, the default every chapter
+  // that does not declare its own direction inherits.
+  const packageMode = parsePackageWritingMode(opfText);
+  // Kotlin L105 `val cssCache = mutableMapOf<File, String>()` — shared across chapters so
+  // a sheet referenced by every spine document is decoded once.
+  const cssCache = new Map<string, string>();
+  // Kotlin L104 — `chapterOrder` is a running counter across *all* spine documents,
+  // because `FormattedBookText.chapters` numbers each split part from it.
+  let chapterOrder = 0;
 
   const title = opf.title.trim().length > 0 ? opf.title.trim() : null;
   const author = opf.author.trim().length > 0 ? opf.author.trim() : '未知作者';
 
   // Kotlin L725-819 `embedImageTokens` — the token has to exist *before*
   // `extractCleanTextFromHtml` strips the `<img>` tags away.
+  //
+  // Kotlin L738/L757: `embedImageTokens` opens ONE `val copied = HashMap<String, String>()`
+  // per chapter and `buildImageToken` starts with `copied[src]?.let { return it }`. Two
+  // `<img>` tags with the same `src` therefore share a single token *and* a single disk
+  // copy. Without the memo the second tag would re-enter the copy branch and, because
+  // `copied.size` already grew, write `img_2_<millis>.png` for identical bytes — two
+  // files and two different tokens where Android produces one. Only successful tokens are
+  // memoized (a null keeps Kotlin's "original tag stays" path and is retried).
+  let chapterTokens = new Map<string, string>();
+  const rememberToken = (src: string, token: string | null): string | null => {
+    if (token !== null) chapterTokens.set(src, token);
+    return token;
+  };
   const resolveImage = (src: string, xhtmlPath: string): string | null => {
+    const memoized = chapterTokens.get(src);
+    if (memoized !== undefined) return memoized;
     let source: EpubImageSource | null;
     if (src.startsWith('data:')) {
       // Kotlin L773-777: data URIs must carry `base64,`; epzipEntry stays null.
@@ -1051,10 +1240,16 @@ export function parseEpubFromZip(zipBytes: Uint8Array, options: EpubParseOptions
         mime: probeImageMime(bytes),
       };
     } else {
-      // Kotlin L778-790: `File(xhtmlDir, decodeUrl(src.substringBefore('#')))`,
-      // must exist, extension must be supported, entry = path relative to the
-      // unzipped root (which is the archive-internal path).
+      // Kotlin L778-790: `File(xhtmlDir, decodeUrl(src.substringBefore('#')))`, must exist,
+      // extension must be supported, entry = path relative to the unzipped root (which is
+      // the archive-internal path).
       const cleanSrc = decodeUrl(src.split('#')[0] ?? '');
+      // Kotlin L769-770 — `srcFile.canonicalFile` then
+      // `if (!srcFile.path.startsWith(root…)) return null`: an `<img src>` that climbs out
+      // of the container yields NO token (the tag is stripped, nothing is referenced).
+      // `joinZipPath` clamps `..` at the root instead, so the escape has to be detected
+      // before that clamp turns `../../../OEBPS/img/x.png` into a perfectly good entry.
+      if (escapesZipRoot(dirnameZip(xhtmlPath), cleanSrc)) return null;
       const entryPath = joinZipPath(dirnameZip(xhtmlPath), cleanSrc);
       const bytes = zipLookup(index, entryPath);
       if (!bytes) return null;
@@ -1068,40 +1263,58 @@ export function parseEpubFromZip(zipBytes: Uint8Array, options: EpubParseOptions
         mime: probeImageMime(bytes),
       };
     }
-    return buildImageToken(src, source, chapterTokenOptions);
+    return rememberToken(src, buildImageToken(src, source, chapterTokenOptions));
   };
 
-  const chapters: Array<{ title: string; content: string }> = [];
+  // Kotlin L114-139: one pass over the spine, `readBookHtml` per document, then
+  // `FormattedBookText.chapters(...)` numbers the (possibly split) parts.
+  const chapters: ParsedEpubChapter[] = [];
   for (const idref of opf.spine) {
     const href = opf.manifest.get(idref);
+    // Kotlin L116 `opfData.manifestItems[idref] ?: continue` — a spine entry that names no
+    // manifest item is skipped, not an error.
     if (!href) continue;
     const chapterPath = joinZipPath(opfDir, href);
+    // Kotlin L117-118: `canonicalFile` then
+    // `require(canonicalPath.startsWith(tempDir…)) { tr("EPUB正文路径越界") }`.
+    // `joinZipPath` clamps `..` at the archive root, so an href that would leave the
+    // container has to be rejected before that clamp hides it.
+    if (escapesZipRoot(opfDir, href)) throw new Error('EPUB正文路径越界');
     const raw = readEntryText(index, chapterPath);
-    if (raw === null || raw.trim().length === 0) continue;
+    // Kotlin L119-121: a *missing* spine document is a hard failure
+    // (`error("EPUB 缺少正文文件：$href")`); only a document that exists and is blank is
+    // skipped (L124). Conflating the two — as this loop used to — imports a silently
+    // truncated book on iOS where Android refuses it, which is the worse outcome: the
+    // reader then opens a book whose middle chapters are missing with no notice.
+    if (raw === null) throw new Error(`EPUB 缺少正文文件：${href}`);
+    if (raw.trim().length === 0) continue;
     chapterTokenOptions = tokenOptions();
+    chapterTokens = new Map<string, string>();
+    // Kotlin L128-133 — tokens are embedded *before* the HTML walk so the placeholder
+    // survives whitespace collapsing (the token is whitespace-protected in
+    // `collapseBookWhitespace`), then the linked + inline sheets and the package
+    // writing mode are handed to `readBookHtml`.
     const withImages = embedImageTokens(raw, (src) => resolveImage(src, chapterPath));
-    const content = extractCleanTextFromHtmlLocal(withImages);
-    if (content.trim().length === 0) continue;
-    // Kotlin L121 — the TOC key is `decodeUrl(href.substringBefore('#'))`.
+    const sheets = epubStyleSheets(index, withImages, chapterPath, cssCache);
+    const richText = readBookHtml(withImages, sheets, packageMode);
+    if (richText.text.trim().length === 0) continue;
+    // Kotlin L131 — the TOC key is `decodeUrl(href.substringBefore('#'))`.
     const tocKey = relativeToZip(opfDir, joinZipPath(opfDir, href.split('#')[0] ?? ''));
     const tocTitle = tocTitles.get(tocKey) ?? null;
-    chapters.push({ title: extractChapterTitle(raw, tocTitle), content });
-  }
-
-  // Kotlin L136-157 — split chapters longer than MAX_CHAPTER_LENGTH.
-  const splitChapters: Array<{ title: string; content: string }> = [];
-  for (const ch of chapters) {
-    if (ch.content.length <= MAX_CHAPTER_LENGTH) {
-      splitChapters.push(ch);
-      continue;
-    }
-    const parts = splitChapterText(ch.content);
-    parts.forEach((part, index) => {
-      splitChapters.push({
-        title: index === 0 ? ch.title : `${ch.title} (续${index + 1})`,
-        content: part,
+    for (const part of formattedBookChapters(
+      createFormattedBookText(richText.text, richText.spans, richText.writingMode),
+      0,
+      chapterOrder,
+      extractChapterTitle(raw, tocTitle),
+    )) {
+      chapters.push({
+        title: part.title,
+        content: part.content,
+        formatting: part.formatting ?? null,
+        writingMode: part.writingMode ?? null,
       });
-    });
+      chapterOrder += 1;
+    }
   }
 
   const coverHref = resolveCoverHref(index, opfDir, opf, opf.spine);
@@ -1109,7 +1322,7 @@ export function parseEpubFromZip(zipBytes: Uint8Array, options: EpubParseOptions
     const cover = zipLookup(index, coverHref);
     if (cover && probeImageSize(cover)) options.writeCover(coverHref, cover);
   }
-  return { title, author, coverHref, chapters: splitChapters };
+  return { title, author, coverHref, chapters };
 }
 
 /**

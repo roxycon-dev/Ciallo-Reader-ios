@@ -5,6 +5,14 @@ import type { HttpClient as SourceHttp } from '@core/source/js/jsPlatform';
 import type { DialogHostPort } from '@core/source/js/jsUiDialogs';
 import type { SourceManager } from '@core/source/sourceManager';
 import { checkSourceUrl } from '@core/source/networkCalls';
+import {
+  importedSourceBinding,
+  type ImportedSourceDefinition,
+} from '@core/source/js/importedComicSources';
+import {
+  reloadImportedComicSources,
+  setImportedComicSourceHost,
+} from '@platform/importedComicSourceRuntime';
 import type { PlatformBundle } from '@platform/index';
 import { getPlatformKind } from '@platform/index';
 import { EnginePreferences, SourceWorkerEngine, decodeImage } from './sourceWorker/engine';
@@ -13,6 +21,7 @@ import { createWorkerDomParser } from './sourceWorker/dom';
 import { createWorkerImageBackend } from './sourceWorker/bitmap';
 import { verifySourceWebsite } from './ios-native/websiteVerification';
 import { showSourceInput } from '@ui/sourceDialogs';
+import { supportsRestrictedSourceHttp } from './ios-native/capacitorHttpClient';
 
 const ASSETS = ['js_safety/acorn.js', 'js_safety/instrument.js', 'venera/_venera_.js',
   'venera/comic_metadata.js', 'venera/discover_bridge.js', ...['bilimanga', 'vomic', 'pufei', 'aimanhua', 'nineteen', 'xipi'].map((key) => `js_extra/${key}.js`)];
@@ -22,6 +31,8 @@ export interface AppJsSources {
   refresh(onStatus?: (status: string) => void): Promise<void>;
   exportPortable(warnings: string[]): Promise<PortableJsSource[]>;
   importPortable(scripts: unknown, replace: boolean): Promise<void>;
+  /** Kotlin `ImportedComicSources.Definition.source(context)` —— 本地导入源的实例工厂。 */
+  createImportedSource(definition: ImportedSourceDefinition): JsComicSource;
   withDefinitionLease<T>(operation: (definitions: JsDefinitionLease) => Promise<T>): Promise<T>;
 }
 export interface JsDefinitionLease {
@@ -35,6 +46,7 @@ export function getAppJsSources(manager: SourceManager): AppJsSources | undefine
 export async function installAppJsSources(manager: SourceManager, platform: PlatformBundle): Promise<AppJsSources> {
   const existing = services.get(manager);
   if (existing) return existing;
+  const restrictedSourceHttp = await supportsRestrictedSourceHttp();
   const assets = Object.fromEntries(await Promise.all(ASSETS.map(async (path) => {
     const response = await platform.http.request({ url: `/${path}`, method: 'GET' });
     if (response.status !== 200) throw new Error(`书源资源加载失败：${path}`);
@@ -73,8 +85,14 @@ export async function installAppJsSources(manager: SourceManager, platform: Plat
       isChallengeResponse: (status) => status === 403 || status === 503,
       cookieHeader: () => '', isCancelled: () => false, closeResponse() {} },
     createSource(params) {
-      let store = stores.get(params.sourceKey);
-      if (!store) { store = new EnginePreferences(platform.secure, `js_source_data.${params.sourceKey}`); stores.set(params.sourceKey, store); }
+      // Kotlin `if (userImported) "js_source_data_$sourceKey" else "js_source_data"`:
+      // 本地源拿**独立的**私有状态桶，不与仓库源互相覆盖。
+      const sourceKey = params.sourceKey;
+      let store = stores.get(sourceKey);
+      if (!store) {
+        store = new EnginePreferences(platform.secure, `js_source_data.${sourceKey}`);
+        stores.set(sourceKey, store);
+      }
       const sourcePrefs = store;
       const cookies = JsCookieJar.open(preferencePort(sourcePrefs));
       const verify = async (url: string, userAgent: string): Promise<boolean> => {
@@ -89,10 +107,14 @@ export async function installAppJsSources(manager: SourceManager, platform: Plat
         await sourcePrefs.flush();
         return result.verified;
       };
-      return new JsComicSource({ files, dialogs, verificationPrefs: preferencePort(verification),
+      return new JsComicSource({ files, dialogs, restrictedSourceHttp, verificationPrefs: preferencePort(verification),
         dom: createWorkerDomParser(), elapsedRealtime: () => performance.now(),
         delay: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-        veneraRuntime: () => assets['venera/_venera_.js']!, verifyWebsite: verify, solveCloudflare: verify,
+        veneraRuntime: () => assets['venera/_venera_.js']!, verifyWebsite: verify,
+        async readLoggedIn() {
+          await sourcePrefs.load();
+          return sourcePrefs.values[`logged_${sourceKey}`] === 'true';
+        },
         cookieHeader: (url) => cookies.cookieHeader(url),
         imageProbe: { async loadBitmap(url, headers) {
           const response = await http.execute({ url, headers, method: 'GET' });
@@ -101,10 +123,27 @@ export async function installAppJsSources(manager: SourceManager, platform: Plat
           backend.prepare(response.body, await decodeImage(response.body));
           return backend.decode(response.body);
         } },
-        createEngine: (runtimeJs, script, sourceKey, insecureTls) => new SourceWorkerEngine(platform,
-          { sourceKey, runtimeJs, script, insecureTls, assets }, sourcePrefs, showSourceInput),
-      }, params.sourceKey, params.name, params.version, params.script, params.insecureTls, params.loginRequired);
+        createEngine: (runtimeJs, script, engineKey, insecureTls, imported) => new SourceWorkerEngine(platform,
+          { sourceKey: engineKey, runtimeJs, script, insecureTls, assets,
+            ...(imported ? { className: imported.className, importedScope: imported.scope, restrictedSourceHttp } : {}) }, sourcePrefs, showSourceInput),
+      }, params.sourceKey, params.name, params.version, params.script, params.insecureTls, params.loginRequired,
+      params.importedClassName ?? null, params.importedAccount ?? false, params.importedSearch ?? true);
     },
+  };
+  /** Kotlin `ImportedComicSources.Definition.source(context)` —— runtimeKey 即 sourceKey。 */
+  const createImportedSource = (definition: ImportedSourceDefinition): JsComicSource => {
+    const binding = importedSourceBinding(definition);
+    return deps.createSource({
+      sourceKey: binding.runtimeKey,
+      name: binding.name,
+      version: binding.version,
+      script: definition.script,
+      insecureTls: false,
+      loginRequired: binding.account,
+      importedClassName: binding.className,
+      importedAccount: binding.account,
+      importedSearch: binding.search,
+    });
   };
   const register = async (sources: JsComicSource[]): Promise<void> => {
     const loaded = await mapWithConcurrency(4, sources, async (source) => {
@@ -115,6 +154,16 @@ export async function installAppJsSources(manager: SourceManager, platform: Plat
     await Promise.all([files.flush(), meta.flush(), verification.flush()]);
   };
   await register(await JsSourceRepo.loadCached(deps, true));
+  // 本地导入源：先装宿主（安装/卸载/冷启动都靠它拿活的 manager + 工厂），
+  // 再在仓库源注册完成之后做一次冷启动重载 —— Android `LibraryViewModel.kt:294`
+  // 也是「所有书源装好后」才 `ImportedComicSources.load(application)`。
+  setImportedComicSourceHost({ manager, create: createImportedSource, restrictedSourceHttp });
+  try {
+    await reloadImportedComicSources();
+  } catch (error) {
+    // 单个本地源损坏不能挡住仓库源（Kotlin `mapNotNull` 同义）。
+    console.warn('[sources] 本地漫画源重载失败，已保留其他书源', error instanceof Error ? error.message : error);
+  }
   let refreshing: Promise<void> | null = null;
   let sourceWrites: Promise<unknown> = Promise.resolve();
   let reloadDefinitions = false;
@@ -136,6 +185,7 @@ export async function installAppJsSources(manager: SourceManager, platform: Plat
   },
   exportPortable: (warnings) => serial(async () => { await files.flush(); return JsSourceRepo.exportPortable(deps, warnings); }),
   importPortable: (scripts, replace) => serial(async () => { await JsSourceRepo.importPortable(deps, scripts, replace); await register(await JsSourceRepo.loadCached(deps, true)); }),
+  createImportedSource,
   withDefinitionLease: (operation) => serial(async () => {
     await files.flush();
     // An isolated cache prevents rolled-back definitions from surviving in the

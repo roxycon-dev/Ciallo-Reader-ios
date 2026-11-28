@@ -31,25 +31,34 @@
  *   L1347-1376 `shelfSemanticBox`                             → core `semanticBoxRect`（菜单锚点）
  *
  * 未移植（逐条原因）
- *   - L310-350 / `WenkuVolumeFlightBridge`：整本书从书架飞到阅读器的 3D 飞行覆盖层
- *     （`WenkuCoverFlight.kt` 的 `drawBitmapMesh` 网格 + `WenkuVolumeFlight.kt` 的到位回调）。
- *     Web 端没有 `drawBitmapMesh` 等价物；`flight.ts` 已把逐帧参数移植好，等覆盖层实现后再接。
- *     当前点击直接 `onOpen(book, index)` —— 正是 Kotlin 的兜底分支（L338-343）。
+ *   - L310-350 / `WenkuVolumeFlightBridge` 的**覆盖层绘制**由 `WenkuVolumeFlightOverlay`
+ *     承担（SVG，见 E227）；本文件只负责起飞：`launchVolume` 把绘制素材、
+ *     root 坐标系静止位置与一张**有界封面快照**交给 bridge。
+ *     贴图为什么不能直接给 `blob:` / `file:`：Kotlin 交出去的 `cover` 是已解码的
+ *     `ImageBitmap`，而 Web 侧 `<img src>` 可能是 decoder 产出的 blob URL，
+ *     阅读器一挂载 / 书架一卸载就会被 revoke。故起飞时**同步**抓成
+ *     `data:image/png`（`shelfCoverImage.ts`），自包含且回程可复用；
+ *     canvas 被污染时才退到已解码的持久 http(s)/data URL。
+ *     没有 `coverUrl` 的 TXT 书在书架上没有 `<img>`（Kotlin 用的是 `ShelfCoverArt`
+ *     印刷封面），所以抓不到真实图时改用**同一份** `generatedCoverPlan` 同步生成
+ *     有界自包含 SVG data URL（`generatedCoverImage`）。两者都拿不到才回落「直接打开」。
  *   - L429-448 `drawWithCache` 在**绘制阶段**读飞行进度：React 侧每帧本来就要重算槽位，
  *     故在渲染期直接读 `layoutVisibleSlots`，语义一致。
  *   - L1030-1056 `ShelfCoverStore`（LRU 位图缓存）+ `dominantEdgeColor` 取样：Web 端封面是
  *     `<img>`/CSS 渐变，不需要位图缓存；书脊包裹色退化为 `fallbackTint`（纸色系，L1097-1102）。
  *     真实封面的主色取样走 `coverArt.ts` 的 `dominantEdgeColorPlan`，需要 Canvas 读像素。
+ *     `ShelfVolumeArt.cover` 的**数值身份**由 `shelfCoverTextureId(book.id)` 提供，
+ *     只用于让 `volumeFlightBegin` 的 `cover != null` 判定成立，不参与几何计算。
  *   - L264-301 的「每轮最多 6 本」光栅化预算：本层不生成位图，没有预算问题
  *     （`COVER_RASTER_BUDGET` 仍导出，供调用方/测试对齐）。
  *   - L484-578 的 `VelocityTracker`（Android 1kHz 加权估计）：Web 端用最近 100ms 的
  *     pointermove 采样做线性估计，再喂同一个 `planShelfInertia`（core 已含符号取反）。
- *   - L176-597 的 `remember` / `LaunchedEffect` 编排由 React hooks 重写，`openingLocked`
- *     （L200）随飞行一起未移植。
+ *   - L176-597 的 `remember` / `LaunchedEffect` 编排由 React hooks 重写；`openingLocked`
+ *     （L200）与 `awaitIdle` 解锁见 `openAt`。
  *   - L184 的空集合 `return`：iOS 侧调用点需要提示，故渲染 `.wenku-shelf__empty` 空态。
  */
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactElement, ReactNode } from 'react';
 
 import {
@@ -73,6 +82,7 @@ import {
   shelfCentreX,
   shelfPalette,
   shelfRowHeightPx,
+  shelfSlotOf,
   shelfVolumeOf,
   startingIndex,
   volumePaintPlan,
@@ -88,10 +98,19 @@ import type {
   TextMeasure,
 } from '@core/wenku';
 import { tr } from '@core/i18n';
+import { usePrivateImageSrc } from '@ui/hooks/usePrivateImageSrc';
 
 import { useWenkuReducedMotion } from './WenkuGlass';
 import { WenkuIcon } from './WenkuIcon';
 import type { WenkuSymbol } from './WenkuIcon';
+import { VOLUME_HANDOFF_P, wenkuVolumeFlightBridge } from './WenkuVolumeFlightBridge';
+import type { VolumeFlightBeginArgs } from './WenkuVolumeFlightBridge';
+import {
+  captureShelfCoverImage,
+  generatedCoverImage,
+  shelfCoverTextureId,
+} from './shelfCoverImage';
+import type { ShelfCoverImage } from './shelfCoverImage';
 import { WenkuActionBar, WenkuMenuHost, WenkuShelfMoreMenu } from './WenkuMenuHost';
 import type { WenkuMenuEntry } from './WenkuMenuHost';
 import '../../../styles/wenku.css';
@@ -139,7 +158,7 @@ export interface ArchiveShelfProps {
   /** iOS 签名的打开回调：`onOpen(book, index)`。 */
   readonly onOpen?: (book: ArchiveShelfBook, index: number) => void;
   /** Android 签名的打开回调（`onBookClick(book)`），与 `onOpen` 同时可用。 */
-  readonly onBookClick?: (book: ArchiveShelfBook) => void;
+  readonly onBookClick?: (book: ArchiveShelfBook) => void | Promise<void>;
   /** 长按（≥ 500ms 且未横向拖动）。 */
   readonly onLongPress?: (book: ArchiveShelfBook, index: number) => void;
   /** 当前居中书变化（含拖动期间的每一次落位）。 */
@@ -436,22 +455,20 @@ interface SlotRect {
 
 interface ActiveMenu {
   readonly index: number;
+  /** 菜单要操作的那本书；列表同步后靠它重新定位，不能信旧下标。 */
+  readonly bookId: number;
   readonly anchor: SlotRect;
 }
 
 /**
  * 3D 书架。
  *
- * `key` 与 Kotlin 的 `remember(shelfBooks, initialIndex)` 同义（L202-209）：数据集或
- * `initialIndex` 变了就重建焦点/入场状态，而不是把旧停位硬套到新集合上。
+ * `key` 只跟**作用域**走（书架 / 我喜欢的），与 Kotlin `logicalFocus = remember { Animatable(starting) }`
+ * （L210）同义：挂载时取一次种，之后数据库发射、新增书籍都**不重挂载** ——
+ * 否则入场 reveal 会重放、用户滑到的位置会被弹回（L229-233 明确要求保留）。
  */
 export function ArchiveShelf(props: ArchiveShelfProps): ReactElement {
-  const identity = [
-    props.scopeKey ?? 'shelf',
-    String(props.initialIndex ?? ''),
-    String(props.favorites === true),
-    props.books.map((book) => book.id).join(','),
-  ].join('|');
+  const identity = [props.scopeKey ?? 'shelf', String(props.favorites === true)].join('|');
   return <ArchiveShelfBody key={identity} {...props} />;
 }
 
@@ -461,23 +478,33 @@ function ArchiveShelfBody(props: ArchiveShelfProps): ReactElement {
   const dark = useDocumentDark();
   const scopeKey = props.scopeKey ?? 'shelf';
   const favorites = props.favorites === true;
+  const optionPrefix = useId();
   const fixedWidth = props.stageWidthVar;
 
   /* ── L185：最多 60 本 ── */
   const books = useMemo(() => props.books.slice(0, MAX_SHELF_BOOKS), [props.books]);
 
-  /* ── L202-209：起手书（initialIndex > 记忆 > 最近阅读） ── */
-  const initialFocus = useMemo(() => {
-    const remembered = ArchiveShelfMemory.indexFor(scopeKey, books);
-    return startingIndex(
-      books.map((book) => ({ id: book.id, lastReadTime: book.lastReadTime ?? 0 })),
-      props.initialIndex === undefined ? null : props.initialIndex,
-      remembered,
-    );
-  }, [books, props.initialIndex, scopeKey]);
-
-  const [focus, setFocus] = useState<number>(initialFocus);
-  const focusRef = useRef<number>(initialFocus);
+  /* ── L202-209 + L210：起手书（initialIndex > 记忆 > 最近阅读），**每个挂载作用域只取一次种**。
+     Kotlin 是 `starting = remember(shelfBooks, initialIndex)` 喂给
+     `logicalFocus = remember { Animatable(starting) }`——后者没有 key，
+     所以之后数据库发射（增删/改时间）都不会改写用户当下的停位。
+     空书架期间（数据还没回来）不算「进入作用域」（Kotlin L184 提前 return），
+     等第一本书到位再取种。 */
+  const computeSeed = useCallback(
+    (list: readonly ArchiveShelfBook[]): number | null =>
+      list.length === 0
+        ? null
+        : startingIndex(
+            list.map((book) => ({ id: book.id, lastReadTime: book.lastReadTime ?? 0 })),
+            props.initialIndex === undefined ? null : props.initialIndex,
+            ArchiveShelfMemory.indexFor(scopeKey, list),
+          ),
+    [props.initialIndex, scopeKey],
+  );
+  /** 是否已经取过种（空书架 = 还没进入作用域）。 */
+  const seededRef = useRef(books.length > 0);
+  const [focus, setFocus] = useState<number>(() => computeSeed(books) ?? 0);
+  const focusRef = useRef<number>(focus);
   /** 入场时钟（0..1）。`reduceMotion` / 空集合时由 `reveal` 派生为 1。 */
   const [animatedReveal, setAnimatedReveal] = useState<number>(0);
   const [measuredWidth, setMeasuredWidth] = useState<number>(0);
@@ -499,6 +526,15 @@ function ArchiveShelfBody(props: ArchiveShelfProps): ReactElement {
     setFocus(value);
   }, []);
 
+  /* 挂载时书架还空（数据没回来）：第一本书到位的那一次才算「进入作用域」，补一次取种；
+     之后再怎么发射都只保留用户的实时停位（L229-233）。 */
+  useEffect(() => {
+    if (seededRef.current || books.length === 0) return;
+    seededRef.current = true;
+    const late = computeSeed(books);
+    if (late !== null && late !== focusRef.current) applyFocus(late);
+  }, [books, computeSeed, applyFocus]);
+
   const cancelFrame = useCallback(() => {
     if (frameRef.current !== null) {
       cancelAnimationFrame(frameRef.current);
@@ -514,11 +550,14 @@ function ArchiveShelfBody(props: ArchiveShelfProps): ReactElement {
   }, [books.length, applyFocus]);
 
   /* ── L214-228：入场 reveal（520ms Linear；减少动效/空集合直接 1） ──
-     `reveal` 由状态派生：effect 只负责推时钟，不在同步阶段写 state。 */
-  const reveal = reduceMotion || books.length === 0 ? 1 : animatedReveal;
+     `reveal` 由状态派生：effect 只负责推时钟，不在同步阶段写 state。
+     与 Kotlin 一致，时钟只在「进入作用域」时起一次（空 → 有书、或 reduceMotion 变化），
+     集合增删不重放，否则每次数据库发射书架都会整体重演一遍。 */
+  const hasBooks = books.length > 0;
+  const reveal = reduceMotion || !hasBooks ? 1 : animatedReveal;
   useEffect(() => {
     cancelFrame();
-    if (reduceMotion || books.length === 0) return undefined;
+    if (reduceMotion || !hasBooks) return undefined;
     runTween(
       frameRef,
       SHELF_REVEAL_MS,
@@ -526,7 +565,7 @@ function ArchiveShelfBody(props: ArchiveShelfProps): ReactElement {
       () => setAnimatedReveal(1),
     );
     return () => cancelFrame();
-  }, [reduceMotion, books.length, cancelFrame]);
+  }, [reduceMotion, hasBooks, cancelFrame]);
 
   useEffect(() => () => cancelFrame(), [cancelFrame]);
 
@@ -624,26 +663,142 @@ function ArchiveShelfBody(props: ArchiveShelfProps): ReactElement {
     [books.length, reduceMotion, applyFocus, cancelFrame],
   );
 
-  /* ── L330-350：打开一本（减少动效/无飞行时直接进阅读器） ── */
+  /* ── L317-360：打开一本（同一渲染器、同一条时间轴） ── */
   const onOpen = props.onOpen;
   const onBookClick = props.onBookClick;
+
+  /**
+   * Kotlin `ArchiveShelf.kt:315-360`：`launchVolume` + `openBook` 两段。
+   *
+   * ```kotlin
+   * fun launchVolume(book, index): Boolean {
+   *     if (book.isComic) return false
+   *     val art = scene.artAt(index) ?: return false
+   *     val restOx = slotOriginX(metrics, logicalFocus.value, shelfBooks.size, index) + sceneOrigin[0]
+   *     val restOy = slotOriginY(...) + sceneOrigin[1]
+   *     return WenkuVolumeFlightBridge.begin(bookKey, bookId, art, restOx, restOy,
+   *         onArrive = { onBookClick(book) })
+   * }
+   *
+   * fun openBook(book) {
+   *     val index = shelfBooks.indexOf(book)
+   *     if (index < 0) { onBookClick(book); return }
+   *     ArchiveShelfMemory.remember(scopeKey, book.id)
+   *     if (openingLocked) return
+   *     // 起飞失败（没有封面贴图 / 素材还没准备好 / 减少动效）：直接进阅读器，不能出现「点了没反应」
+   *     if (a11y.reduceMotion || !launchVolume(book, index)) { onBookClick(book); return }
+   *     openingLocked = true
+   *     scope.launch { WenkuVolumeFlightBridge.awaitIdle(bookKey); openingLocked = false }
+   * }
+   * ```
+   *
+   * 三个要点不能「优化」掉：
+   *   ① `onArrive` **只**调 `onBookClick`（不是 `onOpen`）—— `onOpen` 是 iOS 侧
+   *      `ArchiveShelfCaption` 那条「书讯打开行」的独立回调（L141-142 的
+   *      「Android 签名的打开回调」），Kotlin 的 `onBookClick` 才是导航入口；
+   *   ② `openingLocked` 守卫 + `awaitIdle` 解锁：连点不会把两本书同时拿起来；
+   *   ③ 起飞**失败**必须回落成直接进阅读器，不能点了没反应。
+   */
+  const openingLocked = useRef(false);
   const openAt = useCallback(
-    (index: number) => {
+    (index: number): void => {
       const book = books[index];
+      // `if (index < 0) { onBookClick(book); return }` —— 取不到书就没有可点的目标
       if (book === undefined) return;
       hapticTick();
+      /*
+       * Kotlin L336/L337 的**顺序**：先 `ArchiveShelfMemory.remember(...)`，再查锁。
+       * 锁只挡「再拿第二本」，不该连带把「回到书架该停在哪本」这件事也跳过去 ——
+       * 飞行途中再点一下，Android 仍然会把记忆更新成这一本。
+       */
       ArchiveShelfMemory.remember(scopeKey, book.id);
-      onOpen?.(book, index);
-      onBookClick?.(book);
+      if (openingLocked.current) return;
+      /** `launchVolume` 的等价物：返回是否真的起飞。 */
+      const launchVolume = (): boolean => {
+        // `if (book.isComic) return false` —— 漫画走 comic_reader，没有落点
+        if (book.isComic === true) return false;
+        const art = arts[index];
+        if (art === undefined) return false;
+        /*
+         * `restOx` / `restOy` 是「书左上后角在 root 坐标系里的静止位置」。
+         * Kotlin 用 `slotOriginX/Y(...) + sceneOrigin[...]`（行内坐标 + 画布在 root 里的位置）；
+         * Web 侧直接从书架槽位的 DOM 读 `getBoundingClientRect()` —— 两者都是**布局期**的
+         * 真实 root 坐标。同一本书可能出现在几个副本里，按逻辑焦点选最近的槽位。
+         */
+        const stage = stageRef.current;
+        if (stage === null) return false;
+        const slotIndex = shelfSlotOf(metrics, focusRef.current, books.length, index);
+        const host = stage.querySelector<HTMLElement>(`[data-wenku-slot="${String(slotIndex)}"]`);
+        if (host === null) return false;
+        const rect = host.getBoundingClientRect();
+        /*
+         * 起飞贴图 = 这一槽位里**已经解码**的那张 `<img>`（`usePrivateImageSrc` 解析后的
+         * 实际像素）。同步抓成有界 data URL：blob/私有路径的生命周期归书架所有，
+         * 不能直接外泄给覆盖层；真实图抓不到（未解码 / 无 canvas / 污染且非持久 URL）
+         * 时退到生成封面（见下），两者都为 `null` 才由 `volumeFlightBegin` 返回
+         * `started: false` 走直接打开。
+         * 往返复用：`coverImage` 挂在请求上，回程 `reverse` 复制同一份请求。
+         *
+         * `layoutVisibleSlots` 会把同一本书铺进多个槽位（书号对 count 取模），远处的
+         * 副本 `loading="lazy"` 可能还没解码 —— 所以按顺序试，取第一张真正解码好的；
+         * 只要有一张在，就该起飞，不能因为先撞上离屏副本而退化成「直接打开」。
+         *
+         * **没有 `coverUrl` 的 TXT 书**（Kotlin `ArchiveShelf.kt:259-293` 的
+         * `ShelfCoverArt` 印刷封面）在书架上根本不存在 `<img>`：只抓图会让这一类
+         * 书的飞行凭空消失。所以真实图抓不到时，用**书架自己那张**印刷封面
+         * （同一个 `coverPlanFor` → `generatedCoverPlan`）同步生成有界自包含
+         * SVG data URL —— 顺序是「先真实图，后生成封面」，两者都拿不到才不起飞。
+         */
+        const coverImage = ((): ShelfCoverImage | null => {
+          const primary = captureShelfCoverImage(host.querySelector('img'));
+          if (primary !== null) return primary;
+          const slots = stage.querySelectorAll<HTMLElement>(
+            `[data-testid="wenku-shelf-slot"][data-book-index="${String(index)}"]`,
+          );
+          for (const slot of slots) {
+            if (slot === host) continue;
+            const shot = captureShelfCoverImage(slot.querySelector('img'));
+            if (shot !== null) return shot;
+          }
+          const generated = coverPlanFor(book, bitmap.width, bitmap.height, dark);
+          return generatedCoverImage(generated.plan);
+        })();
+        const flightArt: ShelfVolumeArt =
+          coverImage === null
+            ? art
+            : { ...art, cover: shelfCoverTextureId(book.id) };
+        const args: VolumeFlightBeginArgs = {
+          bookKey: String(book.id),
+          bookId: book.id,
+          art: flightArt,
+          restOx: rect.left,
+          restOy: rect.top,
+          ...(coverImage === null ? {} : { coverImage }),
+          // `onArrive = { onBookClick(book) }` —— 只有这一个回调
+          onArrive: () => onBookClick?.(book),
+        };
+        return wenkuVolumeFlightBridge.begin(args);
+      };
+      // `if (a11y.reduceMotion || !launchVolume(book, index)) { onBookClick(book); return }
+      if (reduceMotion || !launchVolume()) {
+        onOpen?.(book, index);
+        onBookClick?.(book);
+        return;
+      }
+      openingLocked.current = true;
+      // `awaitIdle` 之后解锁：连点不会把两本书同时拿起来
+      void wenkuVolumeFlightBridge.awaitIdle(String(book.id)).then(() => {
+        openingLocked.current = false;
+      });
     },
-    [books, onOpen, onBookClick, scopeKey],
+    [books, onOpen, onBookClick, scopeKey, arts, metrics, reduceMotion, bitmap.width, bitmap.height, dark],
   );
 
   /* ── 长按：菜单锚点取该书的语义盒（L1347-1376） ── */
   const [menu, setMenu] = useState<ActiveMenu | null>(null);
   const [moreOpen, setMoreOpen] = useState(false);
-  const [moreTarget, setMoreTarget] = useState<{ book: ArchiveShelfBook | undefined; index: number }>(
-    { book: undefined, index: 0 },
+  const [moreTarget, setMoreTarget] = useState<{ bookId: number | null; index: number }>(
+    { bookId: null, index: 0 },
   );
   const onLongPress = props.onLongPress;
   const longPressAt = useCallback(
@@ -654,6 +809,7 @@ function ArchiveShelfBody(props: ArchiveShelfProps): ReactElement {
       const box = semanticBoxRect(metrics, focusRef.current, books.length, index);
       setMenu({
         index,
+        bookId: book.id,
         anchor: { left: box.left, top: box.top, width: box.width, height: box.height },
       });
       onLongPress?.(book, index);
@@ -805,6 +961,29 @@ function ArchiveShelfBody(props: ArchiveShelfProps): ReactElement {
     );
   };
 
+  /**
+   * 覆盖层正在飞的那本书（Kotlin `WenkuVolumeFlightBridge.request?.bookId`）。
+   *
+   * `hideFlying` + `flyingBookId` 让 `layoutVisibleSlots` 把这一本标成 `hidden` ——
+   * 也就是「书架这一帧不再画它」。`HANDOFF_P = 0f` 的意义就在这里：
+   * `p = 0` 那一帧覆盖层画的和书架上一帧逐像素相同，所以让位本身看不出来。
+   */
+  const [flying, setFlying] = useState(() => ({
+    bookId: wenkuVolumeFlightBridge.request?.bookId ?? null,
+    progress: wenkuVolumeFlightBridge.progress,
+  }));
+  useEffect(
+    () =>
+      wenkuVolumeFlightBridge.subscribe(() => {
+        const bookId = wenkuVolumeFlightBridge.request?.bookId ?? null;
+        const progress = wenkuVolumeFlightBridge.progress;
+        setFlying((previous) => previous.bookId === bookId &&
+          (previous.progress > VOLUME_HANDOFF_P) === (progress > VOLUME_HANDOFF_P)
+          ? previous : { bookId, progress });
+      }),
+    [],
+  );
+
   /* ── L1240-1337：本帧可见槽位（core 负责几何/剔除/让位） ── */
   const visibleSlots = useMemo(() => {
     if (books.length === 0) return [];
@@ -815,28 +994,30 @@ function ArchiveShelfBody(props: ArchiveShelfProps): ReactElement {
         entrance: reveal,
         frameNanos: 0,
         reduceMotion,
-        flyingBookId: null,
-        flyingProgress: 0,
+        flyingBookId: flying.bookId,
+        flyingProgress: flying.progress,
       },
       books.map((book) => ({ id: book.id })),
       metrics.viewportPx,
     );
-  }, [metrics, focus, reveal, books, reduceMotion]);
+  }, [metrics, focus, reveal, books, reduceMotion, flying]);
 
-  /* ── 动作表：`open` 由书架自己处理，`more` 切到「更多」面板，其余交回调用方 ── */
+  /* ── 动作表：`open` 由书架自己处理，`more` 切到「更多」面板，其余交回调用方 ──
+     菜单打开期间列表可能被数据库同步改写：按 bookId 重新定位，不能沿用旧下标。 */
+  const menuIndex = menu === null ? -1 : books.findIndex((book) => book.id === menu.bookId);
   const customEntries = props.menuEntries;
   const onMenuAction = props.onMenuAction;
   const menuEntries = useMemo<WenkuMenuEntry[]>(() => {
-    if (menu === null) return [];
-    const book = books[menu.index];
+    if (menuIndex < 0) return [];
+    const book = books[menuIndex];
     if (book === undefined) return [];
-    const index = menu.index;
+    const index = menuIndex;
     const base = customEntries?.(book, index) ?? defaultShelfMenuEntries(favorites);
     return base.map((entry) => ({
       ...entry,
       onSelect: () => {
         if (entry.key === 'more') {
-          setMoreTarget({ book, index });
+          setMoreTarget({ bookId: book.id, index });
           setMoreOpen(true);
           return;
         }
@@ -846,7 +1027,7 @@ function ArchiveShelfBody(props: ArchiveShelfProps): ReactElement {
       },
     }));
   }, [
-    menu,
+    menuIndex,
     books,
     customEntries,
     favorites,
@@ -875,6 +1056,9 @@ function ArchiveShelfBody(props: ArchiveShelfProps): ReactElement {
   }
 
   const total = books.length;
+  const semanticIndices = new Set([activeIndex, (activeIndex + total - 1) % total, (activeIndex + 1) % total]);
+  const semanticSlots = new Set([...semanticIndices].map((index) => shelfSlotOf(metrics, focus, total, index)));
+  const optionId = (index: number) => `${optionPrefix}-book-${index}`;
 
   return (
     <div
@@ -893,7 +1077,7 @@ function ArchiveShelfBody(props: ArchiveShelfProps): ReactElement {
         tabIndex={0}
         role="listbox"
         aria-label={tr('3D 书架')}
-        aria-activedescendant={`wenku-book-${String(activeIndex)}`}
+        aria-activedescendant={optionId(activeIndex)}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={(event) => finishGesture(event, false)}
@@ -951,7 +1135,8 @@ function ArchiveShelfBody(props: ArchiveShelfProps): ReactElement {
                 dark={dark}
                 bitmap={bitmap}
                 active={isActive}
-                domId={isActive ? `wenku-book-${String(slot.bookIndex)}` : undefined}
+                domId={semanticSlots.has(slot.slot) ? optionId(slot.bookIndex) : undefined}
+                onActivate={() => openAt(slot.bookIndex)}
                 onLongPress={() => longPressAt(slot.bookIndex)}
               />
             </div>
@@ -980,9 +1165,9 @@ function ArchiveShelfBody(props: ArchiveShelfProps): ReactElement {
           setMoreOpen(false);
         }}
         testId="wenku-shelf-menu"
-        {...(menu === null || books[menu.index] === undefined
+        {...(menuIndex < 0 || books[menuIndex] === undefined
           ? null
-          : { title: books[menu.index]?.title ?? '' })}
+          : { title: books[menuIndex]?.title ?? '' })}
       />
 
       <WenkuActionBar
@@ -999,9 +1184,13 @@ function ArchiveShelfBody(props: ArchiveShelfProps): ReactElement {
           onSelect: () => {
             setMoreOpen(false);
             setMenu(null);
-            const target = moreTarget.book ?? active;
+            // 「更多」面板可能跨越一次列表同步：按 bookId 取回当下的那本书。
+            const target =
+              moreTarget.bookId === null
+                ? undefined
+                : books.find((book) => book.id === moreTarget.bookId);
             if (target === undefined) return;
-            onMenuAction?.(row.key, target, moreTarget.index);
+            onMenuAction?.(row.key, target, books.indexOf(target));
           },
         }))}
         onDismiss={() => setMoreOpen(false)}
@@ -1027,6 +1216,7 @@ function BookVolume(props: {
   readonly bitmap: { readonly width: number; readonly height: number };
   readonly active: boolean;
   readonly domId: string | undefined;
+  readonly onActivate: () => void;
   readonly onLongPress: () => void;
 }): ReactElement {
   const { book, art, paint, palette } = props;
@@ -1037,16 +1227,79 @@ function BookVolume(props: {
 
   const author = book.author.trim() === '' ? tr('未知作者') : book.author;
   const label = `《${book.title}》，${author}${props.active ? tr('，当前选中') : ''}`;
-  const hasCover = book.coverUrl !== undefined && book.coverUrl.trim() !== '';
+  const coverPath = book.coverUrl !== undefined && book.coverUrl.trim() !== '' ? book.coverUrl : null;
+  /*
+   * 应用私有路径（`file://` / `epzip:` / 导入源媒体）不能当 `<img src>` 用：WKWebView
+   * 读不了相对路径，也不会替我们走 `readerImageResolver`。`usePrivateImageSrc` 是
+   * `Book` 封面那条既有通路 —— 公开 URL（http/https/data/blob/capacitor）原样返回，
+   * 私有路径才换成 decoder 产出的 blob。飞行起飞时抓的正是这张**已解码**的图
+   * （见 `shelfCoverImage.ts`），所以这里必须与页面其它封面走同一个解析器，
+   * 否则书架上的图和飞出去的那张会不是同一份像素。
+   *
+   * 解析还没回来（`null`）时先画 `generatedCoverPlan` 的渐变封面：既避免 `src=""`
+   * 让 WebView 去请求宿主页面本身，也不会在书架上留一个永远裂开的 `<img>`。
+   */
+  const coverSrc = usePrivateImageSrc(coverPath);
+  /**
+   * 真实封面**没画出来**时，仍要把那张印刷封面显示在底下。
+   *
+   * 这里的「没画出来」包括两种：
+   *   - **坏图**：`error` 事件，或已 `complete` 却 `naturalWidth === 0`；
+   *   - **未解码**：commit 之后仍然 `complete === false` / 0 宽（lazy 副本、
+   *     解析器刚换过 src）。判据读 `<img>` 的 DOM 状态，但只在 commit 之后的
+   *     探针与事件回调里读，渲染期保持纯。
+   *
+   * 判定成立就渲染 `CoverArt`（同一个 `generatedCoverPlan`），把 `<img>` 压在它
+   * 上面：解码完成后图片自然盖住印刷封面；坏图则隐藏 `<img>`，让印刷封面露出。
+   * 槽位几何、手势与起飞都不受影响（只多一层同尺寸的封面）。
+   */
+  const [coverIssue, setCoverIssue] = useState<{ src: string; broken: boolean } | null>(null);
+  const coverBlank = coverSrc !== null && coverIssue?.src === coverSrc;
+  const coverBroken = coverBlank && coverIssue?.broken === true;
+  const coverImgRef = useRef<HTMLImageElement | null>(null);
+  useEffect(() => {
+    if (coverSrc === null) return undefined;
+    const node = coverImgRef.current;
+    if (node === null) return undefined;
+    let alive = true;
+    const markBlank = (broken: boolean): void => {
+      if (alive) setCoverIssue({ src: coverSrc, broken });
+    };
+    const markPainted = (): void => {
+      if (alive) setCoverIssue((previous) => (previous?.src === coverSrc ? null : previous));
+    };
+    const probe = (): void => {
+      if (!alive) return;
+      // 已解码且宽度有效 = 这一帧真的画得出来；否则先让印刷封面顶上。
+      if (node.complete === true && node.naturalWidth > 0) markPainted();
+      else markBlank(node.complete === true && node.naturalWidth === 0);
+    };
+    const onLoad = (): void => {
+      if (!alive) return;
+      if (node.naturalWidth > 0) markPainted();
+      else markBlank(true);
+    };
+    const onError = (): void => markBlank(true);
+    const timer = setTimeout(probe, 0);
+    node.addEventListener('load', onLoad);
+    node.addEventListener('error', onError);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+      node.removeEventListener('load', onLoad);
+      node.removeEventListener('error', onError);
+    };
+  }, [coverSrc]);
 
   return (
     <div
       className="wenku-book"
-      role="option"
+      role={props.domId === undefined ? undefined : 'option'}
       id={props.domId}
-      aria-selected={props.active}
-      aria-label={label}
-      tabIndex={-1}
+      aria-hidden={props.domId === undefined ? true : undefined}
+      aria-selected={props.domId === undefined ? undefined : props.active}
+      aria-label={props.domId === undefined ? undefined : label}
+      tabIndex={props.domId === undefined ? undefined : -1}
       data-wenku-book="true"
       data-testid="wenku-book"
       data-book-id={book.id}
@@ -1072,6 +1325,7 @@ function BookVolume(props: {
         // 点击由 stage 的 `pointerInput` 统一裁决（`resolveTap`），这里只吞掉冒泡，
         // 避免"打开一次 → click 又打开一次"（Kotlin 只有一层 pointerInput）。
         event.stopPropagation();
+        if (props.domId !== undefined && event.detail === 0) props.onActivate();
       }}
       onContextMenu={(event) => {
         event.preventDefault();
@@ -1094,10 +1348,37 @@ function BookVolume(props: {
         <div className="wenku-book__pages" aria-hidden="true">
           <div className="wenku-book__page-lines" />
         </div>
-        {hasCover ? (
-          <img src={book.coverUrl ?? ''} alt="" decoding="async" loading="lazy" draggable={false} />
-        ) : (
+        {/*
+         * 渲染顺序 = 叠放顺序：印刷封面在下，真实封面在上。
+         *   · 没有真实封面 → 只有印刷封面；
+         *   · 真实封面未解码 / 裂图 → 印刷封面先顶上，`<img>` 裂图时隐藏。
+         * 只多一层同尺寸封面，槽位/手势/起飞几何都不变。
+         */}
+        {coverSrc === null || coverBlank ? (
           <CoverArt plan={cover.plan} width={cover.width} height={cover.height} />
+        ) : null}
+        {coverSrc === null ? null : (
+          <img
+            ref={coverImgRef}
+            src={coverSrc}
+            alt=""
+            decoding="async"
+            loading="lazy"
+            draggable={false}
+            data-testid="wenku-book-cover"
+            data-wenku-cover-blank={coverBlank ? 'true' : 'false'}
+            /*
+             * 印刷封面是 `position: absolute; inset: 0`（wenku.css），定位元素默认画在
+             * 静态元素之上；这里把 `<img>` 也定位并抬一层，保证解码完成后它盖住
+             * 印刷封面（否则兜底封面会反过来遮住真实图）。尺寸仍是封面面本身。
+             */
+            style={{
+              position: 'absolute',
+              inset: 0,
+              zIndex: 1,
+              ...(coverBroken ? { visibility: 'hidden' as const } : {}),
+            }}
+          />
         )}
         <div className="wenku-book__hinge" aria-hidden="true" />
         <span className="wenku-book__code" data-testid="wenku-book-code">

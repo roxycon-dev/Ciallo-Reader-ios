@@ -146,7 +146,7 @@ export class FavoriteRepository {
     }
     if (newChapters.length === 0) throw new Error('新来源暂无可用章节，暂时无法迁移')
 
-    await this.catalogMutex.lock()
+    const releaseCatalog = await this.catalogMutex.lock()
     try {
       const catalog = this.catalogContext != null ? new ChapterCatalog(this.catalogContext) : null
       let oldChapters = (await catalog?.read(from.sourceId, from.comicId)) ?? []
@@ -196,7 +196,7 @@ export class FavoriteRepository {
         latest?.id ?? null,
       )
     } finally {
-      this.catalogMutex.unlock()
+      releaseCatalog()
     }
   }
 
@@ -481,7 +481,7 @@ export class FavoriteRepository {
     chapters: ComicChapter[],
   ): Promise<void> {
     if (this.catalogContext == null) return
-    await this.catalogMutex.lock()
+    const releaseCatalog = await this.catalogMutex.lock()
     try {
       const catalog = new ChapterCatalog(this.catalogContext)
       const map = catalog.mapping(await catalog.read(source, comic), chapters)
@@ -513,7 +513,7 @@ export class FavoriteRepository {
       await this.dao.reconcileChapterIds(source, comic, changed, updated, oldIds)
       await catalog.write(source, comic, chapters)
     } finally {
-      this.catalogMutex.unlock()
+      releaseCatalog()
     }
   }
 

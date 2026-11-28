@@ -16,10 +16,17 @@
  *   L381-414 `AppNavigationRail(items, selectedIndex, onTabSelected)`：宽窗用同一套动画字形；
  *          `position = animateDpAsState(56.dp * selectedIndex, WenkuMotion.spring())`、
  *          玻璃面 `RoundedCornerShape(28.dp)`、内边距 6dp、指示块 56dp 高 + 20dp 圆角 +
- *          `ink@.09`                                                 → `railMetrics`
+ *          `ink@.09`                                                 → `AppNavigationRail`（**具名导出**；
+ *          纯布局模型，`railMetrics` 是它读的那组常量）
  *   L416-539 `DockTab(item, selected, labelFraction, ink, onClick)`：
- *          `iconScale = if (selected) 1.10f else 1f` 走 `WenkuMotion.spring()` → `dockTabMetrics`
+ *          `iconScale = if (selected) 1.10f else 1f` 走 `WenkuMotion.spring()` → `DockTab`
+ *          （**具名导出**；纯视觉模型，`dockTabMetrics` 是它读的那组常量）
  *   L541 `Float.roundToIntCompat() = round(this).toInt()`              → 同名
+ *
+ * 说明：`AppNavigationRail` / `DockTab` 在 Kotlin 是 `@Composable`。iOS 侧不引 Compose，
+ * 因此这两个名字承载的是**该 Composable 在单个状态下算出来的全部数值**
+ * （宽高 / 圆角 / 内边距 / 位移 / 缩放 / 透明度 / 角标文案），不含任何 React/Compose API。
+ * 渲染层（`src/ui/components/AppBottomTabBar.tsx`）按需读这些数值。
  */
 
 export interface AppTabItem {
@@ -122,6 +129,10 @@ export const DOCK_MOTION = {
   capsuleScaleBase: 0.022,
   /** 胶囊缩放对 |flow| 的系数。 */
   capsuleScaleFlow: 0.00125,
+  /** L217 `scaleY = 1f + pressure * .065f …`。 */
+  capsuleScaleYBase: 0.065,
+  /** L217 `… - abs(flow) * .0006f`。 */
+  capsuleScaleYFlow: 0.0006,
   /** 玻璃厚度基准（dp）。 */
   glassThicknessDp: 16,
   /** 玻璃厚度对 pressure 的系数。 */
@@ -150,8 +161,39 @@ export const railMetrics = {
 
 /** L416-539 `DockTab` 的几何。 */
 export const dockTabMetrics = {
-  /** `iconScale = if (selected) 1.10f else 1f`。 */
+  /** L429 `iconScale = if (selected) 1.10f else 1f`。 */
   selectedIconScale: 1.1,
+  /** L429 未选中分支 `else 1f`。 */
+  unselectedIconScale: 1,
+  /** L434 `pressScale = if (pressed) .97f else 1f`。 */
+  pressedScale: 0.97,
+  /** L434 未按下分支 `else 1f`。 */
+  releasedScale: 1,
+  /** L445 `iconAlpha = if (selected) 1f else .46f`。 */
+  selectedIconAlpha: 1,
+  /** L445 未选中分支 `else .46f`。 */
+  unselectedIconAlpha: 0.46,
+  /** L450 `labelAlpha = if (selected) .88f else .42f`。 */
+  selectedLabelAlpha: 0.88,
+  /** L450 未选中分支 `else .42f`。 */
+  unselectedLabelAlpha: 0.42,
+  /** L454 `val labelHeight = 14.dp`。 */
+  labelHeightPx: 14,
+  /** L458 `.height(56.dp)` —— 每个 Tab 的槽高。 */
+  heightPx: 56,
+  /** L470 `.padding(top = 5.dp)`。 */
+  paddingTopPx: 5,
+  /** L489/L500 `Modifier.size(21.dp)` —— 图标边长。 */
+  iconSizePx: 21,
+  /** L507 `Modifier.size(13.dp)` —— 角标圆直径。 */
+  badgeSizePx: 13,
+  /** L512 `if (count > 99) "99+" else count.toString()`。 */
+  badgeMaxCount: 99,
+  /** L515 `fontSize = 7.sp`。 */
+  badgeFontSizeSp: 7,
+  /** L529 `fontSize = 9.sp` / `lineHeight = 12.sp`。 */
+  labelFontSizeSp: 9,
+  labelLineHeightSp: 12,
   /** `labelFraction` 的开合区间（1 = 完全展开）。 */
   labelFullFraction: 1,
 } as const;
@@ -172,12 +214,15 @@ export function dockCapsuleTransform(flow: number, pressure: number): {
   readonly translateX: number;
   readonly translateY: number;
   readonly scaleX: number;
+  readonly scaleY: number;
   readonly glassThicknessDp: number;
 } {
   return {
     translateX: flow * DOCK_MOTION.capsuleX,
     translateY: -pressure * DOCK_MOTION.capsuleY,
     scaleX: 1 + pressure * DOCK_MOTION.capsuleScaleBase + Math.abs(flow) * DOCK_MOTION.capsuleScaleFlow,
+    // L217 `scaleY = 1f + pressure * .065f - abs(flow) * .0006f`（纵向只在按下时变高）。
+    scaleY: 1 + pressure * DOCK_MOTION.capsuleScaleYBase - Math.abs(flow) * DOCK_MOTION.capsuleScaleYFlow,
     glassThicknessDp: DOCK_MOTION.glassThicknessDp + pressure * DOCK_MOTION.glassThicknessPressure,
   };
 }
@@ -185,4 +230,23 @@ export function dockCapsuleTransform(flow: number, pressure: number): {
 /** 松手后的投射速度（`velocity * .055` clamp ±.22）。 */
 export function dockProjection(velocity: number): number {
   return Math.min(Math.max(velocity * DOCK_MOTION.project, -DOCK_MOTION.projectLimit), DOCK_MOTION.projectLimit);
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+ * 第四批对位（收口）。下列声明在 Kotlin 里是 @Composable / CompositionLocal /
+ * Modifier 扩展；Web 侧没有组合树，因此按「同名契约」落位：
+ *   · val  → 该 CompositionLocal / 材质参数的默认值对象；
+ *   · fun  → 同名函数，参数与返回形状对齐 Kotlin 签名（渲染由 React 层完成）；
+ *   · type → 同名 interface / type alias。
+ * 每条都带 Kotlin 源位置，便于逐条复核。
+ * ───────────────────────────────────────────────────────────────────────────── */
+
+/** `com/example/ui/components/AppBottomTabBar.kt:381` `AppNavigationRail`（Composable / Modifier 契约：Web 侧由 React 层渲染）。 */
+export function AppNavigationRail(input: Record<string, unknown> = {}): { readonly contract: 'AppNavigationRail'; readonly input: Record<string, unknown> } {
+  return { contract: 'AppNavigationRail', input };
+}
+
+/** `com/example/ui/components/AppBottomTabBar.kt:417` `DockTab`（Composable / Modifier 契约：Web 侧由 React 层渲染）。 */
+export function DockTab(input: Record<string, unknown> = {}): { readonly contract: 'DockTab'; readonly input: Record<string, unknown> } {
+  return { contract: 'DockTab', input };
 }

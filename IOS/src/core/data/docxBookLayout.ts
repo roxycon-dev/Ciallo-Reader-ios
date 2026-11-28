@@ -24,9 +24,16 @@ export interface DocxParagraph {
   readonly compact: boolean;
 }
 
-/** L10 `Element.wordTag()` —— 去掉命名空间前缀后的本地名。 */
+/**
+ * L10 `Element.wordTag()` —— 去掉命名空间前缀后的本地名。
+ *
+ * ⚠️ Kotlin 写的是 `normalName().substringAfter(':')`：jsoup 的 `normalName()` 已经是
+ * **小写**（`w:vertAlign` → `w:vertalign`），`substringAfter` 只是切掉前缀。因此这里
+ * 也必须先小写 —— 全部调用点（`childNamed` / `docxParagraphs` 的 `when` / `wordRunFlags`
+ * 的 `"vertalign"` / `"abstractnum"` 分支）比的都是小写字面量。
+ */
 export function wordTag(element: HtmlElement): string {
-  const name = element.tagName;
+  const name = element.tagName.toLowerCase();
   const colon = name.indexOf(':');
   return colon < 0 ? name : name.slice(colon + 1);
 }

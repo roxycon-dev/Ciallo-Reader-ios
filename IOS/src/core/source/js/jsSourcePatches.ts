@@ -19,10 +19,10 @@
 /**
  * 历史快照里的补丁版本（50）。
  *
- * ⚠️ 本文件已被 `jsSourcePatches49.ts` 取代（`jsSourceRepo.ts` 只 import 后者），
+ * ⚠️ 本文件已被 `jsSourcePatches51.ts` 取代（`jsSourceRepo.ts` 只 import 后者），
  * 保留它是因为 `tests/parity/kotlinLiterals.test.ts` 会从这里取若干 `JsSourceRepo.kt`
  * 的字面量。常量名刻意不叫 `PATCH_VERSION`：同名会让 `constNameBinding` 误以为
- * iOS 侧把这个常量绑定到了 50，而真正的活跃基线是 `IOS_PATCH_BASELINE = 49`。
+ * iOS 侧把这个常量绑定到了 50，而真正的活跃基线是 `IOS_PATCH_BASELINE = 51`。
  */
 export const LEGACY_PATCH_VERSION = 50;
 /** L78 `RAW_CACHE_PREFIX = "// EASYREADER_RAW_SOURCE_V28\n"`：原始缓存格式标记（补丁变化时保持不变）。 */

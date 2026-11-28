@@ -34,6 +34,20 @@ export class GuestNovelCheckpoint {
     if (this.fs.writeFileAtomic) await this.fs.writeFileAtomic(path, data);
     else await this.fs.writeFile(path, data);
   }
+  /**
+   * `GuestNovelCheckpoint.completedChapters`（Android 1.6.7 L28-40）：**连续前缀长度**，
+   * 不是在盘文件数。章节改由小并发池抓取后，暂停/失败会留下「洞后面还有一个已校验章」，
+   * 按文件数报进度会让续传承诺不了；写入侧只按 0..n 连续恢复。
+   */
+  async completedChapters(): Promise<number> {
+    let index = 0;
+    while (await this.fs.exists(this.path('chapter' + index + '.json'))) index += 1;
+    return index;
+  }
+  /** `hasChapter(index)`（L42-43）：该章是否有断点记录，允许洞。 */
+  async hasChapter(index: number): Promise<boolean> {
+    return this.fs.exists(this.path('chapter' + index + '.json'));
+  }
   async initialize(target: string, sourceId: string, url: string, toc: readonly ComicChapter[]): Promise<number> {
     const identity = JSON.stringify({ version: 1, sourceId, url, toc: toc.map((chapter) => [chapter.id, chapter.title]) });
     const current = await this.read('identity');
@@ -42,7 +56,7 @@ export class GuestNovelCheckpoint {
       await this.write('identity', encoder.encode(identity));
       return 0;
     }
-    return Math.min(toc.length, (await this.fs.list(this.root)).filter((name) => /^chapter\d+\.json$/.test(name)).length);
+    return this.completedChapters();
   }
   async chapter(index: number): Promise<NovelPart[] | null> {
     try {

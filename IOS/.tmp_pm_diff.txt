@@ -1,0 +1,102 @@
+﻿diff --git a/IOS/src/core/ui/parityMisc.ts b/IOS/src/core/ui/parityMisc.ts
+index c501177..74db796 100644
+--- a/IOS/src/core/ui/parityMisc.ts
++++ b/IOS/src/core/ui/parityMisc.ts
+@@ -12,6 +12,62 @@
+  * 每条都标注 Kotlin 源位置。
+  */
+ 
++import { PullOutConfig } from '../components/pullOut';
++import {
++  HARD_WIDE_ASPECT,
++  WIDE_ASPECT,
++  buildComicLayout,
++  isWidePage,
++  type ComicLayout,
++  type ComicSlot,
++} from '../comic/comicPageLayout';
++import {
++  frozenGlassBackgroundColor,
++  frozenGlassSlots,
++  orderedSlotsForDirection,
++  paperPlacement,
++  type FrozenGlassSlotPlacement,
++  type PaperPlacement,
++} from '../comic/comicFrozenGlassBackdrop';
++import { buildCurlFlatUnits, twoPageModeOf } from '../comic/comicHarismCurl';
++import {
++  PANEL_CARD_BG,
++  PANEL_CARD_STROKE,
++  comicPanelWithAlpha,
++} from '../comic/comicPanelDesign';
++import type { ComicConfigSubset } from '../comic/comicPortTypes';
++import type { ComicGestureCallbacks } from '../comic/comicZoomGesture';
++import { crystalPrismColors, iridescentColors } from '../glass/color';
++import { GLASS_FALLBACK_ALPHA_BOOST, javaRandom, supportsRealtimeBlur } from '../glass/liquidGlass';
++import { tr } from '../i18n/locale';
++import { allowsNativeSwipe, zoneAt, type TouchZone } from '../reader/touchZones';
++import {
++  ACTIVATE_UNDO_PAYLOAD,
++  IMPORT_JOURNAL_DIRECTORY,
++  IMPORT_UNDO_DIRECTORY,
++  activateUndoProblem,
++  finalizeJournalPlan,
++  hasUndoSnapshot,
++  journalPendingPayload,
++  journalPrepareProblem,
++  journalRecoveryPlan,
++  type JournalFinalizePlan,
++  type JournalPendingPayload,
++  type JournalRecoveryPlan,
++} from '../transfer/importJournalLayout';
++import {
++  GYRO_OFFSET_ZERO,
++  gyroParallaxOffset,
++  gyroSensitivityPx,
++  type GyroOffset,
++} from './gyroParallax';
++import type { LiquidGlassBackend, LiquidGlassOwner } from './liquidGlassControls';
++import {
++  HEADER_COLLAPSE_THRESHOLD_DP,
++  createHeaderCollapsedSource,
++  headerCollapsed,
++} from './tabScreenHeader';
++
+ /* ── com/example/ReaderApplication.kt L6-11 ──────────────────────────────── */
+ /**
+  * L6 `class ReaderApplication : Application()`：进程级入口（Web 侧是 App 引导）。
+@@ -57,15 +113,26 @@ export interface TtsPlaybackService {
+ }
+ 
+ /* ── discover/DiscoverModels.kt L29 ─────────────────────────────────────── */
+-/** L29 `discoverRangeLabel(range)`：`7d` → 「近 7 天」之类的展示标签。 */
++/**
++ * L29-32 `discoverRangeLabel(range)`。
++ *
++ * Kotlin 原文：
++ * ```
++ * fun discoverRangeLabel(range: String): String = when (range) {
++ *     "24h", "7d", "30d" -> range
++ *     else -> tr(range)
++ * }
++ * ```
++ * `ranges` 是**数据键**（`DiscoverEngine.rangeStart` 用它算日期窗口），只有
++ * `24h/7d/30d` 这三个是「数据键 = 展示文案」的特例，原样返回；其余（`最新` / `今日` /
++ * `近 3 天` / `本周` / `热门` / `日` …）一律走 `tr()` 翻译。
++ *
++ * ⚠️ 此前这里是一张自造映射表（`'7d' → '近 7 天'`、外加 Kotlin 里不存在的
++ * `'1d'` / `'all'` 两个键），两处都错：`7d` 被翻译成中文（Kotlin 原样返回），
++ * 而真正需要翻译的中文键反而不走 `tr()`（英文界面下永远是中文）。
++ */
+ export function discoverRangeLabel(range: string): string {
+-  const map: Readonly<Record<string, string>> = {
+-    '1d': '近 1 天',
+-    '7d': '近 7 天',
+-    '30d': '近 30 天',
+-    all: '全部时间',
+-  };
+-  return map[range] ?? range;
++  return range === '24h' || range === '7d' || range === '30d' ? range : tr(range);
+ }
+ 
+ /* ── discover/DiscoverViewModel.kt L23 / DiscoverStore.kt L114 ─────────── */

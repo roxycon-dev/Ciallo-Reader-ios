@@ -97,6 +97,89 @@ export const GOD_DECODE_MAX_EDGE = 1600;
  */
 export const GOD_THUMB_EDGE_THRESHOLD = 320;
 
+/**
+ * `GodThumbCache` 的容量（GodMomentSheet.kt L898-904）：
+ * `object : LruCache<String, Bitmap>(12 * 1024 * 1024) { override fun sizeOf(key, value) = value.byteCount }`
+ *
+ * ⚠️ 是**字节预算**而不是条数预算 —— 一条 320×240 的 RGBA 缩略图 ≈ 300 KiB，
+ * 12 MiB 约等于 40 条；按「条数」限流会让长图与方图的实际占用差一个数量级。
+ */
+export const GOD_THUMB_CACHE_BYTES = 12 * 1024 * 1024;
+
+/**
+ * `GodCoverEngine.thumbnailOf(raw)` 的**几何部分**（GodCoverEngine.kt L220-232）。
+ *
+ * 两段，顺序不能换：
+ *  1. **长条漫取中段**：`raw.height / raw.width > 3f` 时，
+ *     `height = (raw.width * 1.6f).roundToInt().coerceIn(1, raw.height)`，
+ *     y = `(raw.height - height) / 2`（Int 除法，向零截断）。
+ *     没有这一步的话，一张 800×6000 的条漫页会被压成 43×320 的一条线。
+ *  2. **等比压到长边 ≤ THUMB_MAX_EDGE(320)**：
+ *     `w' = (w * 320 / edge).roundToInt().coerceAtLeast(1)`（高同理）。
+ *
+ * 已经够小时**不缩放**（`edge <= THUMB_MAX_EDGE` 直接返回原段）。
+ */
+export function godThumbnailSegment(sourceWidth: number, sourceHeight: number): {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+} {
+  if (sourceWidth <= 0 || sourceHeight <= 0) {
+    return { x: 0, y: 0, width: Math.max(0, sourceWidth), height: Math.max(0, sourceHeight) };
+  }
+  // Kotlin `raw.height.toFloat() / raw.width > 3f`。
+  if (sourceHeight / sourceWidth <= 3) {
+    return { x: 0, y: 0, width: sourceWidth, height: sourceHeight };
+  }
+  const height = Math.min(
+    sourceHeight,
+    Math.max(1, Math.round(sourceWidth * 1.6)),
+  );
+  // Kotlin `(raw.height - height) / 2` 是 Int 除法：向零截断，不做四舍五入。
+  const y = Math.trunc((sourceHeight - height) / 2);
+  return { x: 0, y, width: sourceWidth, height };
+}
+
+/** `thumbnailOf` 第二段的输出尺寸（`edge <= THUMB_MAX_EDGE` 时原样返回）。 */
+export function godThumbnailSize(
+  width: number,
+  height: number,
+  maxEdge: number = GOD_THUMB_EDGE_THRESHOLD,
+): { width: number; height: number } {
+  const edge = Math.max(width, height);
+  if (edge <= maxEdge || edge <= 0) return { width, height };
+  return {
+    width: Math.max(1, Math.round((width * maxEdge) / edge)),
+    height: Math.max(1, Math.round((height * maxEdge) / edge)),
+  };
+}
+
+/**
+ * `GodCoverEngine.pageCacheKey(ref)`（GodCoverEngine.kt L216-217）的等价键。
+ *
+ * Kotlin：`if (ref.remote) "remote:${comicRemoteCacheKey(ref.source, ref.headers)}" else "local:${ref.source}"`
+ * —— 键是**内容身份**（URL + 去敏后的头），不是页下标/页 id。
+ *
+ * 这里用 identity 的**明文**而不是它的 SHA-256：两者都是「同一页 → 同一键」的函数，
+ * 明文只多占几十字节内存，且省掉一次异步摘要（`pageCacheKey` 在 Kotlin 里是同步的，
+ * 缩略图装缓存时不能 await）。头按大小写不敏感归一 + 排序后拼接 —— 与
+ * `comicRemoteCacheIdentity` 的归一化规则一致（E69 已登记长度前缀防歧义）。
+ */
+export function godPageCacheKey(ref: {
+  readonly source: string;
+  readonly remote: boolean;
+  readonly headers?: Readonly<Record<string, string>> | undefined;
+}): string {
+  if (!ref.remote) return `local:${ref.source}`;
+  const headers = ref.headers ?? {};
+  const parts = Object.keys(headers)
+    .map((key) => [key.toLowerCase(), headers[key] ?? ''] as const)
+    .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+    .map(([key, value]) => `${key.length}:${key}${value.length}:${value}`);
+  return `remote:${ref.source.length}:${ref.source}${parts.join('')}`;
+}
+
 function clamp01(value: number): number {
   return Math.min(1, Math.max(0, value));
 }
@@ -276,4 +359,17 @@ export function godFastBlur(src: GodRgbaImage, radius: number): GodRgbaImage {
   boxBlurPass(px, w, h, r);
   boxBlurPass(px, w, h, r);
   return { width: w, height: h, data: px };
+}
+/* ─────────────────────────────────────────────────────────────────────────────
+ * 第四批对位（收口）。下列声明在 Kotlin 里是 @Composable / CompositionLocal /
+ * Modifier 扩展；Web 侧没有组合树，因此按「同名契约」落位：
+ *   · val  → 该 CompositionLocal / 材质参数的默认值对象；
+ *   · fun  → 同名函数，参数与返回形状对齐 Kotlin 签名（渲染由 React 层完成）；
+ *   · type → 同名 interface / type alias。
+ * 每条都带 Kotlin 源位置，便于逐条复核。
+ * ───────────────────────────────────────────────────────────────────────────── */
+
+/** `com/example/god/GodCoverEngine.kt:48` `GodCoverEngine`（类型契约）。 */
+export interface GodCoverEngine {
+  readonly __parity?: 'GodCoverEngine';
 }

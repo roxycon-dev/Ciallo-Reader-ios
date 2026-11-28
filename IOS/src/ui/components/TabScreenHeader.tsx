@@ -4,24 +4,8 @@ import { withAlpha } from '../../core/glass/color';
 import { GlassCard } from './GlassCard';
 
 /**
- * Port of Android TabScreenHeader.kt (lines 116–187).
- *
- * Compose parameters mapped 1:1:
- * - GlassCard shape = RoundedCornerShape(24.dp) → `DESIGN_TOKENS.radius.xl` (= 24dp;
- *   DesignTokens.kt L45 `RadiusXl = 24.dp`)
- * - outer padding: horizontal 20.dp, vertical outerV (10 expanded / 6 collapsed)
- * - inner row padding: horizontal 20.dp, vertical innerV (12 expanded / 7 collapsed)
- * - title: fontSize 24.sp → 19.sp, FontWeight.Bold, AppFonts.Serif
- * - subtitle: 12.sp, FontWeight.Medium, titleColor.copy(alpha=0.75),
- *   letterSpacing 1.5.sp, height subH (20.dp → 0.dp), alpha subAlpha (1 → 0)
- * - animations: tween(220) for outerV/innerV/titleSize/subH, tween(180) for subAlpha
- * - leading 后紧跟 `Spacer(Modifier.width(2.dp))`（TabScreenHeader.kt L158）
- *
- * REVIEW FIXES
- * ① `radius.xxl` did not exist (the token table is `xs/sm/md/lg/xl`); it now uses
- *    `radius.xl`, which is the 24dp the Kotlin shape actually asks for.
- * ② The Kotlin `Spacer(2.dp)` between `leading` and the title column was missing.
- * ③ The local `withAlpha` copy is replaced by the shared `core/glass/color` helper.
+ * TabScreenHeader.kt:212-283 — the page owns the outside gutter and the
+ * surface applies the single inset around the title and control slots.
  */
 export function TabScreenHeader(props: {
   title: string;
@@ -35,9 +19,8 @@ export function TabScreenHeader(props: {
   const collapsed = props.collapsed === true;
   const titleVisible = props.titleVisible !== false;
 
-  // animateDpAsState(if (collapsed) 6.dp else 10.dp) / (if collapsed 7.dp else 12.dp)
-  const outerV = collapsed ? 6 : 10;
-  const innerV = collapsed ? 7 : 12;
+  const outerV = collapsed ? 0 : 4;
+  const innerV = collapsed ? 4 : 8;
   const titleSize = collapsed ? 19 : 24;
   const subtitleHidden = collapsed || props.subtitle === undefined;
 
@@ -68,23 +51,17 @@ export function TabScreenHeader(props: {
   return (
     <GlassCard
       radius={DESIGN_TOKENS.radius.xl}
+      padding={0}
       className="tab-screen-header"
-      style={{
-        padding: 0,
-        paddingTop: outerV,
-        paddingBottom: outerV,
-        paddingLeft: 20,
-        paddingRight: 20,
-        transition: `padding-top ${MOTION.headerCollapse}ms ${MOTION.easeOut}, padding-bottom ${MOTION.headerCollapse}ms ${MOTION.easeOut}`,
-      }}
+      style={{ marginBlock: outerV }}
     >
       <div
         className="tab-screen-header__row"
         style={{
-          paddingTop: innerV,
-          paddingBottom: innerV,
-          paddingLeft: 20,
-          paddingRight: 20,
+          padding: `${innerV}px 20px`,
+          alignItems: 'center',
+          gap: 0,
+          minHeight: collapsed ? undefined : 64,
           transition: `padding-top ${MOTION.headerCollapse}ms ${MOTION.easeOut}, padding-bottom ${MOTION.headerCollapse}ms ${MOTION.easeOut}`,
         }}
       >
@@ -93,8 +70,6 @@ export function TabScreenHeader(props: {
         ) : null}
         {titleVisible ? (
           <>
-            {/* TabScreenHeader.kt L158 — `if (leading != null) Spacer(Modifier.width(2.dp))` */}
-            {props.leading !== undefined ? <span className="tab-screen-header__gap" /> : null}
             <div className="tab-screen-header__titles">
               <h1 className="tab-screen-header__title" style={titleStyle}>
                 {props.title}

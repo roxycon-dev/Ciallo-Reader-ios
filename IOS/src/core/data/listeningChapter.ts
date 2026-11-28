@@ -29,7 +29,7 @@ export interface ListeningChapter {
   readonly paragraphs: readonly SpokenParagraph[];
 }
 
-/** L13-23 `data class ListeningState` —— 九个字段，默认值与 Kotlin 一致。 */
+/** L13-23 `data class ListeningState` —— 十个字段，默认值与 Kotlin 一致。 */
 export interface ListeningState {
   readonly chapter: ListeningChapter | null;
   readonly paragraph: number;
@@ -40,6 +40,29 @@ export interface ListeningState {
   readonly completion: number;
   readonly finished: boolean;
   readonly timer: number;
+  /**
+   * `ListeningChapter.kt:23`（1.6.8 新增）`val buffering: String? = null`。
+   *
+   * 与 `preparing` 的区别：`preparing` 是**第一次**装引擎/起前台服务，`buffering` 是
+   * 「已经在播、这一段还没就绪」（换段、换章、seek 之后）。文案由 `TtsManager` 写入
+   * （`"正在准备语音"` / `"正在加载下一章"`），听书面板原样 `tr(state.buffering)` 显示，
+   * 优先于 `preparing` 的固定文案。
+   *
+   * 两个文案在 TS 侧**都已有生产者**：`"正在准备语音"` 由 `speak()` 写入，
+   * `"正在加载下一章"` 由 `ttsManager.ts:1592` 写入 —— 即 `advance()` 里 `loader != null`
+   * 的那一支（对应 Kotlin `TtsManager.kt:676` 的
+   * `update { copy(buffering = "正在加载下一章") }`）。
+   *
+   * **产出条件**：只有**存在 loader**（已装自动续章回调）时才出现。没有 loader 的那一支
+   * （`ttsManager.ts:1579-1585`，对应 Kotlin L672-675）只发 `completion + 1` 等外部
+   * （UI）调 `continueWith`，**不写任何 `buffering` 文案** —— 此时面板显示「本章已播完」，
+   * 而不是「正在加载下一章」。收敛路径与 Kotlin 一致：拿到下一章 → `play()` →
+   * `speak()` 改写成「正在准备语音」→ 起播清空；失败/定时停止则 `pause()` 一并清空。
+   *
+   * 面板对该值有渲染分支（`listeningStatusText` 第一优先，见 `readerListeningPanel.ts`），
+   * 与状态机侧一一对应；口径登记见 `tests/unit/listeningContractKotlin.test.ts`。
+   */
+  readonly buffering: string | null;
 }
 
 /** L13-23 的默认构造（Kotlin 的具名默认参数）。 */
@@ -54,6 +77,7 @@ export function createListeningState(overrides: Partial<ListeningState> = {}): L
     completion: 0,
     finished: false,
     timer: 0,
+    buffering: null,
     ...overrides,
   };
 }
@@ -62,6 +86,26 @@ export function createListeningState(overrides: Partial<ListeningState> = {}): L
 export const LISTENING_INLINE_IMAGE = /\[IMG:[^\]]*\]/g;
 /** L26 `Regex("[^\\r\\n]+")` —— 一行就是一段。 */
 export const LISTENING_PARAGRAPH_LINE = /[^\r\n]+/g;
+/**
+ * L26 `private val paragraphLine = Regex("[^\\r\\n]+")` 的 Kotlin 原名出口。
+ *
+ * `LISTENING_PARAGRAPH_LINE` 是带 `g` 标志的共享实例，`exec()` 会推进 `lastIndex`；
+ * 这里给的是**同一语义的新实例**（不带 `g`），供「只要一次匹配」的调用方安全使用。
+ */
+export const paragraphLine = /[^\r\n]+/;
+
+/**
+ * L26 `private val inlineImage = Regex("\\[IMG:[^\\]]*]")` 的 Kotlin 原名出口。
+ *
+ * 与 `LISTENING_INLINE_IMAGE` **同语义、不同实例**：Kotlin 的 `Regex` 本身无状态，
+ * 而 JS 的正则实例带可变的 `lastIndex`。共用一个实例时，任何一次 `exec()` / `test()`
+ * 探测都会把 `spokenParagraphs` 里下一次 `replace()` 的起点带偏 —— 所以这里另建一份
+ * （与上面的 `paragraphLine` 同一个理由）。
+ *
+ * 带 `g`：Kotlin `inlineImage.replace(line.value, "")` 是**替换全部**命中（一段里可以
+ * 出现多张图，`Regex.replace` 本就逐个替换），非全局只换第一处，第二张图会变成朗读文本。
+ */
+export const inlineImage = /\[IMG:[^\]]*\]/g;
 
 /**
  * L28-32 `spokenParagraphs(content)`。
@@ -104,7 +148,14 @@ export function paragraphAt(paragraphs: readonly SpokenParagraph[], offset: numb
     }
   }
   if (found >= 0) return found;
-  return Math.max(-(low + 1) - 1, 0);
+  /**
+   * Kotlin `binarySearchBy` 未命中时返回 `-(插入点) - 1`，再 `(-index - 2)` ⇒ **插入点 − 1**。
+   * 循环结束时 `low` 就是插入点，所以这里必须是 `low - 1`。
+   *
+   * 旧实现写成 `-(low + 1) - 1`（= `-low - 2`）：插入点 > 1 时一律夹到 0，
+   * 于是「读到第 3 段中间」会被判成第 0 段 —— 朗读高亮整段错位。
+   */
+  return Math.max(low - 1, 0);
 }
 
 /** L39-42 `formatNovelReadingText(text, indent)` —— 段首两个全角空格，已有的不重复加。 */

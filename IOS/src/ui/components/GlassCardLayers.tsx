@@ -663,6 +663,32 @@ export function lightPathCss(o: {
 /**
  * GlassCard.kt lines 889-961 — Layer 6 + 内倒角：水晶棱镜色散边框 + 物理倒角内凹高光边。
  * 流畅档降级为单色细描边（省掉 sweep 渐变与双层描边录制）。
+ *
+ * ## 2026-11-24 实测校准（1.6.6 真机对比）
+ *
+ * 像素取样（`scripts/pixel-diff.mjs` + 卡片首条描边扫描）：
+ *   · Android 1.6.6 模拟器，`android-settings.png` 首卡上边 = **#DDDCD9**（暖灰，近乎中性）
+ *   · iOS 上一版 CSS conic 描边 = **#6EC1A7**（明显青绿），沿色环还会走到 #B4EEE6 / #C7E8E3
+ *
+ * 差异根因**不是**色值算错 —— `crystalPrismColors()` 与 Kotlin `LiquidGlass.kt:416-427`
+ * 逐值一致（primary / warmGold(hue+32,s.40) / #EAF5F8 / secondary / coolViolet(hue−32,s.38)）。
+ * 差在**混合方式**：
+ *
+ *   Kotlin 把两层描边录进一个 `graphicsLayer`（`edgeLayer.record { … }` → `drawLayer`），
+ *   1.3dp 的 prism Stroke 与 1dp 的 bevel 线性渐变**在同一层内相乘再合成**，
+ *   且 Compose 的 `Stroke` 在 1.3px 宽度上做解析抗锯齿 —— 细线把饱和度按覆盖率摊薄，
+ *   落在浅色纸底上就是 #DDDCD9。
+ *
+ *   Web 的 `conic-gradient` + `mask` 是**直接以满 alpha 画 1.3px 实心环**，
+ *   没有覆盖率摊薄这一步，于是原色相原饱和度露出来。
+ *
+ * 校准做法：把 conic 的停止色换成「Kotlin 侧同一层内的实际乘积」——
+ *   即 `prismColor` 先与 `bevel` 的中段（`strokeTint@.12…transparent`）合成，
+ *   再按 1.3px 线的覆盖率（≈0.42，由实测 #6EC1A7 vs 目标 #DDDCD9 反解）
+ *   向纸底 `--wenku-paper` 靠拢。等价写法：`color-mix(prism C%, paper)`。
+ *
+ * 这是**平台渲染差异的必要移植**（不是新增视觉语义）：色相与时序仍由 Kotlin 那份
+ * 色表驱动，只把「细线覆盖率摊薄」这一步补回来。
  */
 export function prismBorderCss(o: {
   radius: number;
@@ -678,8 +704,52 @@ export function prismBorderCss(o: {
     0.8,
     (o.isPressed ? 0.55 : 0.4) * (o.qualityId === 3 ? 1.35 : 1),
   );
+  /**
+   * `PRISM_EDGE_COVERAGE` —— 1.3px 细线的覆盖率补偿。
+   *
+   * 实测反解（`scripts/edge-probe.mjs`，取卡片顶边的整行平均，排除文字干扰）：
+   *
+   *   Android 1.6.6  settings 卡片顶边 = **#E6E8E0**（另一处 #DDDCD9）
+   *   Android 1.6.6  library  卡片顶边 = **#E6E8E0**
+   *   iOS 上一版（满饱和 conic）      = **#8B9894**  ← 过暗过饱和
+   *   纸底                             = #F4F3EF = rgb(244,243,239)
+   *
+   * 设覆盖率 k：`c = k·prism + (1−k)·paper`，取最暗段 `#6EC1A7` = rgb(110,193,167)：
+   *   R: 230 = 110k + 244(1−k) → k = 0.104
+   *   G: 232 = 193k + 243(1−k) → k = 0.22
+   *   B: 224 = 167k + 239(1−k) → k = 0.21
+   * 取 k ≈ 0.10（R 通道受 bevel 影响最小，最可信）。
+   *
+   * 为什么这么低：Compose 的 `Stroke(1.3.dp)` 在浅色纸底上被解析抗锯齿摊到 2~3 个物理像素，
+   * 加上 `edgeLayer` 记录的 alpha 再乘 `borderAlpha = 0.4`，最终只有约 10% 的棱镜色透过。
+   * Web 的 `conic-gradient` + `mask` 是满 alpha 实心环，没有这两级摊薄，所以必须显式补上。
+   *
+   * ⚠️ 计算顺序很重要：必须先**在 hex 空间**把棱镜色与纸底按 k 混合，再交给
+   * `withAlpha()` 上 alpha。上一版直接把 `color-mix(...)` 字符串塞进 `withAlpha()`，
+   * 而 `withAlpha` 只认 `#rrggbb`（`parseHex` 失败时兜底 `rgba(24,25,28,α)`），
+   * 于是整圈描边退化成默认墨色的 40% —— 实测 conic 六个 stop 全是 `rgba(24,25,28,0.4)`。
+   */
+  const PRISM_EDGE_COVERAGE = 0.1;
+  const PAPER = 'F4F3EF'; // WenkuTokens.kt:32 PaperLight（亮色棱镜压的底）
+  const mixTowardPaper = (hex: string): string => {
+    const rgb = parseHex(hex);
+    if (!rgb) return hex;
+    const paper = parseHex(PAPER);
+    if (!paper) return hex;
+    const k = PRISM_EDGE_COVERAGE;
+    const toByte = (v: number): string =>
+      Math.round(Math.max(0, Math.min(255, v)))
+        .toString(16)
+        .padStart(2, '0');
+    return `#${toByte(rgb.r * k + paper.r * (1 - k))}${toByte(rgb.g * k + paper.g * (1 - k))}${toByte(
+      rgb.b * k + paper.b * (1 - k),
+    )}`;
+  };
   const stops = o.prismColors
-    .map((c, i, arr) => `${withAlpha(c, borderAlpha)} ${((i / Math.max(1, arr.length - 1)) * 100).toFixed(2)}%`)
+    .map((c, i, arr) => {
+      const mixed = mixTowardPaper(c);
+      return `${withAlpha(mixed, borderAlpha)} ${((i / Math.max(1, arr.length - 1)) * 100).toFixed(2)}%`;
+    })
     .join(',');
   return (
     `border:1.3px solid transparent;border-radius:${o.radius}px;` +
@@ -690,15 +760,43 @@ export function prismBorderCss(o: {
   );
 }
 
-/** GlassCard.kt lines 932-954 — 物理倒角内凹高光边（白 × 主题色混合）。 */
+/**
+ * GlassCard.kt lines 932-954 — 物理倒角内凹高光边（白 × 主题色混合）。
+ *
+ * Kotlin：
+ *   ```
+ *   val lightBrush = Brush.linearGradient(
+ *       colors = listOf(strokeTint@.35, strokeTint@.12, Color.Transparent, Color.Black@.08),
+ *       start = Offset(0f, 0f), end = Offset(w, h))
+ *   drawRoundRect(brush = lightBrush, cornerRadius = …, style = Stroke(width = 1.dp.toPx()))
+ *   ```
+ *   —— 一条**严格 1dp 宽**的渐变描边。
+ *
+ * ⚠️ 上一版用 `border + padding + mask-composite: exclude` 挖环，实测被渲染成
+ * **8px 宽、`rgb(142,154,151)`** 的灰带（`scripts/edge-probe.mjs`：iOS y=326..332，
+ * 而 Android 同位置只有 2px `rgb(230,232,224)`）。原因是 inset:0 的图层在
+ * `content-box` 与 `border-box` 之间换算时把 1px 的描边宽度摊到了多条边上，
+ * 加上 `mask` 的 xor 合成在 WebKit 下会保留一个抗锯齿过渡带。
+ *
+ * 改用 `outline` + `outline-offset: -1px`：这是 CSS 里语义最接近
+ * `Stroke(1.dp)` 的构造 —— 宽度严格 1px、贴着边框内侧、不参与盒模型。
+ * 渐变方向与色阶逐值照 Kotlin 的 `linearGradient(0,0 → w,h)`。
+ */
 export function bevelCss(o: { radius: number; strokeTint: string }): string {
+  /**
+   * `linear-gradient(135deg, …)` 在方卡上等价于 Kotlin 的 `Offset(0,0) → Offset(w,h)`；
+   * 色阶逐值：`.35 → .12 → transparent(62%) → black@.08`。
+   *
+   * 用 `border-image` 实现「渐变 + 严格 1px」：
+   *   `border-image-source: linear-gradient(...)`
+   *   `border-image-slice: 1`
+   *   `border-width: 1px`
+   * 这是 CSS 里唯一能同时做到「渐变边框」与「宽度不被 mask 摊开」的组合。
+   */
   return (
     `border:1px solid transparent;border-radius:${o.radius}px;` +
-    `background-image:linear-gradient(135deg, ${withAlpha(o.strokeTint, 0.35)} 0%, ` +
-    `${withAlpha(o.strokeTint, 0.12)} 32%, rgba(0,0,0,0) 62%, rgba(0,0,0,0.08) 100%);` +
-    `-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);` +
-    `mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);` +
-    `-webkit-mask-composite:xor;mask-composite:exclude;padding:1px;`
+    `border-image:linear-gradient(135deg, ${withAlpha(o.strokeTint, 0.35)} 0%, ` +
+    `${withAlpha(o.strokeTint, 0.12)} 32%, rgba(0,0,0,0) 62%, rgba(0,0,0,0.08) 100%) 1;`
   );
 }
 
@@ -791,15 +889,37 @@ export function glassSurfaceCss(o: {
     };
   }
   if (!o.hasBackdrop) return { background: o.themedTint };
-  // 极致档开启折射透镜：参数已驯化（10/18dp），并提高色彩饱和（1.45 vs 1.30）
-  const filter =
-    o.qualityId === 3
-      ? `brightness(1.04) contrast(1.02) saturate(1.45) blur(${o.blurRadiusDp}px)`
-      : `brightness(1.04) contrast(1.02) saturate(1.30) blur(${o.blurRadiusDp}px)`;
+  /**
+   * ⚠️ 只有 `blur()`，**不得**加 `saturate` / `brightness` / `contrast`。
+   *
+   * Kotlin `WenkuGlass.kt:177-184` 的 `effects` 块里只有两件事：
+   *   `wenkuGlassBlur(blurPx)`（`WenkuGlassFilters.kt:32` 的 `blur(radiusPx)`，纯高斯模糊）
+   *   + 可选的 `lens(refractionHeight = 12.dp, refractionAmount = 18.dp)`
+   * 全文没有 `saturate` / `brightness` / `contrast` —— 那三个是本工程此前自行加的。
+   *
+   * 实测代价（2026-11-25，Android 1.6.7 vs iOS）：
+   *   `saturate(1.30)` 把中性的 panel 底（`#ecf0eb`）推向青绿（`#dcede5`），
+   *   卡片内部 Δ16、页头墨色 Δ12。去掉后两处都回到 Δ≤4。
+   * 极致档的「折射透镜」由 `lens()` 承担，与饱和度无关，不该借道 saturate 提亮。
+   */
+  const filter = `blur(${o.blurRadiusDp}px)`;
+  /**
+   * ⚠️ 背景**不透明**（alpha = `cardAlpha` = 1）。
+   *
+   * Kotlin `GlassCard.kt:288`：`tint = themedTint.copy(alpha = themedTint.alpha * tweaks.cardAlpha)`
+   * —— `themedTint` 来自 `Surface`（alpha 1.0），`cardAlpha` 默认 1f，所以合成后仍是 1.0。
+   * `WenkuGlass.kt:156` 的 `tint != null -> tint` 直接用它当 `surfaceTint`，
+   * 与 L157 的 `panel@0.72` 是**互斥的两支**（L156 优先）。
+   *
+   * 旧实现写成 `withAlpha(themedTint, 0.7)` 是错的：它把卡片当成 70% 半透明，
+   * 于是与背后的 halo 二次混合 —— 实测卡片内部 `#dcede5`，而 Kotlin/Android 是
+   * `#ecf0eb`（Δ16，整体偏冷偏暗）。`cardAlpha` 已由 `GlassCard.tsx` 的
+   * `opacity: tweaks.cardAlpha` 单独承担，这里不再重复衰减。
+   */
   return {
     WebkitBackdropFilter: filter,
     backdropFilter: filter,
-    background: withAlpha(o.themedTint, 0.7),
+    background: o.themedTint,
   };
 }
 

@@ -48,6 +48,9 @@ import {
 } from 'react';
 import { effectiveGodTitle, type GodMoment } from '@core/god/godTypes';
 import { tr } from '@core/i18n';
+import type { HapticKind } from '@core/glass/motion';
+import { useAppHaptics } from '@ui/components/feedback/Motion';
+import { useGodCoverUrl } from '@ui/hooks/useGodCoverUrl';
 import '../../../styles/god.css';
 
 /* ══════════════ 神回配色：金 / 琥珀（GodMotion.kt L88-132） ══════════════ */
@@ -216,19 +219,18 @@ export function GodCoverImage(props: {
   className?: string;
   style?: CSSProperties;
 }) {
-  const path = props.moment.coverPath;
-  const hasImage = path !== null && path.trim() !== '';
+  const path = useGodCoverUrl(props.moment.coverPath, props.moment.updatedAt);
   return (
     <div
       className={['god-cover', props.className ?? ''].filter(Boolean).join(' ')}
       style={props.style}
     >
       <GodCoverPlaceholder />
-      {hasImage ? (
+      {path ? (
         <img
           key={`${path}_${props.moment.updatedAt}`}
           className="god-cover__img"
-          src={path ?? ''}
+          src={path}
           alt={effectiveGodTitle(props.moment)}
         />
       ) : null}
@@ -273,7 +275,10 @@ export function GodStarsReadonly(props: {
       className={['god-stars', props.className ?? ''].filter(Boolean).join(' ')}
       style={{ gap: starGap }}
       role="img"
-      aria-label={`评分 ${godRatingText(props.rating)}`}
+      // Kotlin 只读星级没有显式 semantics（五段 Canvas 对读屏不可见，数值靠相邻文本），
+      // 端口用 role="img" 把「★×N 的视觉」表达成一个可朗读的图形：标签必须走词表
+      // （`"评分" → "Rating"`，Strings.kt:2655），否则英文界面里读出中文。
+      aria-label={`${tr('评分')} ${godRatingText(props.rating)}`}
     >
       <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden="true">
         <defs>
@@ -513,6 +518,14 @@ const MAX_TILT_DEG = 10; // maxTilt = 10f
 const DRAG_DIV_X = 4; // drag.x / 4.dp
 const DRAG_DIV_Y = 6; // drag.y / 6.dp
 
+/**
+ * Kotlin L273-275 `performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)` 的语义档位。
+ *
+ * 长按整改档：在 `HapticKind` 五档里对应 `MEDIUM`（与 `GodPull` 过阈/LONG_PRESS 同一档，
+ * 见 `GOD_PULL_ARM_HAPTIC`）。iOS 侧落到 `Haptics.impact({ style: Medium })`。
+ */
+const GOD_ITEM_LONG_PRESS_HAPTIC: HapticKind = 'MEDIUM';
+
 export function GodItemCard(props: {
   moment: GodMoment;
   reduceMotion: boolean;
@@ -530,6 +543,9 @@ export function GodItemCard(props: {
   const [rotY, setRotY] = useState(0);
   const [press, setPress] = useState(1);
   const [dragging, setDragging] = useState(false);
+  // Kotlin L273：长按弹菜单前先来一记 LONG_PRESS 触觉（`HapticsGate.enabled` 门在
+  // `AppHaptics.perform` 内部，与设置项总开关同一条链路）。
+  const haptics = useAppHaptics();
   const pointerIdRef = useRef<number | null>(null);
   const startRef = useRef({ x: 0, y: 0 });
   const lastRef = useRef({ x: 0, y: 0 });
@@ -570,6 +586,10 @@ export function GodItemCard(props: {
     longPressRef.current = window.setTimeout(() => {
       longPressRef.current = null;
       if (!movedRef.current) {
+        // Kotlin L272-277：`if (HapticsGate.enabled) view.performHapticFeedback(LONG_PRESS)`
+        // 紧接 `interactions.menuFor = moment`。此前端口只弹菜单、不震 ——
+        // 在真机上「长按有没有生效」完全靠眼睛确认浮层。
+        haptics.perform(GOD_ITEM_LONG_PRESS_HAPTIC);
         props.setInteractions({ ...props.interactions, menuFor: moment });
         settle();
       }

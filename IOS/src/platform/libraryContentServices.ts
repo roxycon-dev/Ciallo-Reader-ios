@@ -6,10 +6,13 @@ import type { ComicImportedBook } from '@core/library/libraryComicLocalImporter'
 import { BookShareHelper } from '@core/library/libraryBookShare';
 import type { LibraryRuntime } from '@core/library/libraryRuntime';
 import { createDownloadTaskRepository } from '@core/download/downloadTaskRepository';
+import { createComicDownloadTaskStorage } from '@core/library/comicDownloadTaskStorage';
 import { originalBookId } from '@core/download/downloadManager';
 import { JsImageProcessor } from '@core/source/js/jsImageProcessor';
 import { ComicSource } from '@core/source/comicSource';
 import { checkSourceUrl } from '@core/source/networkCalls';
+import { parseImportedMediaReference } from '@core/source/js/importedComicSourceNetwork';
+import { requestSourceMedia } from './sourceMediaHttp';
 import type { PlatformBundle } from '@platform/index';
 import { createWebCrypto } from './web/webCrypto';
 import { AppComicTaskRunner, ComicDownloadManager, comicTaskLocks, contentMutationGate } from './comicDownloads';
@@ -42,6 +45,7 @@ export async function installLibraryContentServices(platform: PlatformBundle, ru
     (error) => console.error('[comic-download]', error));
   const downloads: ComicDownloadManager = new ComicDownloadManager({
     fs, runner, withTaskLock: comicTaskLocks(), deleteTree,
+    taskStorage: createComicDownloadTaskStorage(platform.db),
     resolveSource: async (sourceId) => {
       const manager = runtime.sourceManager;
       if (!manager) return null;
@@ -60,13 +64,27 @@ export async function installLibraryContentServices(platform: PlatformBundle, ru
       },
     },
     importer: {
-      http: { request(request) { checkSourceUrl(request.url); return platform.http.request(request); } },
+      http: { request(request) {
+        checkSourceUrl(parseImportedMediaReference(request.url)?.url ?? request.url);
+        return requestSourceMedia(platform.http, request);
+      } },
       cookieHeader: () => '', crypto: createWebCrypto(), contentGate: contentMutationGate.mutex,
+      /**
+       * Android 1.6.9 `ComicLocalImporter.kt:221-223`:
+       *   `val imageScope = ImportedComicSources.mediaScope(request.header(MEDIA_SCOPE_HEADER))`
+       *   `bytes = JsImageProcessor.transform(fetchUrl, bytes, imageScope) ?: bytes`
+       * A missing transform or a failed one is **not** a page failure: the already-downloaded
+       * bytes are the fallback. The scope needs no extra argument here because `fetchUrl`
+       * for an imported source is already the `ciallo-imported-media:<scope>:<url>`
+       * reference this registry was registered under (`JsImageProcessor.imageKey` parses it
+       * back into `(url, scope)`), so the scoped entry is selected by the URL itself.
+       */
       async transformImage(url, bytes) {
         if (!JsImageProcessor.hasTransform(url)) return null;
-        const result = await JsImageProcessor.transform(url, bytes);
-        if (!result) throw new Error('书源图片处理失败，请重试');
-        return result;
+        // `transform` already maps engine errors to null (Kotlin `catch { null }`); a
+        // malformed imported-media reference still throws and must stay a real failure.
+        // null here reaches the importer's `?? bytes`, keeping the downloaded page.
+        return await JsImageProcessor.transform(url, bytes);
       },
       async moveFile(from, to) { await fs.writeFile(to, await fs.readFile(from)); await fs.delete(from); },
       async copyLocalFile(url, to) {

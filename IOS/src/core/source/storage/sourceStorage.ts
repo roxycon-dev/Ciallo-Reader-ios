@@ -62,10 +62,28 @@
  * identical), so the platform adapter can pass either one.
  */
 
+import type { SourceOrdering } from '../sourceOrdering';
 import type { SourceStorage as SourceManagerStoragePort } from '../sourceManager';
 
-/** Kotlin L3 — the persistence port `SourceManager` / `SourceViewModel` inject. */
+/**
+ * Kotlin L3-9 — the persistence port `SourceManager` / `SourceViewModel` inject.
+ *
+ * L4-5（1.6.8 新增）是**带默认实现**的两个方法：
+ *
+ * ```kotlin
+ * suspend fun getSourceOrdering(): SourceOrdering = SourceOrdering()
+ * suspend fun saveSourceOrdering(ordering: SourceOrdering) {}
+ * ```
+ *
+ * 也就是说旧的存储实现（只实现后七个方法）仍然合法。TS 接口没有默认方法体，
+ * 所以这两条声明成**可选成员** —— 与 Kotlin 的「有默认实现 ⇒ 可以不覆写」等价，
+ * 且 `sourceManager` 的调用点必须写 `storage?.getSourceOrdering?.()` 而不是直接调用。
+ */
 export interface SourceStorage {
+  /** Kotlin L4 `getSourceOrdering(): SourceOrdering = SourceOrdering()`. */
+  getSourceOrdering?(): Promise<SourceOrdering>;
+  /** Kotlin L5 `saveSourceOrdering(ordering: SourceOrdering) {}`. */
+  saveSourceOrdering?(ordering: SourceOrdering): Promise<void>;
   saveSourceState(sourceId: string, enabled: boolean): Promise<void>;
   getSourceStates(knownIds?: readonly string[]): Promise<Record<string, boolean>>;
   saveActiveSourceId(sourceId: string): Promise<void>;
@@ -186,6 +204,25 @@ export const CUSTOM_SOURCE_JSON_PREFIX = 'custom_source_json_';
 
 /** Kotlin L43 / L60 / L71 `2 * 1024 * 1024`, checked as `<=`, so 2 MiB exactly is allowed. */
 export const MAX_CONFIG_BYTES = 2 * 1024 * 1024;
+
+// ── `SourceOrdering` 的三个键（`SharedPreferencesSourceStorage.kt:18-42`）─────────
+
+/** Kotlin L28 / L36 `sort_mode` —— 枚举名（`DEFAULT` / `CUSTOM` / `SPEED`）。 */
+export const SORT_MODE_KEY = 'sort_mode';
+
+/** Kotlin L30 / L39 `sort_custom` —— JSON 数组文本。 */
+export const SORT_CUSTOM_KEY = 'sort_custom';
+
+/** Kotlin L24 / L40 `sort_speed` —— JSON 对象，值为毫秒。 */
+export const SORT_SPEED_KEY = 'sort_speed';
+
+/**
+ * Kotlin L30 `readOrder("sort_custom").ifEmpty { readOrder("sort_default") }` —— 旧版键。
+ *
+ * L37 `saveSourceOrdering` 会在同一次 commit 里 `.remove("sort_default")`，所以这条
+ * 迁移只对「1.6.7 之前写过排序、之后没再改过排序」的用户生效，读一次就被清掉。
+ */
+export const SORT_DEFAULT_KEY = 'sort_default';
 
 /** Kotlin L43 / L60 `require(...) { "书源配置超过 2MiB" }` — the exact thrown message. */
 export const CONFIG_TOO_LARGE_MESSAGE = '书源配置超过 2MiB';

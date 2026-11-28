@@ -84,24 +84,21 @@ import {
   PIN_KEYPAD_ROWS,
   PRIVACY_MANAGE_ACTION_CHANGE_PIN,
   PRIVACY_MANAGE_ACTION_DISABLE,
-  PRIVACY_MANAGE_CATEGORY_HINT,
   PRIVACY_MANAGE_DONE,
   PRIVACY_MANAGE_FAVORITES_LABEL,
   PRIVACY_MANAGE_INCOGNITO_LABEL,
-  PRIVACY_MANAGE_LEAD,
   PRIVACY_MANAGE_TITLE,
   advancePinFlow,
   appendPinDigit,
   applyCategoryProtectionToggle,
   backspacePinDigit,
+  canAppendPinDigit,
+  canBackspacePinDigit,
   categoryRowHintVisible,
-  favoritesHintText,
-  incognitoHintText,
   initialPinFlow,
   isPinKeypadBackspace,
   isPinKeypadBlank,
   pinDotsShakeSchedule,
-  pinEntrySubtitle,
   pinOverlayMetrics,
   privacyManageEntryAllowed,
   settlePinFlow,
@@ -274,19 +271,32 @@ function GlassPinKey(props: {
  * Kotlin L146-178 — `GlassPinIconKey`（删除键）
  * ═══════════════════════════════════════════════════════════════════════════ */
 
-function GlassPinIconKey(props: { onClick: () => void; keySize: number; iconSize: number }) {
+function GlassPinIconKey(props: {
+  onClick: () => void;
+  keySize: number;
+  iconSize: number;
+  /** Kotlin L201 `PinKey(null, keyModifier, !busy && entered.isNotEmpty())`. */
+  enabled?: boolean;
+}) {
+  const enabled = props.enabled !== false;
   return (
     <button
       type="button"
-      className="privacy-windows-pin-key privacy-windows-pin-key--icon"
+      className={`privacy-windows-pin-key privacy-windows-pin-key--icon${
+        enabled ? '' : ' privacy-windows-pin-key--muted'
+      }`}
       // Kotlin L354 `contentDescription = "删除"`
       aria-label={PIN_BACKSPACE_CONTENT_DESCRIPTION}
       style={{
         width: props.keySize,
         height: props.keySize,
-        // Kotlin L167 `background(surface.copy(alpha = 0.55f))` —— 图标键无 disabled 态
-        background: 'rgba(255, 255, 255, 0.55)',
+        // Kotlin L167 `background(surface.copy(alpha = 0.55f))`���
+        // 禁用态与数字键同一套 0.25f（Kotlin L133 的 `if (enabled) 0.55f else 0.25f`）
+        background: `rgba(255, 255, 255, ${enabled ? 0.55 : 0.25})`,
+        // Kotlin L171 `tint = onSurface.copy(alpha = 0.8f)`；禁用态 0.35f
+        color: `rgba(${ON_SURFACE_RGB}, ${enabled ? 0.8 : 0.35})`,
       }}
+      disabled={!enabled}
       onClick={props.onClick}
     >
       {/* Kotlin L353 `Icons.Filled.Backspace` —— Material Symbols path 搬运 */}
@@ -304,27 +314,93 @@ function GlassPinIconKey(props: { onClick: () => void; keySize: number; iconSize
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
+ * Kotlin L107 / L174 / L177 / L187-188 — 密码对话框的副本与忙态文案
+ *
+ * 这四条**不属于** `core/privacyWindows.ts`（那里只放了标题、副标题常量与
+ * 错误文案的三条主串），因为 Kotlin 只在 `PrivacyWindows.kt` 内部用一次：
+ *   L107  `reset(com.example.i18n.tr("密码保存失败，请重试"))`   ← `pinResult` 返回 false
+ *   L174  `Text(tr("6 位数字密码"))`                             ← 副标题**不分模式**
+ *   L177  `AppIconButton(Icons.Filled.Close, tr("关闭面板"), enabled = !busy)`
+ *   L187  `stage == CONFIRM -> tr("正在保存…")`                  ← busy 且非错误
+ *   L188  `else -> tr("正在验证…")`
+ *
+ * 之前这里把「保存失败」交给宿主抛出的任意 `error.message`、把「校验失败」的异常
+ * 也原样上屏，并自造了一句 Kotlin 里不存在的 `安全存储暂时不可用，请重试`；
+ * Kotlin 的行为是 `pinResult { … }`（L97 / L117）把**任何**异常吞成 `false`，
+ * 然后按失败类固定显示上面两条之一。现在按 Kotlin 收口。
+ * ═══════════════════════════════════════════════════════════════════════════ */
+
+/** Kotlin L107 —— `onPinSet` 返回 false 或抛异常时的唯一文案。 */
+export const PIN_ERROR_SAVE_FAILED = '密码保存失败，请重试';
+
+/** Kotlin L174 —— 副标题对所有 `PinEntryMode` 都是同一句（没有 `when`）。 */
+export const PIN_SUBTITLE = '6 位数字密码';
+
+/** Kotlin L187 —— busy 且处于 CONFIRM（正在落库）。 */
+export const PIN_STATUS_SAVING = '正在保存…';
+
+/** Kotlin L188 —— busy 且处于其它模式（正在校验）。 */
+export const PIN_STATUS_VERIFYING = '正在验证…';
+
+/** Kotlin L177 —— 关闭按钮的可访问名（与 `AppIconButton` 的 contentDescription 同字）。 */
+export const PIN_CLOSE_CONTENT_DESCRIPTION = '关闭面板';
+
+/** Kotlin L181 `Box(Modifier.fillMaxWidth().heightIn(min = 26.dp))` —— 状态行最小高度。 */
+export const PIN_STATUS_SLOT_MIN_HEIGHT = 26;
+
+/**
+ * Kotlin L184-189 的 `val status = when { … }`，逐分支搬运：
+ *   error != null            → error.orEmpty()
+ *   !busy                    → ""
+ *   stage == CONFIRM         → "正在保存…"
+ *   else                     → "正在验证…"
+ *
+ * 第四支覆盖 SETUP / CHANGE_NEW（提交前不算忙，所以落到 `!busy` 空串）、
+ * VERIFY / CHANGE_OLD（正在校验 PIN）。只有 `busy` 且 `stage == CONFIRM`
+ * 才是落库路径。
+ */
+export function pinStatusText(
+  error: string | null,
+  busy: boolean,
+  mode: PinEntryMode,
+): string {
+  if (error !== null) return error;
+  if (!busy) return '';
+  return mode === 'CONFIRM' ? PIN_STATUS_SAVING : PIN_STATUS_VERIFYING;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
  * Kotlin L183-383 — `PrivacyPinOverlay`
  * ═══════════════════════════════════════════════════════════════════════════ */
 
-/** Kotlin L199 `␛` 键：`BackHandler(onBack = onDismiss)`（Web 无返回键的替代）。 */
-function useEscapeToDismiss(onDismiss: () => void): void {
+/** Kotlin L199 `␛` 键：`BackHandler(onBack = onDismiss)`（Web 无返回键的替代）。
+ *
+ * `enabled` 对应 `WenkuSheetDialog(dismissGesturesEnabled = !busy)`（Kotlin L77，
+ * `WenkuMenuHost.kt:L1046` 把**返回键与遮罩点击**一起关掉）：忙态下不许退出。 */
+function useEscapeToDismiss(onDismiss: () => void, enabled = true): void {
   useEffect(() => {
+    if (!enabled) return;
     const onKey = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') onDismiss();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onDismiss]);
+  }, [onDismiss, enabled]);
 }
 
 export interface PrivacyPinOverlayProps {
   /** Kotlin L192。 */
   mode: PinEntryMode;
   /** Kotlin L193 `suspend (String) -> Unit`（SETUP/CONFIRM 全流程完成，新 PIN 生效）。 */
-  onPinSet: (pin: string) => Promise<void> | void;
+  onPinSet: (pin: string) => Promise<boolean | void> | boolean | void;
   /** Kotlin L194 `suspend (String) -> Boolean`（VERIFY / CHANGE_OLD 返回校验结果）。 */
   onPinVerified: (pin: string) => Promise<boolean> | boolean;
+  /**
+   * Kotlin L195 `onAccepted: () -> Unit = {}` —— **验证/保存成功**才跑（`accepted()`，
+   * 即 `paperDismiss(onAccepted)`：关窗 + 回调）。与 `onDismiss`（取消/关闭）分开。
+   * 不传时退化成只调 `onDismiss`，既有调用方行为不变。
+   */
+  onAccepted?: () => void;
   onDismiss: () => void;
   /**
    * 可选：锁定期间禁用键盘（`core.readPinLockout` 的 `locked`）。
@@ -346,6 +422,19 @@ export interface PrivacyPinOverlayProps {
 export function PrivacyPinOverlay(props: PrivacyPinOverlayProps) {
   // Kotlin L197-204 五个 `remember { mutableStateOf(…) }` 合并为一个 record。
   const [state, setState] = useState<PinFlowState>(() => initialPinFlow(props.mode));
+  /**
+   * Kotlin L196 `var busy by remember(mode) { mutableStateOf(false) }`。
+   *
+   * 它不只是文案开关：L177（关闭键）、L201（退格键）、L207（数字键）都用 `!busy`
+   * 关闸，L184-189 用它选「正在保存… / 正在验证…」。此前 TS 侧只有 `submitting`
+   * 这个 ref（防重入），**没有** 上屏的忙态，于是 PBKDF2（120k 迭代）在跑的几百
+   * 毫秒里键盘照旧可点、也没有任何进度文案。
+   *
+   * 注意：`setBusy(true)` 必须发生在 `.then()` 回调里（不是 effect 体内同步调用）
+   * —— React 19 的 `set-state-in-effect` 规则与 `PrivacyWindows.kt` 的
+   * `LaunchedEffect` 语义都要求在这个形状下写。
+   */
+  const [busy, setBusyState] = useState(false);
   // Kotlin 的 `LaunchedEffect` 没有「重入中」概念；Web 需要一个守卫，
   // 否则 PBKDF2（120k 迭代）未返回时同一 6 位会被再次提交。
   const submitting = useRef(false);
@@ -358,7 +447,9 @@ export function PrivacyPinOverlay(props: PrivacyPinOverlayProps) {
   const flow = settlePinFlow(state);
   if (flow !== state) setState(flow);
 
-  useEscapeToDismiss(props.onDismiss);
+  // Kotlin L77 `WenkuSheetDialog(…, dismissGesturesEnabled = !busy)`：忙态下
+  // 遮罩点击与返回键都关不掉面板（`WenkuMenuHost.kt:L1046` 用的是同一个闸门）。
+  useEscapeToDismiss(props.onDismiss, !busy);
 
   /* 宿主回调的最新值。提交 effect 的键集必须**只有** `flow`（等价 Kotlin
    * `LaunchedEffect(entered, currentMode)`）—— 若把三个回调直接写进依赖数组，
@@ -370,6 +461,7 @@ export function PrivacyPinOverlay(props: PrivacyPinOverlayProps) {
     onPinSet: props.onPinSet,
     onPinVerified: props.onPinVerified,
     onDismiss: props.onDismiss,
+    onAccepted: props.onAccepted,
   });
   // 声明在提交 effect **之前**：同一 commit 内 effect 按声明顺序执行，
   // 保证提交时读到的是本次 commit 的回调。
@@ -378,8 +470,9 @@ export function PrivacyPinOverlay(props: PrivacyPinOverlayProps) {
       onPinSet: props.onPinSet,
       onPinVerified: props.onPinVerified,
       onDismiss: props.onDismiss,
+      onAccepted: props.onAccepted,
     };
-  }, [props.onPinSet, props.onPinVerified, props.onDismiss]);
+  }, [props.onPinSet, props.onPinVerified, props.onDismiss, props.onAccepted]);
 
   // Kotlin L212 `LaunchedEffect(entered, currentMode)` —— 输满自动提交。
   // effect 内只剩两个真副作用（onPinSet / onPinVerified），没有同步 setState。
@@ -388,23 +481,70 @@ export function PrivacyPinOverlay(props: PrivacyPinOverlayProps) {
     if (action.type === 'none') return;
     if (submitting.current) return;
     const handlers = handlersRef.current;
+    // Kotlin L101-105 / L127-130 `accepted()` = `paperDismiss(onAccepted)`：
+    // 关窗 + 跑成功回调。`onAccepted` 缺省时退化成只关窗。
+    const accepted = (): void => {
+      handlers.onAccepted?.();
+      handlers.onDismiss();
+    };
     if (action.type === 'set') {
       // Kotlin L221 `if (entered == firstSetup) onPinSet(entered)`
       submitting.current = true;
-      void Promise.resolve().then(() => handlers.onPinSet(action.pin)).catch((error: unknown) => {
-        setState((state) => ({ ...state, entered: '', error: error instanceof Error ? error.message : '安全存储暂时不可用，请重试' }));
+      /**
+       * Kotlin L101-108 的失败分支：
+       *   stage = if (previous == null) SETUP else CHANGE_NEW
+       *   reset("密码保存失败，请重试"); busy = false
+       */
+      const markSaveFailed = (): void => {
+        setState((state) => ({
+          ...state,
+          entered: '',
+          firstSetup: null,
+          error: PIN_ERROR_SAVE_FAILED,
+          currentMode: state.changeFlow ? 'CHANGE_NEW' : 'SETUP',
+        }));
+      };
+      void Promise.resolve().then(() => {
+        setBusyState(true);
+        return handlers.onPinSet(action.pin);
+      }).then((saved) => {
+        // Kotlin L193 `onPinSet: suspend (String) -> Boolean` + L97 `val saved =
+        // pinResult { … }`：宿主**返回 false** 与抛异常是同一类失败。此前只把
+        // rejection 当失败、`Promise<boolean>` 的 false 被当成保存成功 —— 面板会
+        // 关掉、一句提示都没有，可 PIN 根本没写进去。
+        if (saved === false) {
+          markSaveFailed();
+          return;
+        }
+        // Kotlin L101-105 `if (saved) { oldPin = null; reset(); accepted() }`
+        // —— 成功也要关窗（`paperDismiss(onAccepted)`）。此前只有宿主自己
+        // `setShowPinSetup(false)`，`onAccepted` 永远拿不到调用。
+        accepted();
+      }).catch(() => {
+        // Kotlin L97-108 `pinResult { onPinSet(…) }` 把任何异常吞成 false，然后
+        // 按上面的失败分支复位。宿主抛出的原始 message **不上屏**（此前会把设置页的
+        // 「密码设置失败，请重新验证原密码」/ 安全存储异常直接糊到密码框里）。
+        markSaveFailed();
       }).finally(() => {
+        setBusyState(false);
         submitting.current = false;
       });
       return;
     }
     // Kotlin L236-244：`VERIFY` / `CHANGE_OLD`
     submitting.current = true;
-    void Promise.resolve().then(() => handlers.onPinVerified(action.pin)).then((ok) => {
+    void Promise.resolve().then(() => {
+      setBusyState(true);
+      return handlers.onPinVerified(action.pin);
+    }).then((ok) => {
       if (ok) {
         if (action.dismissOnSuccess) {
           // Kotlin L237 `if (onPinVerified(entered)) onDismiss()`
-          handlers.onDismiss();
+          // ⚠️ 成功路径**不动** `state`：`entered` 仍是 6 位，一旦这里 setState 就会
+          // 换掉 `flow` 的引用，effect 重跑（此时 `submitting` 已被 finally 复位）
+          // 并对同一位 PIN 再校验一次。Kotlin 侧的 `reset()` 也不影响结果 ——
+          // `accepted()` 已经把面板关掉了。
+          accepted();
         } else {
           // Kotlin L240-242 CHANGE_OLD 成功 → 切到 CHANGE_NEW 并清空
           setState(action.nextOnSuccess);
@@ -413,9 +553,11 @@ export function PrivacyPinOverlay(props: PrivacyPinOverlayProps) {
         // Kotlin L237 / L243 失败 → reset("密码错误，请重试")
         setState(action.nextOnFailure);
       }
-    }).catch((error: unknown) => {
-      setState((state) => ({ ...state, entered: '', error: error instanceof Error ? error.message : '安全存储暂时不可用，请重试' }));
-    }).finally(() => { submitting.current = false; });
+    }).catch(() => {
+      // Kotlin L117-119 `!pinResult { onPinVerified(pin) } -> reset("密码错误，请重试")`：
+      // 校验抛异常与校验返回 false 是**同一类**失败，文案固定。
+      setState(action.nextOnFailure);
+    }).finally(() => { setBusyState(false); submitting.current = false; });
   }, [flow]);
 
   // Kotlin L280-283 `BoxWithConstraints { val compact = maxHeight < 560.dp … }`
@@ -445,6 +587,8 @@ export function PrivacyPinOverlay(props: PrivacyPinOverlayProps) {
                   key={at}
                   keySize={metrics.keySize}
                   iconSize={metrics.iconSize}
+                  // Kotlin L201 `PinKey(null, keyModifier, !busy && entered.isNotEmpty())`
+                  enabled={!busy && !locked && canBackspacePinDigit(flow.entered)}
                   onClick={() => {
                     // Kotlin L356-361
                     //   if (entered.isNotEmpty()) { entered = entered.dropLast(1); error = null }
@@ -459,7 +603,8 @@ export function PrivacyPinOverlay(props: PrivacyPinOverlayProps) {
                 label={key}
                 keySize={metrics.keySize}
                 labelFontSize={metrics.labelFontSize}
-                enabled={!locked}
+                // Kotlin L207 `PinKey(digit, keyModifier, !busy && entered.length < 6)`
+                enabled={!locked && !busy && canAppendPinDigit(flow.entered)}
                 onClick={() => {
                   // Kotlin L366-371
                   setState((s) => ({ ...s, entered: appendPinDigit(s.entered, key), error: null }));
@@ -475,10 +620,11 @@ export function PrivacyPinOverlay(props: PrivacyPinOverlayProps) {
   return (
     <div className="privacy-windows-overlay" role="presentation">
       <ScrimEntrance>
-        {/* Kotlin L265-275：遮罩点击 → onDismiss */}
+        {/* Kotlin L265-275：遮罩点击 → onDismiss；但 L77 的
+            `dismissGesturesEnabled = !busy` 让忙态期间连遮罩都点不掉。 */}
         <div
           className="privacy-windows-overlay__scrim"
-          onClick={props.onDismiss}
+          onClick={busy ? undefined : props.onDismiss}
           aria-hidden="true"
         />
       </ScrimEntrance>
@@ -499,42 +645,100 @@ export function PrivacyPinOverlay(props: PrivacyPinOverlayProps) {
                 paddingBottom: metrics.cardPaddingY,
               }}
             >
-              {/* Kotlin L298-306：紧凑模式去掉盾牌图标 */}
-              {metrics.showShield ? (
-                <>
-                  <span className="privacy-windows-pin-shield" style={{ color: MINT_PRIMARY }}>
-                    <svg
-                      viewBox="0 0 24 24"
-                      width={28}
-                      height={28}
-                      fill="currentColor"
-                      aria-hidden="true"
-                    >
-                      <path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm0 10.99h7c-.53 4.12-3.28 7.79-7 8.94V12H5V6.3l7-3.11v8.8z" />
-                    </svg>
-                  </span>
-                  <div style={{ height: metrics.shieldGap }} />
-                </>
-              ) : null}
-
-              {/* Kotlin L307-317：标题 */}
-              <p className="privacy-windows-pin-title">{PIN_ENTRY_TITLE[flow.currentMode]}</p>
-              {/* Kotlin L318 */}
-              <div style={{ height: metrics.titleGap }} />
-              {/* Kotlin L319-328：副标题 */}
-              <p className="privacy-windows-pin-subtitle">{pinEntrySubtitle(flow.currentMode)}</p>
-              {/* Kotlin L329 */}
+              {/*
+                * Kotlin L150-178：**一行** =
+                *   [Shield 24dp（仅非紧凑）] + Spacer(10dp) + Column(weight 1f){ 标题, 副标题 }
+                *   + AppIconButton(Close, "关闭面板", enabled = !busy)
+                * 此前 TS 把盾牌单独居中放在标题上方、且完全没有关闭按钮 ——
+                * 用户只能点遮罩或按 Escape 退出，`busy` 期间也照样关得掉。
+                *
+                * 全部用内联样式（不改 `styles/privacyWindows.css`，本模块只拥有
+                * `ui/components/privacy/**`）：新增的 class 若没有样式表覆盖，
+                * 就会退化成「从未真正可渲染」的老问题。
+                */}
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  alignSelf: 'stretch',
+                  width: '100%',
+                }}
+              >
+                {metrics.showShield ? (
+                  <>
+                    <span className="privacy-windows-pin-shield" style={{ color: MINT_PRIMARY }}>
+                      <svg
+                        viewBox="0 0 24 24"
+                        width={24}
+                        height={24}
+                        fill="currentColor"
+                        aria-hidden="true"
+                      >
+                        <path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm0 10.99h7c-.53 4.12-3.28 7.79-7 8.94V12H5V6.3l7-3.11v8.8z" />
+                      </svg>
+                    </span>
+                    {/* Kotlin L153 Spacer(Modifier.width(10.dp)) */}
+                    <span style={{ width: 10, flex: '0 0 auto' }} />
+                  </>
+                ) : null}
+                {/* Kotlin L164-176 的 `Column(Modifier.weight(1f)) { Text(title); Text(tr("6 位数字密码")) }` */}
+                <div style={{ display: 'flex', flexDirection: 'column', flex: '1 1 auto', minWidth: 0 }}>
+                  <p
+                    className="privacy-windows-pin-title"
+                    style={{ textAlign: 'left' }}
+                  >
+                    {PIN_ENTRY_TITLE[flow.currentMode]}
+                  </p>
+                  {/* Kotlin L174：副标题对**所有**模式都是同一句（没有 `when`）。 */}
+                  <p
+                    className="privacy-windows-pin-subtitle"
+                    style={{ textAlign: 'left' }}
+                  >
+                    {PIN_SUBTITLE}
+                  </p>
+                </div>
+                {/* Kotlin L177 `AppIconButton(Icons.Filled.Close, tr("关闭面板"), onClick = close, enabled = !busy)` */}
+                <button
+                  type="button"
+                  className="privacy-windows-pin-close"
+                  aria-label={PIN_CLOSE_CONTENT_DESCRIPTION}
+                  disabled={busy}
+                  onClick={props.onDismiss}
+                  style={{
+                    flex: '0 0 auto',
+                    border: 0,
+                    padding: 0,
+                    marginLeft: 4,
+                    width: 32,
+                    height: 32,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    borderRadius: 16,
+                    background: 'transparent',
+                    // Kotlin `colors.onSurfaceVariant.copy(alpha = .45f)`；busy 时同色再淡
+                    color: `rgba(${ON_SURFACE_RGB}, ${busy ? 0.25 : 0.55})`,
+                    cursor: busy ? 'default' : 'pointer',
+                  }}
+                >
+                  <svg viewBox="0 0 24 24" width={20} height={20} fill="currentColor" aria-hidden="true">
+                    <path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z" />
+                  </svg>
+                </button>
+              </div>
+              {/* Kotlin L179 `Spacer(Modifier.height(spacing))` */}
               <div style={{ height: metrics.gapBeforeDots }} />
-              {/* Kotlin L330 */}
+              {/* Kotlin L180 `PinDots(entered.length, error != null, …)` */}
               <PinDots filled={flow.entered.length} error={flow.error !== null} />
-              {/* Kotlin L331-332 */}
+              {/* Kotlin L181-192：固定最小高度（26dp）的**状态行**，避免文案出现时跳动。
+                  Kotlin 的 `when` 是三段的：error → 原文；!busy → 空串；
+                  CONFIRM → "正在保存…"；否则 → "正在验证…"。 */}
               <div style={{ height: metrics.gapAfterDots }} />
-              {/* Kotlin L333-339：固定高度占位，避免错误文案出现时跳动 */}
               <div
                 className="privacy-windows-pin-error-slot"
-                style={{ height: metrics.errorSlotHeight }}
+                style={{ minHeight: PIN_STATUS_SLOT_MIN_HEIGHT }}
               >
-                {flow.error ?? (locked ? (props.lockedHint ?? '') : '')}
+                {pinStatusText(flow.error, busy, flow.currentMode) || (locked ? (props.lockedHint ?? '') : '')}
               </div>
               {/* Kotlin L340 */}
               <div style={{ height: metrics.gapBeforeKeys }} />
@@ -557,6 +761,40 @@ export interface PrivacyCategory {
   name: string;
   isProtected: boolean;
 }
+
+/* ── 管理窗口的**渲染**文案 ────────────────────────────────────────────────
+ *
+ * ⚠️ 这些串与 `@core/privacy/privacyWindows` 里的同名常量**不一致**，按
+ * `tests/reference/android/.../ui/privacy/PrivacyWindows.kt`（pinned 快照，
+ * 366 行）逐行核对后以下是 Kotlin 原文：
+ *
+ *   L315  `Text(tr("密码保护与无痕阅读"))`                      ← 顶部说明
+ *   L318  `PrivacySwitchRow(tr("无痕浏览"), tr("所有阅读不计入统计，阅读进度继续保存"), …)`
+ *   L320  `PrivacySwitchRow(tr("「我喜欢的」需要密码"), tr("验证密码后显示收藏"), …)`
+ *   L331  `PrivacySwitchRow(category.name, if (category.isProtected) tr("验证密码后显示 · 无痕阅读") else null, …)`
+ *
+ * Kotlin 这三条副标题是**常量**（没有 `if (enabled)` 分支），而 core 里对应的是
+ * 「已开启 · 全部阅读不计入统计 / 开启后在线等全部阅读不计入统计」这类**不存在的**
+ * 分支文案，以及一句 Kotlin 没有的 `开启密码保护的分类需要验证密码查看，其中的阅读不计入统计。`。
+ *
+ * core 不在本模块的写入范围内，所以这里只修渲染面；core 的收敛方式见报告
+ * （`privacyWindows.ts` L459-469 / L667 / L671-681 各一行替换）。
+ */
+
+/** Kotlin L315 —— 管理窗口顶部说明（不是 core 的 `PRIVACY_MANAGE_LEAD`）。 */
+export const PRIVACY_MANAGE_LEAD_TEXT = '密码保护与无痕阅读';
+
+/** Kotlin L318 —— 无痕浏览副标题（常量，**不随开关变化**）。 */
+export const PRIVACY_MANAGE_INCOGNITO_HINT_TEXT = '所有阅读不计入统计，阅读进度继续保存';
+
+/** Kotlin L320 —— 「我喜欢的」副标题（常量，**不随开关变化**）。 */
+export const PRIVACY_MANAGE_FAVORITES_HINT_TEXT = '验证密码后显示收藏';
+
+/** Kotlin L331 —— 受保护分类行的副标题（未受保护时为 `null`，整行不出第二段文本）。 */
+export const PRIVACY_MANAGE_CATEGORY_HINT_TEXT = '验证密码后显示 · 无痕阅读';
+
+/** Kotlin L325 —— 分类分组标题（`if (categories.isNotEmpty())` 才渲染）。 */
+export const PRIVACY_MANAGE_SHELF_GROUP_TITLE = '书架分类';
 
 export interface PrivacyManageOverlayProps {
   /** Kotlin L392 `categories: List<CategoryEntity>`。 */
@@ -638,7 +876,7 @@ export function PrivacyManageOverlay(props: PrivacyManageOverlayProps) {
               </div>
               <div style={{ height: 8 }} />
               <p className="privacy-windows-manage-lead">
-                {props.lockedHint ?? PRIVACY_MANAGE_LEAD}
+                {props.lockedHint ?? PRIVACY_MANAGE_LEAD_TEXT}
               </p>
             </GlassCard>
           </div>
@@ -680,33 +918,43 @@ export function PrivacyManageOverlay(props: PrivacyManageOverlayProps) {
               {/* Kotlin L461 */}
               <div style={{ height: 8 }} />
               {/* Kotlin L462-466 */}
-              <p className="privacy-windows-manage-lead">{PRIVACY_MANAGE_LEAD}</p>
+              {/* Kotlin L315 —— 顶部说明（常量，与开关状态无关） */}
+              <p className="privacy-windows-manage-lead">{PRIVACY_MANAGE_LEAD_TEXT}</p>
               {/* Kotlin L467 */}
               <div style={{ height: 10 }} />
 
-              {/* Kotlin L469-506：全局无痕浏览总开关 */}
+              {/* Kotlin L317-323：两个开关在同一个 WenkuContentPanel 里，行距 12dp */}
+              {/* Kotlin L318 —— 全局无痕浏览总开关（副标题是常量） */}
               <PrivacyToggleRow
                 checked={incognito}
                 label={PRIVACY_MANAGE_INCOGNITO_LABEL}
-                hint={incognitoHintText(incognito)}
+                hint={PRIVACY_MANAGE_INCOGNITO_HINT_TEXT}
                 icon={<VisibilityOffIcon />}
                 onToggle={(next) => props.onToggleIncognito?.(next)}
               />
-              {/* Kotlin L506 */}
-              <div style={{ height: 10 }} />
+              {/* Kotlin L318-320 同 panel */}
+              <div style={{ height: 12 }} />
 
-              {/* Kotlin L508-545：「我喜欢的」密码保护 */}
+              {/* Kotlin L320 ——「我喜欢的」密码保护（副标题是常量） */}
               <PrivacyToggleRow
                 checked={favorites}
                 label={PRIVACY_MANAGE_FAVORITES_LABEL}
-                hint={favoritesHintText(favorites)}
+                hint={PRIVACY_MANAGE_FAVORITES_HINT_TEXT}
                 icon={<FavoriteIcon />}
                 onToggle={(next) => props.onToggleFavoritesProtected?.(next)}
               />
-              {/* Kotlin L545 */}
+              {/* Kotlin L323-338 `if (categories.isNotEmpty())` 才出「书架分类」分组 */}
+              {props.categories.length > 0 ? (
+                <>
+                  <div style={{ height: 10 }} />
+                  <p className="privacy-windows-manage-row__label" style={{ fontWeight: 600 }}>
+                    {PRIVACY_MANAGE_SHELF_GROUP_TITLE}
+                  </p>
+                </>
+              ) : null}
               <div style={{ height: 10 }} />
 
-              {/* Kotlin L547-589：受保护分类列表（LazyColumn + items(key = id)） */}
+              {/* Kotlin L324-338：受保护分类列表（LazyColumn + items(key = id)） */}
               <div className="privacy-windows-manage-list">
                 {props.categories.map((cat) => (
                   <PrivacyCategoryRow
@@ -808,9 +1056,9 @@ function PrivacyCategoryRow(props: {
       <span style={{ width: 10, flex: '0 0 auto' }} />
       <div className="privacy-windows-manage-row__texts">
         <p className="privacy-windows-manage-row__label">{cat.name}</p>
-        {/* Kotlin L575-581 `if (cat.isProtected) { Text("无痕 · 阅读不计入统计") }` */}
+        {/* Kotlin L575-581 `if (cat.isProtected) { Text("验证密码后显示 · 无痕阅读") }` */}
         {categoryRowHintVisible(cat.isProtected) ? (
-          <p className="privacy-windows-manage-row__hint">{PRIVACY_MANAGE_CATEGORY_HINT}</p>
+          <p className="privacy-windows-manage-row__hint">{PRIVACY_MANAGE_CATEGORY_HINT_TEXT}</p>
         ) : null}
       </div>
       <AppSwitch checked={cat.isProtected} onCheckedChange={props.onToggle} aria-label={`保护分类 ${cat.name}`} />

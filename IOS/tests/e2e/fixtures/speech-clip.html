@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>speech clip — 真实 WebKit 验收页</title>
+    <style>
+      html, body { margin: 0; background: #18191c; color: #e6e6e6; font: 14px/1.5 system-ui, sans-serif; }
+      #log { padding: 12px; white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <div id="log">ready</div>
+    <script type="module">
+      /**
+       * 真实 WebKit（= WKWebView 引擎）里跑**应用自己的**适配器：
+       *   · `createWebMockPlatform().fs`       —— 真正的 Web 平台 FS 适配器
+       *   · `createListeningClipFiles(fs)`     —— 听书装配用的那份 `TtsClipFileSystem`
+       *   · `createWebSpeechClipPlayerPort()`  —— 听书装配用的那份播放器
+       *
+       * 只有一处不是生产代码：`run()` 由测试调用（生产里是 `TtsManager.playClip`）。
+       * 其余一律真实：真 `Audio` 元素、真 `URL.createObjectURL`、真 WAV 字节。
+       */
+      import { createWebMockPlatform } from '/src/platform/web-mock/index.ts';
+      import { createListeningClipFiles } from '/src/ui/reader/listeningHost.ts';
+      import { createWebSpeechClipPlayerPort, speechClipMime } from '/src/platform/web/speechClipPlayer.ts';
+
+      window.__speechClip = {
+        async run(input) {
+          const bytes = new Uint8Array(input.bytes);
+
+          // ── 请求观测：必须在**任何动作之前**装好，否则首个请求会漏
+          //    （`buffered: true` 只能补救 observer 自己，救不了「装晚了」）。
+          //    这只是**附加**证据：资源计时对 media 元素不可靠（WebKit 尤甚），
+          //    主判据是 spec 里宿主无关的 `page.on('request')`。
+          const observedNames = [];
+          let observability = 'none';
+          let observer = null;
+          const timingNames = () => {
+            try {
+              return typeof performance.getEntriesByType === 'function'
+                ? performance.getEntriesByType('resource').map((entry) => entry.name)
+                : [];
+            } catch {
+              return [];
+            }
+          };
+          const collect = (list) => {
+            for (const entry of list.getEntries()) observedNames.push(entry.name);
+          };
+          if (typeof PerformanceObserver === 'function') {
+            // `buffered` 不是所有宿主都认；退了再试一次不带 buffered 的。
+            for (const options of [{ type: 'resource', buffered: true }, { type: 'resource' }]) {
+              try {
+                observer = new PerformanceObserver(collect);
+                observer.observe(options);
+                observability = 'observer';
+                break;
+              } catch {
+                try {
+                  observer?.disconnect();
+                } catch {
+                  // 宿主不支持就退到时间线缓冲
+                }
+                observer = null;
+              }
+            }
+          }
+          if (observability === 'none' && typeof performance.getEntriesByType === 'function') {
+            observability = 'timing-buffer';
+          }
+          /** 两个来源合一：observer 的增量 + 时间线缓冲的现存条目。 */
+          const seenNames = () => {
+            const names = new Set(observedNames);
+            for (const name of timingNames()) names.add(name);
+            return [...names];
+          };
+          /** 按 needle（= 具体逻辑路径）取值：不靠先后顺序，只靠路径本身。 */
+          const matching = (needle) => seenNames().filter((name) => name.includes(needle));
+          let settleMs = 0;
+          /** 静置到资源条目连续两轮不再增长 —— 迟到的请求也有机会落账。 */
+          const settle = async (quietMs) => {
+            let last = seenNames().length;
+            for (let round = 0; round < 20; round += 1) {
+              await new Promise((resolve) => {
+                setTimeout(resolve, quietMs);
+              });
+              settleMs += quietMs;
+              const now = seenNames().length;
+              if (now === last) return;
+              last = now;
+            }
+          };
+
+          const platform = createWebMockPlatform();
+          const fs = platform.fs;
+          const files = createListeningClipFiles(fs);
+
+          const path = await files.createTemp(`-${input.nonce}.wav`);
+          await files.write(path, bytes);
+          const lengthOk = (await files.length(path)) === bytes.length;
+
+          /** 真实 object URL 的原样转调 + 记账（不是假 URL）。 */
+          const created = [];
+          const revoked = [];
+          /** 建 URL 时那份 Blob 本身（打开失败会立即 revoke URL，所以字节从这里取）。 */
+          const blobs = [];
+          const realCreate = URL.createObjectURL.bind(URL);
+          const realRevoke = URL.revokeObjectURL.bind(URL);
+          URL.createObjectURL = (blob) => {
+            const url = realCreate(blob);
+            created.push({ url, type: blob.type, size: blob.size });
+            blobs.push(blob);
+            return url;
+          };
+          URL.revokeObjectURL = (url) => {
+            revoked.push(url);
+            realRevoke(url);
+          };
+
+          // 与 `getListeningManager()` 逐字一致的装配：私有路径 → 同一份 FS 的字节。
+          const port = createWebSpeechClipPlayerPort({ readClipFile: (target) => fs.readFile(target) });
+          const player = port.create();
+
+          // 真实元素是播放器私有的；用一个并行探针拿它的 `src` 需要靠 `release()` 后的
+          // 行为反推。这里改用「同一个播放器 + 从真实 Blob 取回字节」来断言两端一致。
+          let durationMs = 0;
+          let failure = null;
+          try {
+            durationMs = await player.setDataSource(path);
+          } catch (error) {
+            failure = String(error && error.message ? error.message : error);
+          }
+
+          // 真实 Blob 的内容：从建 URL 时拿到的 Blob 直接读（打开失败会立即 revoke URL，
+          // 所以不能靠 fetch URL 那条路）。
+          let blobBytesMatch = false;
+          if (blobs.length === 1) {
+            try {
+              const readBack = new Uint8Array(await blobs[0].arrayBuffer());
+              blobBytesMatch =
+                readBack.length === bytes.length && readBack.every((value, index) => value === bytes[index]);
+            } catch {
+              blobBytesMatch = false;
+            }
+          }
+
+          // ── app 适配器这一半到这里已经「完成」。先静置，等迟到的请求落账，
+          //    再取快照；负控在此之后才做，两者不再共用任何 URL 前缀。
+          await settle(250);
+          const resourcesBeforeControl = seenNames();
+          const appPathRequestsBeforeControl = matching(path);
+
+          player.release();
+          player.release();
+          const afterRelease = player.duration();
+          await settle(250);
+          // release → pause + removeAttribute('src') + load()，也不该发请求。
+          const appPathRequestsAfterRelease = matching(path);
+
+          // 回收后同一个 URL 必须读不到了（真 revoke，不是只记账）
+          let readableAfterRelease = true;
+          if (created.length === 1) {
+            try {
+              await fetch(created[0].url);
+            } catch {
+              readableAfterRelease = false;
+            }
+          }
+
+          // ── 负控：把**一条与 `path` 不相交的**逻辑路径直接塞给 audio.src
+          //    （= 修之前的写法）。这条路径从不写进 FS，因此「清楚是虚构的」：
+          //    同目录同 `clip-` 前缀，但 nonce 独立（`negctl-…` 不出现在 `path` 里），
+          //    所以它真发出的请求**不可能**被误记成 app 适配器的请求。
+          const dir = `${path.slice(0, path.lastIndexOf('/') + 1)}`;
+          const controlNonce = `negctl-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+          const controlPath = `${dir}clip-${controlNonce}.wav`;
+          // 「虚构」要有据：这条逻辑路径**从未写进 FS**（长度 0 = 不存在）。
+          const controlPathLength = await files.length(controlPath);
+          const direct = new Audio();
+          direct.preload = 'auto';
+          const directOutcome = await new Promise((resolve) => {
+            const timer = setTimeout(() => {
+              resolve('timeout');
+            }, 4000);
+            direct.addEventListener('loadedmetadata', () => {
+              clearTimeout(timer);
+              resolve('loaded');
+            });
+            direct.addEventListener('error', () => {
+              clearTimeout(timer);
+              resolve('error');
+            });
+            direct.src = controlPath;
+            direct.load();
+          });
+          // 静置：负控的请求若是迟到，也只会落进 `controlPath` 这一桶。
+          await settle(250);
+          const controlPathRequests = matching(controlPath);
+          // 负控自己也要干净收尾，免得媒体元素在后台继续拖时间线。
+          direct.removeAttribute('src');
+          direct.load();
+
+          // 负控之后再看一眼 app 路径：全程（完成 → release → 负控）都必须是 0。
+          const appPathRequestsAtEnd = matching(path);
+          const observationMode = observability;
+
+          try {
+            observer?.disconnect();
+          } catch {
+            // 宿主不支持断开：页面即将结束，不影响结论
+          }
+          URL.createObjectURL = realCreate;
+          URL.revokeObjectURL = realRevoke;
+
+          return {
+            path,
+            observationMode,
+            settleMs,
+            resourcesBeforeControl,
+            appPathRequestsBeforeControl,
+            appPathRequestsAfterRelease,
+            appPathRequestsAtEnd,
+            controlPath,
+            controlNonce,
+            controlPathLength,
+            controlPathRequests,
+            lengthOk,
+            durationMs,
+            mime: speechClipMime(path, bytes),
+            supportsPreloading: port.supportsPreloading === true,
+            created,
+            revoked,
+            afterRelease,
+            srcIsBlob: created.length === 1 && created[0].url.startsWith('blob:'),
+            srcMentionsPath: created.some((entry) => entry.url.includes(path)),
+            blobBytesMatch,
+            readableAfterRelease,
+            failure,
+            directPathOutcome: directOutcome,
+          };
+        },
+      };
+      document.getElementById('log').textContent = 'ready';
+    </script>
+  </body>
+</html>

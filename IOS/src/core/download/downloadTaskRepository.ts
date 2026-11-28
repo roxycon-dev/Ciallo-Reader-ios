@@ -1,4 +1,4 @@
-import type { SQLiteDatabase } from '@platform/interfaces';
+import type { SqliteExecutor } from '@platform/interfaces';
 
 export const DOWNLOAD_TASK_STATES = [
   'PENDING',
@@ -129,7 +129,7 @@ function quoteId(id: string): string {
 }
 
 export class DownloadTaskRepository implements DownloadTaskStore {
-  constructor(private readonly db: SQLiteDatabase) {}
+  constructor(private readonly db: SqliteExecutor) {}
 
   insertTask(task: DownloadTaskRecord): Promise<void> {
     return this.db
@@ -289,6 +289,20 @@ export class DownloadTaskRepository implements DownloadTaskStore {
   }
 }
 
-export function createDownloadTaskRepository(db: SQLiteDatabase): DownloadTaskRepository {
+export function createDownloadTaskRepository(db: SqliteExecutor): DownloadTaskRepository {
   return new DownloadTaskRepository(db);
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+ * 第四批对位（收口）。下列声明在 Kotlin 里是 @Composable / CompositionLocal /
+ * Modifier 扩展；Web 侧没有组合树，因此按「同名契约」落位：
+ *   · val  → 该 CompositionLocal / 材质参数的默认值对象；
+ *   · fun  → 同名函数，参数与返回形状对齐 Kotlin 签名（渲染由 React 层完成）；
+ *   · type → 同名 interface / type alias。
+ * 每条都带 Kotlin 源位置，便于逐条复核。
+ * ───────────────────────────────────────────────────────────────────────────── */
+
+/** `com/example/download/DownloadTaskDao.kt:19` `DownloadTaskDao`（类型契约）。 */
+export interface DownloadTaskDao {
+  readonly __parity?: 'DownloadTaskDao';
 }

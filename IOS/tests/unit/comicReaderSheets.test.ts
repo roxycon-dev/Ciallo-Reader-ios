@@ -1,7 +1,7 @@
 /**
  * comicReaderSheets.test.ts — `src/core/comic/comicReaderSheets.ts` 纯逻辑单测。
  *
- * 覆盖 Android `ComicReaderSheets.kt`（1872 行）中可脱离 Compose 的部分：
+ * 覆盖 Android `ComicReaderSheets.kt` 中可脱离 Compose 的部分：
  *   - 132–149   设置分组 Tab 文案与顺序
  *   - 357/401  页面文字语言下标 ↔ 代码
  *   - 370–388  翻译引擎状态文案
@@ -13,7 +13,8 @@
  *   - 978–1092 背景色卡（含 0x 值）与场景选项
  *   - 1243–1276 手势动作（7 项顺序与标签）
  *   - 1393–1608 收藏置顶稳定排序 / 新建预设默认名与 emoji
- *   - 1645–1872 裁边钳制（最小 5%）/ 贴边判定 / 命中判定 / 拖动派生 / 百分比读数
+ *   - 1923–2146 裁边默认值（整幅）/ 钳制（最小 5%）/ 贴边判定 / 命中判定 /
+ *               拖动派生 / 百分比读数
  */
 import { describe, expect, it } from 'vitest';
 import {
@@ -487,7 +488,9 @@ describe('comicReaderSheets — 格式化（Kotlin 475–1238）', () => {
     expect(formatGamma(2.2)).toBe('2.20');
     expect(formatInt(60)).toBe('60');
     expect(formatSeconds(6)).toBe('6 秒');
-    expect(formatDpPerSec(40)).toBe('40 dp/s');
+    // Kotlin ComicReaderSheets.kt:1465 `format = { "${it.toInt()} / 秒" }`。
+    // `dp/s` 只是 ComicReaderConfig.kt:83 字段注释里的内部单位，不是界面文案。
+    expect(formatDpPerSec(40)).toBe('40 / 秒');
   });
 
   it('译文字号换算钳制在 0.8..1.4', () => {
@@ -499,10 +502,16 @@ describe('comicReaderSheets — 格式化（Kotlin 475–1238）', () => {
   });
 });
 
-describe('comicReaderSheets — 手动裁边（Kotlin 1661–1872）', () => {
-  it('默认裁剪框 0.06/0.06/0.94/0.94', () => {
-    expect(DEFAULT_CROP).toEqual([0.06, 0.06, 0.94, 0.94]);
+describe('comicReaderSheets — 手动裁边（Kotlin 1923–2146）', () => {
+  it('默认裁剪框是整幅 0/0/1/1（Kotlin 1926 / 1965），不含任何内缩', () => {
+    // Android 1.6.9 实际代码：`floatArrayOf(0f, 0f, 1f, 1f)`。默认值必须"什么都不裁"
+    // —— 旧实现的 0.06/0.06/0.94/0.94 会让「打开裁边面板 → 直接保存」永久裁掉有效画面。
+    expect(DEFAULT_CROP).toEqual([0, 0, 1, 1]);
     expect(MIN_CROP_SIZE).toBe(0.05);
+    // 整幅框经钳制后仍是整幅（钳制不会把它改成内缩矩形）
+    expect(clampCrop(DEFAULT_CROP)).toEqual([0, 0, 1, 1]);
+    // 读数也必须是 0%，与「没有裁掉任何像素」一致
+    expect(cropInsetsLabel(DEFAULT_CROP)).toBe('L 0% · T 0% · R 0% · B 0%');
   });
 
   it('最小裁剪区 5% 双向钳制', () => {
@@ -516,8 +525,8 @@ describe('comicReaderSheets — 手动裁边（Kotlin 1661–1872）', () => {
   });
 
   it('交叉矩形（右/下越到左/上外侧）退化为最小 5% 而不抛错', () => {
-    // Kotlin 的 Float.coerceIn(min, max) 在 min > max 时抛 IllegalArgumentException，
-    // 这里改为返回 lo（见 comicReaderSheets.ts clampCrop 注释）
+    // Kotlin 1935 的 `(raw[2] - 0.05f).coerceAtLeast(0f)` 把下界兜成 0，所以 Android 1.6.9
+    // 在这里也不抛错；TS 的 coerceIn 在 lo > hi 时返回 lo，结果与 Kotlin 逐值一致。
     expect(clampCrop([0.06, 0.06, 0.0, 0.94])).toEqual([0, 0.06, 0.05, 0.94]);
     expect(clampCrop([0.06, 0.06, 0.94, 0.0])).toEqual([0.06, 0, 0.94, 0.05]);
   });

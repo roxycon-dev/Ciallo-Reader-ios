@@ -359,6 +359,20 @@ export const MIGRATION_13_14: RoomMigrationStep = {
   },
 };
 
+/** Android 1.6.6 `AppDatabase.kt:273-281` `MIGRATION_14_15`：五条纯加列。 */
+export const MIGRATION_14_15: RoomMigrationStep = {
+  name: 'MIGRATION_14_15',
+  fromVersion: 14,
+  toVersion: 15,
+  async migrate(db) {
+    await db.execute('ALTER TABLE chapters ADD COLUMN formatting TEXT');
+    await db.execute('ALTER TABLE chapters ADD COLUMN writingMode TEXT');
+    await db.execute('ALTER TABLE highlights ADD COLUMN startOffset INTEGER');
+    await db.execute('ALTER TABLE highlights ADD COLUMN endOffset INTEGER');
+    await db.execute('ALTER TABLE highlights ADD COLUMN markStyle TEXT');
+  },
+};
+
 export const ANDROID_MIGRATION_CHAIN: readonly RoomMigrationStep[] = [
   MIGRATION_5_6,
   MIGRATION_6_7,
@@ -369,6 +383,7 @@ export const ANDROID_MIGRATION_CHAIN: readonly RoomMigrationStep[] = [
   MIGRATION_11_12,
   MIGRATION_12_13,
   MIGRATION_13_14,
+  MIGRATION_14_15,
 ];
 
 /** Exported for tests / UI that need the pre-seeded category names. */

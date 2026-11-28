@@ -13,15 +13,20 @@
  *    the LOGO carries no visible word, the `#0F141C` background, the 400/900/350
  *    timing and the 纯白模式 early exit
  */
+import { readFileSync } from 'node:fs';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 
+import { androidReference } from '../helpers/androidReference';
 import { OnboardingPage } from '../../src/ui/pages/OnboardingPage';
 // `R.array.splash_quotes` 的 TS 镜像声明在 `@core/mascot/splashQuotes`
 // （SplashPage 只消费 `randomSplashQuote()`，没有再导出整表）。
 import { SPLASH_QUOTES } from '../../src/core/mascot/splashQuotes';
 import { useAppStore } from '../../src/ui/state/appStore';
+
+/** Kotlin 权威快照（`tests/reference/android/…`，CI 缺 live 树时自动回落）。 */
+const ONBOARDING_KT = androidReference('app/src/main/java/com/example/ui/OnboardingScreen.kt');
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 afterAll(() => {
@@ -60,18 +65,37 @@ describe('OnboardingScreen — page count, order and copy', () => {
     m.unmount();
   });
 
-  it('page 1 copy is verbatim (OnboardingScreen.kt L50-53)', () => {
+  it('page 1 copy is verbatim (OnboardingScreen.kt L58-64)', () => {
+    // 期望值从 Kotlin 原文取，不再抄一份 JS 字面量：
+    //   L59 "欢迎来到 Ciallo Reader"
+    //   L60 "把喜欢的小说和漫画收进书架，按自己的节奏阅读。"
+    //   L62 "阅读空间"
+    const kt = readFileSync(ONBOARDING_KT, 'utf8');
+    const first = [
+      '欢迎来到 Ciallo Reader',
+      '把喜欢的小说和漫画收进书架，按自己的节奏阅读。',
+      '阅读空间',
+    ];
+    for (const s of first) expect(kt).toContain(`"${s}",`);
+
     const m = mount(<OnboardingPage />);
-    expect(m.host.querySelector('.onboarding-badge')?.textContent).toBe('全新体验');
-    expect(m.host.querySelector('.onboarding-title')?.textContent).toBe('欢迎来到 Ciallo Reader');
-    expect(m.host.querySelector('.onboarding-desc')?.textContent).toBe(
-      '这是一款专为阅读爱好者打造的沉浸式小说与网络文学阅读器。高颜值、极速、无广告，带给您最纯粹的阅读享受。',
-    );
+    // Kotlin L227-229 `WenkuSectionHeader("01", "WELCOME", page.label)` —— 区块头是 **label**。
+    expect(m.host.querySelector('.wenku-section-header__title')?.textContent).toBe(first[2]);
+    expect(m.host.querySelector('.wenku-section-header__meta')?.textContent).toContain('WELCOME');
+    expect(m.host.querySelector('.onboarding-title')?.textContent).toBe(first[0]);
+    expect(m.host.querySelector('.onboarding-desc')?.textContent).toBe(first[1]);
+    // Kotlin 没有「全新体验」这个徽章（port 自造），必须不存在。
+    expect(m.host.querySelector('.onboarding-badge')).toBeNull();
     m.unmount();
   });
 
   it('each page uses its own MascotSpriteSheet drawable, in Kotlin order', () => {
-    // Kotlin L52 / L58 / L64 / L70: idle, move(=run), reading, happy(=celebrate)
+    // Kotlin L61 / L68 / L75 / L82: idleDrawable, moveDrawable(=run),
+    // readingDrawable, happyDrawable(=celebrate)
+    const kt = readFileSync(ONBOARDING_KT, 'utf8');
+    for (const name of ['idleDrawable', 'moveDrawable', 'readingDrawable', 'happyDrawable']) {
+      expect(kt).toContain(`MascotSpriteSheet.${name},`);
+    }
     const expected = [
       '/mascot/mascot_idle.webp',
       '/mascot/mascot_run.webp',
@@ -89,10 +113,9 @@ describe('OnboardingScreen — page count, order and copy', () => {
       expect(card, `illustration card for page ${i}`).not.toBeNull();
       const img = card?.querySelector('img') as HTMLImageElement;
       expect(img.getAttribute('src'), `page ${i} illustration`).toBe(expected[i]);
-      // Kotlin L165: contentDescription = "Onboarding illustration"
-      expect(
-        card?.querySelector('[role="img"]')?.getAttribute('aria-label'),
-      ).toBe('Onboarding illustration');
+      // Kotlin L191: `contentDescription = null` —— 装饰图，**没有** aria-label。
+      expect(card?.querySelector('[role="img"]')).toBeNull();
+      expect(img.getAttribute('alt')).toBe('');
       m.unmount();
     }
   });
@@ -118,8 +141,10 @@ describe('OnboardingScreen — page count, order and copy', () => {
     });
     // last page
     expect(cta()?.textContent).toBe('立即开启阅读之旅');
-    // no arrow icon on the last page (Kotlin L240-244)
-    expect(cta()?.querySelector('.app-button__icon')).toBeNull();
+    // Kotlin L172 `wenkuSymbol = if (last) WenkuSymbol.Book else WenkuSymbol.Forward`
+    // —— 末页**有**图标（Book），不是没有图标。
+    const glyph = cta()?.querySelector('[data-wenku-symbol]');
+    expect(glyph?.getAttribute('data-wenku-symbol')).toBe('Book');
     m.unmount();
   });
 

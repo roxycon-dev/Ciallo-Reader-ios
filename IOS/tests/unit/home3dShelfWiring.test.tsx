@@ -35,7 +35,7 @@ import { LONG_PRESS_MS } from '@core/home/homeViewModel';
 import { SettingsRepository } from '@core/settings/settingsRepository';
 import { ShelfMetrics, hitTestSlot } from '@core/wenku';
 import { getPlatform } from '@platform/index';
-import { bootstrapLibrary, getBookRepository } from '@ui/state/appStore';
+import { bootstrapLibrary, getBookRepository, useAppStore } from '@ui/state/appStore';
 import { HomePage } from '@ui/pages/HomePage';
 
 /** `openFavorite` → `openOnlineBook`：唯一能观测「点收藏真的打开了哪一本」的出口。 */
@@ -142,6 +142,8 @@ beforeEach(async () => {
 
   await seedShelfBooks();
   await seedFavorites();
+  // 用例之间必须清掉分类选中（本文件已改用 app 生命周期 store）。
+  useAppStore.setState({ shelfCategory: DEFAULT_CATEGORY });
 });
 
 afterEach(() => {
@@ -336,7 +338,7 @@ describe('HomePage × 3D 书架', () => {
     for (const id of slotIds) expect(id).toBeGreaterThan(0);
 
     // 头部 actions 里的切换胶囊文案（Kotlin `if (use3d) "切换列表" else "切换 3D"`）
-    const shelfActions = host.querySelector('.home-shelf-header__actions');
+    const shelfActions = host.querySelector('.home-shelf-header');
     expect((findChip(shelfActions, '切换列表').textContent ?? '').trim()).toBe('切换列表');
   });
 
@@ -344,7 +346,7 @@ describe('HomePage × 3D 书架', () => {
     const host = await mountHome();
     await waitFor(host, '[data-wenku-favorites="false"]');
 
-    click(findChip(host.querySelector('.home-shelf-header__actions'), '切换列表'));
+    click(findChip(host.querySelector('.home-shelf-header'), '切换列表'));
     await flush();
 
     expect(host.querySelector('[data-wenku-favorites="false"]')).toBeNull();
@@ -360,7 +362,7 @@ describe('HomePage × 3D 书架', () => {
 
     // 文案换成另一档
     expect(
-      (findChip(host.querySelector('.home-shelf-header__actions'), '切换 3D').textContent ?? '').trim(),
+      (findChip(host.querySelector('.home-shelf-header'), '切换 3D').textContent ?? '').trim(),
     ).toBe('切换 3D');
   });
 
@@ -434,7 +436,7 @@ describe('HomePage × 3D 书架', () => {
     // 浏览态长按 350ms → 进入多选
     expect(host.querySelector('[role="toolbar"]')).not.toBeNull();
 
-    click(findChip(host.querySelector('.home-shelf-header__actions'), '切换 3D'));
+    click(findChip(host.querySelector('.home-shelf-header'), '切换 3D'));
     await flush();
 
     // use3dShelf 已经是 true，但 phase 仍是 SELECTING → 3D 条件不成立，网格必须还在
@@ -446,5 +448,42 @@ describe('HomePage × 3D 书架', () => {
     expect(host.querySelector('[data-wenku-favorites="false"]')).toBeNull();
     expect(host.querySelector('.hp-grid')).not.toBeNull();
     expect(host.querySelector('[role="toolbar"]')).not.toBeNull();
+  });
+
+  it('⑤ 选中分类挂在 app 生命周期：卸载重挂（进阅读器再退回）仍是同一分类', async () => {
+    const repo = getBookRepository();
+    if (repo === null) throw new Error('BookRepository 未装配');
+    await repo.insertCategory('悬疑', 0);
+
+    // 用户点了「悬疑」胶囊（Android 由 MainActivity 持有 shelfCategory）。
+    useAppStore.getState().setShelfCategory('悬疑');
+
+    const first = await mountHome();
+    const picked = await waitFor(first, 'button[aria-label="分类 悬疑，已选中"]');
+    expect(picked.getAttribute('aria-pressed')).toBe('true');
+
+    // 进阅读器 = HomeScreen 整体离开组合；回来时是新挂载的 HomePage。
+    const entry = mounted.pop();
+    if (entry !== undefined) {
+      act(() => entry.root.unmount());
+      entry.host.remove();
+    }
+    expect(useAppStore.getState().shelfCategory).toBe('悬疑');
+
+    const second = await mountHome();
+    expect(await waitFor(second, 'button[aria-label="分类 悬疑，已选中"]')).not.toBeNull();
+  });
+
+  it('⑥ 选中分类被删除后，分类列表到达时回退到「默认」（只回退一次）', async () => {
+    useAppStore.getState().setShelfCategory('已删除的分类');
+
+    const host = await mountHome();
+    await waitFor(host, 'button[aria-label="分类 默认，已选中"]');
+
+    // 权威列表到达后 store 本身也被纠正，而不只是渲染期临时兜底。
+    expect(useAppStore.getState().shelfCategory).toBe(DEFAULT_CATEGORY);
+    // 回退到真实存在的分类后不再变更（幂等）。
+    useAppStore.getState().reconcileShelfCategory([DEFAULT_CATEGORY]);
+    expect(useAppStore.getState().shelfCategory).toBe(DEFAULT_CATEGORY);
   });
 });

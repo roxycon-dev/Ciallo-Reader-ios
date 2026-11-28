@@ -1,0 +1,97 @@
+﻿import { readFileSync, writeFileSync } from 'node:fs';
+const f = 'scripts/capture-all.mjs';
+let s = readFileSync(f, 'utf8');
+const eol = s.includes('\r\n') ? '\r\n' : '\n';
+
+// 1) 头部加 fs 导入（已有一��� mkdirSync/writeFileSync —— 补 readFileSync + existsSync）
+const before = "import { mkdirSync, writeFileSync } from 'node:fs';";
+if (!s.includes(before)) throw new Error('fs import anchor missing');
+s = s.replace(before, "import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';");
+
+// 2) 样书常量 + 导入函数
+const anchor = '/** 外链噪声：第三方书源在浏览器里的 CORS / HTTP2 失败，与本轮 UI 无关。 */';
+if (!s.includes(anchor)) throw new Error('external anchor missing');
+const insert = [
+  '/**',
+  ' * 与 **Android 模拟器同一批**样书。',
+  ' *',
+  ' * 为什么必须导入：`03-home` 的 Δ212 一直是「内容不同」（Android 有 10 本书、iOS 空书架），',
+  ' * 不是渲染差异。`docs/UI_PARITY/README.md` 把它记为「需同一批数据才能对拍，属下一轮',
+  ' * 的数据准备」。Android 侧那 10 本里，会话可复现的是这三本（其余来自上次的下载/备份）：',
+  ' *',
+  ' *   · `Ciallo Listening Demo.txt`  ← 听书/词典/选段三屏的样书（两侧必须同一本）',
+  ' *   · `alice.epub`                ← EPUB 路径',
+  ' *   · `Ciallo Comic Demo.cbz`      ← 漫画路径（12-comic 的页面区对拍）',
+  ' *',
+  ' * 导入走**生产路径**（`pickFiles` 那层平台原语之外的代码全是生产的），',
+  ' * 与 `capture-screens-8-13.mjs` 同一套做法。',
+  ' */',
+  'const SEED_BOOKS = [',
+  "  ['alice.epub', 'application/epub+zip'],",
+  "  ['Ciallo Listening Demo.txt', 'text/plain'],",
+  "  ['Ciallo Comic Demo.cbz', 'application/zip'],",
+  '];',
+  '',
+  'function seedPayloads() {',
+  '  const dir = path.resolve(root, \'..\', \'.tmp\', \'books\');',
+  '  const payloads = [];',
+  '  for (const [name, type] of SEED_BOOKS) {',
+  '    const file = path.join(dir, name);',
+  '    if (!existsSync(file)) continue;',
+  "    payloads.push({ name, type, base64: readFileSync(file).toString('base64') });",
+  '  }',
+  '  return payloads;',
+  '}',
+  '',
+  '/** 让 `pickFiles()` 造的隐藏 input 可被注入（WebKit 不对 display:none 的 input 派发 filechooser）。 */',
+  'async function installFileInputHook(page) {',
+  '  await page.addInitScript(() => {',
+  '    const originalClick = HTMLInputElement.prototype.click;',
+  '    HTMLInputElement.prototype.click = function patchedClick(...args) {',
+  '      if (this.type === \'file\') window.__lastFileInput = this;',
+  '      return originalClick.apply(this, args);',
+  '    };',
+  '  });',
+  '}',
+  '',
+  '/** 按生产路径导入样书（与 Android 侧那 10 本里的同名三本对齐）。 */',
+  'async function seedLibrary(page, payloads) {',
+  '  if (payloads.length === 0) return { imported: 0, reason: \'.tmp/books 为空\' };',
+  '  await page.evaluate(() => { window.__lastFileInput = null; });',
+  "  const chipImport = page.getByRole('button', { name: '导入新书' });",
+  "  const emptyImport = page.locator('.hp-empty__import');",
+  '  try {',
+  '    if ((await emptyImport.count()) > 0) await emptyImport.first().click();',
+  '    else if ((await chipImport.count()) > 0) await chipImport.first().click();',
+  "    else return { imported: 0, reason: '未找到导入入口' };",
+  '  } catch {',
+  "    return { imported: 0, reason: '导入入口不可点' };",
+  '  }',
+  '  for (let i = 0; i < 60; i += 1) {',
+  '    if (await page.evaluate(() => window.__lastFileInput !== null)) break;',
+  '    await page.waitForTimeout(100);',
+  '  }',
+  '  const injected = await page.evaluate(async (files) => {',
+  '    const input = window.__lastFileInput;',
+  "    if (!input) return { ok: false, error: 'input 未创建' };",
+  '    const transfer = new DataTransfer();',
+  '    for (const file of files) {',
+  '      const binary = atob(file.base64);',
+  '      const bytes = new Uint8Array(binary.length);',
+  '      for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);',
+  '      transfer.items.add(new File([bytes], file.name, { type: file.type }));',
+  '    }',
+  '    input.files = transfer.files;',
+  "    input.dispatchEvent(new Event('change', { bubbles: true }));",
+  '    return { ok: true, count: transfer.files.length };',
+  '  }, payloads);',
+  "  if (!injected.ok) return { imported: 0, reason: injected.error };",
+  '  await page.waitForTimeout(5000);',
+  '  return { imported: injected.count };',
+  '}',
+  '',
+  anchor,
+].join(eol);
+s = s.replace(anchor, insert);
+writeFileSync(f, s, 'utf8');
+console.log('seed helpers added');

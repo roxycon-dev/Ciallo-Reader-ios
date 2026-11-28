@@ -113,7 +113,9 @@ describe('漫画翻译调参常量逐值对拍', () => {
       ['PageRegionTiling.kt', 42],
       ['TextBlockMerger.kt', 24],
       ['MangaOcr.kt', 12],
-      ['BubblePipeline.kt', 8],
+      // 1.6.8 移除了 `MIN_ANCHORED_SIZE_PX`（改由 `drawAnchoredLines` 里的
+      // `minimum = (lineHeight * textScale * .48f).coerceIn(4f, 15f)` 承担），8 → 7。
+      ['BubblePipeline.kt', 7],
       ['PageRegionDetector.kt', 1],
     ]);
     const missing: string[] = [];

@@ -1,0 +1,3097 @@
+{
+  "counts": {
+    "modified": 442,
+    "untrackedEntries": 636,
+    "untrackedFiles": 1767,
+    "newTests": 337,
+    "deleted": 63
+  },
+  "modifiedReachedFromNewTests": [
+    {
+      "test": "tests/parity/adaptiveDiscoverParity.test.ts",
+      "target": "src/core/discover/cards.ts",
+      "spec": "@core/discover/cards"
+    },
+    {
+      "test": "tests/parity/adaptiveDiscoverParity.test.ts",
+      "target": "src/core/discover/status.ts",
+      "spec": "@core/discover/status"
+    },
+    {
+      "test": "tests/parity/adaptiveDiscoverParity.test.ts",
+      "target": "src/core/discover/models.ts",
+      "spec": "@core/discover/models"
+    },
+    {
+      "test": "tests/parity/adaptiveDiscoverParity.test.ts",
+      "target": "src/core/ui/designTokens.ts",
+      "spec": "@core/ui/designTokens"
+    },
+    {
+      "test": "tests/parity/adaptiveDiscoverParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/archiveRowsImportParity.test.ts",
+      "target": "src/core/transfer/archiveDatabaseRows.ts",
+      "spec": "@core/transfer/archiveDatabaseRows"
+    },
+    {
+      "test": "tests/parity/archiveRowsImportParity.test.ts",
+      "target": "src/core/transfer/archiveResources.ts",
+      "spec": "@core/transfer/archiveResources"
+    },
+    {
+      "test": "tests/parity/archiveRowsImportParity.test.ts",
+      "target": "src/core/transfer/portableFormat.ts",
+      "spec": "@core/transfer/portableFormat"
+    },
+    {
+      "test": "tests/parity/archiveRowsImportParity.test.ts",
+      "target": "src/core/db/roomMigrations.ts",
+      "spec": "@core/db/roomMigrations"
+    },
+    {
+      "test": "tests/parity/archiveRowsImportParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/archiveRowsStagingJournalParity.test.ts",
+      "target": "src/core/db/roomMigrations.ts",
+      "spec": "@core/db/roomMigrations"
+    },
+    {
+      "test": "tests/parity/archiveRowsStagingJournalParity.test.ts",
+      "target": "src/core/settings/settingsRepository.ts",
+      "spec": "@core/settings/settingsRepository"
+    },
+    {
+      "test": "tests/parity/archiveRowsStagingJournalParity.test.ts",
+      "target": "src/core/transfer/archiveImporter.ts",
+      "spec": "@core/transfer/archiveImporter"
+    },
+    {
+      "test": "tests/parity/archiveRowsStagingJournalParity.test.ts",
+      "target": "src/core/transfer/archiveResources.ts",
+      "spec": "@core/transfer/archiveResources"
+    },
+    {
+      "test": "tests/parity/archiveRowsStagingJournalParity.test.ts",
+      "target": "src/core/transfer/importJournal.ts",
+      "spec": "@core/transfer/importJournal"
+    },
+    {
+      "test": "tests/parity/archiveRowsStagingJournalParity.test.ts",
+      "target": "src/core/transfer/portableFormat.ts",
+      "spec": "@core/transfer/portableFormat"
+    },
+    {
+      "test": "tests/parity/archiveRowsStagingJournalParity.test.ts",
+      "target": "src/core/transfer/stagingRows.ts",
+      "spec": "@core/transfer/stagingRows"
+    },
+    {
+      "test": "tests/parity/archiveRowsStagingJournalParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/archiveShelfParity.test.ts",
+      "target": "src/core/wenku/parityNames.ts",
+      "spec": "@core/wenku/parityNames"
+    },
+    {
+      "test": "tests/parity/archiveShelfParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/bookSpanAndPageCurlParity.test.ts",
+      "target": "src/core/data/formattedBookText.ts",
+      "spec": "@core/data/formattedBookText"
+    },
+    {
+      "test": "tests/parity/bookSpanAndPageCurlParity.test.ts",
+      "target": "src/core/zoom/zoomState.ts",
+      "spec": "@core/zoom/zoomState"
+    },
+    {
+      "test": "tests/parity/bookSpanAndPageCurlParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/bookStartupParity.test.ts",
+      "target": "src/core/library/bookTypes.ts",
+      "spec": "@core/library/bookTypes"
+    },
+    {
+      "test": "tests/parity/bookStartupParity.test.ts",
+      "target": "src/core/ui/designTokens.ts",
+      "spec": "@core/ui/designTokens"
+    },
+    {
+      "test": "tests/parity/bookStartupParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/cacheStatisticsParity.test.ts",
+      "target": "src/core/cache/cacheManagement.ts",
+      "spec": "@core/cache/cacheManagement"
+    },
+    {
+      "test": "tests/parity/cacheStatisticsParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/comicChaptersSurfaceParity.test.ts",
+      "target": "src/core/comic/comicChapters.ts",
+      "spec": "@core/comic/comicChapters"
+    },
+    {
+      "test": "tests/parity/comicChaptersSurfaceParity.test.ts",
+      "target": "src/core/ui/parityMisc.ts",
+      "spec": "@core/ui/parityMisc"
+    },
+    {
+      "test": "tests/parity/comicChaptersSurfaceParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/comicGestureCoreParity.test.ts",
+      "target": "src/core/comic/comicZoomGesture.ts",
+      "spec": "@core/comic/comicZoomGesture"
+    },
+    {
+      "test": "tests/parity/comicGestureCoreParity.test.ts",
+      "target": "src/core/ui/parityMisc.ts",
+      "spec": "@core/ui/parityMisc"
+    },
+    {
+      "test": "tests/parity/comicGestureCoreParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/comicHarismCurlParity.test.ts",
+      "target": "src/core/ui/parityMisc.ts",
+      "spec": "@core/ui/parityMisc"
+    },
+    {
+      "test": "tests/parity/comicHarismCurlParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/comicReaderBackgroundParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/comicReaderChromeParity.test.ts",
+      "target": "src/core/comic/comicReaderCore.ts",
+      "spec": "@core/comic/comicReaderCore"
+    },
+    {
+      "test": "tests/parity/comicReaderChromeParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/comicReaderCoreBoundsParity.test.ts",
+      "target": "src/core/enums/kotlinEnums.ts",
+      "spec": "@core/enums/kotlinEnums"
+    },
+    {
+      "test": "tests/parity/comicReaderCoreBoundsParity.test.ts",
+      "target": "src/core/comic/comicReaderCore.ts",
+      "spec": "@core/comic/comicReaderCore"
+    },
+    {
+      "test": "tests/parity/comicReaderCoreBoundsParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/comicReaderSheetsParity.test.ts",
+      "target": "src/core/comic/comicReaderCore.ts",
+      "spec": "@core/comic/comicReaderCore"
+    },
+    {
+      "test": "tests/parity/comicReaderSheetsParity.test.ts",
+      "target": "src/core/comic/comicReaderSheets.ts",
+      "spec": "@core/comic/comicReaderSheets"
+    },
+    {
+      "test": "tests/parity/comicReaderSheetsParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/comicSceneFxParity.test.ts",
+      "target": "src/core/comic/comicSceneFx.ts",
+      "spec": "@core/comic/comicSceneFx"
+    },
+    {
+      "test": "tests/parity/comicSceneFxParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/coverFlightRenderGeometry.test.ts",
+      "target": "src/core/wenku/flight.ts",
+      "spec": "@core/wenku/flight"
+    },
+    {
+      "test": "tests/parity/coverFlightRenderGeometry.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/dialogLiquidGlassPlanParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/dictionaryStackParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/discoverCardMapping.test.ts",
+      "target": "src/core/discover/cards.ts",
+      "spec": "@core/discover/cards"
+    },
+    {
+      "test": "tests/parity/discoverCardMapping.test.ts",
+      "target": "src/core/discover/status.ts",
+      "spec": "@core/discover/status"
+    },
+    {
+      "test": "tests/parity/discoverCardMapping.test.ts",
+      "target": "src/core/discover/models.ts",
+      "spec": "@core/discover/models"
+    },
+    {
+      "test": "tests/parity/discoverCardMapping.test.ts",
+      "target": "src/core/discover/taxonomy.ts",
+      "spec": "@core/discover/taxonomy"
+    },
+    {
+      "test": "tests/parity/discoverCardMapping.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/discoverModelsParity.test.ts",
+      "target": "src/core/i18n/locale.ts",
+      "spec": "@core/i18n/locale"
+    },
+    {
+      "test": "tests/parity/discoverModelsParity.test.ts",
+      "target": "src/core/discover/models.ts",
+      "spec": "@core/discover/models"
+    },
+    {
+      "test": "tests/parity/discoverModelsParity.test.ts",
+      "target": "src/core/ui/parityMisc.ts",
+      "spec": "@core/ui/parityMisc"
+    },
+    {
+      "test": "tests/parity/discoverModelsParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/discoverTaxonomyCardsParity.test.ts",
+      "target": "src/core/discover/cards.ts",
+      "spec": "@core/discover/cards"
+    },
+    {
+      "test": "tests/parity/discoverTaxonomyCardsParity.test.ts",
+      "target": "src/core/discover/taxonomy.ts",
+      "spec": "@core/discover/taxonomy"
+    },
+    {
+      "test": "tests/parity/discoverTaxonomyCardsParity.test.ts",
+      "target": "src/core/ui/parityMisc.ts",
+      "spec": "@core/ui/parityMisc"
+    },
+    {
+      "test": "tests/parity/discoverTaxonomyCardsParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/docxBookLayoutParity.test.ts",
+      "target": "src/core/data/formattedBookText.ts",
+      "spec": "@core/data/formattedBookText"
+    },
+    {
+      "test": "tests/parity/docxBookLayoutParity.test.ts",
+      "target": "src/core/data/docxBookLayout.ts",
+      "spec": "@core/data/docxBookLayout"
+    },
+    {
+      "test": "tests/parity/docxBookLayoutParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/downloadedCoverParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/edgeSpeechParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/edgeSpeechParity.test.ts",
+      "target": "src/core/data/networkSpeech.ts",
+      "spec": "@core/data/networkSpeech"
+    },
+    {
+      "test": "tests/parity/favoritesPanelAndPageTurnParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/formattedBookTextParity.test.ts",
+      "target": "src/core/data/formattedBookText.ts",
+      "spec": "@core/data/formattedBookText"
+    },
+    {
+      "test": "tests/parity/formattedBookTextParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/glassLayersParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/godModelsAndMotionParity.test.ts",
+      "target": "src/core/god/godTypes.ts",
+      "spec": "@core/god/godTypes"
+    },
+    {
+      "test": "tests/parity/godModelsAndMotionParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/godMomentModelsParity.test.ts",
+      "target": "src/core/god/godMoments.ts",
+      "spec": "@core/god/godMoments"
+    },
+    {
+      "test": "tests/parity/godMomentModelsParity.test.ts",
+      "target": "src/core/god/godRankingSettings.ts",
+      "spec": "@core/god/godRankingSettings"
+    },
+    {
+      "test": "tests/parity/godMomentModelsParity.test.ts",
+      "target": "src/core/god/godTypes.ts",
+      "spec": "@core/god/godTypes"
+    },
+    {
+      "test": "tests/parity/godMomentModelsParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/godMomentSheetParity.test.ts",
+      "target": "src/core/god/godReaderBinding.ts",
+      "spec": "@core/god/godReaderBinding"
+    },
+    {
+      "test": "tests/parity/godMomentSheetParity.test.ts",
+      "target": "src/core/god/godTypes.ts",
+      "spec": "@core/god/godTypes"
+    },
+    {
+      "test": "tests/parity/godMomentSheetParity.test.ts",
+      "target": "src/core/god/godCoverEngine.ts",
+      "spec": "@core/god/godCoverEngine"
+    },
+    {
+      "test": "tests/parity/godMomentSheetParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/godPullParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/godRankingSharedParity.test.ts",
+      "target": "src/core/god/godTypes.ts",
+      "spec": "@core/god/godTypes"
+    },
+    {
+      "test": "tests/parity/godRankingSharedParity.test.ts",
+      "target": "src/core/god/rankingShared.ts",
+      "spec": "@core/god/rankingShared"
+    },
+    {
+      "test": "tests/parity/godRankingSharedParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/godStyleCardParity.test.ts",
+      "target": "src/core/ui/designTokens.ts",
+      "spec": "@core/ui/designTokens"
+    },
+    {
+      "test": "tests/parity/godStyleCardParity.test.ts",
+      "target": "src/core/god/godRankingSettings.ts",
+      "spec": "@core/god/godRankingSettings"
+    },
+    {
+      "test": "tests/parity/godStyleCardParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/headerLineMaps.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/heartArtAndCalendarParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/homeShelfParity.test.ts",
+      "target": "src/core/library/bookTypes.ts",
+      "spec": "@core/library/bookTypes"
+    },
+    {
+      "test": "tests/parity/homeShelfParity.test.ts",
+      "target": "src/core/home/homeViewModel.ts",
+      "spec": "@core/home/homeViewModel"
+    },
+    {
+      "test": "tests/parity/homeShelfParity.test.ts",
+      "target": "src/core/ui/parityMisc.ts",
+      "spec": "@core/ui/parityMisc"
+    },
+    {
+      "test": "tests/parity/homeShelfParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/htmlNovelDiscoveryParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/importedComicSourcesParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/legacyEpubLayoutParity.test.ts",
+      "target": "src/core/data/legacyEpubLayout.ts",
+      "spec": "@core/data/legacyEpubLayout"
+    },
+    {
+      "test": "tests/parity/legacyEpubLayoutParity.test.ts",
+      "target": "src/core/data/formattedBookText.ts",
+      "spec": "@core/data/formattedBookText"
+    },
+    {
+      "test": "tests/parity/legacyEpubLayoutParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/libraryScreenParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/liquidGlassCoreParity.test.ts",
+      "target": "src/core/glass/liquidGlass.ts",
+      "spec": "@core/glass/liquidGlass"
+    },
+    {
+      "test": "tests/parity/liquidGlassCoreParity.test.ts",
+      "target": "src/core/ui/parityMisc.ts",
+      "spec": "@core/ui/parityMisc"
+    },
+    {
+      "test": "tests/parity/liquidGlassCoreParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/listeningChapterParity.test.ts",
+      "target": "src/core/data/listeningChapter.ts",
+      "spec": "@core/data/listeningChapter"
+    },
+    {
+      "test": "tests/parity/listeningChapterParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/listeningHostParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/mangaTranslateTilingParity.test.ts",
+      "target": "src/core/source/impl/ixdzsSource.ts",
+      "spec": "@core/source/impl/ixdzsSource"
+    },
+    {
+      "test": "tests/parity/mangaTranslateTilingParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/miscModelsAndSourcesParity.test.ts",
+      "target": "src/core/library/libraryComicDownload.ts",
+      "spec": "@core/library/libraryComicDownload"
+    },
+    {
+      "test": "tests/parity/miscModelsAndSourcesParity.test.ts",
+      "target": "src/core/ui/parityMisc.ts",
+      "spec": "@core/ui/parityMisc"
+    },
+    {
+      "test": "tests/parity/miscModelsAndSourcesParity.test.ts",
+      "target": "src/core/reader/readerScreenLogic.ts",
+      "spec": "@core/reader/readerScreenLogic"
+    },
+    {
+      "test": "tests/parity/miscModelsAndSourcesParity.test.ts",
+      "target": "src/core/source/js/jsComicSource.ts",
+      "spec": "@core/source/js/jsComicSource"
+    },
+    {
+      "test": "tests/parity/miscModelsAndSourcesParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/miscModulesParity.test.ts",
+      "target": "src/core/i18n/locale.ts",
+      "spec": "@core/i18n/locale"
+    },
+    {
+      "test": "tests/parity/miscModulesParity.test.ts",
+      "target": "src/core/zoom/zoomState.ts",
+      "spec": "@core/zoom/zoomState"
+    },
+    {
+      "test": "tests/parity/miscModulesParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/miscSurfaceContractsParity.test.ts",
+      "target": "src/core/ui/parityMisc.ts",
+      "spec": "@core/ui/parityMisc"
+    },
+    {
+      "test": "tests/parity/miscSurfaceContractsParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/motionHapticsMiscParity.test.ts",
+      "target": "src/core/god/godReaderBinding.ts",
+      "spec": "@core/god/godReaderBinding"
+    },
+    {
+      "test": "tests/parity/motionHapticsMiscParity.test.ts",
+      "target": "src/core/library/uiHelpers.ts",
+      "spec": "@core/library/uiHelpers"
+    },
+    {
+      "test": "tests/parity/motionHapticsMiscParity.test.ts",
+      "target": "src/core/parser/epubParser.ts",
+      "spec": "@core/parser/epubParser"
+    },
+    {
+      "test": "tests/parity/motionHapticsMiscParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/novelImageAndBookUiParity.test.ts",
+      "target": "src/core/ui/parityMisc.ts",
+      "spec": "@core/ui/parityMisc"
+    },
+    {
+      "test": "tests/parity/novelImageAndBookUiParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/pageCurlDrawParity.test.ts",
+      "target": "src/core/ui/parityMisc.ts",
+      "spec": "@core/ui/parityMisc"
+    },
+    {
+      "test": "tests/parity/pageCurlDrawParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/paperAndAssetsClusterParity.test.ts",
+      "target": "src/core/zoom/gestures.ts",
+      "spec": "@core/zoom/gestures"
+    },
+    {
+      "test": "tests/parity/paperAndAssetsClusterParity.test.ts",
+      "target": "src/core/components/pullOut.ts",
+      "spec": "@core/components/pullOut"
+    },
+    {
+      "test": "tests/parity/paperAndAssetsClusterParity.test.ts",
+      "target": "src/core/ui/parityMisc.ts",
+      "spec": "@core/ui/parityMisc"
+    },
+    {
+      "test": "tests/parity/paperAndAssetsClusterParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/parityLedgerSelfCheck.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/pdfComicParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/privacyAndThemeScreensParity.test.ts",
+      "target": "src/core/privacy/privacyWindows.ts",
+      "spec": "@core/privacy/privacyWindows"
+    },
+    {
+      "test": "tests/parity/privacyAndThemeScreensParity.test.ts",
+      "target": "src/core/ui/designTokens.ts",
+      "spec": "@core/ui/designTokens"
+    },
+    {
+      "test": "tests/parity/privacyAndThemeScreensParity.test.ts",
+      "target": "src/core/wenku/parityNames.ts",
+      "spec": "@core/wenku/parityNames"
+    },
+    {
+      "test": "tests/parity/privacyAndThemeScreensParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/pullOutButtonsParity.test.ts",
+      "target": "src/core/components/pullOut.ts",
+      "spec": "@core/components/pullOut"
+    },
+    {
+      "test": "tests/parity/pullOutButtonsParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/pullOutMotionParity.test.ts",
+      "target": "src/core/components/pullOut.ts",
+      "spec": "@core/components/pullOut"
+    },
+    {
+      "test": "tests/parity/pullOutMotionParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/readerListeningParity.test.ts",
+      "target": "src/core/data/listeningChapter.ts",
+      "spec": "@core/data/listeningChapter"
+    },
+    {
+      "test": "tests/parity/readerListeningParity.test.ts",
+      "target": "src/core/reader/readerScreenLogic.ts",
+      "spec": "@core/reader/readerScreenLogic"
+    },
+    {
+      "test": "tests/parity/readerListeningParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/readerPaginationParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/readerPanelWiring.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/readerPanelsParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/readerSelectionHostParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/readerWenkuPagecurlParity.test.ts",
+      "target": "src/core/reader/novelInlineImages.ts",
+      "spec": "@core/reader/novelInlineImages"
+    },
+    {
+      "test": "tests/parity/readerWenkuPagecurlParity.test.ts",
+      "target": "src/core/wenku/parityNames.ts",
+      "spec": "@core/wenku/parityNames"
+    },
+    {
+      "test": "tests/parity/readerWenkuPagecurlParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/remainingBatch2BindingsParity.test.ts",
+      "target": "src/core/comic/comicChapters.ts",
+      "spec": "@core/comic/comicChapters"
+    },
+    {
+      "test": "tests/parity/remainingBatch2BindingsParity.test.ts",
+      "target": "src/core/wenku/volumeRender.ts",
+      "spec": "@core/wenku/volumeRender"
+    },
+    {
+      "test": "tests/parity/remainingBatch2BindingsParity.test.ts",
+      "target": "src/core/wenku/types.ts",
+      "spec": "@core/wenku/types"
+    },
+    {
+      "test": "tests/parity/remainingBatch2BindingsParity.test.ts",
+      "target": "src/core/ui/designTokens.ts",
+      "spec": "@core/ui/designTokens"
+    },
+    {
+      "test": "tests/parity/remainingBatch2BindingsParity.test.ts",
+      "target": "src/core/ui/parityMisc.ts",
+      "spec": "@core/ui/parityMisc"
+    },
+    {
+      "test": "tests/parity/remainingBatch2BindingsParity.test.ts",
+      "target": "src/core/library/uiHelpers.ts",
+      "spec": "@core/library/uiHelpers"
+    },
+    {
+      "test": "tests/parity/remainingBatch2BindingsParity.test.ts",
+      "target": "src/core/source/sourceViewModel.ts",
+      "spec": "@core/source/sourceViewModel"
+    },
+    {
+      "test": "tests/parity/remainingBatch2BindingsParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/renamedSurfaceParity.test.ts",
+      "target": "src/core/zoom/gestures.ts",
+      "spec": "@core/zoom/gestures"
+    },
+    {
+      "test": "tests/parity/renamedSurfaceParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/schemaV15Parity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/schemaV15Parity.test.ts",
+      "target": "src/core/db/roomMigrations.ts",
+      "spec": "@core/db/roomMigrations"
+    },
+    {
+      "test": "tests/parity/shadowBlurEngineParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/shadowGlowCacheParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/shelfGestureSinksParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/shelfPullOutGlassParity.test.ts",
+      "target": "src/core/components/pullOut.ts",
+      "spec": "@core/components/pullOut"
+    },
+    {
+      "test": "tests/parity/shelfPullOutGlassParity.test.ts",
+      "target": "src/core/ui/parityMisc.ts",
+      "spec": "@core/ui/parityMisc"
+    },
+    {
+      "test": "tests/parity/shelfPullOutGlassParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/shelfSearchPanelParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/shelfSearchParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/shelfSelectionHostParity.test.ts",
+      "target": "src/core/home/homeViewModel.ts",
+      "spec": "@core/home/homeViewModel"
+    },
+    {
+      "test": "tests/parity/shelfSelectionHostParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/shelfVolumeRenderParity.test.ts",
+      "target": "src/core/wenku/parityNames.ts",
+      "spec": "@core/wenku/parityNames"
+    },
+    {
+      "test": "tests/parity/shelfVolumeRenderParity.test.ts",
+      "target": "src/core/wenku/types.ts",
+      "spec": "@core/wenku/types"
+    },
+    {
+      "test": "tests/parity/shelfVolumeRenderParity.test.ts",
+      "target": "src/core/wenku/volumeRender.ts",
+      "spec": "@core/wenku/volumeRender"
+    },
+    {
+      "test": "tests/parity/shelfVolumeRenderParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/smallBatch6Parity.test.ts",
+      "target": "src/core/source/js/jsUiDialogs.ts",
+      "spec": "@core/source/js/jsUiDialogs"
+    },
+    {
+      "test": "tests/parity/smallBatch6Parity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/smallModelBindingsParity.test.ts",
+      "target": "src/core/ui/designTokens.ts",
+      "spec": "@core/ui/designTokens"
+    },
+    {
+      "test": "tests/parity/smallModelBindingsParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/smallModulesBatch3Parity.test.ts",
+      "target": "src/core/god/godReaderBinding.ts",
+      "spec": "@core/god/godReaderBinding"
+    },
+    {
+      "test": "tests/parity/smallModulesBatch3Parity.test.ts",
+      "target": "src/core/library/uiHelpers.ts",
+      "spec": "@core/library/uiHelpers"
+    },
+    {
+      "test": "tests/parity/smallModulesBatch3Parity.test.ts",
+      "target": "src/core/ui/parityMisc.ts",
+      "spec": "@core/ui/parityMisc"
+    },
+    {
+      "test": "tests/parity/smallModulesBatch3Parity.test.ts",
+      "target": "src/core/ui-theme/theme.ts",
+      "spec": "@core/ui-theme/theme"
+    },
+    {
+      "test": "tests/parity/smallModulesBatch3Parity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/snapBackZoomableParity.test.ts",
+      "target": "src/core/zoom/zoomState.ts",
+      "spec": "@core/zoom/zoomState"
+    },
+    {
+      "test": "tests/parity/snapBackZoomableParity.test.ts",
+      "target": "src/core/ui/parityMisc.ts",
+      "spec": "@core/ui/parityMisc"
+    },
+    {
+      "test": "tests/parity/snapBackZoomableParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/sourceLayerAndTransitionsParity.test.ts",
+      "target": "src/core/source/js/jsComicSource.ts",
+      "spec": "@core/source/js/jsComicSource"
+    },
+    {
+      "test": "tests/parity/sourceLayerAndTransitionsParity.test.ts",
+      "target": "src/core/library/libraryComicDownload.ts",
+      "spec": "@core/library/libraryComicDownload"
+    },
+    {
+      "test": "tests/parity/sourceLayerAndTransitionsParity.test.ts",
+      "target": "src/core/source/sourceViewModel.ts",
+      "spec": "@core/source/sourceViewModel"
+    },
+    {
+      "test": "tests/parity/sourceLayerAndTransitionsParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/sourceManagementParity.test.ts",
+      "target": "src/core/ui/designTokens.ts",
+      "spec": "@core/ui/designTokens"
+    },
+    {
+      "test": "tests/parity/sourceManagementParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/sourceOrderingParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/speechAndLibraryNavParity.test.ts",
+      "target": "src/core/reader/readerScreenLogic.ts",
+      "spec": "@core/reader/readerScreenLogic"
+    },
+    {
+      "test": "tests/parity/speechAndLibraryNavParity.test.ts",
+      "target": "src/core/library/uiHelpers.ts",
+      "spec": "@core/library/uiHelpers"
+    },
+    {
+      "test": "tests/parity/speechAndLibraryNavParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/systemTextTranslationParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/transferModelsParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/transferReaderOnboardingParity.test.ts",
+      "target": "src/core/ui/designTokens.ts",
+      "spec": "@core/ui/designTokens"
+    },
+    {
+      "test": "tests/parity/transferReaderOnboardingParity.test.ts",
+      "target": "src/core/ui/parityMisc.ts",
+      "spec": "@core/ui/parityMisc"
+    },
+    {
+      "test": "tests/parity/transferReaderOnboardingParity.test.ts",
+      "target": "src/core/god/godTypes.ts",
+      "spec": "@core/god/godTypes"
+    },
+    {
+      "test": "tests/parity/transferReaderOnboardingParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/ttsManagerParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/ttsManagerParity.test.ts",
+      "target": "src/core/data/listeningChapter.ts",
+      "spec": "@core/data/listeningChapter"
+    },
+    {
+      "test": "tests/parity/ttsManagerParity.test.ts",
+      "target": "src/core/data/networkSpeech.ts",
+      "spec": "@core/data/networkSpeech"
+    },
+    {
+      "test": "tests/parity/volumeFlightWiring.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/volumeFlightWiring.test.ts",
+      "target": "src/core/wenku/flight.ts",
+      "spec": "@core/wenku/flight"
+    },
+    {
+      "test": "tests/parity/webViewPageLoaderParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/wenkuAnchorRegistration.test.ts",
+      "target": "src/core/wenku/parityNames.ts",
+      "spec": "@core/wenku/parityNames"
+    },
+    {
+      "test": "tests/parity/wenkuAnchorRegistration.test.ts",
+      "target": "src/core/wenku/flight.ts",
+      "spec": "@core/wenku/flight"
+    },
+    {
+      "test": "tests/parity/wenkuAnchorRegistration.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/wenkuCoverFlightParity.test.ts",
+      "target": "src/core/wenku/flight.ts",
+      "spec": "@core/wenku/flight"
+    },
+    {
+      "test": "tests/parity/wenkuCoverFlightParity.test.ts",
+      "target": "src/core/wenku/parityNames.ts",
+      "spec": "@core/wenku/parityNames"
+    },
+    {
+      "test": "tests/parity/wenkuCoverFlightParity.test.ts",
+      "target": "src/core/wenku/types.ts",
+      "spec": "@core/wenku/types"
+    },
+    {
+      "test": "tests/parity/wenkuCoverFlightParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/wenkuFiveComponentsWiring.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/wenkuIconArtGeometryParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/wenkuMenuHostParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/wenkuMotionAndIconClocksParity.test.ts",
+      "target": "src/core/wenku/parityNames.ts",
+      "spec": "@core/wenku/parityNames"
+    },
+    {
+      "test": "tests/parity/wenkuMotionAndIconClocksParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/wenkuReflowParity.test.ts",
+      "target": "src/core/wenku/flight.ts",
+      "spec": "@core/wenku/flight"
+    },
+    {
+      "test": "tests/parity/wenkuReflowParity.test.ts",
+      "target": "src/core/wenku/parityNames.ts",
+      "spec": "@core/wenku/parityNames"
+    },
+    {
+      "test": "tests/parity/wenkuReflowParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/parity/wenkuTokensParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/__tmp_battery.test.ts",
+      "target": "src/core/download/downloadWorker.ts",
+      "spec": "@core/download/downloadWorker"
+    },
+    {
+      "test": "tests/unit/autoBackupKotlinParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/autoBackupKotlinParity.test.ts",
+      "target": "src/core/backup/autoBackupStore.ts",
+      "spec": "@core/backup/autoBackupStore"
+    },
+    {
+      "test": "tests/unit/autoBackupKotlinParity.test.ts",
+      "target": "src/core/backup/settingTypes.ts",
+      "spec": "@core/backup/settingTypes"
+    },
+    {
+      "test": "tests/unit/autoBackupKotlinParity.test.ts",
+      "target": "src/core/settings/settingsRepository.ts",
+      "spec": "@core/settings/settingsRepository"
+    },
+    {
+      "test": "tests/unit/autoBackupKotlinParity.test.ts",
+      "target": "src/core/transfer/archiveImporter.ts",
+      "spec": "@core/transfer/archiveImporter"
+    },
+    {
+      "test": "tests/unit/autoBackupMtimeOrdering.test.ts",
+      "target": "src/core/backup/autoBackupStore.ts",
+      "spec": "@core/backup/autoBackupStore"
+    },
+    {
+      "test": "tests/unit/autoBackupMtimeOrdering.test.ts",
+      "target": "src/core/settings/settingsRepository.ts",
+      "spec": "@core/settings/settingsRepository"
+    },
+    {
+      "test": "tests/unit/autoBackupTriggerAuthority.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/autoBackupTriggerAuthority.test.ts",
+      "target": "src/core/backup/autoBackupStore.ts",
+      "spec": "@core/backup/autoBackupStore"
+    },
+    {
+      "test": "tests/unit/autoBackupTriggerAuthority.test.ts",
+      "target": "src/core/settings/settingsRepository.ts",
+      "spec": "@core/settings/settingsRepository"
+    },
+    {
+      "test": "tests/unit/autoBackupTriggerAuthority.test.ts",
+      "target": "src/core/transfer/archiveImporter.ts",
+      "spec": "@core/transfer/archiveImporter"
+    },
+    {
+      "test": "tests/unit/backupCrossEndCompatibility.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/backupCrossEndCompatibility.test.ts",
+      "target": "src/core/backup/backupArchive.ts",
+      "spec": "@core/backup/backupArchive"
+    },
+    {
+      "test": "tests/unit/backupCrossEndCompatibility.test.ts",
+      "target": "src/core/data/formattedBookText.ts",
+      "spec": "@core/data/formattedBookText"
+    },
+    {
+      "test": "tests/unit/backupCrossEndCompatibility.test.ts",
+      "target": "src/core/backup/settingTypes.ts",
+      "spec": "@core/backup/settingTypes"
+    },
+    {
+      "test": "tests/unit/backupCrossEndCompatibility.test.ts",
+      "target": "src/core/transfer/portableSettings.ts",
+      "spec": "@core/transfer/portableSettings"
+    },
+    {
+      "test": "tests/unit/backupCrossEndCompatibility.test.ts",
+      "target": "src/core/backup/autoBackupStore.ts",
+      "spec": "@core/backup/autoBackupStore"
+    },
+    {
+      "test": "tests/unit/cacheClearSetParity.test.ts",
+      "target": "src/core/cache/cacheManagement.ts",
+      "spec": "@core/cache/cacheManagement"
+    },
+    {
+      "test": "tests/unit/cacheClearSetParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/cacheManagementMangaJaNai.test.ts",
+      "target": "src/core/cache/cacheManagement.ts",
+      "spec": "@core/cache/cacheManagement"
+    },
+    {
+      "test": "tests/unit/cacheMgmtPageCopyParity.test.tsx",
+      "target": "src/core/cache/cacheManagement.ts",
+      "spec": "@core/cache/cacheManagement"
+    },
+    {
+      "test": "tests/unit/cacheMgmtPageCopyParity.test.tsx",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/cachePageRowsParity.test.tsx",
+      "target": "src/core/cache/cacheManagement.ts",
+      "spec": "@core/cache/cacheManagement"
+    },
+    {
+      "test": "tests/unit/cachePageRowsParity.test.tsx",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/comicChapterCardAndCropParity.test.ts",
+      "target": "src/core/comic/comicChapters.ts",
+      "spec": "@core/comic/comicChapters"
+    },
+    {
+      "test": "tests/unit/comicChapterCardAndCropParity.test.ts",
+      "target": "src/core/comic/comicReaderSheets.ts",
+      "spec": "@core/comic/comicReaderSheets"
+    },
+    {
+      "test": "tests/unit/comicChapterCardAndCropParity.test.ts",
+      "target": "src/core/i18n/locale.ts",
+      "spec": "@core/i18n/locale"
+    },
+    {
+      "test": "tests/unit/comicChapterCardAndCropParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/comicChaptersRightColumnOrder.test.tsx",
+      "target": "src/core/comic/comicChapters.ts",
+      "spec": "@core/comic/comicChapters"
+    },
+    {
+      "test": "tests/unit/comicChaptersRightColumnOrder.test.tsx",
+      "target": "src/core/i18n/locale.ts",
+      "spec": "@core/i18n/locale"
+    },
+    {
+      "test": "tests/unit/comicChaptersRightColumnOrder.test.tsx",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/comicChaptersSelectionOrder.test.tsx",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/comicCropDefaultParity.test.tsx",
+      "target": "src/core/comic/comicReaderSheets.ts",
+      "spec": "@core/comic/comicReaderSheets"
+    },
+    {
+      "test": "tests/unit/comicCropDefaultParity.test.tsx",
+      "target": "src/core/comic/comicReaderConfig.ts",
+      "spec": "@core/comic/comicReaderConfig"
+    },
+    {
+      "test": "tests/unit/comicCropDefaultParity.test.tsx",
+      "target": "src/core/comic/comicImagePipeline.ts",
+      "spec": "@core/comic/comicImagePipeline"
+    },
+    {
+      "test": "tests/unit/comicCropDefaultParity.test.tsx",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/comicCropSheetMath.test.tsx",
+      "target": "src/core/comic/comicReaderConfig.ts",
+      "spec": "@core/comic/comicReaderConfig"
+    },
+    {
+      "test": "tests/unit/comicCropSheetMath.test.tsx",
+      "target": "src/core/comic/comicReaderSheets.ts",
+      "spec": "@core/comic/comicReaderSheets"
+    },
+    {
+      "test": "tests/unit/comicCropSheetMath.test.tsx",
+      "target": "src/core/i18n/locale.ts",
+      "spec": "@core/i18n/locale"
+    },
+    {
+      "test": "tests/unit/comicCropSheetMath.test.tsx",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/comicCurlChapterEdge.test.tsx",
+      "target": "src/core/comic/comicReaderCore.ts",
+      "spec": "@core/comic/comicReaderCore"
+    },
+    {
+      "test": "tests/unit/comicCurlChapterEdge.test.tsx",
+      "target": "src/core/reader/touchZones.ts",
+      "spec": "@core/reader/touchZones"
+    },
+    {
+      "test": "tests/unit/comicDownloadCenterControl.test.ts",
+      "target": "src/core/library/libraryComicDownload.ts",
+      "spec": "@core/library/libraryComicDownload"
+    },
+    {
+      "test": "tests/unit/comicHapticsWiring.test.tsx",
+      "target": "src/core/comic/comicReaderConfig.ts",
+      "spec": "@core/comic/comicReaderConfig"
+    },
+    {
+      "test": "tests/unit/comicHapticsWiring.test.tsx",
+      "target": "src/core/comic/comicReaderSheets.ts",
+      "spec": "@core/comic/comicReaderSheets"
+    },
+    {
+      "test": "tests/unit/comicHapticsWiring.test.tsx",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/comicImageTabEnhanceSupport.test.tsx",
+      "target": "src/core/comic/comicReaderCore.ts",
+      "spec": "@core/comic/comicReaderCore"
+    },
+    {
+      "test": "tests/unit/comicImageTabEnhanceSupport.test.tsx",
+      "target": "src/core/comic/comicReaderSheets.ts",
+      "spec": "@core/comic/comicReaderSheets"
+    },
+    {
+      "test": "tests/unit/comicImageTabFullAvailability.test.tsx",
+      "target": "src/core/comic/comicReaderCore.ts",
+      "spec": "@core/comic/comicReaderCore"
+    },
+    {
+      "test": "tests/unit/comicImageTabFullAvailability.test.tsx",
+      "target": "src/core/comic/comicReaderSheets.ts",
+      "spec": "@core/comic/comicReaderSheets"
+    },
+    {
+      "test": "tests/unit/comicImageTabFullUi.test.tsx",
+      "target": "src/core/comic/comicReaderCore.ts",
+      "spec": "@core/comic/comicReaderCore"
+    },
+    {
+      "test": "tests/unit/comicImageTabFullUi.test.tsx",
+      "target": "src/core/comic/comicReaderSheets.ts",
+      "spec": "@core/comic/comicReaderSheets"
+    },
+    {
+      "test": "tests/unit/comicImageTabFullUi.test.tsx",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/comicImporterCoverUpgrade.test.ts",
+      "target": "src/core/library/libraryComicLocalImporter.ts",
+      "spec": "../../src/core/library/libraryComicLocalImporter"
+    },
+    {
+      "test": "tests/unit/comicImporterCoverUpgrade.test.ts",
+      "target": "src/platform/interfaces.ts",
+      "spec": "../../src/platform/interfaces"
+    },
+    {
+      "test": "tests/unit/comicMobileMangaJaNaiPipeline.test.ts",
+      "target": "src/core/comic/comicImagePipeline.ts",
+      "spec": "@core/comic/comicImagePipeline"
+    },
+    {
+      "test": "tests/unit/comicPagedReaderChapterSwipe.test.tsx",
+      "target": "src/core/comic/comicReaderCore.ts",
+      "spec": "@core/comic/comicReaderCore"
+    },
+    {
+      "test": "tests/unit/comicPagedReaderChapterSwipe.test.tsx",
+      "target": "src/core/reader/touchZones.ts",
+      "spec": "@core/reader/touchZones"
+    },
+    {
+      "test": "tests/unit/comicReaderChrome.test.tsx",
+      "target": "src/core/comic/comicReaderCore.ts",
+      "spec": "@core/comic/comicReaderCore"
+    },
+    {
+      "test": "tests/unit/comicReaderChrome.test.tsx",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/comicReaderEnhanceUnavailable.test.tsx",
+      "target": "src/core/comic/comicSettingsStore.ts",
+      "spec": "@core/comic/comicSettingsStore"
+    },
+    {
+      "test": "tests/unit/comicReaderEnhanceUnavailable.test.tsx",
+      "target": "src/core/comic/comicReaderConfig.ts",
+      "spec": "@core/comic/comicReaderConfig"
+    },
+    {
+      "test": "tests/unit/comicReaderEnhanceUnavailable.test.tsx",
+      "target": "src/core/comic/comicReaderCore.ts",
+      "spec": "@core/comic/comicReaderCore"
+    },
+    {
+      "test": "tests/unit/comicReaderKeysAndRoutesParity.test.ts",
+      "target": "src/core/comic/comicReaderConfig.ts",
+      "spec": "@core/comic/comicReaderConfig"
+    },
+    {
+      "test": "tests/unit/comicReaderKeysAndRoutesParity.test.ts",
+      "target": "src/core/comic/comicSettingsStore.ts",
+      "spec": "@core/comic/comicSettingsStore"
+    },
+    {
+      "test": "tests/unit/comicReaderKeysAndRoutesParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/comicReaderPage2Probe.test.tsx",
+      "target": "src/core/comic/comicReaderCore.ts",
+      "spec": "@core/comic/comicReaderCore"
+    },
+    {
+      "test": "tests/unit/comicSettingsTranslationTab.test.tsx",
+      "target": "src/core/mangatranslate/llmTranslator.ts",
+      "spec": "@core/mangatranslate/llmTranslator"
+    },
+    {
+      "test": "tests/unit/comicSettingsTranslationTab.test.tsx",
+      "target": "src/core/comic/comicReaderSheets.ts",
+      "spec": "@core/comic/comicReaderSheets"
+    },
+    {
+      "test": "tests/unit/comicSettingsTranslationTab.test.tsx",
+      "target": "src/core/comic/comicReaderConfig.ts",
+      "spec": "@core/comic/comicReaderConfig"
+    },
+    {
+      "test": "tests/unit/comicTouchProfiles.test.ts",
+      "target": "src/core/comic/comicSettingsStore.ts",
+      "spec": "@core/comic/comicSettingsStore"
+    },
+    {
+      "test": "tests/unit/comicTouchProfiles.test.ts",
+      "target": "src/core/comic/comicReaderConfig.ts",
+      "spec": "@core/comic/comicReaderConfig"
+    },
+    {
+      "test": "tests/unit/comicTouchProfiles.test.ts",
+      "target": "src/core/reader/touchZones.ts",
+      "spec": "@core/reader/touchZones"
+    },
+    {
+      "test": "tests/unit/comicTouchZoneSwipe.test.tsx",
+      "target": "src/core/reader/touchZones.ts",
+      "spec": "@core/reader/touchZones"
+    },
+    {
+      "test": "tests/unit/customZonePageTurnPreview.test.tsx",
+      "target": "src/core/reader/touchZones.ts",
+      "spec": "@core/reader/touchZones"
+    },
+    {
+      "test": "tests/unit/deviceTransferPageStructure.test.tsx",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/deviceTransferUiParity.test.tsx",
+      "target": "src/core/transfer/portableFormat.ts",
+      "spec": "@core/transfer/portableFormat"
+    },
+    {
+      "test": "tests/unit/deviceTransferUiParity.test.tsx",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/docxStyleAndChaptering.test.ts",
+      "target": "src/core/data/formattedBookText.ts",
+      "spec": "@core/data/formattedBookText"
+    },
+    {
+      "test": "tests/unit/docxStyleAndChaptering.test.ts",
+      "target": "src/core/data/docxBookLayout.ts",
+      "spec": "@core/data/docxBookLayout"
+    },
+    {
+      "test": "tests/unit/docxStyleAndChaptering.test.ts",
+      "target": "src/core/parser/docxParser.ts",
+      "spec": "@core/parser/docxParser"
+    },
+    {
+      "test": "tests/unit/docxStyleAndChaptering.test.ts",
+      "target": "src/core/library/bookTypes.ts",
+      "spec": "@core/library/bookTypes"
+    },
+    {
+      "test": "tests/unit/docxStyleAndChaptering.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/downloadCoverDirsParity.test.ts",
+      "target": "src/core/cache/cacheManagement.ts",
+      "spec": "@core/cache/cacheManagement"
+    },
+    {
+      "test": "tests/unit/downloadCoverDirsParity.test.ts",
+      "target": "src/core/backup/backupArchive.ts",
+      "spec": "@core/backup/backupArchive"
+    },
+    {
+      "test": "tests/unit/downloadCoverDirsParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/downloadFailureClassification.test.ts",
+      "target": "src/core/download/downloadWorker.ts",
+      "spec": "@core/download/downloadWorker"
+    },
+    {
+      "test": "tests/unit/downloadFailureClassification.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/downloadWorkerCoverRefresh.test.ts",
+      "target": "src/core/download/downloadWorker.ts",
+      "spec": "@core/download/downloadWorker"
+    },
+    {
+      "test": "tests/unit/downloadWorkerCoverRefresh.test.ts",
+      "target": "src/core/download/downloadTaskRepository.ts",
+      "spec": "@core/download/downloadTaskRepository"
+    },
+    {
+      "test": "tests/unit/epubArchiveContainmentAndToc.test.ts",
+      "target": "src/core/parser/epubParser.ts",
+      "spec": "@core/parser/epubParser"
+    },
+    {
+      "test": "tests/unit/epubArchiveContainmentAndToc.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/epubJsoupCaseSemantics.test.ts",
+      "target": "src/core/parser/epubParser.ts",
+      "spec": "@core/parser/epubParser"
+    },
+    {
+      "test": "tests/unit/epubJsoupCaseSemantics.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/epubRichTextImport.test.ts",
+      "target": "src/core/parser/epubParser.ts",
+      "spec": "@core/parser/epubParser"
+    },
+    {
+      "test": "tests/unit/epubRichTextImport.test.ts",
+      "target": "src/core/data/formattedBookText.ts",
+      "spec": "@core/data/formattedBookText"
+    },
+    {
+      "test": "tests/unit/epubRichTextImport.test.ts",
+      "target": "src/core/library/bookRepository.ts",
+      "spec": "@core/library/bookRepository"
+    },
+    {
+      "test": "tests/unit/epubRichTextImport.test.ts",
+      "target": "src/core/db/openDatabase.ts",
+      "spec": "@core/db/openDatabase"
+    },
+    {
+      "test": "tests/unit/epubRichTextImport.test.ts",
+      "target": "src/core/library/bookTypes.ts",
+      "spec": "@core/library/bookTypes"
+    },
+    {
+      "test": "tests/unit/epubSpinePathGuards.test.ts",
+      "target": "src/core/parser/epubParser.ts",
+      "spec": "@core/parser/epubParser"
+    },
+    {
+      "test": "tests/unit/epubSpinePathGuards.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/godCoverCrop.test.ts",
+      "target": "src/core/god/godTypes.ts",
+      "spec": "@core/god/godTypes"
+    },
+    {
+      "test": "tests/unit/godCoverCrop.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/godCoverRetry.test.tsx",
+      "target": "src/core/god/godReaderBinding.ts",
+      "spec": "@core/god/godReaderBinding"
+    },
+    {
+      "test": "tests/unit/godCoverRetry.test.tsx",
+      "target": "src/core/god/godCoverEngine.ts",
+      "spec": "@core/god/godCoverEngine"
+    },
+    {
+      "test": "tests/unit/godEditorHostBehavior.test.tsx",
+      "target": "src/core/god/godMomentRepository.ts",
+      "spec": "@core/god/godMomentRepository"
+    },
+    {
+      "test": "tests/unit/godEditorHostBehavior.test.tsx",
+      "target": "src/core/god/godMoments.ts",
+      "spec": "@core/god/godMoments"
+    },
+    {
+      "test": "tests/unit/godEditorHostBehavior.test.tsx",
+      "target": "src/core/god/godTypes.ts",
+      "spec": "@core/god/godTypes"
+    },
+    {
+      "test": "tests/unit/godEditorHostBehavior.test.tsx",
+      "target": "src/core/god/godReaderBinding.ts",
+      "spec": "@core/god/godReaderBinding"
+    },
+    {
+      "test": "tests/unit/godEditorHostBehavior.test.tsx",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/godEditorStarRatingControl.test.tsx",
+      "target": "src/core/god/godReaderBinding.ts",
+      "spec": "@core/god/godReaderBinding"
+    },
+    {
+      "test": "tests/unit/godEditorStarRatingControl.test.tsx",
+      "target": "src/core/god/godTypes.ts",
+      "spec": "@core/god/godTypes"
+    },
+    {
+      "test": "tests/unit/godEditorStarRatingControl.test.tsx",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/godHapticsWiring.test.tsx",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/godRankingPageBehavior.test.tsx",
+      "target": "src/core/god/godMomentRepository.ts",
+      "spec": "@core/god/godMomentRepository"
+    },
+    {
+      "test": "tests/unit/godRankingPageBehavior.test.tsx",
+      "target": "src/core/god/godMoments.ts",
+      "spec": "@core/god/godMoments"
+    },
+    {
+      "test": "tests/unit/godRankingPageBehavior.test.tsx",
+      "target": "src/core/god/godTypes.ts",
+      "spec": "@core/god/godTypes"
+    },
+    {
+      "test": "tests/unit/godRankingPageBehavior.test.tsx",
+      "target": "src/core/god/godRankingSettings.ts",
+      "spec": "@core/god/godRankingSettings"
+    },
+    {
+      "test": "tests/unit/godRankingPageBehavior.test.tsx",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/godReaderBindingKotlinAudit.test.ts",
+      "target": "src/core/god/godReaderBinding.ts",
+      "spec": "@core/god/godReaderBinding"
+    },
+    {
+      "test": "tests/unit/godReaderBindingKotlinAudit.test.ts",
+      "target": "src/core/god/godTypes.ts",
+      "spec": "@core/god/godTypes"
+    },
+    {
+      "test": "tests/unit/godReaderBindingKotlinAudit.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/godScoreExit.test.tsx",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/helpSheetBehaviour.test.tsx",
+      "target": "src/ui/components/help/LibraryHelpBottomSheet.tsx",
+      "spec": "../../src/ui/components/help/LibraryHelpBottomSheet"
+    },
+    {
+      "test": "tests/unit/helpStructureAndTemps.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/homeShelfDropBranches.test.tsx",
+      "target": "src/core/home/homeViewModel.ts",
+      "spec": "@core/home/homeViewModel"
+    },
+    {
+      "test": "tests/unit/homeShelfDropBranches.test.tsx",
+      "target": "src/core/library/bookTypes.ts",
+      "spec": "@core/library/bookTypes"
+    },
+    {
+      "test": "tests/unit/homeShelfDropBranches.test.tsx",
+      "target": "src/core/settings/settingsRepository.ts",
+      "spec": "@core/settings/settingsRepository"
+    },
+    {
+      "test": "tests/unit/homeShelfDropBranches.test.tsx",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/importEncodingDetection.test.ts",
+      "target": "src/core/parser/fb2Parser.ts",
+      "spec": "@core/parser/fb2Parser"
+    },
+    {
+      "test": "tests/unit/importEncodingDetection.test.ts",
+      "target": "src/core/parser/charsetSniffer.ts",
+      "spec": "@core/parser/charsetSniffer"
+    },
+    {
+      "test": "tests/unit/importEncodingDetection.test.ts",
+      "target": "src/core/parser/epubParser.ts",
+      "spec": "@core/parser/epubParser"
+    },
+    {
+      "test": "tests/unit/importEncodingDetection.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/importedComicSourceAssembly.test.ts",
+      "target": "src/core/source/sourceManager.ts",
+      "spec": "@core/source/sourceManager"
+    },
+    {
+      "test": "tests/unit/importedComicSourceRuntime.test.ts",
+      "target": "src/core/source/sourceManager.ts",
+      "spec": "@core/source/sourceManager"
+    },
+    {
+      "test": "tests/unit/importedComicSourceRuntime.test.ts",
+      "target": "src/core/source/js/jsComicSource.ts",
+      "spec": "@core/source/js/jsComicSource"
+    },
+    {
+      "test": "tests/unit/importedCoverTransfer.test.ts",
+      "target": "src/core/transfer/archiveResources.ts",
+      "spec": "@core/transfer/archiveResources"
+    },
+    {
+      "test": "tests/unit/importedCoverTransfer.test.ts",
+      "target": "src/core/transfer/archiveDatabaseRows.ts",
+      "spec": "@core/transfer/archiveDatabaseRows"
+    },
+    {
+      "test": "tests/unit/importedCoverTransfer.test.ts",
+      "target": "src/core/transfer/archiveExporter.ts",
+      "spec": "@core/transfer/archiveExporter"
+    },
+    {
+      "test": "tests/unit/importedCoverTransfer.test.ts",
+      "target": "src/core/transfer/portableFormat.ts",
+      "spec": "@core/transfer/portableFormat"
+    },
+    {
+      "test": "tests/unit/importedCoverTransfer.test.ts",
+      "target": "src/core/db/roomMigrations.ts",
+      "spec": "@core/db/roomMigrations"
+    },
+    {
+      "test": "tests/unit/importedMediaTransport.test.ts",
+      "target": "src/core/source/js/jsImageProcessor.ts",
+      "spec": "@core/source/js/jsImageProcessor"
+    },
+    {
+      "test": "tests/unit/jsComicAccount.test.ts",
+      "target": "src/core/source/js/jsComicSource.ts",
+      "spec": "@core/source/js/jsComicSource"
+    },
+    {
+      "test": "tests/unit/jsComicMediaCookie.test.ts",
+      "target": "src/core/source/js/jsComicSource.ts",
+      "spec": "@core/source/js/jsComicSource"
+    },
+    {
+      "test": "tests/unit/libraryContentServicesImageTransform.test.ts",
+      "target": "src/core/library/bookRepository.ts",
+      "spec": "@core/library/bookRepository"
+    },
+    {
+      "test": "tests/unit/libraryContentServicesImageTransform.test.ts",
+      "target": "src/core/db/openDatabase.ts",
+      "spec": "@core/db/openDatabase"
+    },
+    {
+      "test": "tests/unit/libraryContentServicesImageTransform.test.ts",
+      "target": "src/core/source/sourceManager.ts",
+      "spec": "@core/source/sourceManager"
+    },
+    {
+      "test": "tests/unit/libraryContentServicesImageTransform.test.ts",
+      "target": "src/core/source/js/jsImageProcessor.ts",
+      "spec": "@core/source/js/jsImageProcessor"
+    },
+    {
+      "test": "tests/unit/libraryContentServicesImageTransform.test.ts",
+      "target": "src/core/library/libraryRuntime.ts",
+      "spec": "@core/library/libraryRuntime"
+    },
+    {
+      "test": "tests/unit/libraryNovelDetailSheet.test.tsx",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/librarySourceSpeed.test.ts",
+      "target": "src/core/library/librarySearchCoordinator.ts",
+      "spec": "../../src/core/library/librarySearchCoordinator"
+    },
+    {
+      "test": "tests/unit/librarySourceSpeed.test.ts",
+      "target": "src/core/library/libraryViewModel.ts",
+      "spec": "../../src/core/library/libraryViewModel"
+    },
+    {
+      "test": "tests/unit/listeningContractKotlin.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/listeningContractKotlin.test.ts",
+      "target": "src/core/data/listeningChapter.ts",
+      "spec": "@core/data/listeningChapter"
+    },
+    {
+      "test": "tests/unit/listeningContractKotlin.test.ts",
+      "target": "src/core/data/networkSpeech.ts",
+      "spec": "@core/data/networkSpeech"
+    },
+    {
+      "test": "tests/unit/listeningHostForeground.test.ts",
+      "target": "src/core/data/networkSpeech.ts",
+      "spec": "@core/data/networkSpeech"
+    },
+    {
+      "test": "tests/unit/listeningHostForeground.test.ts",
+      "target": "src/core/data/listeningChapter.ts",
+      "spec": "@core/data/listeningChapter"
+    },
+    {
+      "test": "tests/unit/listeningPanelContract.test.tsx",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/listeningPanelContract.test.tsx",
+      "target": "src/core/data/listeningChapter.ts",
+      "spec": "@core/data/listeningChapter"
+    },
+    {
+      "test": "tests/unit/listeningPanelContract.test.tsx",
+      "target": "src/core/data/networkSpeech.ts",
+      "spec": "@core/data/networkSpeech"
+    },
+    {
+      "test": "tests/unit/listeningPanelLayout.test.tsx",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/listeningPanelLayout.test.tsx",
+      "target": "src/core/data/listeningChapter.ts",
+      "spec": "@core/data/listeningChapter"
+    },
+    {
+      "test": "tests/unit/listeningPanelLayout.test.tsx",
+      "target": "src/core/data/networkSpeech.ts",
+      "spec": "@core/data/networkSpeech"
+    },
+    {
+      "test": "tests/unit/listeningPanelReachability.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/listeningPanelReachability.test.ts",
+      "target": "src/core/data/listeningChapter.ts",
+      "spec": "@core/data/listeningChapter"
+    },
+    {
+      "test": "tests/unit/listeningPanelReachability.test.ts",
+      "target": "src/core/data/networkSpeech.ts",
+      "spec": "@core/data/networkSpeech"
+    },
+    {
+      "test": "tests/unit/listeningPanelStateFilters.test.tsx",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/listeningPanelStateFilters.test.tsx",
+      "target": "src/core/data/listeningChapter.ts",
+      "spec": "@core/data/listeningChapter"
+    },
+    {
+      "test": "tests/unit/listeningPanelStateFilters.test.tsx",
+      "target": "src/core/data/networkSpeech.ts",
+      "spec": "@core/data/networkSpeech"
+    },
+    {
+      "test": "tests/unit/listeningWiring.test.tsx",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/listeningWiring.test.tsx",
+      "target": "src/core/library/bookTypes.ts",
+      "spec": "@core/library/bookTypes"
+    },
+    {
+      "test": "tests/unit/listeningWiring.test.tsx",
+      "target": "src/core/data/listeningChapter.ts",
+      "spec": "@core/data/listeningChapter"
+    },
+    {
+      "test": "tests/unit/listeningWiringMask.test.tsx",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/listeningWiringMask.test.tsx",
+      "target": "src/core/library/bookTypes.ts",
+      "spec": "@core/library/bookTypes"
+    },
+    {
+      "test": "tests/unit/listeningWiringMask.test.tsx",
+      "target": "src/core/data/listeningChapter.ts",
+      "spec": "@core/data/listeningChapter"
+    },
+    {
+      "test": "tests/unit/localBookZipRouting.test.ts",
+      "target": "src/core/db/openDatabase.ts",
+      "spec": "@core/db/openDatabase"
+    },
+    {
+      "test": "tests/unit/localBookZipRouting.test.ts",
+      "target": "src/core/library/bookRepository.ts",
+      "spec": "@core/library/bookRepository"
+    },
+    {
+      "test": "tests/unit/localBookZipRouting.test.ts",
+      "target": "src/core/data/formattedBookText.ts",
+      "spec": "@core/data/formattedBookText"
+    },
+    {
+      "test": "tests/unit/localComicAdjacentVolumes.test.tsx",
+      "target": "src/core/library/bookRepository.ts",
+      "spec": "@core/library/bookRepository"
+    },
+    {
+      "test": "tests/unit/localComicAdjacentVolumes.test.tsx",
+      "target": "src/core/library/bookTypes.ts",
+      "spec": "@core/library/bookTypes"
+    },
+    {
+      "test": "tests/unit/localComicRouteVolumeHandoff.test.tsx",
+      "target": "src/core/library/bookRepository.ts",
+      "spec": "@core/library/bookRepository"
+    },
+    {
+      "test": "tests/unit/localComicRouteVolumeHandoff.test.tsx",
+      "target": "src/core/library/bookTypes.ts",
+      "spec": "@core/library/bookTypes"
+    },
+    {
+      "test": "tests/unit/localComicRouteVolumeHandoff.test.tsx",
+      "target": "src/core/comic/comicSettingsStore.ts",
+      "spec": "@core/comic/comicSettingsStore"
+    },
+    {
+      "test": "tests/unit/localComicRouteVolumeHandoff.test.tsx",
+      "target": "src/core/comic/comicReaderConfig.ts",
+      "spec": "@core/comic/comicReaderConfig"
+    },
+    {
+      "test": "tests/unit/localComicRouteVolumeHandoff.test.tsx",
+      "target": "src/core/comic/comicReaderCore.ts",
+      "spec": "@core/comic/comicReaderCore"
+    },
+    {
+      "test": "tests/unit/localComicRouteVolumeHandoff.test.tsx",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/localListeningContinuation.test.ts",
+      "target": "src/core/library/bookTypes.ts",
+      "spec": "../../src/core/library/bookTypes"
+    },
+    {
+      "test": "tests/unit/mangaJaNaiWorkerTransport.test.ts",
+      "target": "src/core/comic/comicImagePipeline.ts",
+      "spec": "@core/comic/comicImagePipeline"
+    },
+    {
+      "test": "tests/unit/mangaTranslationFallbackOrder.test.ts",
+      "target": "src/core/comic/comicReaderCore.ts",
+      "spec": "@core/comic/comicReaderCore"
+    },
+    {
+      "test": "tests/unit/mangaTranslationFallbackOrder.test.ts",
+      "target": "src/core/mangatranslate/llmTranslator.ts",
+      "spec": "@core/mangatranslate/llmTranslator"
+    },
+    {
+      "test": "tests/unit/mangaTranslationFallbackOrder.test.ts",
+      "target": "src/core/mangatranslate/translationFailure.ts",
+      "spec": "@core/mangatranslate/translationFailure"
+    },
+    {
+      "test": "tests/unit/mangaTranslationFallbackOrder.test.ts",
+      "target": "src/core/mangatranslate/translationNetwork.ts",
+      "spec": "@core/mangatranslate/translationNetwork"
+    },
+    {
+      "test": "tests/unit/mangaTranslationFallbackOrder.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/mangaTranslationNetworkFallback.test.ts",
+      "target": "src/core/mangatranslate/translationNetwork.ts",
+      "spec": "@core/mangatranslate/translationNetwork"
+    },
+    {
+      "test": "tests/unit/mangaTranslationNetworkFallback.test.ts",
+      "target": "src/core/mangatranslate/llmTranslator.ts",
+      "spec": "@core/mangatranslate/llmTranslator"
+    },
+    {
+      "test": "tests/unit/mangaTranslationNetworkFallback.test.ts",
+      "target": "src/core/mangatranslate/translationFailure.ts",
+      "spec": "@core/mangatranslate/translationFailure"
+    },
+    {
+      "test": "tests/unit/mangaTranslationStatus.test.ts",
+      "target": "src/core/comic/comicReaderCore.ts",
+      "spec": "@core/comic/comicReaderCore"
+    },
+    {
+      "test": "tests/unit/mangaTranslationStatus.test.ts",
+      "target": "src/core/mangatranslate/translationFailure.ts",
+      "spec": "@core/mangatranslate/translationFailure"
+    },
+    {
+      "test": "tests/unit/markupBookRecognize.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/nativeMangaJaNaiProcessorRouting.test.ts",
+      "target": "src/core/comic/comicImagePipeline.ts",
+      "spec": "@core/comic/comicImagePipeline"
+    },
+    {
+      "test": "tests/unit/novelDownloadPanelStatus.test.tsx",
+      "target": "src/core/download/downloadWorker.ts",
+      "spec": "@core/download/downloadWorker"
+    },
+    {
+      "test": "tests/unit/novelDownloadPanelStatus.test.tsx",
+      "target": "src/core/library/uiHelpers.ts",
+      "spec": "@core/library/uiHelpers"
+    },
+    {
+      "test": "tests/unit/novelDownloadPanelStatus.test.tsx",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/onboardingKotlinParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/onboardingSkipBehaviour.test.tsx",
+      "target": "src/ui/pages/OnboardingPage.tsx",
+      "spec": "../../src/ui/pages/OnboardingPage"
+    },
+    {
+      "test": "tests/unit/onboardingSkipBehaviour.test.tsx",
+      "target": "src/ui/state/appStore.ts",
+      "spec": "../../src/ui/state/appStore"
+    },
+    {
+      "test": "tests/unit/onlineFallbackTranslator.test.ts",
+      "target": "src/core/mangatranslate/translationFailure.ts",
+      "spec": "@core/mangatranslate/translationFailure"
+    },
+    {
+      "test": "tests/unit/onlineListeningContinuation.test.ts",
+      "target": "src/core/data/listeningChapter.ts",
+      "spec": "../../src/core/data/listeningChapter"
+    },
+    {
+      "test": "tests/unit/onlineNovelListening.test.tsx",
+      "target": "src/core/data/listeningChapter.ts",
+      "spec": "@core/data/listeningChapter"
+    },
+    {
+      "test": "tests/unit/onlineNovelListening.test.tsx",
+      "target": "src/core/data/networkSpeech.ts",
+      "spec": "@core/data/networkSpeech"
+    },
+    {
+      "test": "tests/unit/onlineReaderChapterSwitch.test.tsx",
+      "target": "src/core/data/listeningChapter.ts",
+      "spec": "@core/data/listeningChapter"
+    },
+    {
+      "test": "tests/unit/onlineReaderControls.test.tsx",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/onlineReaderControlsKotlinAnchors.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/onlineReaderKotlinAnchors.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/onlineReaderStatistics.test.tsx",
+      "target": "src/core/data/listeningChapter.ts",
+      "spec": "@core/data/listeningChapter"
+    },
+    {
+      "test": "tests/unit/pagedTouchZones.test.tsx",
+      "target": "src/core/reader/touchZones.ts",
+      "spec": "@core/reader/touchZones"
+    },
+    {
+      "test": "tests/unit/paperPageWallpaperParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/portableArchiveAndroidRoundTrip.test.ts",
+      "target": "src/core/library/bookRepository.ts",
+      "spec": "@core/library/bookRepository"
+    },
+    {
+      "test": "tests/unit/portableArchiveAndroidRoundTrip.test.ts",
+      "target": "src/core/settings/settingsRepository.ts",
+      "spec": "@core/settings/settingsRepository"
+    },
+    {
+      "test": "tests/unit/portableArchiveAndroidRoundTrip.test.ts",
+      "target": "src/core/transfer/archiveExporter.ts",
+      "spec": "@core/transfer/archiveExporter"
+    },
+    {
+      "test": "tests/unit/portableArchiveAndroidRoundTrip.test.ts",
+      "target": "src/core/transfer/archiveImporter.ts",
+      "spec": "@core/transfer/archiveImporter"
+    },
+    {
+      "test": "tests/unit/portableArchiveAndroidRoundTrip.test.ts",
+      "target": "src/core/transfer/archiveResources.ts",
+      "spec": "@core/transfer/archiveResources"
+    },
+    {
+      "test": "tests/unit/portableArchiveAndroidRoundTrip.test.ts",
+      "target": "src/core/transfer/importJournal.ts",
+      "spec": "@core/transfer/importJournal"
+    },
+    {
+      "test": "tests/unit/portableArchiveAndroidRoundTrip.test.ts",
+      "target": "src/core/transfer/stagingRows.ts",
+      "spec": "@core/transfer/stagingRows"
+    },
+    {
+      "test": "tests/unit/privacyCategoryGrant.test.ts",
+      "target": "src/core/privacy/privacyService.ts",
+      "spec": "@core/privacy/privacyService"
+    },
+    {
+      "test": "tests/unit/privacyCategoryGrant.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/privacyInterceptionPoints.test.tsx",
+      "target": "src/core/privacy/privacyService.ts",
+      "spec": "@core/privacy/privacyService"
+    },
+    {
+      "test": "tests/unit/privacyInterceptionPoints.test.tsx",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/privacyKotlinCopyContract.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/readerAnnotationsSheet.test.tsx",
+      "target": "src/core/library/bookTypes.ts",
+      "spec": "@core/library/bookTypes"
+    },
+    {
+      "test": "tests/unit/readerAnnotationsSheet.test.tsx",
+      "target": "src/core/library/readingSessionTypes.ts",
+      "spec": "@core/library/readingSessionTypes"
+    },
+    {
+      "test": "tests/unit/readerDictionaryQuerySemantics.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/readerEntryChapterCeiling.test.ts",
+      "target": "src/core/library/bookTypes.ts",
+      "spec": "@core/library/bookTypes"
+    },
+    {
+      "test": "tests/unit/readerEntryChapterCeiling.test.ts",
+      "target": "src/core/reader/readerScreenLogic.ts",
+      "spec": "@core/reader/readerScreenLogic"
+    },
+    {
+      "test": "tests/unit/readerEntryChapterCeiling.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/readerExitLiveScroll.test.tsx",
+      "target": "src/core/library/bookTypes.ts",
+      "spec": "@core/library/bookTypes"
+    },
+    {
+      "test": "tests/unit/readerExitLiveScroll.test.tsx",
+      "target": "src/core/settings/settingsRepository.ts",
+      "spec": "@core/settings/settingsRepository"
+    },
+    {
+      "test": "tests/unit/readerExitLiveScroll.test.tsx",
+      "target": "src/core/reader/readerScreenLogic.ts",
+      "spec": "@core/reader/readerScreenLogic"
+    },
+    {
+      "test": "tests/unit/readerFormattingPersistence.test.ts",
+      "target": "src/core/db/openDatabase.ts",
+      "spec": "@core/db/openDatabase"
+    },
+    {
+      "test": "tests/unit/readerFormattingPersistence.test.ts",
+      "target": "src/core/library/bookRepository.ts",
+      "spec": "@core/library/bookRepository"
+    },
+    {
+      "test": "tests/unit/readerFormattingPersistence.test.ts",
+      "target": "src/core/library/bookTypes.ts",
+      "spec": "@core/library/bookTypes"
+    },
+    {
+      "test": "tests/unit/readerFormattingPersistence.test.ts",
+      "target": "src/core/library/readingSessionTypes.ts",
+      "spec": "@core/library/readingSessionTypes"
+    },
+    {
+      "test": "tests/unit/readerProgressRestore.test.ts",
+      "target": "src/core/db/openDatabase.ts",
+      "spec": "@core/db/openDatabase"
+    },
+    {
+      "test": "tests/unit/readerProgressRestore.test.ts",
+      "target": "src/core/library/bookRepository.ts",
+      "spec": "@core/library/bookRepository"
+    },
+    {
+      "test": "tests/unit/readerProgressRestore.test.ts",
+      "target": "src/core/library/bookTypes.ts",
+      "spec": "@core/library/bookTypes"
+    },
+    {
+      "test": "tests/unit/readerProgressRestore.test.ts",
+      "target": "src/core/reader/readerScreenLogic.ts",
+      "spec": "@core/reader/readerScreenLogic"
+    },
+    {
+      "test": "tests/unit/readerProgressRestore.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/readerRestoreAndChunkParity.test.tsx",
+      "target": "src/core/library/bookTypes.ts",
+      "spec": "@core/library/bookTypes"
+    },
+    {
+      "test": "tests/unit/readerRestoreAndChunkParity.test.tsx",
+      "target": "src/core/settings/settingsRepository.ts",
+      "spec": "@core/settings/settingsRepository"
+    },
+    {
+      "test": "tests/unit/readerRestoreAndChunkParity.test.tsx",
+      "target": "src/core/reader/pagination.ts",
+      "spec": "@core/reader/pagination"
+    },
+    {
+      "test": "tests/unit/readerRestoreAndChunkParity.test.tsx",
+      "target": "src/core/reader/readerScreenLogic.ts",
+      "spec": "@core/reader/readerScreenLogic"
+    },
+    {
+      "test": "tests/unit/readerRestoreAndChunkParity.test.tsx",
+      "target": "src/core/reader/novelInlineImages.ts",
+      "spec": "@core/reader/novelInlineImages"
+    },
+    {
+      "test": "tests/unit/readerRestoreAndChunkParity.test.tsx",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/readerSelectionImports.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/readerSelectionSheetGeometry.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/readerTranslationSession.test.ts",
+      "target": "src/core/comic/comicReaderCore.ts",
+      "spec": "@core/comic/comicReaderCore"
+    },
+    {
+      "test": "tests/unit/readerTranslationSession.test.ts",
+      "target": "src/core/mangatranslate/translationFailure.ts",
+      "spec": "@core/mangatranslate/translationFailure"
+    },
+    {
+      "test": "tests/unit/settingsPreferencesParity.test.ts",
+      "target": "src/core/settings/settingsRepository.ts",
+      "spec": "@core/settings/settingsRepository"
+    },
+    {
+      "test": "tests/unit/settingsPreferencesParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/settingsRowsNavCardParity.test.tsx",
+      "target": "src/core/i18n/strings.ts",
+      "spec": "@core/i18n/strings"
+    },
+    {
+      "test": "tests/unit/settingsRowsNavCardParity.test.tsx",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/settingsRowsParity.test.tsx",
+      "target": "src/core/i18n/strings.ts",
+      "spec": "@core/i18n/strings"
+    },
+    {
+      "test": "tests/unit/settingsRowsParity.test.tsx",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/settingsSurfaceParity.test.ts",
+      "target": "src/core/settings/settingsRepository.ts",
+      "spec": "@core/settings/settingsRepository"
+    },
+    {
+      "test": "tests/unit/settingsSurfaceParity.test.ts",
+      "target": "src/core/i18n/strings.ts",
+      "spec": "@core/i18n/strings"
+    },
+    {
+      "test": "tests/unit/settingsSurfaceParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/shelfDownloadDeletion.test.ts",
+      "target": "src/core/download/downloadTaskRepository.ts",
+      "spec": "@core/download/downloadTaskRepository"
+    },
+    {
+      "test": "tests/unit/shelfDownloadDeletion.test.ts",
+      "target": "src/core/library/bookRepository.ts",
+      "spec": "@core/library/bookRepository"
+    },
+    {
+      "test": "tests/unit/shelfDownloadDeletion.test.ts",
+      "target": "src/core/library/bookRepositoryDisk.ts",
+      "spec": "@core/library/bookRepositoryDisk"
+    },
+    {
+      "test": "tests/unit/shelfDownloadDeletion.test.ts",
+      "target": "src/core/library/libraryRuntime.ts",
+      "spec": "@core/library/libraryRuntime"
+    },
+    {
+      "test": "tests/unit/shelfRegionHeading.test.tsx",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/shelfSelectionMatrix.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/sourceManagementFileImport.test.tsx",
+      "target": "src/core/source/sourceManager.ts",
+      "spec": "@core/source/sourceManager"
+    },
+    {
+      "test": "tests/unit/sourceManagementLogin.test.tsx",
+      "target": "src/core/source/sourceViewModel.ts",
+      "spec": "@core/source/sourceViewModel"
+    },
+    {
+      "test": "tests/unit/sourceManagementOrderEntry.test.tsx",
+      "target": "src/core/source/sourceManager.ts",
+      "spec": "@core/source/sourceManager"
+    },
+    {
+      "test": "tests/unit/sourceManagementSurface.test.tsx",
+      "target": "src/core/source/sourceManager.ts",
+      "spec": "@core/source/sourceManager"
+    },
+    {
+      "test": "tests/unit/sourceManagementSurface.test.tsx",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/sourceOrderingManager.test.ts",
+      "target": "src/core/source/sourceManager.ts",
+      "spec": "@core/source/sourceManager"
+    },
+    {
+      "test": "tests/unit/sourceOrderingManager.test.ts",
+      "target": "src/core/source/storage/sourceStorage.ts",
+      "spec": "@core/source/storage/sourceStorage"
+    },
+    {
+      "test": "tests/unit/sourceOrderingManager.test.ts",
+      "target": "src/core/source/storage/sharedPreferencesSourceStorage.ts",
+      "spec": "@core/source/storage/sharedPreferencesSourceStorage"
+    },
+    {
+      "test": "tests/unit/speechClipPlayerStaleOpen.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/splashKotlinParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/splashKotlinParity.test.ts",
+      "target": "src/ui/pages/SplashPage.tsx",
+      "spec": "../../src/ui/pages/SplashPage"
+    },
+    {
+      "test": "tests/unit/statisticsOpenRecordProtectedRoute.test.tsx",
+      "target": "src/core/library/libraryRuntime.ts",
+      "spec": "@core/library/libraryRuntime"
+    },
+    {
+      "test": "tests/unit/statisticsOpenRecordProtectedRoute.test.tsx",
+      "target": "src/core/library/bookRepository.ts",
+      "spec": "@core/library/bookRepository"
+    },
+    {
+      "test": "tests/unit/statisticsOpenRecordProtectedRoute.test.tsx",
+      "target": "src/core/library/bookTypes.ts",
+      "spec": "@core/library/bookTypes"
+    },
+    {
+      "test": "tests/unit/statisticsOpenRecordProtectedRoute.test.tsx",
+      "target": "src/core/comic/comicChapters.ts",
+      "spec": "@core/comic/comicChapters"
+    },
+    {
+      "test": "tests/unit/statisticsOpenRecordProtectedRoute.test.tsx",
+      "target": "src/core/settings/settingsRepository.ts",
+      "spec": "@core/settings/settingsRepository"
+    },
+    {
+      "test": "tests/unit/statisticsOpenRecordProtectedRoute.test.tsx",
+      "target": "src/App.tsx",
+      "spec": "../../src/App"
+    },
+    {
+      "test": "tests/unit/statisticsPageAggregation.test.tsx",
+      "target": "src/core/library/bookRepository.ts",
+      "spec": "@core/library/bookRepository"
+    },
+    {
+      "test": "tests/unit/statisticsPageAggregation.test.tsx",
+      "target": "src/core/god/godMoments.ts",
+      "spec": "@core/god/godMoments"
+    },
+    {
+      "test": "tests/unit/statisticsPageAggregation.test.tsx",
+      "target": "src/core/home/homeViewModel.ts",
+      "spec": "@core/home/homeViewModel"
+    },
+    {
+      "test": "tests/unit/statisticsPageAggregation.test.tsx",
+      "target": "src/core/settings/settingsRepository.ts",
+      "spec": "@core/settings/settingsRepository"
+    },
+    {
+      "test": "tests/unit/statisticsPageAggregation.test.tsx",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/statisticsPageGodEmptyState.test.tsx",
+      "target": "src/core/god/godMomentRepository.ts",
+      "spec": "@core/god/godMomentRepository"
+    },
+    {
+      "test": "tests/unit/statisticsPageGodEmptyState.test.tsx",
+      "target": "src/core/god/godMoments.ts",
+      "spec": "@core/god/godMoments"
+    },
+    {
+      "test": "tests/unit/statisticsPageGodEmptyState.test.tsx",
+      "target": "src/core/settings/settingsRepository.ts",
+      "spec": "@core/settings/settingsRepository"
+    },
+    {
+      "test": "tests/unit/statisticsPageGodEmptyState.test.tsx",
+      "target": "src/core/library/bookRepository.ts",
+      "spec": "@core/library/bookRepository"
+    },
+    {
+      "test": "tests/unit/statisticsPageGodEmptyState.test.tsx",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/statisticsPageRecordActions.test.tsx",
+      "target": "src/core/library/bookRepository.ts",
+      "spec": "@core/library/bookRepository"
+    },
+    {
+      "test": "tests/unit/statisticsPageRecordActions.test.tsx",
+      "target": "src/core/god/godMoments.ts",
+      "spec": "@core/god/godMoments"
+    },
+    {
+      "test": "tests/unit/statisticsPageRecordActions.test.tsx",
+      "target": "src/core/settings/settingsRepository.ts",
+      "spec": "@core/settings/settingsRepository"
+    },
+    {
+      "test": "tests/unit/statisticsPageRecordActions.test.tsx",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/statisticsRecordDelete.test.tsx",
+      "target": "src/core/library/bookRepository.ts",
+      "spec": "@core/library/bookRepository"
+    },
+    {
+      "test": "tests/unit/statisticsRecordDelete.test.tsx",
+      "target": "src/core/library/bookTypes.ts",
+      "spec": "@core/library/bookTypes"
+    },
+    {
+      "test": "tests/unit/statisticsRecordDelete.test.tsx",
+      "target": "src/core/settings/settingsRepository.ts",
+      "spec": "@core/settings/settingsRepository"
+    },
+    {
+      "test": "tests/unit/statisticsTabOpenActions.test.tsx",
+      "target": "src/core/library/bookRepository.ts",
+      "spec": "@core/library/bookRepository"
+    },
+    {
+      "test": "tests/unit/statisticsTabOpenActions.test.tsx",
+      "target": "src/core/library/bookTypes.ts",
+      "spec": "@core/library/bookTypes"
+    },
+    {
+      "test": "tests/unit/statisticsTabOpenActions.test.tsx",
+      "target": "src/core/library/libraryRuntime.ts",
+      "spec": "@core/library/libraryRuntime"
+    },
+    {
+      "test": "tests/unit/statisticsTabOpenActions.test.tsx",
+      "target": "src/core/library/libraryViewModel.ts",
+      "spec": "@core/library/libraryViewModel"
+    },
+    {
+      "test": "tests/unit/statisticsTabOpenActions.test.tsx",
+      "target": "src/core/settings/settingsRepository.ts",
+      "spec": "@core/settings/settingsRepository"
+    },
+    {
+      "test": "tests/unit/statisticsTabOpenActions.test.tsx",
+      "target": "src/core/comic/comicChapters.ts",
+      "spec": "@core/comic/comicChapters"
+    },
+    {
+      "test": "tests/unit/themeSchemeParity.test.ts",
+      "target": "src/core/ui-theme/theme.ts",
+      "spec": "@core/ui-theme/theme"
+    },
+    {
+      "test": "tests/unit/themeSchemeParity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/touchZoneEditorInteraction.test.tsx",
+      "target": "src/core/reader/touchZones.ts",
+      "spec": "@core/reader/touchZones"
+    },
+    {
+      "test": "tests/unit/touchZones169Parity.test.ts",
+      "target": "src/core/reader/touchZones.ts",
+      "spec": "@core/reader/touchZones"
+    },
+    {
+      "test": "tests/unit/touchZones169Parity.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/ttsAckAndPreloadGate.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/ttsAckAndPreloadGate.test.ts",
+      "target": "src/core/data/listeningChapter.ts",
+      "spec": "@core/data/listeningChapter"
+    },
+    {
+      "test": "tests/unit/ttsAckAndPreloadGate.test.ts",
+      "target": "src/core/data/networkSpeech.ts",
+      "spec": "@core/data/networkSpeech"
+    },
+    {
+      "test": "tests/unit/ttsClipReleaseOnce.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/ttsClipReleaseOnce.test.ts",
+      "target": "src/core/data/listeningChapter.ts",
+      "spec": "@core/data/listeningChapter"
+    },
+    {
+      "test": "tests/unit/ttsClipReleaseOnce.test.ts",
+      "target": "src/core/data/networkSpeech.ts",
+      "spec": "@core/data/networkSpeech"
+    },
+    {
+      "test": "tests/unit/ttsEdgeSourceJudgement.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/ttsEdgeSourceJudgement.test.ts",
+      "target": "src/core/data/listeningChapter.ts",
+      "spec": "@core/data/listeningChapter"
+    },
+    {
+      "test": "tests/unit/ttsEdgeSourceJudgement.test.ts",
+      "target": "src/core/data/networkSpeech.ts",
+      "spec": "@core/data/networkSpeech"
+    },
+    {
+      "test": "tests/unit/ttsManagerChapterPrefetch.test.ts",
+      "target": "src/core/data/listeningChapter.ts",
+      "spec": "@core/data/listeningChapter"
+    },
+    {
+      "test": "tests/unit/ttsManagerChapterPrefetch.test.ts",
+      "target": "src/core/data/networkSpeech.ts",
+      "spec": "@core/data/networkSpeech"
+    },
+    {
+      "test": "tests/unit/ttsManagerClipPrefetch.test.ts",
+      "target": "src/core/data/listeningChapter.ts",
+      "spec": "@core/data/listeningChapter"
+    },
+    {
+      "test": "tests/unit/ttsManagerClipPrefetch.test.ts",
+      "target": "src/core/data/networkSpeech.ts",
+      "spec": "@core/data/networkSpeech"
+    },
+    {
+      "test": "tests/unit/ttsManagerDeferredHandoff.test.ts",
+      "target": "src/core/data/listeningChapter.ts",
+      "spec": "@core/data/listeningChapter"
+    },
+    {
+      "test": "tests/unit/ttsManagerDeferredHandoff.test.ts",
+      "target": "src/core/data/networkSpeech.ts",
+      "spec": "@core/data/networkSpeech"
+    },
+    {
+      "test": "tests/unit/ttsManagerNextPlayer.test.ts",
+      "target": "src/core/data/listeningChapter.ts",
+      "spec": "@core/data/listeningChapter"
+    },
+    {
+      "test": "tests/unit/ttsManagerNextPlayer.test.ts",
+      "target": "src/core/data/networkSpeech.ts",
+      "spec": "@core/data/networkSpeech"
+    },
+    {
+      "test": "tests/unit/ttsMediaMetadata.test.ts",
+      "target": "src/core/data/networkSpeech.ts",
+      "spec": "@core/data/networkSpeech"
+    },
+    {
+      "test": "tests/unit/ttsMediaMetadata.test.ts",
+      "target": "src/core/data/listeningChapter.ts",
+      "spec": "@core/data/listeningChapter"
+    },
+    {
+      "test": "tests/unit/ttsMediaMetadata.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/ttsMediaSessionWiring.test.ts",
+      "target": "src/core/data/networkSpeech.ts",
+      "spec": "@core/data/networkSpeech"
+    },
+    {
+      "test": "tests/unit/ttsMediaSessionWiring.test.ts",
+      "target": "src/core/data/listeningChapter.ts",
+      "spec": "@core/data/listeningChapter"
+    },
+    {
+      "test": "tests/unit/ttsMediaSessionWiring.test.ts",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/verticalNovelTouch.test.tsx",
+      "target": "src/core/reader/touchZones.ts",
+      "spec": "@core/reader/touchZones"
+    },
+    {
+      "test": "tests/unit/wenkuFiveComponents.test.tsx",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/wenkuFiveComponents.test.tsx",
+      "target": "src/core/wenku/parityNames.ts",
+      "spec": "@core/wenku/parityNames"
+    },
+    {
+      "test": "tests/unit/wenkuGlassPressAndSurface.test.tsx",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/wenkuGlassPrimitives.test.tsx",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/wenkuGlassSheetChrome.test.tsx",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/wenkuGlassSheetClip.test.tsx",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/wenkuGlassSheetTables.test.tsx",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/wenkuGlassSurfaceTint.test.tsx",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/wenkuReaderProgressSlider.test.tsx",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    },
+    {
+      "test": "tests/unit/wenkuVolumeFlightBridge.test.ts",
+      "target": "src/core/wenku/types.ts",
+      "spec": "@core/wenku/types"
+    },
+    {
+      "test": "tests/unit/wenkuVolumeFlightOverlay.test.tsx",
+      "target": "src/core/wenku/volumeRender.ts",
+      "spec": "@core/wenku/volumeRender"
+    },
+    {
+      "test": "tests/unit/wenkuVolumeFlightOverlay.test.tsx",
+      "target": "src/core/wenku/types.ts",
+      "spec": "@core/wenku/types"
+    },
+    {
+      "test": "tests/unit/xbookcnAuth.test.ts",
+      "target": "src/core/source/impl/xbookcnSource.ts",
+      "spec": "@core/source/impl/xbookcnSource"
+    },
+    {
+      "test": "tests/unit/zlibraryLibraryLoginDialog.test.tsx",
+      "target": "src/core/source/sourceViewModel.ts",
+      "spec": "@core/source/sourceViewModel"
+    },
+    {
+      "test": "tests/unit/zlibraryLibraryLoginDialog.test.tsx",
+      "target": "tests/helpers/androidReference.ts",
+      "spec": "../helpers/androidReference"
+    }
+  ],
+  "sameBasenamePairs": [
+    {
+      "untracked": ".tmp_scroll_proof/20261127-185822/dist/mascot/README.md",
+      "modified": "README.md"
+    },
+    {
+      "untracked": ".tmp_scroll_proof/20261127-185822/dist/mascot/README.md",
+      "modified": "parity/fixtures/README.md"
+    },
+    {
+      "untracked": ".tmp_scroll_proof/20261127-185822/dist/audio/README.md",
+      "modified": "README.md"
+    },
+    {
+      "untracked": ".tmp_scroll_proof/20261127-185822/dist/audio/README.md",
+      "modified": "parity/fixtures/README.md"
+    },
+    {
+      "untracked": ".tmp_scroll_proof/20261127-183241/dist/mascot/README.md",
+      "modified": "README.md"
+    },
+    {
+      "untracked": ".tmp_scroll_proof/20261127-183241/dist/mascot/README.md",
+      "modified": "parity/fixtures/README.md"
+    },
+    {
+      "untracked": ".tmp_scroll_proof/20261127-183241/dist/audio/README.md",
+      "modified": "README.md"
+    },
+    {
+      "untracked": ".tmp_scroll_proof/20261127-183241/dist/audio/README.md",
+      "modified": "parity/fixtures/README.md"
+    },
+    {
+      "untracked": ".tmp_triage_ux/sanity2/src/a/types.ts",
+      "modified": "src/core/wenku/types.ts"
+    },
+    {
+      "untracked": ".tmp_webkit_proof/20261127-143228/dist/mascot/README.md",
+      "modified": "README.md"
+    },
+    {
+      "untracked": ".tmp_webkit_proof/20261127-143228/dist/mascot/README.md",
+      "modified": "parity/fixtures/README.md"
+    },
+    {
+      "untracked": ".tmp_webkit_proof/20261127-143228/dist/audio/README.md",
+      "modified": "README.md"
+    },
+    {
+      "untracked": ".tmp_webkit_proof/20261127-143228/dist/audio/README.md",
+      "modified": "parity/fixtures/README.md"
+    },
+    {
+      "untracked": "docs/UI_PARITY/README.md",
+      "modified": "README.md"
+    },
+    {
+      "untracked": "docs/UI_PARITY/README.md",
+      "modified": "parity/fixtures/README.md"
+    },
+    {
+      "untracked": "docs/UI_PARITY/13-god/README.md",
+      "modified": "README.md"
+    },
+    {
+      "untracked": "docs/UI_PARITY/13-god/README.md",
+      "modified": "parity/fixtures/README.md"
+    },
+    {
+      "untracked": "docs/UI_PARITY/12-comic/README.md",
+      "modified": "README.md"
+    },
+    {
+      "untracked": "docs/UI_PARITY/12-comic/README.md",
+      "modified": "parity/fixtures/README.md"
+    },
+    {
+      "untracked": "docs/UI_PARITY/11-selection/README.md",
+      "modified": "README.md"
+    },
+    {
+      "untracked": "docs/UI_PARITY/11-selection/README.md",
+      "modified": "parity/fixtures/README.md"
+    },
+    {
+      "untracked": "docs/UI_PARITY/10-dictionary/README.md",
+      "modified": "README.md"
+    },
+    {
+      "untracked": "docs/UI_PARITY/10-dictionary/README.md",
+      "modified": "parity/fixtures/README.md"
+    },
+    {
+      "untracked": "docs/UI_PARITY/09-listening/README.md",
+      "modified": "README.md"
+    },
+    {
+      "untracked": "docs/UI_PARITY/09-listening/README.md",
+      "modified": "parity/fixtures/README.md"
+    },
+    {
+      "untracked": "docs/UI_PARITY/08-reader/README.md",
+      "modified": "README.md"
+    },
+    {
+      "untracked": "docs/UI_PARITY/08-reader/README.md",
+      "modified": "parity/fixtures/README.md"
+    },
+    {
+      "untracked": "src/ui/components/wenku/WenkuFlightBridge.tsx",
+      "modified": "tests/reference/android/app/src/main/java/com/example/ui/wenku/WenkuFlightBridge.kt"
+    }
+  ],
+  "deletedSample": [
+    "src/ui/shared/viewTransitions.ts",
+    "tests/port/data/zzprobe.test.ts",
+    "tests/reference/android/app/src/main/java/README.md",
+    "tests/reference/android/app/src/main/java/com/README.md",
+    "tests/reference/android/app/src/main/java/com/example/README.md",
+    "tests/reference/android/app/src/main/java/com/example/data/README.md",
+    "tests/reference/android/app/src/main/java/com/example/data/favorite/README.md",
+    "tests/reference/android/app/src/main/java/com/example/data/remote/README.md",
+    "tests/reference/android/app/src/main/java/com/example/download/README.md",
+    "tests/reference/android/app/src/main/java/com/example/god/README.md",
+    "tests/reference/android/app/src/main/java/com/example/library/README.md",
+    "tests/reference/android/app/src/main/java/com/example/mangatranslate/README.md",
+    "tests/reference/android/app/src/main/java/com/example/source/README.md",
+    "tests/reference/android/app/src/main/java/com/example/source/anilist/README.md",
+    "tests/reference/android/app/src/main/java/com/example/source/impl/README.md",
+    "tests/reference/android/app/src/main/java/com/example/source/importer/README.md",
+    "tests/reference/android/app/src/main/java/com/example/source/js/README.md",
+    "tests/reference/android/app/src/main/java/com/example/source/keyword/README.md",
+    "tests/reference/android/app/src/main/java/com/example/source/parser/README.md",
+    "tests/reference/android/app/src/main/java/com/example/source/storage/README.md",
+    "tests/reference/android/app/src/main/java/com/example/source/zlibrary/README.md",
+    "tests/reference/android/app/src/main/java/com/example/source/zlibrary/network/README.md",
+    "tests/reference/android/app/src/main/java/com/example/source/zlibrary/parser/README.md",
+    "tests/reference/android/app/src/main/java/com/example/ui/README.md",
+    "tests/reference/android/app/src/main/java/com/example/ui/adaptive/README.md",
+    "tests/reference/android/app/src/main/java/com/example/ui/comic/README.md",
+    "tests/reference/android/app/src/main/java/com/example/ui/components/README.md",
+    "tests/reference/android/app/src/main/java/com/example/ui/design/README.md",
+    "tests/reference/android/app/src/main/java/com/example/ui/favorite/README.md",
+    "tests/reference/android/app/src/main/java/com/example/ui/feedback/README.md",
+    "tests/reference/android/app/src/main/java/com/example/ui/glasskit/README.md",
+    "tests/reference/android/app/src/main/java/com/example/ui/help/README.md",
+    "tests/reference/android/app/src/main/java/com/example/ui/mascot/README.md",
+    "tests/reference/android/app/src/main/java/com/example/ui/pageturn/README.md",
+    "tests/reference/android/app/src/main/java/com/example/ui/privacy/README.md",
+    "tests/reference/android/app/src/main/java/com/example/ui/reader/README.md",
+    "tests/reference/android/app/src/main/java/com/example/ui/shelf/README.md",
+    "tests/reference/android/app/src/main/java/com/example/ui/source/README.md",
+    "tests/reference/android/app/src/main/java/com/example/ui/theme/README.md",
+    "tests/reference/android/app/src/main/java/com/ramotion/README.md"
+  ]
+}

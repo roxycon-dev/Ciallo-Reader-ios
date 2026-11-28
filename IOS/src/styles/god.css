@@ -1,5 +1,5 @@
 /* `Theme.kt` L84/L104：surfaceVariant = 亮 #F0EDE5 / 深 WenkuTokens.RaisedDark #2D2D2D。
-   ⚠️ 不是 M3 基线（#E3E5E7 / #49454F）—— 本文件所有 surfaceVariant 底色都走这个变量。 */
+   ⚠️ 不是 M3 基线（var(--wenku-outline) / #49454F）—— 本文件所有 surfaceVariant 底色都走这个变量。 */    /* Kotlin: WenkuTokens.kt:260 outline（亮 #D9D5CA / 暗 #3C3C3C） */
 :root {
   --god-surface-variant: #F0EDE5;
 }
@@ -124,7 +124,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: rgba(255, 255, 255, 0.92);
+  background: color-mix(in srgb, var(--wenku-panel) 92%, transparent);   /* Kotlin: WenkuGlass.kt:157 panel@0.92 */
   border: 1px solid rgba(245, 185, 66, 0.6);
   color: #d98e1f;
   font-size: 11px;
@@ -153,7 +153,7 @@
 .god-empty__text {
   margin-top: 10px;
   font-size: 13px;
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 
 /* ── 长按浮层菜单（GodItemMenu: r14 / surface 0.96 / item 132×42） ── */
@@ -167,11 +167,11 @@
   background: transparent;
 }
 .god-menu {
-  background: rgba(255, 255, 255, 0.96);
+  background: color-mix(in srgb, var(--wenku-panel) 96%, transparent);   /* Kotlin: WenkuGlass.kt:157 panel@0.96 */
   border-radius: 14px;
   box-shadow:
-    0 12px 28px rgba(24, 25, 28, 0.18),
-    0 2px 8px rgba(24, 25, 28, 0.1);
+    0 12px 28px color-mix(in srgb, var(--wenku-ink) 18%, transparent),     /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
+    0 2px 8px color-mix(in srgb, var(--wenku-ink) 10%, transparent);     /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
   padding: 4px 0;
   display: flex;
   flex-direction: column;
@@ -187,7 +187,7 @@
   font-family: inherit;
   font-size: 14px;
   font-weight: 500;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
   cursor: pointer;
 }
 .god-menu__item--danger {
@@ -211,10 +211,10 @@
 .god-dialog {
   width: 100%;
   max-width: 312px;
-  background: var(--color-surface, #ffffff);
+  background: var(--color-surface, var(--wenku-panel));   /* Kotlin: WenkuTokens.kt:33 PanelLight / :39 PanelDark */
   border-radius: 24px;
   padding: 24px;
-  box-shadow: 0 12px 40px rgba(24, 25, 28, 0.24);
+  box-shadow: 0 12px 40px color-mix(in srgb, var(--wenku-ink) 24%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
 }
 .god-dialog__title {
   margin: 0;
@@ -222,7 +222,7 @@
   font-weight: 500;
   line-height: 22px;
   letter-spacing: -0.15px;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 .god-dialog__text {
   margin-top: 16px;
@@ -230,7 +230,7 @@
 .god-dialog__hint {
   font-size: 14px;
   line-height: 21px;
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 .god-dialog__actions {
   display: flex;
@@ -259,7 +259,7 @@
   overflow-y: auto;
   font-size: 14px;
   line-height: 22px;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 
 /* ── 神回总数小徽章（GodCountPill: 金渐变 + 顶部受光带 + 白描边） ── */
@@ -269,7 +269,7 @@
   align-items: center;
   justify-content: center;
   border-radius: 50px;
-  border: 1px solid rgba(255, 255, 255, 0.32);
+  border: 1px solid color-mix(in srgb, var(--wenku-outline) 32%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline */
   padding: 3px 9px;
   font-size: 11px;
   font-weight: 800;
@@ -285,7 +285,7 @@
   right: 0;
   top: 0;
   height: 55%;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0) 100%);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0) 100%);   /* Kotlin: 药丸高光（光学层） */
   pointer-events: none;
 }
 
@@ -345,7 +345,7 @@
 .god-hero__leader {
   margin: 4px 0 0;
   font-size: 12px;
-  color: rgba(255, 255, 255, 0.72);
+  color: rgba(255, 255, 255, 0.72);   /* Kotlin: 榜单领先者文字，压在图上 */
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -387,8 +387,8 @@
   border-radius: 9px;
   overflow: hidden;
   box-shadow:
-    0 4px 10px rgba(24, 25, 28, 0.16),
-    0 1px 4px rgba(24, 25, 28, 0.1);
+    0 4px 10px color-mix(in srgb, var(--wenku-ink) 16%, transparent),     /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
+    0 1px 4px color-mix(in srgb, var(--wenku-ink) 10%, transparent);     /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
   flex-shrink: 0;
 }
 .god-pod__spacer7 {
@@ -403,7 +403,7 @@
   height: 30px;
   text-align: center;
   line-height: 14px;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -433,7 +433,7 @@
   padding: 7px 10px;
   font-size: 11px;
   line-height: 16px;
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -467,7 +467,7 @@
   font-size: 16px;
   line-height: 23px;
   letter-spacing: -0.1px;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -476,7 +476,7 @@
   margin: 0;
   font-size: 11px;
   line-height: 16px;
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -485,7 +485,7 @@
   margin: 0;
   font-size: 10px;
   line-height: 14px;
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -546,8 +546,8 @@
   width: 100%;
   aspect-ratio: 3 / 4;
   box-shadow:
-    0 10px 22px rgba(24, 25, 28, 0.2),
-    0 2px 8px rgba(24, 25, 28, 0.12);
+    0 10px 22px color-mix(in srgb, var(--wenku-ink) 20%, transparent),     /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
+    0 2px 8px color-mix(in srgb, var(--wenku-ink) 12%, transparent);     /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
 }
 .god-vinyl__sleeve-inner {
   position: absolute;
@@ -566,7 +566,7 @@
   background: rgba(28, 27, 26, 0.757); /* Color(0xC11C1B1A) */
   border-radius: 5px;
   padding: 3px 7px;
-  color: #ffffff;
+  color: #ffffff;   /* Kotlin: 黑胶名次，压在深色盘面上 */
   font-size: 11px;
   font-weight: 700;
   line-height: 1;
@@ -593,7 +593,7 @@
   font-weight: 500;
   line-height: 22px;
   letter-spacing: -0.15px;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -604,7 +604,7 @@
   max-width: 100%;
   font-size: 11px;
   line-height: 16px;
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -614,7 +614,7 @@
   max-width: 100%;
   font-size: 11px;
   line-height: 16px;
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -660,8 +660,8 @@
 .god-pola__card {
   width: 100%;
   box-shadow:
-    0 5px 12px rgba(24, 25, 28, 0.14),
-    0 1px 4px rgba(24, 25, 28, 0.08);
+    0 5px 12px color-mix(in srgb, var(--wenku-ink) 14%, transparent),     /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
+    0 1px 4px color-mix(in srgb, var(--wenku-ink) 8%, transparent);     /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
   border-radius: 4px;
 }
 .god-pola__paper {
@@ -685,7 +685,7 @@
   background: rgba(34, 32, 30, 0.725); /* Color(0xB922201E) */
   border-radius: 3px;
   padding: 2px 6px;
-  color: #ffffff;
+  color: #ffffff;   /* Kotlin: 拍立得名次，压在照片上 */
   font-size: 10px;
   line-height: 1.2;
 }
@@ -745,7 +745,7 @@
   font-weight: 600;
   line-height: 24px;
   letter-spacing: -0.2px;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 .god-rank-card__spacer {
   flex: 1;
@@ -778,7 +778,7 @@
   gap: 8px;
   height: 64px;
   padding: 0 8px 0 4px;
-  background: var(--color-surface, #ffffff);
+  background: var(--color-surface, var(--wenku-panel));   /* Kotlin: WenkuTokens.kt:33 PanelLight / :39 PanelDark */
   position: sticky;
   top: 0;
   z-index: 10;
@@ -790,7 +790,7 @@
   background: none;
   font-size: 28px;
   line-height: 1;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
   cursor: pointer;
   border-radius: 50%;
   display: inline-flex;
@@ -805,7 +805,7 @@
   margin: 0;
   font-size: 18px;
   font-weight: 700;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
   white-space: nowrap;
 }
 
@@ -835,7 +835,7 @@
 }
 .god-style-row__label {
   font-size: 12px;
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 .god-style-row__spacer {
   flex: 1;
@@ -862,7 +862,7 @@
   font-size: 13px;
   font-weight: 600;
   letter-spacing: 0.1px;
-  color: rgba(24, 25, 28, 0.62);
+  color: color-mix(in srgb, var(--wenku-ink) 62%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
 }
 .god-settings__gap8 {
   height: 8px;
@@ -890,7 +890,7 @@
   flex-direction: column;
   align-items: center;
   border-radius: 14px;
-  border: 1px solid rgba(24, 25, 28, 0.12);
+  border: 1px solid color-mix(in srgb, var(--wenku-ink) 12%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
   background: color-mix(in srgb, var(--god-surface-variant, #F0EDE5) 32%, transparent);
   padding: 8px;
   cursor: pointer;
@@ -933,7 +933,7 @@
 }
 .god-switch-row__title {
   font-size: 14px;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 .god-switch-row__gap2 {
   height: 2px;
@@ -941,7 +941,7 @@
 .god-switch-row__desc {
   font-size: 11.5px;
   line-height: 15px;
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 .god-switch-row__gap10 {
   width: 10px;
@@ -1020,6 +1020,14 @@
     0 2px 10px rgba(0, 0, 0, 0.22);
   animation: god-sheet-up 420ms cubic-bezier(0.34, 1.3, 0.64, 1) both;
 }
+.god-sheet__panel[data-tone='light'] {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--wenku-raised) 84%, transparent),
+    color-mix(in srgb, var(--wenku-raised) 74%, transparent) 45%,
+    color-mix(in srgb, var(--wenku-raised) 68%, transparent)
+  );
+}
 .god-sheet__panel::before {
   /* 顶棱抛光聚光带（Kotlin L186-198，压到 2.5dp 的发丝亮边） */
   content: '';
@@ -1097,7 +1105,7 @@
   width: 44px;
   height: 5px;
   border-radius: 50px;
-  background: rgba(255, 255, 255, 0.24);
+  background: color-mix(in srgb, var(--wenku-ink) 24%, transparent);
 }
 
 /* 可滚动内容（Kotlin L433-459 + 底部 44dp 渐隐 DstIn） */
@@ -1288,7 +1296,7 @@
   margin: 0;
   font-size: 11.5px;
   line-height: 15px;
-  color: rgba(255, 255, 255, 0.55);
+  color: color-mix(in srgb, var(--wenku-ink) 55%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@0.55 */
   max-width: 100%;
 }
 
@@ -1308,7 +1316,7 @@
   justify-content: center;
   overflow: hidden;
   border-radius: 16px;
-  background: rgba(255, 255, 255, 0.05);
+  background: color-mix(in srgb, var(--wenku-raised) 5%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.05 */
   box-shadow: 0 10px 14px rgba(0, 0, 0, 0.24);
   /* 金调细描边（Kotlin L851-855） */
   border: 1.2px solid;
@@ -1324,7 +1332,7 @@
 }
 .god-sheet__cover-empty {
   font-size: 12px;
-  color: rgba(255, 255, 255, 0.55);
+  color: rgba(255, 255, 255, 0.55);   /* Kotlin: 封面占位字符 */
   padding: 8px;
   text-align: center;
 }
@@ -1342,10 +1350,10 @@
   gap: 6px;
   padding: 8px 14px;
   border-radius: 50px;
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  border: 1px solid color-mix(in srgb, var(--wenku-outline) 22%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline */
   font-family: inherit;
   font-size: 12px;
-  color: rgba(255, 255, 255, 0.92);
+  color: color-mix(in srgb, var(--wenku-ink) 92%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@0.92 */
   cursor: pointer;
   position: relative;
   overflow: hidden;
@@ -1357,7 +1365,7 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0) 45%);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0) 45%);   /* Kotlin: chip 高光（光学层） */
 }
 /* GodMotion.kt:171-188 `Modifier.godPress`：scale → PRESS_SCALE(0.96)
    **且** alpha → PRESS_ALPHA(0.92)。Kotlin 只在 GodShineButton（GodMomentSheet.kt:1200）
@@ -1397,7 +1405,7 @@
   padding: 0;
   border-radius: 8px;
   border-style: solid;
-  background: rgba(255, 255, 255, 0.06);
+  background: color-mix(in srgb, var(--wenku-raised) 6%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.06 */
   cursor: pointer;
   overflow: hidden;
   display: flex;
@@ -1420,7 +1428,7 @@
 .god-thumb__label {
   font-size: 15px;
   font-weight: 600;
-  color: rgba(255, 255, 255, 0.55);
+  color: rgba(255, 255, 255, 0.55);   /* Kotlin: 缩略图标签，压在图上 */
 }
 .god-thumb__badge {
   position: absolute;
@@ -1429,7 +1437,7 @@
   padding: 1px 3px;
   border-radius: 4px;
   font-size: 9px;
-  color: #ffffff;
+  color: #ffffff;   /* Kotlin: 缩略图角标，压在图上 */
   background: rgba(0, 0, 0, 0.45);
 }
 
@@ -1461,7 +1469,7 @@
   margin: 2px 0 0 30px;
   font-size: 11px;
   line-height: 15px;
-  color: rgba(255, 255, 255, 0.55);
+  color: color-mix(in srgb, var(--wenku-ink) 55%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@0.55 */
 }
 .god-sheet__section-body {
   margin-top: 12px;
@@ -1484,7 +1492,7 @@
   box-sizing: border-box;
   padding: 10px 12px;
   border-radius: 14px;
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  border: 1px solid color-mix(in srgb, var(--wenku-outline) 20%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline */
   background: transparent;
   color: #f9f2e2;
   font-family: inherit;
@@ -1511,7 +1519,7 @@
 .god-sheet__counter {
   flex: 0 0 auto;
   font-size: 11px;
-  color: rgba(255, 255, 255, 0.55);
+  color: rgba(255, 255, 255, 0.55);   /* Kotlin: 计数，压在图上 */
 }
 
 /* 随笔便签（Kotlin L1079-1125：纸色 + 26dp 横线） */
@@ -1551,7 +1559,7 @@
   right: 10px;
   bottom: 6px;
   font-size: 11px;
-  color: rgba(255, 255, 255, 0.55);
+  color: rgba(255, 255, 255, 0.55);   /* Kotlin: 同 .god-sheet__counter */
 }
 
 /* ── 可编辑星级（GodStarRating.kt L69-268） ── */
@@ -1596,32 +1604,94 @@
   border-radius: 50%;
   transform: translate(-50%, -50%);
 }
+/* 分数（Kotlin GodStarRating.kt L151-171 `AnimatedContent(label = "godScore")`）
+ *
+ *   L154-160  非 reduce：`(slideInVertically(tween(260)) { -it } + fadeIn(tween(180)))
+ *                        togetherWith (slideOutVertically(tween(260)) { it } + fadeOut(tween(180)))
+ *                        .using(SizeTransform(clip = false))`
+ *   L155-156  reduce：  `fadeIn(tween(120)) togetherWith fadeOut(tween(120))`（无位移）
+ *
+ * 位移方向：`slideInVertically { -it }` = 从**上方**滑入；`slideOutVertically { it }` = 向**下方**滑出。
+ * 时长按 Kotlin 逐值保留（位移 260 / 淡入淡出 180；reduce 档 120），缓动是 `tween()` 的默认
+ * `FastOutSlowInEasing` = cubic-bezier(0.4, 0, 0.2, 1) —— 此前这里写的是弹簧近似
+ * `cubic-bezier(0.3, 1.05, 0.5, 1)`，与 tween 不是同一条曲线。
+ *
+ * 进出两帧**同一格**叠放（`grid-area: 1 / 1`）→ 切换时槽位尺寸由最大那一帧决定、
+ * 互不推挤，等价于 `SizeTransform(clip = false)` 的「槽位不裁剪」且不产生 reflow。
+ * 旧帧 `aria-hidden` + `pointer-events: none` 由组件给出，这里只负责动画。 */
 .god-rate__score {
   margin-left: 10px;
+  display: inline-grid;
   font-size: 30px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  animation: god-rate-score-in 260ms cubic-bezier(0.3, 1.05, 0.5, 1) both;
 }
-.god-rate__score--quick {
-  animation: god-rate-score-fade 120ms ease-out both;
+.god-rate__score-value {
+  grid-area: 1 / 1;
+  white-space: nowrap;
 }
-@keyframes god-rate-score-in {
+/* L158 `slideInVertically(tween(260)) { -it }` + L158 `fadeIn(tween(180))` */
+.god-rate__score-value--in {
+  animation:
+    god-rate-score-slide-in 260ms cubic-bezier(0.4, 0, 0.2, 1) both,
+    god-rate-score-fade-in 180ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+/* L159 `slideOutVertically(tween(260)) { it }` + L159 `fadeOut(tween(180))` */
+.god-rate__score-value--out {
+  pointer-events: none;
+  animation:
+    god-rate-score-slide-out 260ms cubic-bezier(0.4, 0, 0.2, 1) both,
+    god-rate-score-fade-out 180ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+/* L155-156 reduce 档：`fadeIn/fadeOut(tween(120))`，**无位移** */
+.god-rate__score-value--in-quick {
+  animation: god-rate-score-fade-in 120ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+.god-rate__score-value--out-quick {
+  pointer-events: none;
+  animation: god-rate-score-fade-out 120ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+@keyframes god-rate-score-slide-in {
   from {
-    opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(-100%);
   }
   to {
-    opacity: 1;
     transform: translateY(0);
   }
 }
-@keyframes god-rate-score-fade {
+@keyframes god-rate-score-slide-out {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(100%);
+  }
+}
+@keyframes god-rate-score-fade-in {
   from {
     opacity: 0;
   }
   to {
     opacity: 1;
+  }
+}
+@keyframes god-rate-score-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+/* 系统「减少动态效果」：与 Kotlin `reduceMotion` 同一条降级（120ms 纯淡入淡出、无位移，
+ * 缓动仍是 `tween(120)` 的默认 FastOutSlowIn）。这里直接换成 reduce 档的关键帧，
+ * 因为 `animation-duration` 改不掉另一条并存的位移动画。 */
+@media (prefers-reduced-motion: reduce) {
+  .god-rate__score-value--in {
+    animation: god-rate-score-fade-in 120ms cubic-bezier(0.4, 0, 0.2, 1) both;
+  }
+  .god-rate__score-value--out {
+    animation: god-rate-score-fade-out 120ms cubic-bezier(0.4, 0, 0.2, 1) both;
   }
 }
 
@@ -1640,7 +1710,7 @@
   min-width: 0;
   font-size: 12px;
   font-weight: 600;
-  color: rgba(255, 255, 255, 0.92);
+  color: var(--wenku-ink);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1661,7 +1731,7 @@
   padding: 8px 4px;
   font-family: inherit;
   font-size: 15px;
-  color: rgba(255, 255, 255, 0.75);
+  color: color-mix(in srgb, var(--wenku-ink) 75%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@0.75 */
   cursor: pointer;
 }
 .god-sheet__cancel:disabled {
@@ -1717,7 +1787,7 @@
   right: 0;
   height: 50%;
   pointer-events: none;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.26) 0%, rgba(255, 255, 255, 0) 100%);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.26) 0%, rgba(255, 255, 255, 0) 100%);   /* Kotlin: 光泽扫过（光学层） */
 }
 .god-shine--loading::before {
   animation: none;
@@ -1899,11 +1969,11 @@
 .god-pull__primary {
   font-size: 13px;
   font-weight: 600;
-  color: #ffffff;
+  color: #ffffff;   /* Kotlin: 主色按钮 + 白字 */
 }
 .god-pull__secondary {
   font-size: 10px;
-  color: rgba(255, 255, 255, 0.72);
+  color: color-mix(in srgb, var(--wenku-ink) 72%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@0.72 */
 }
 
 /* 末页提示胶囊（Kotlin L293-320：pill 50 / #CC111318 / shadow 6dp） */
@@ -1912,7 +1982,7 @@
   padding: 7px 14px;
   border-radius: 50px;
   background: rgba(17, 19, 24, 0.8);
-  color: #ffffff;
+  color: #ffffff;   /* Kotlin: 提示，压在深色浮层上 */
   font-size: 12px;
   font-weight: 500;
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.28);
@@ -1938,9 +2008,9 @@
   box-sizing: border-box;
   overflow: hidden;
   cursor: pointer;
-  color: #ffffff;
+  color: var(--wenku-ink);   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
   /* 高亮脉冲（Kotlin L80-90，900ms 一轮：入 240ms / 出 520ms，峰值 0.42） */
-  background: rgba(255, 255, 255, 0.05);
+  background: color-mix(in srgb, var(--wenku-raised) 5%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.05 */
 }
 .god-chapter__cover {
   position: absolute;
@@ -2020,7 +2090,7 @@
   margin: 0;
   font-size: 16px;
   font-weight: 700;
-  color: #ffffff;
+  color: var(--wenku-ink);   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2028,7 +2098,7 @@
 .god-chapter__subtitle {
   margin: 4px 0 0;
   font-size: 12px;
-  color: rgba(255, 255, 255, 0.72);
+  color: color-mix(in srgb, var(--wenku-ink) 72%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@0.72 */
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2047,7 +2117,7 @@
 .god-chapter__note {
   margin-left: 4px;
   font-size: 11px;
-  color: rgba(255, 255, 255, 0.6);
+  color: color-mix(in srgb, var(--wenku-ink) 60%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@0.6 */
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2106,7 +2176,7 @@
    L187 的 `surfaceVariant@0.5` 底是端口自加的触觉反馈，深色下会闪成一块亮灰，
    换成白色蒙版低档（components.css 涟漪同族）。 */
 [data-theme='dark'] .god-menu__item:active {
-  background: rgba(255, 255, 255, 0.08);
+  background: color-mix(in srgb, var(--wenku-raised) 8%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.08 */
 }
 
 /* 「删除」项 / 对话框危险按钮：--color-danger 不随主题翻转，但 Android 的
@@ -2150,7 +2220,7 @@
    由 TSX 内联的 --god-gold-gradient 随主题翻，不动。 */
 [data-theme='dark'] .god-style-card {
   background: color-mix(in srgb, var(--god-surface-variant, #F0EDE5) 32%, transparent);
-  border-color: rgba(255, 255, 255, 0.12);
+  border-color: color-mix(in srgb, var(--wenku-outline) 12%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline */
 }
 [data-theme='dark'] .god-style-card--selected {
   /* border-color 必须回到 transparent：同特异度（0,2,0）下本规则排在
@@ -2166,7 +2236,7 @@
 /* 排行榜顶栏返回钮 :active（本文件 L792）—— Kotlin 的 IconButton 无按压底，
    这是端口自加的触觉反馈，深色换白蒙版低档（理由同 .god-menu__item:active）。 */
 [data-theme='dark'] .god-topbar__back:active {
-  background: rgba(255, 255, 255, 0.08);
+  background: color-mix(in srgb, var(--wenku-raised) 8%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.08 */
 }
 
 /* ── 刻意不覆盖（两套主题取值相同，或已由 TSX 内联随 godIsDark() 翻转，

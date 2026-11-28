@@ -184,10 +184,22 @@
  *  L2099 ChasingDots                     → comic.css .comic-chasing-dots
  */
 
-import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
+import type { GodMomentContext, GodMomentRequest, GodPageRef } from '@core/god/godReaderBinding';
+import { godBindingBuildRequest, godPageHeaders } from '@core/god/godReaderBinding';
 import { ReaderTranslationContext, useReaderTranslation } from '@ui/hooks/useReaderTranslation';
 import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode, RefObject } from 'react';
-import { tr } from '@core/i18n';
+import { preparingOcr, tr } from '@core/i18n';
 import { getAmbientAudio } from '@core/audio/ambientAudio';
 import {
   ChapterNavigationLatch,
@@ -239,17 +251,27 @@ import {
 } from '@core/comic/comicReaderCore';
 import { ComicSettingsStore, comicPrefsKey, type ComicKeyValueStore } from '@core/comic/comicSettingsStore';
 import {
+  COMIC_DIRECTION_LABEL,
+  COMIC_MODE_LABEL,
+  COMIC_PAGE_ANIM_LABEL,
   DEFAULT_COMIC_READER_CONFIG,
-  touchZonesOf,
+  touchProfileKey,
   withComicTouchZones,
+  zonesForCurrentMode,
 } from '@core/comic/comicReaderConfig';
 import { comicTurnTravel } from '@core/comic/comicTurnGesture';
+import {
+  comicChapterStartPage,
+  createComicChapterResume,
+  type ComicChapterResume,
+} from '@core/comic/comicChapterResume';
 import {
   comicDefaultTouchZones,
   resolveComicZoneTapAction,
   type TouchAction,
   type TouchZoneConfig,
 } from '@core/reader/touchZones';
+import { comicZoneAllowsEngineSwipe } from '@core/comic/comicSwipeGesture';
 import { TouchZoneEditor } from '@ui/components/reader/TouchZoneEditor';
 // E43：WebGL2 卷页渲染器（harism CurlGL 的 Web 实现）。
 import { htmlImageToPixImage, WebCurlGl } from '@platform/web/webCurlGl';
@@ -269,7 +291,19 @@ import {
   type ComicPreviewLoader,
   type ComicThumbLoader,
 } from '../components/comic/sheets';
+// 两档 MangaJaNai 的可用性都由**原生只读快照**决定，不是"iOS 一律没有引擎"：
+// `MANGAJANAI` 看 `mangaJaNaiMobileStatus()`，`MANGAJANAI_FULL` 看
+// `mangaJaNaiFullStatus()`（在位 `full.onnx` 的 pin 校验）。能力判定与面板同源，
+// 避免「面板说支持、阅读器却说增强不可用」。
+import { isEnhanceModeUnsupported } from '../components/comic/sheets/ComicSettingsImageTab';
 import {
+  mangaJaNaiFullAvailable,
+  mangaJaNaiMobileAvailable,
+  subscribeMangaJaNaiFullAvailability,
+  subscribeMangaJaNaiMobileAvailability,
+} from '@platform/ios-native/mangaJaNaiNative';
+import {
+  COMIC_TRANSLATION_SETTINGS_TAB,
   SCENE_OPTIONS,
   type ComicSheetsConfig,
   type ComicSheetsCustomFitPreset,
@@ -289,8 +323,54 @@ import {
   verticalPreloadIndices,
 } from '@ui/components/comic/comicPageLayout';
 import { useComicChapterEdgeSwipe } from '@ui/components/comic/comicChapterEdgeGesture';
+import { useComicTouchZoneSwipe } from '@ui/components/comic/comicTouchZoneGesture';
 import { scrollElementTo } from '@ui/lib/scroll';
+// 触觉：唯一走 `useAppHaptics()`（`@capacitor/haptics` 原生后端），不再直调
+// `navigator.vibrate`（iOS Safari / WKWebView 从不实现 Vibration API → 永远不震，E28/E47/E65）。
+import { useAppHaptics } from '@ui/components/feedback/Motion';
+import type { HapticKind } from '@core/glass/motion';
 import '../../styles/comic.css';
+
+/* ═══════════════════════════════════════════════════════════════════════════
+ * 神回（God moment）绑定 —— Android `god/GodReaderBinding.kt` 的宿主半边
+ * ═══════════════════════════════════════════════════════════════════════
+ *
+ * Android 调用点（`ComicReaderScreen.kt` L79-96 / `OnlineComicReaderScreen.kt`
+ * L163-207）：
+ *
+ * ```kotlin
+ * val godPages = remember(pages) { pages.map { ref -> GodPageRef(…) } }
+ * val godBinding = rememberGodMomentBinding(ctx, godPages, currentPage = { currentPageIndex })
+ * ComicReaderCore(… onGodMoment = godBinding.onOpenCurrent)
+ * GodMomentHost(binding = godBinding, ctx = ctx, onSaved = …)   // 覆盖在阅读页之上
+ * ```
+ *
+ * 以及 `ComicReaderCore.kt` L925 的工具栏接线：
+ *
+ * ```kotlin
+ * onGodMoment = onGodMoment?.let { open -> { autoRead = false; open() } },
+ * ```
+ *
+ * 本移植的三点对应关系：
+ *   ① `godContext` + `loadGodPage` 由路由层注入（本地 = 整本一话 `local_<id>`，
+ *      在线 = `sourceId::comicId`）—— 与 Android MainActivity L1523-1530 /
+ *      L1973-1983 组装的 `GodMomentContext` 同字段；
+ *   ② 请求用**原始页号** `currentRawPage`（不是 spread 序号）：Android 的
+ *      `currentPageIndex` 就是 `onPageChanged` 回传的 raw page，进度持久化也用
+ *      同一个量，二者不能混；
+ *   ③ 编辑窗在 `.comic-core` 内部、阅读引擎之上就地渲染（不是路由跳转），
+ *      所以阅读页保持挂载 —— 与 Android `GodMomentHost` 是 `Box` 的兄弟节点一致。
+ *
+ * 与 Android 的差异（均属宿主层，不改变行为）：
+ *   - `GodMomentHost` 里的「先查已有神回再首帧渲染」加载门在
+ *     `GodReaderEditor` 内部（同一份 request 契约），本页只负责传 request；
+ *   - Android 的 `imageLoader`（`ctx.copy(remoteLoader = …)`）在 Web 侧由平台
+ *     端口承载：本地走 `@platform/godCoverStorage.loadGodCoverPage`，在线走
+ *     `ProductionComicSurface` 里与阅读器**同一个** `loadPageBytes`（即
+ *     `createComicImagePipeline` 的 authenticated 解析链路），见该文件。
+ */
+
+const LazyGodReaderEditor = lazy(() => import('./GodEditorPage').then((page) => ({ default: page.GodReaderEditor })));
 
 /**
  * 把 caught 值压成一行可读原因，供 `console.warn` 使用。
@@ -359,6 +439,78 @@ const DOUBLE_SLOT_HEIGHT_PX = 320;
 
 /** Kotlin L1390 自动滚动"到底"阈值 */
 const AUTO_SCROLL_STALL_PX = 0.1;
+
+/**
+ * Kotlin L1585 `debounce(200)` —— 条漫滚动位置的落盘节流（`ComicVerticalList`）。
+ * 每次滚动事件都调用 `onScrollPosition(raw, offset, false)`，但真正写盘只在
+ * 滚动停下 200ms 后进行；`flush = true`（ON_STOP / onDispose）绕过节流。
+ */
+const POSITION_REPORT_DEBOUNCE_MS = 200;
+
+/**
+ * 自动阅读「等拖动落定」的阈值（Kotlin L1221 `snapshotFlow { isScrollInProgress }.first { !it }`）。
+ *
+ * Web 侧没有 pager 状态对象，等价判据是**当前槽位的残余偏移**：`ComicPagedReader`
+ * 把 `scrollLeft/Top` 的小数部分存进 `offsetFraction`，吸附途中非零、落定后归零。
+ * 2% 与 `settledSpread()`（章边缘手势）用的是同一档位。
+ */
+const AUTO_READ_SETTLE_FRACTION = 0.02;
+
+/**
+ * 「等落定」的帧数上限（≈1 秒 @60fps）。
+ *
+ * Kotlin 的 `snapshotFlow { isScrollInProgress }.first { !it }` 最终一定会结束（Compose
+ * 自己驱动 pager 动画）；Web 侧只能从 `scrollLeft` 的小数部分推断「还在吸附」，在
+ * **不支持的宿主**（无 scroll-snap）上这个判据可能一直为真。没有上限就是两个后果：
+ * 自动阅读静默冻死 + 每秒 60 次空转。超过上限后照常翻页，与「拖动结束后翻」同向。
+ */
+const AUTO_READ_SETTLE_MAX_FRAMES = 60;
+
+/**
+ * `HapticFeedbackConstants.VIRTUAL_KEY` 的档位（三个调用点共用）。
+ *
+ * Kotlin 用同一常量表达三件事，本移植也必须同档，否则「翻页落定」比「裁边贴边」重：
+ *   - `ComicReaderCore.kt` L1197-1199（Pager 的 `settledPage` 落定）
+ *   - `ComicReaderCore.kt` L1498-1500（磁吸吸附成功）
+ *   - `ComicReaderSheets.kt` L1944-1946（裁边框贴边）
+ *   - `ComicHarismCurl.kt` L226-228（GL 卷页落定，本页由滚动落定覆盖）
+ *
+ * 为什么是 `LIGHT` 而不是 `SELECTION`：Android `VIRTUAL_KEY` 是「虚拟按键按下」的轻击
+ * （12ms / amplitude 110 一档），对应 iOS 的 `UIImpactFeedbackGenerator(style: .light)`；
+ * `SELECTION`（8ms / 48）在本仓另有所指 —— `TextHandleMove`（`WenkuGlass` /
+ * `TouchZoneEditor`）与 `CLOCK_TICK`（`GodStarRatingEditable`）这类「刻度步进」。
+ * 分档依据见 `core/glass/motion.ts` 的 `HAPTIC_TABLE` 与 E65。
+ */
+const COMIC_VIRTUAL_KEY_HAPTIC: HapticKind = 'LIGHT';
+
+/**
+ * 章节边缘手势宿主的能力垫片（`ComicChapterEdgeGesture.kt` 的 Pointer Capture）。
+ *
+ * 移植 hook（`comicChapterEdgeGesture.tsx` L222-232）在 `pointerdown` 里无条件调
+ * `node.setPointerCapture(...)` / `hasPointerCapture(...)`；Compose 的
+ * `awaitEachGesture` 本来就没有「捕获 API 可能不存在」这个概念，所以那里没有守卫。
+ * 但 Web 侧确实存在缺这套 API 的宿主（jsdom 与部分老 WebView），而本页其它手势点
+ * 都写成 `typeof … === 'function'` 才调用 —— 不垫平就会在**非同源的**测试/旧内核里
+ * 从 React 事件处理器里抛出未捕获的 TypeError，把整个阅读面一起带走。
+ *
+ * 垫片只在该节点确实缺 API 时补三个空实现：hook 的 `pointermove/pointerup` 本来就
+ * 监听在 `window` 上（不依赖捕获），所以「无捕获」只退化成「事件不再定向重投」，
+ * 手势判定与跨章派发完全不变。
+ */
+function ensurePointerCapture(node: HTMLElement): void {
+  if (typeof node.setPointerCapture !== 'function') node.setPointerCapture = () => undefined;
+  if (typeof node.releasePointerCapture !== 'function') node.releasePointerCapture = () => undefined;
+  if (typeof node.hasPointerCapture !== 'function') node.hasPointerCapture = () => false;
+}
+
+/** 把章节边缘手势的 `pointerdown` 挂到某个宿主上（三处引擎共用同一写法）。 */
+function chapterEdgePointerDown(
+  binding: { onPointerDown: (event: ReactPointerEvent<HTMLElement>) => void },
+  event: ReactPointerEvent<HTMLElement>,
+): void {
+  ensurePointerCapture(event.currentTarget);
+  binding.onPointerDown(event);
+}
 
 /** demo 页面（Kotlin 的 pages 由调用方注入；Web 默认用模块级常量） */
 function demoPage(index: number): ComicPageRef {
@@ -912,6 +1064,61 @@ function useElementSize(ref: RefObject<HTMLElement | null>): ComicSize {
   return size;
 }
 
+/**
+ * `LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsStateWithLifecycle()`
+ * → `readerResumed`（ComicReaderCore.kt L459-462）。
+ *
+ * ```kotlin
+ * val lifecycleState by lifecycle.currentStateFlow.collectAsStateWithLifecycle()
+ * val readerResumed = lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
+ * val autoReadingActive = autoRead && !panelShown && readerResumed && !showTouchEditor
+ * ```
+ *
+ * 这个值只用于**自动阅读**的让位判定（Kotlin 全文只有 `autoReadingActive` 一个消费者，
+ * 见 L745 / L762 / L773 三处引擎实参）。Web 侧 `RESUMED` 的等价物就是
+ * 「页面在前台」：`@platform/index` 的 `appLifecycle` 端口（浏览器
+ * `document.visibilityState !== 'hidden'`；iOS 走 Capacitor 的 App 插件）。
+ *
+ * 端口缺失/抛错时退回 `true`（= 不因宿主限制而禁用自动阅读），而不是 `false`：
+ * 拿不到生命周期信息时把自动阅读永久关掉，会让一个**功能**在无提示的情况下失效，
+ * 而 Kotlin 从不会有「拿不到 lifecycle」这条分支。
+ */
+function useComicAppForeground(): boolean {
+  const [foreground, setForeground] = useState(true);
+  useEffect(() => {
+    let cancelled = false;
+    let unsubscribe: (() => void) | null = null;
+    const apply = (next: boolean): void => {
+      if (!cancelled) setForeground(next);
+    };
+    void (async () => {
+      try {
+        const { getPlatform } = await import('@platform/index');
+        const lifecycle = (
+          getPlatform() as {
+            appLifecycle?: {
+              isForeground(): boolean;
+              subscribe(listener: (foreground: boolean) => void): () => void;
+            };
+          }
+        ).appLifecycle;
+        if (cancelled) return;
+        if (lifecycle === undefined) return;
+        apply(lifecycle.isForeground());
+        unsubscribe = lifecycle.subscribe(apply);
+      } catch (error) {
+        // 端口不可用：保持 `true`（不改变自动阅读的可用性）。
+        console.warn('[comic] appLifecycle 端口未生效，自动阅读按前台处理：', describeError(error));
+      }
+    })();
+    return () => {
+      cancelled = true;
+      unsubscribe?.();
+    };
+  }, []);
+  return foreground;
+}
+
 function clampIndex(value: number, count: number): number {
   if (count <= 0) return 0;
   return Math.min(count - 1, Math.max(0, value));
@@ -1337,6 +1544,12 @@ interface SpreadCellProps {
   readonly mirrorX: boolean;
   readonly isCurrentPage: boolean;
   readonly transferFor: (ref: ComicPageRef) => ComicTransferLike | null;
+  /**
+   * `ComicZoomGesture.kt` L751-752 `comicEdgeSwipe(…, zones = …)` —— 自定义分区可以
+   * 拦下侧边滑动退出（L763 `allowsNativeSwipe()`）。`undefined` 等价 Kotlin 默认
+   * `zones = null`（无自定义区 ⇒ 放行）。
+   */
+  readonly zones?: TouchZoneConfig;
 }
 
 function ComicSpreadCell(props: SpreadCellProps): ReactNode {
@@ -1352,7 +1565,13 @@ function ComicSpreadCell(props: SpreadCellProps): ReactNode {
     mirrorX,
     isCurrentPage,
     transferFor,
+    zones = null,
   } = props;
+
+  /** 手机档增强的真实就绪状态（原生桥未就绪 ⇒ 加载占位说「不可用」）。 */
+  const mobileReady = useMangaJaNaiMobileReady();
+  /** 完整档增强的真实就绪状态（`full.onnx` 未通过 pin 校验 ⇒ 同样说「不可用」）。 */
+  const fullReady = useMangaJaNaiFullReady();
 
   const hostRef = useRef<HTMLDivElement | null>(null);
   const container = useElementSize(hostRef);
@@ -1593,10 +1812,34 @@ function ComicSpreadCell(props: SpreadCellProps): ReactNode {
       oy: zoom.offsetY,
     };
 
-    // 长按放大（Kotlin: config.longPressZoom 可关闭；期间消费全部事件）
+    // 长按（`ComicZoomGesture.kt` L463-476 的两条互斥分支）
+    //
+    // ```kotlin
+    // var longPressJob: Job? = ... scope.launch {
+    //     delay(longPressTimeout)                       // L417 = 380L
+    //     if (!moved && !transformMode && pointers == 1) {
+    //         if (latestConfig.longPressZoom) {         // ← 放大优先
+    //             holdZoomFired = true; holdZoomConsuming = true; state.holdZoomActive = true
+    //             …
+    //         } else if (latestConfig.gestureLongPressPanel) {   // ← 放大关掉才轮到「呼出控制层」
+    //             panelLongPressed = true; holdZoomConsuming = true
+    //             latestCallbacks.onLongPress(down.position)
+    //         }
+    //     }
+    // }
+    // ```
+    //
+    // 旧移植把两件事写在同一个定时器里，于是：
+    //   · 默认配置（`longPressZoom = true`、`gestureLongPressPanel = false`）下，
+    //     长按会**同时**进入 QuickZoom 与呼出控制栏 —— Android 只放大，不动控制栏；
+    //   · 关掉长按放大、打开「长按呼出控制层」时，长按反而什么都不做。
+    // 现在按 Kotlin 的优先级重排：放大优先，两者都关则不装定时器。
     if (config.longPressZoom) {
       longPressTimerRef.current = window.setTimeout(() => {
         quickZoomRef.current = { y: event.clientY, scale: zoom.scale };
+      }, LONG_PRESS_MS);
+    } else if (config.gestureLongPressPanel) {
+      longPressTimerRef.current = window.setTimeout(() => {
         callbacks.onLongPress();
       }, LONG_PRESS_MS);
     }
@@ -1699,13 +1942,24 @@ function ComicSpreadCell(props: SpreadCellProps): ReactNode {
     if (pointersRef.current.size > 0) return;
 
     const edge = edgeRef.current;
+    const hostRect = hostRef.current?.getBoundingClientRect();
     // Kotlin L1614-1618 comicEdgeSwipe：侧边滑动快速关闭
+    // + `ComicZoomGesture.kt` L763 `if (!latestZones.zoneAt(...).allowsNativeSwipe()) return`
     if (
       config.gestureEdgeSwipe &&
       edge !== null &&
       edge.active &&
       !isZoomed &&
-      event.clientX - edge.x > 96
+      event.clientX - edge.x > 96 &&
+      comicZoneAllowsEngineSwipe(
+        zones,
+        edge.x - (hostRect?.left ?? 0),
+        edge.y - (hostRect?.top ?? 0),
+        {
+          width: hostRect?.width ?? container.width,
+          height: hostRect?.height ?? container.height,
+        },
+      )
     ) {
       callbacks.onEdgeBack();
       edgeRef.current = null;
@@ -1751,11 +2005,11 @@ function ComicSpreadCell(props: SpreadCellProps): ReactNode {
   // Kotlin L1494/L1737: 位图 → 内禀尺寸；Kotlin L1610: 磁吸淡入 alpha
   const enhanceHintA =
     stateA.kind === 'LOADING'
-      ? enhanceHintFor(config, Math.max(rawA?.width ?? 0, rawA?.height ?? 0) || 2400)
+      ? enhanceStatusHint(config, Math.max(rawA?.width ?? 0, rawA?.height ?? 0) || 2400, mobileReady, fullReady)
       : null;
   const enhanceHintB =
     stateB.kind === 'LOADING'
-      ? enhanceHintFor(config, Math.max(rawB?.width ?? 0, rawB?.height ?? 0) || 2400)
+      ? enhanceStatusHint(config, Math.max(rawB?.width ?? 0, rawB?.height ?? 0) || 2400, mobileReady, fullReady)
       : null;
 
   // 主色喂入门控（第 25 条）：仅当前页可喂 —— effect 键含 isCurrentPage
@@ -1883,6 +2137,47 @@ function cacheKeyOf(
   );
 }
 
+/**
+ * 加载占位里的增强状态文案（Kotlin L2117 `enhanceHintFor` 的调用点）。
+ *
+ * 与 `enhanceHintFor` 的唯一差别：原生快照判定为跑不起来的 MangaJaNai 档不再给出
+ * 「AI 增强处理中 · 约 0s」这种假进度（`enhanceEstimateSec` 对它们返回 0），
+ * 而是直接说明「增强不可用 · 已保留原图」。其余档位逐字走原函数。
+ *
+ * 两档的可用性都由调用方从原生快照读出（`useSyncExternalStore`）：
+ * 完整档 `full.onnx` 通过 pin 校验、手机档原生回报会话就绪时，照常走
+ * `enhanceHintFor` 的真实估算。
+ */
+function enhanceStatusHint(
+  config: ComicReaderConfig,
+  longEdge: number,
+  mobileAvailable: boolean,
+  fullAvailable: boolean,
+): string | null {
+  if (isEnhanceModeUnsupported(config.enhanceMode, mobileAvailable, fullAvailable)) {
+    return tr('增强不可用 · 已保留原图');
+  }
+  return enhanceHintFor(config, longEdge);
+}
+
+/** 原生手机档增强就绪状态（订阅原生桥；未探测到即 `false`）。 */
+function useMangaJaNaiMobileReady(): boolean {
+  return useSyncExternalStore(
+    subscribeMangaJaNaiMobileAvailability,
+    mangaJaNaiMobileAvailable,
+    () => false,
+  );
+}
+
+/** 原生完整档增强就绪状态（只读 pin 校验；未安装 / 未探测到即 `false`）。 */
+function useMangaJaNaiFullReady(): boolean {
+  return useSyncExternalStore(
+    subscribeMangaJaNaiFullAvailability,
+    mangaJaNaiFullAvailable,
+    () => false,
+  );
+}
+
 interface DoubleSlotProps {
   readonly slot: ComicSlot;
   readonly state: PageBitmapState;
@@ -1957,6 +2252,10 @@ interface VerticalItemProps {
 
 function ComicVerticalItem(props: VerticalItemProps): ReactNode {
   const { spread, config, loader, bookState, sizes, isCurrentPage, onBitmapShown, transferFor } = props;
+  /** 手机档增强的真实就绪状态（原生桥未就绪 ⇒ 加载占位说「不可用」）。 */
+  const mobileReady = useMangaJaNaiMobileReady();
+  /** 完整档增强的真实就绪状态（`full.onnx` 未通过 pin 校验 ⇒ 同样说「不可用」）。 */
+  const fullReady = useMangaJaNaiFullReady();
   const slot = spread.slots[0] ?? null;
   const [retry, setRetry] = useState(0);
   const state = useComicPageBitmap({
@@ -1976,7 +2275,9 @@ function ComicVerticalItem(props: VerticalItemProps): ReactNode {
 
   const raw = slot === null ? undefined : sizes[slot.ref.id];
   const enhanceHint =
-    state.kind === 'LOADING' ? enhanceHintFor(config, Math.max(raw?.width ?? 0, raw?.height ?? 0) || 2400) : null;
+    state.kind === 'LOADING'
+      ? enhanceStatusHint(config, Math.max(raw?.width ?? 0, raw?.height ?? 0) || 2400, mobileReady, fullReady)
+      : null;
 
   return (
     <div
@@ -2067,6 +2368,17 @@ interface VerticalListProps {
   readonly callbacks: ComicGestureCallbacks;
   readonly onAreaSizeChanged: (size: ComicSize) => void;
   readonly onBitmapShown: (bitmap: ComicBitmap) => void;
+  /**
+   * Kotlin L1550 / L1572-1581 `initialScrollOffset`：条漫续读的**像素级**位置。
+   * `> 0` 时启动后先滚到 `currentSpread` 项内的该偏移，再开始上报（`restoring`）。
+   */
+  readonly initialScrollOffset: number;
+  /**
+   * Kotlin L1551 / L1583-1599 `onScrollPosition(raw, offset, flush)`：
+   * 200ms 防抖上报「首可见项的首原始页号 + 项内像素偏移」；
+   * `flush = true` 表示立即落盘（ON_STOP / onDispose）。
+   */
+  readonly onScrollPosition: (raw: number, offset: number, flush: boolean) => void;
   readonly autoScrollActive: boolean;
   readonly autoScrollSpeedDp: number;
   readonly onReachEnd: () => void;
@@ -2075,6 +2387,8 @@ interface VerticalListProps {
   readonly onPreviousChapter: () => void;
   readonly onNextChapter: () => void;
   readonly transferFor: (ref: ComicPageRef) => ComicTransferLike | null;
+  /** ComicReaderCore.kt L1740 `zones = config.touchZones` —— 跨章外翻要先过分区闸门。 */
+  readonly zones: TouchZoneConfig;
 }
 
 function ComicVerticalList(props: VerticalListProps): ReactNode {
@@ -2090,6 +2404,8 @@ function ComicVerticalList(props: VerticalListProps): ReactNode {
     callbacks,
     onAreaSizeChanged,
     onBitmapShown,
+    initialScrollOffset,
+    onScrollPosition,
     autoScrollActive,
     autoScrollSpeedDp,
     onReachEnd,
@@ -2098,6 +2414,7 @@ function ComicVerticalList(props: VerticalListProps): ReactNode {
     onPreviousChapter,
     onNextChapter,
     transferFor,
+    zones,
   } = props;
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -2144,11 +2461,144 @@ function ComicVerticalList(props: VerticalListProps): ReactNode {
     );
   }, [spreadCount, strategy.spacingDp]);
 
+  /* ── 条漫续读的像素级恢复（Kotlin L1572-1581）────────────────────────────
+   *
+   * ```kotlin
+   * var restoring by remember { mutableStateOf(initialScrollOffset > 0) }
+   * LaunchedEffect(listState) {
+   *     if (restoring) {
+   *         snapshotFlow { readyPages[currentSpread] == true }.first { it }   // 等本页位图就绪
+   *         withFrameNanos { }
+   *         listState.scrollToItem(currentSpread, initialScrollOffset)
+   *         restoring = false
+   *     }
+   * }
+   * ```
+   *
+   * Web 侧没有「位图就绪」的 snapshotFlow，占位块高度（360px）与真实页高不同，
+   * 一次 `scrollTop` 赋值会落在错误的绝对位置。做法：连续几帧重新对齐目标偏移，
+   * 直到 `scrollTop` 稳定（或达到上限）为止 —— 页图解码完成、占位换真实高度的那一帧
+   * 会被自动追上。上限 8 帧 ≈ 133ms，与 Kotlin「等一帧再滚一次」同量级。
+   */
+  const restoringRef = useRef(initialScrollOffset > 0);
+  useEffect(() => {
+    if (!restoringRef.current) return;
+    const el = scrollRef.current;
+    if (el === null) return;
+    let raf = 0;
+    let attempts = 0;
+    const settle = (): void => {
+      const host = scrollRef.current;
+      const node = itemNodes.current.get(currentSpread);
+      if (host === null || node === undefined) {
+        attempts += 1;
+        if (attempts < 8) raf = window.requestAnimationFrame(settle);
+        return;
+      }
+      const target = nodeTop(node, currentSpread) + initialScrollOffset;
+      if (Math.abs(host.scrollTop - target) > 0.5 && attempts < 8) {
+        host.scrollTop = target;
+        attempts += 1;
+        raf = window.requestAnimationFrame(settle);
+        return;
+      }
+      restoringRef.current = false;
+    };
+    raf = window.requestAnimationFrame(settle);
+    return () => window.cancelAnimationFrame(raf);
+  }, [currentSpread, initialScrollOffset, layout]);
+
+  /*
+   * 位置上报（Kotlin L1583-1599）：
+   *
+   * ```kotlin
+   * snapshotFlow { firstVisibleItemIndex to firstVisibleItemScrollOffset }
+   *     .distinctUntilChanged().debounce(200).filterNotNull()
+   *     .collect { (index, offset) -> latestPosition(it.firstRawIndex, offset, false) }
+   * // + ON_STOP / onDispose → latestPosition(firstRawIndex, offset, true)
+   * ```
+   *
+   * `debounce(200)` → 滚动停下 200ms 才写一次；`flush = true` → 立刻写。
+   */
+  const positionTimerRef = useRef<number | null>(null);
+  const latestPositionRef = useRef(onScrollPosition);
+  useEffect(() => {
+    latestPositionRef.current = onScrollPosition;
+  }, [onScrollPosition]);
+  /** `ComicScrollMetrics` 不对外暴露 firstVisible*（契约只给 fraction/方向标志），
+   *  这里按同一套 `nodeTop` 规则直接量首可见项与它的项内偏移。 */
+  const readFirstVisible = useCallback((): { index: number; offset: number } => {
+    const el = scrollRef.current;
+    const scrollTop = el?.scrollTop ?? 0;
+    for (let i = 0; i < spreadCount; i += 1) {
+      const node = itemNodes.current.get(i);
+      const start = nodeTop(node, i);
+      const size = Math.max(1, node?.offsetHeight ?? 1);
+      if (start + size > scrollTop) return { index: i, offset: Math.max(0, scrollTop - start) };
+    }
+    return { index: Math.max(0, spreadCount - 1), offset: 0 };
+  }, [spreadCount]);
+  const reportPosition = useCallback(
+    (flush: boolean): void => {
+      // 恢复过程中上报会把「还没对齐的中间位置」写进续读记录（Kotlin 的 `restoring` 过滤）
+      if (restoringRef.current) return;
+      const { index, offset } = readFirstVisible();
+      const spread = layout.spreads[clampIndex(index, spreadCount)];
+      if (spread === undefined) return;
+      const raw = spreadFirstRawIndex(spread);
+      const rounded = Math.round(offset);
+      if (flush) {
+        if (positionTimerRef.current !== null) {
+          window.clearTimeout(positionTimerRef.current);
+          positionTimerRef.current = null;
+        }
+        latestPositionRef.current(raw, rounded, true);
+        return;
+      }
+      if (positionTimerRef.current !== null) window.clearTimeout(positionTimerRef.current);
+      positionTimerRef.current = window.setTimeout(() => {
+        positionTimerRef.current = null;
+        latestPositionRef.current(raw, rounded, false);
+      }, POSITION_REPORT_DEBOUNCE_MS);
+    },
+    [layout, readFirstVisible, spreadCount],
+  );
+  // ON_STOP / onDispose → flush（Kotlin L1589-1599）
+  useEffect(() => {
+    let unsubscribe: (() => void) | null = null;
+    void (async () => {
+      try {
+        const { getPlatform } = await import('@platform/index');
+        const lifecycle = (
+          getPlatform() as {
+            appLifecycle?: { subscribe(listener: (foreground: boolean) => void): () => void };
+          }
+        ).appLifecycle;
+        if (lifecycle !== undefined) {
+          unsubscribe = lifecycle.subscribe((foreground) => {
+            if (!foreground) reportPosition(true);
+          });
+        }
+      } catch {
+        // 端口不可用：只剩卸载 flush
+      }
+    })();
+    return () => {
+      unsubscribe?.();
+      if (positionTimerRef.current !== null) {
+        window.clearTimeout(positionTimerRef.current);
+        positionTimerRef.current = null;
+      }
+      reportPosition(true);
+    };
+  }, [reportPosition]);
+
   // 每次项内像素偏移变化都上报（Kotlin L1411-1428）
   const handleScroll = useCallback(() => {
     const metrics = measure();
     metricsRef.current = metrics;
     onScrollMetrics(metrics);
+    reportPosition(false);
 
     // 当前项 = 屏幕上可见面积最大的项（非首可见项）（Kotlin L1325-1338）
     const el = scrollRef.current;
@@ -2165,7 +2615,7 @@ function ComicVerticalList(props: VerticalListProps): ReactNode {
       }
     }
     onSpreadChanged(clampIndex(bestIndex, spreadCount));
-  }, [measure, onScrollMetrics, onSpreadChanged, spreadCount]);
+  }, [measure, onScrollMetrics, onSpreadChanged, reportPosition, spreadCount]);
 
   // 外部跳转同步（Kotlin L1339-1347）：仅当目标项完全不在视口内才滚动定位
   useEffect(() => {
@@ -2288,6 +2738,8 @@ function ComicVerticalList(props: VerticalListProps): ReactNode {
       return el === null || el.scrollHeight - el.scrollTop - el.clientHeight <= 0.5;
     },
     bounce: false,
+    // ComicChapterEdgeGesture.kt L38 / ComicReaderCore.kt L1740 —— 分区可以拦下跨章外翻
+    zones,
     onPrevious: onPreviousChapter,
     onNext: onNextChapter,
   });
@@ -2315,10 +2767,9 @@ function ComicVerticalList(props: VerticalListProps): ReactNode {
       ref={bindVerticalHost}
       className="comic-vertical-host"
       onPointerDown={(event) => {
-        chapterEdge.onPointerDown(event);
+        chapterEdgePointerDown(chapterEdge, event);
         onTapDown(event);
-      }}
-      onClick={onTapUp}
+      }}      onClick={onTapUp}
       role="presentation"
     >
       <div
@@ -2575,8 +3026,14 @@ interface PagedReaderProps {
   readonly autoRead: boolean;
   readonly autoIntervalSec: number;
   readonly goNext: () => void;
+  /** Kotlin L767-778 `goPrev` —— 首页继续外翻进入上一章（与 `goNext` 对称）。 */
+  readonly goPrev: () => void;
   readonly transferFor: (ref: ComicPageRef) => ComicTransferLike | null;
   readonly curl: boolean;
+  /** `ComicZoomGesture.kt` L751-752 `zones` —— 侧边滑动退出要过分区闸门。 */
+  readonly zones: TouchZoneConfig;
+  /** Kotlin L1285 `zoomed = { childZoomed.value }` —— 放大中让位给缩放层。 */
+  readonly childZoomed: boolean;
 }
 
 function ComicPagedReader(props: PagedReaderProps): ReactNode {
@@ -2594,16 +3051,28 @@ function ComicPagedReader(props: PagedReaderProps): ReactNode {
     autoRead,
     autoIntervalSec,
     goNext,
+    goPrev,
     transferFor,
     curl,
+    zones,
+    childZoomed,
   } = props;
 
+  const hostRef = useRef<HTMLDivElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [offsetFraction, setOffsetFraction] = useState(0);
+  /**
+   * `offsetFraction` 的同步镜像：自动阅读的计时回调要读**落定那一刻**的值，
+   * 而闭包里的 state 是计时开始那一刻的旧值（Kotlin 用 `snapshotFlow` 读的是当前值）。
+   */
+  const offsetFractionRef = useRef(0);
   const rtl = config.direction === 'RTL';
   const ttb = config.direction === 'TTB';
   const spreadCount = comicLayoutSpreadCount(layout);
   const isFade = config.pageAnim === 'FADE';
+  // Kotlin L1227-L1228 `val isSlide = config.pageAnim == ComicPageAnim.SLIDE`
+  // —— 跨章外翻的越界回弹只在 SLIDE 档开（`bounce = isSlide`）。
+  const isSlide = config.pageAnim === 'SLIDE';
   // Kotlin L994: 每页两侧各留 spacing/2
   const half = config.pageSpacingDp / 2;
   // RTL: 容器保持 LTR，用 row-reverse 让 scrollLeft 线性可算
@@ -2616,12 +3085,17 @@ function ComicPagedReader(props: PagedReaderProps): ReactNode {
     [rtl, ttb, spreadCount],
   );
 
-  // 落定轻触觉（Kotlin L960-969 HapticsGate.enabled + VIRTUAL_KEY）
+  // 落定轻触觉（Kotlin ComicReaderCore.kt L1190-1199 `HapticsGate.enabled` + VIRTUAL_KEY）
+  //
+  // 语义与原实现一致，只换后端：`AppHaptics.perform` 内部依次读 `HapticsGate.enabled`
+  // （进程级镜像）与 `MotionContext.hapticsEnabled`（设置项 `haptics_enabled`），任一
+  // 关闭即静默 —— 不再像旧代码那样无视这两个闸门直接 `navigator.vibrate(10)`。
+  // iOS 上 `navigator.vibrate` 恒不存在（WKWebView 从不实现 Vibration API），旧代码
+  // 在 iPhone 上是**零震动**，这才是本次要修的真实缺陷（E28/E47/E65）。
+  const haptics = useAppHaptics();
   const haptic = useCallback(() => {
-    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-      navigator.vibrate(10);
-    }
-  }, []);
+    haptics.perform(COMIC_VIRTUAL_KEY_HAPTIC);
+  }, [haptics]);
 
   const handleScroll = useCallback(() => {
     const el = scrollRef.current;
@@ -2632,6 +3106,8 @@ function ComicPagedReader(props: PagedReaderProps): ReactNode {
     const visual = clampIndex(Math.round(raw), spreadCount);
     const logical = logicalIndex(visual);
     const frac = raw - Math.round(raw);
+    // 同步镜像先写：自动阅读的计时回调读它判断「吸附是否已落定」。
+    offsetFractionRef.current = frac;
     setOffsetFraction((prev) => (Math.abs(prev - frac) < 1e-4 ? prev : frac));
     if (logical !== currentSpread) {
       haptic();
@@ -2653,19 +3129,110 @@ function ComicPagedReader(props: PagedReaderProps): ReactNode {
     else scrollElementTo(el, { left: target, behavior: 'auto' });
   }, [currentSpread, ttb, visualIndex]);
 
-  // 自动阅读（Kotlin L983-988）
+  /*
+   * 自动阅读（Kotlin L1218-1224）：
+   *
+   * ```kotlin
+   * if (autoRead && !childZoomed.value) {
+   *     LaunchedEffect(autoRead, autoIntervalSec, currentSpread) {
+   *         delay((autoIntervalSec * 1000).toLong())
+   *         snapshotFlow { pagerState.isScrollInProgress }.first { !it }   // 等拖动落定
+   *         latestAutoGoNext()
+   *     }
+   * }
+   * ```
+   *
+   * 两条语义都不能少：
+   *   ① **放大中不抢页**（`!childZoomed.value`）。用户双指放大看细节时 Android
+   *      整条 effect 都不组合；旧实现照旧按秒翻页，看细节时页面在手指下自己跑掉。
+   *   ② **拖动中不抢页**。计时到点时若还在拖动/吸附途中（CSS scroll-snap 的
+   *      `scrollLeft` 不在槽位中心），先等落定再翻 —— 对应
+   *      `snapshotFlow { isScrollInProgress }.first { !it }`。Web 没有 pager 状态，
+   *      等价判据是「当前槽位的残余偏移 ≈ 0」。
+   */
   useEffect(() => {
-    if (!autoRead) return;
-    const timer = window.setTimeout(() => {
+    if (!autoRead || childZoomed) return;
+    let cancelled = false;
+    let raf = 0;
+    let waited = 0;
+    const turn = (): void => {
+      if (cancelled) return;
+      if (Math.abs(offsetFractionRef.current) > AUTO_READ_SETTLE_FRACTION) {
+        /*
+         * 等吸附落定。Kotlin 的 `snapshotFlow { isScrollInProgress }` 最终一定会变假
+         * （Compose 的 pager 自己管动画）；Web 侧靠 `scrollLeft` 的小数部分推断，
+         * 若宿主没有 scroll-snap（或落点恰好停在整数之外且不再移动），这个判据可能
+         * 永远为真 —— 那时**不能**让自动阅读静默冻死，也不能永远按帧空转：
+         * 上限 `AUTO_READ_SETTLE_MAX_FRAMES`（≈1 秒）之后照常翻页。
+         */
+        waited += 1;
+        if (waited <= AUTO_READ_SETTLE_MAX_FRAMES) {
+          raf = window.requestAnimationFrame(turn);
+          return;
+        }
+      }
       if (currentSpread < spreadCount - 1) onSpreadChanged(currentSpread + 1);
       else goNext();
-    }, Math.max(1, autoIntervalSec * 1000));
-    return () => window.clearTimeout(timer);
-  }, [autoRead, autoIntervalSec, currentSpread, spreadCount, onSpreadChanged, goNext]);
+    };
+    const timer = window.setTimeout(turn, Math.max(1, autoIntervalSec * 1000));
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      window.cancelAnimationFrame(raf);
+    };
+  }, [autoRead, childZoomed, autoIntervalSec, currentSpread, spreadCount, onSpreadChanged, goNext]);
+
+  /* ── 章节边缘手势（ComicReaderCore.kt L1279-1289） ──────────────────────────
+   * Kotlin 的 `chapterEdgeModifier` 挂在 pager 本身（`Modifier.fillMaxSize()
+   * .then(chapterEdgeModifier)`），`enabled = config.gestureSwipe`、`nativeOnlyWithoutDistance =
+   * true`（配了自定义距离的 PAGE 区自己收走跨章手势）、`bounce = isSlide`。Web 侧复用同一
+   * 份移植 hook（`comicChapterEdgeGesture.tsx`），不重写判定。
+   *
+   * `atStart/atEnd`（Kotlin L1283-1284）读的是 **settledPage**（逻辑页号）且要求
+   * `!isScrollInProgress`。Web 没有 pager 状态对象，等价读法：把 scrollLeft/Top 换算成
+   * 「已落定的视觉槽位 + 残余偏移」，残余偏移超过 2% 即视为滚动中（CSS scroll-snap 的
+   * 吸附途中）→ 不认跨章，避免把「滑到末页的同一段拖动」当外翻。RTL 下视觉槽位与逻辑
+   * 页号是镜像关系，故必须经 `logicalIndex` 还原后再和 0 / count-1 比。
+   */
+  const settledSpread = useCallback((): number | null => {
+    const el = scrollRef.current;
+    if (el === null) return null;
+    const size = ttb ? el.clientHeight : el.clientWidth;
+    if (size <= 0) return null;
+    const raw = (ttb ? el.scrollTop : el.scrollLeft) / size;
+    const visual = Math.round(raw);
+    if (Math.abs(raw - visual) > 0.02) return null;
+    return logicalIndex(visual);
+  }, [ttb, logicalIndex]);
+
+  const chapterEdge = useComicChapterEdgeSwipe({
+    enabled: config.gestureSwipe,
+    direction: config.direction,
+    elementRef: hostRef,
+    nativeOnlyWithoutDistance: true,
+    zones,
+    zoomed: () => childZoomed,
+    bounce: isSlide,
+    atStart: () => settledSpread() === 0,
+    atEnd: () => settledSpread() === spreadCount - 1,
+    onPrevious: goPrev,
+    onNext: () => {
+      goNext();
+    },
+  });
 
   return (
     <div
+      ref={hostRef}
       className="comic-pager-host"
+      // Kotlin `Modifier.fillMaxSize().then(chapterEdgeModifier)`：跨章外翻挂在 pager
+      // 本身上。必须走**捕获阶段**（≈ Compose 的 `PointerEventPass.Initial`，见
+      // ComicChapterEdgeGesture.kt L51/L58）：hook 会在 down 时对宿主做
+      // `setPointerCapture`，若放在冒泡阶段就会在 cell 的缩放层之后执行、把指针从
+      // 缩放层夺走（缩放/点按失效）。捕获阶段先跑，cell 随后对自己的 zoom 层再抓一次
+      // ——「后抓者胜」，缩放与点按照旧；hook 的 move/up 监听在 window 上，
+      // 不依赖捕获归属。
+      onPointerDownCapture={(event) => chapterEdgePointerDown(chapterEdge, event)}
       style={{
         paddingLeft: `${String(half)}px`,
         paddingRight: `${String(half)}px`,
@@ -2685,7 +3252,15 @@ function ComicPagedReader(props: PagedReaderProps): ReactNode {
         ref={scrollRef}
         className="comic-pager-scroll"
         style={{
-          scrollSnapType: `${ttb ? 'y' : 'x'} mandatory`,
+          // Kotlin L1296 / L1305 `userScrollEnabled = config.gestureSwipe`。
+          // 关闭单指滑动翻页时**不逐页吸附**（吸附只为原生拖动服务，程序化定位
+          // 本来就落在槽位中心，无需它），并只锁住引擎轴的原生平移：
+          //   · 横向 pager → `pan-y`：拦横向平移，纵向留给页面/缩放层；
+          //   · 纵向 pager → `pan-x`：拦纵向平移。
+          // 不用 `overflow: hidden` —— 那会连带切断 `scrollLeft/scrollTop` 程序化
+          // 定位（外部跳页 / 目录 / 进度条）与缩放层的指针事件。
+          scrollSnapType: config.gestureSwipe ? `${ttb ? 'y' : 'x'} mandatory` : 'none',
+          touchAction: config.gestureSwipe ? undefined : ttb ? 'pan-x' : 'pan-y',
           flexDirection: ttb ? 'column' : rtl ? 'row-reverse' : 'row',
         }}
         onScroll={handleScroll}
@@ -2713,10 +3288,17 @@ function ComicPagedReader(props: PagedReaderProps): ReactNode {
                 sizes={sizes}
                 callbacks={callbacks}
                 onBitmapShown={onBitmapShown}
-                onZoomChanged={onZoomChanged}
+                // Kotlin L1262 / L1271 `onZoomChanged = { if (pagerState.currentPage == idx)
+                // childZoomed.value = it }` —— 只有当前槽位的缩放态进 `childZoomed`。
+                // 每页都直传会让相邻槽位的缩放把 `zoomed()` 长期钉在 true，
+                // 跨章外翻（`zoomed = { childZoomed }`）随之永久让位。
+                onZoomChanged={(zoomed) => {
+                  if (idx === currentSpread) onZoomChanged(zoomed);
+                }}
                 mirrorX={false}
                 isCurrentPage={idx === currentSpread}
                 transferFor={transferFor}
+                zones={zones}
               />
             </div>
           );
@@ -2744,7 +3326,11 @@ interface MagneticPagerProps {
   readonly autoRead: boolean;
   readonly autoIntervalSec: number;
   readonly goNext: () => void;
+  /** Kotlin L766 `goPrev = { goPrev() }` —— 磁吸引擎的跨章外翻也要能回上一章。 */
+  readonly goPrev: () => void;
   readonly transferFor: (ref: ComicPageRef) => ComicTransferLike | null;
+  /** `ComicZoomGesture.kt` L751-752 `zones` —— 侧边滑动退出要过分区闸门。 */
+  readonly zones: TouchZoneConfig;
 }
 
 function ComicMagneticPager(props: MagneticPagerProps): ReactNode {
@@ -2762,7 +3348,9 @@ function ComicMagneticPager(props: MagneticPagerProps): ReactNode {
     autoRead,
     autoIntervalSec,
     goNext,
+    goPrev,
     transferFor,
+    zones,
   } = props;
 
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -2772,6 +3360,12 @@ function ComicMagneticPager(props: MagneticPagerProps): ReactNode {
   const childZoomedRef = useRef(false);
   // Kotlin L1139 magDragActive：拖拽进行中禁用 CSS transition（跟手），用 state 供 render 读
   const [magDragActive, setMagDragActive] = useState(false);
+  /**
+   * 同一标志的同步镜像：`pointermove` 需要在**同一次事件里**立刻判定「是否已进入拖动」，
+   * 而 `useState` 的值要到下一次渲染才可见（Kotlin 的 `mutableStateOf` 在同一
+   * snapshot 内读得到，Pointer Events 里读不到）。两处始终同写、同读。
+   */
+  const magDragActiveRef = useRef(false);
   const samplesRef = useRef<{ t: number; x: number; y: number }[]>([]);
   const settleRef = useRef<number | null>(null);
   const rtl = config.direction === 'RTL';
@@ -2779,6 +3373,10 @@ function ComicMagneticPager(props: MagneticPagerProps): ReactNode {
   const dirSign = rtl ? -1 : 1;
   const spreadCount = comicLayoutSpreadCount(layout);
   const span = ttb ? container.height : container.width;
+  // 磁吸吸附成功轻触觉（Kotlin ComicReaderCore.kt L1497-1500 `HapticsGate.enabled` +
+  // VIRTUAL_KEY，与 Pager 落定同一档位）。`AppHaptics.perform` 内部已含两道闸门
+  // （`HapticsGate.enabled` + 设置项 `haptics_enabled`），故这里不再自行判定。
+  const haptics = useAppHaptics();
 
   const applyDrag = useCallback((value: number): void => {
     dragRef.current = value;
@@ -2790,18 +3388,98 @@ function ComicMagneticPager(props: MagneticPagerProps): ReactNode {
     if (Math.abs(dragRef.current) > 1 && !magDragActive) applyDrag(0);
   }, [currentSpread, magDragActive, applyDrag]);
 
-  // 自动阅读（Kotlin L1149-1160）
+  /*
+   * 自动阅读（Kotlin L1393-1404）：
+   *
+   * ```kotlin
+   * if (autoRead && !childZoomed.value) {
+   *     LaunchedEffect(autoRead, autoIntervalSec, currentSpread) {
+   *         delay((autoIntervalSec * 1000).toLong())
+   *         if (magDragActive.value) snapshotFlow { magDragActive.value }.first { !it }
+   *         latestMagneticNext()
+   *     }
+   * }
+   * ```
+   *
+   * 磁吸档同样有**两道让位**：放大中不组合整条 effect；计时到点若还在拖拽
+   * （`magDragActive`），**等待**而直接 return —— Kotlin 注释点明了原因：
+   * 直接放弃时若拖拽最终回弹（页号没变、三个 key 都没变），effect 不会重启，
+   * 自动阅读将静默冻结。故这里是「等落定后再翻」，用 rAF 轮询同步镜像。
+   */
   useEffect(() => {
-    if (!autoRead) return;
-    const timer = window.setTimeout(() => {
+    if (!autoRead || childZoomedRef.current) return;
+    let cancelled = false;
+    let raf = 0;
+    let timer = 0;
+    let waited = 0;
+    const intervalMs = Math.max(1, autoIntervalSec * 1000);
+    // 函数声明（而非 const 箭头）让 `schedule` 可以前向引用：两者互相递归。
+    function schedule(): void {
+      timer = window.setTimeout(turn, intervalMs);
+    }
+    function turn(): void {
+      if (cancelled) return;
+      // 放大中：不翻页（Kotlin 在放大期间整条 effect 不组合），改为重新排下一次计时
+      // —— Web 侧 childZoomed 只有 ref 镜像，没有会重跑 effect 的 state 键。
+      if (childZoomedRef.current) {
+        schedule();
+        return;
+      }
+      // 拖拽中：等落定再翻（Kotlin `snapshotFlow { magDragActive.value }.first { !it }`）。
+      // 与分页引擎同理留帧数上限：指针捕获丢事件时 `magDragActive` 可能一直为真。
+      if (magDragActiveRef.current && waited < AUTO_READ_SETTLE_MAX_FRAMES) {
+        waited += 1;
+        raf = window.requestAnimationFrame(turn);
+        return;
+      }
       if (currentSpread < spreadCount - 1) onSpreadChanged(currentSpread + 1);
       else goNext();
-    }, Math.max(1, autoIntervalSec * 1000));
-    return () => window.clearTimeout(timer);
+    }
+    schedule();
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      window.cancelAnimationFrame(raf);
+    };
   }, [autoRead, autoIntervalSec, currentSpread, spreadCount, onSpreadChanged, goNext]);
+
+  /* ── 章节边缘手势（ComicReaderCore.kt L1409-1419） ──────────────────────────
+   * 与卷页引擎同一份移植 hook；`bounce = true`（磁吸永远带回弹），
+   * `atStart/atEnd` 用 Kotlin 的 `!magDragActive` 作「已停住」判据。
+   * 磁吸调用点**不传** `nativeOnlyWithoutDistance`（Kotlin L1409-1419 也没有）。
+   */
+  const chapterEdge = useComicChapterEdgeSwipe({
+    enabled: config.gestureSwipe,
+    direction: config.direction,
+    elementRef: hostRef,
+    zones,
+    zoomed: () => childZoomedRef.current,
+    bounce: true,
+    // Kotlin L1413-1414 `latestCurrentSpread == 0 && !magDragActive.value`：读同步镜像，
+    // 与 `mutableStateOf` 的「当前值」同义（state 在 gesture 回调里可能落后一帧）。
+    atStart: () => currentSpread === 0 && !magDragActiveRef.current,
+    atEnd: () => currentSpread === spreadCount - 1 && !magDragActiveRef.current,
+    onPrevious: goPrev,
+    onNext: () => {
+      goNext();
+    },
+  });
 
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>): void => {
     if (!config.gestureSwipe) return;
+    // ComicReaderCore.kt L1427-1428：`latestConfig.touchZones.zoneAt(down.position, size)`
+    // 不归引擎的区（NONE / CONTROLS / SETTINGS）由分区滑动层接管，磁吸不抢拖动。
+    const rect = event.currentTarget.getBoundingClientRect();
+    if (
+      !comicZoneAllowsEngineSwipe(
+        zones,
+        event.clientX - rect.left,
+        event.clientY - rect.top,
+        { width: Math.max(rect.width, 1), height: Math.max(rect.height, 1) },
+      )
+    ) {
+      return;
+    }
     // jsdom / 旧 WebView 缺 setPointerCapture —— 缺失时降级为普通事件流
     if (typeof event.currentTarget.setPointerCapture === 'function') {
       event.currentTarget.setPointerCapture(event.pointerId);
@@ -2815,11 +3493,26 @@ function ComicMagneticPager(props: MagneticPagerProps): ReactNode {
     const last = list[list.length - 1];
     if (last === undefined) return;
     if (!config.gestureSwipe || childZoomedRef.current) return;
+    // Kotlin L1443-1444 `!dragging && … && !event.changes.any { it.isConsumed }`
+    // —— 跨章外翻（同一宿主上的兄弟 Modifier）已经消费本次事件时，磁吸不抢拖动。
+    // 移植 hook 的「消费」表达是 `preventDefault()`（见 comicChapterEdgeGesture.tsx
+    // 文件头的 adapt-notes），故与 Kotlin 同义。
+    if (event.defaultPrevented) {
+      if (magDragActiveRef.current) {
+        // L1454 的每事件复查：拖拽中途被跨章手势接管 → 回弹并放弃本次提交
+        applyDrag(0);
+        setMagDragActive(false);
+        magDragActiveRef.current = false;
+        samplesRef.current = [];
+      }
+      return;
+    }
     const delta = ttb ? event.clientY - last.y : event.clientX - last.x;
     if (delta === 0) return;
     list.push({ t: event.timeStamp, x: event.clientX, y: event.clientY });
     if (list.length > 6) list.shift();
     setMagDragActive(true);
+    magDragActiveRef.current = true;
     // Kotlin L1215: 边缘橡胶带阻尼
     applyDrag(dampEdgeDrag(dragRef.current + delta, currentSpread, spreadCount, span > 0 ? span : 1));
   };
@@ -2830,6 +3523,7 @@ function ComicMagneticPager(props: MagneticPagerProps): ReactNode {
     const last = list[list.length - 1];
     if (first === undefined || last === undefined) {
       setMagDragActive(false);
+      magDragActiveRef.current = false;
       applyDrag(0);
       return;
     }
@@ -2844,11 +3538,13 @@ function ComicMagneticPager(props: MagneticPagerProps): ReactNode {
     applyDrag(-shift * span * dirSign);
     settleRef.current = window.setTimeout(() => applyDrag(0), 220);
     setMagDragActive(false);
+    magDragActiveRef.current = false;
     if (targetPage !== currentSpread) {
       onSpreadChanged(targetPage);
-      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-        navigator.vibrate(10);
-      }
+      // Kotlin ComicReaderCore.kt L1497-1500：**吸附成功之后**才震。
+      // 越界回弹（`targetPage === currentSpread`）不震 —— 与 Kotlin 的
+      // `if (abs(drag.value - targetOffset) < span * 0.02f)` 收口一致。
+      haptics.perform(COMIC_VIRTUAL_KEY_HAPTIC);
     }
   };
 
@@ -2856,7 +3552,18 @@ function ComicMagneticPager(props: MagneticPagerProps): ReactNode {
     <div
       ref={hostRef}
       className="comic-magnetic-host"
+      // Kotlin L1409-1419：同一个 `comicChapterEdgeSwipe` 挂在三窗口宿主的 Box 上，
+      // 与磁吸 `pointerInput`（L1420-1524）叠在一起。与卷页引擎同理走**捕获阶段**：
+      // 跨章 hook 先判起手，cell 的缩放层随后对自己的节点重新抓指针 → 缩放/点按不受影响。
+      onPointerDownCapture={(event) => chapterEdgePointerDown(chapterEdge, event)}
+      // 磁吸拖动仍在冒泡阶段（它要看到已经 defaultPrevented 的事件才能按 Kotlin
+      // L1443-1444 让位）。
       onPointerDown={onPointerDown}
+      // Kotlin L1410/L1443 `enabled = config.gestureSwipe` + `latestConfig.gestureSwipe`。
+      // 磁吸宿主没有原生滚动容器（`.comic-magnetic-host` 是 `overflow: hidden` 的
+      // 三窗口画布），关掉开关后引擎的 pointer 拖动已早退、跨章 hook 也不挂，
+      // 没有任何浏览器原生手势会翻页 —— 故这里**不动 `touch-action`**，
+      // `comic.css` 的 `pan-y` 继续负责双指缩放与页面平移。
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
@@ -2895,6 +3602,7 @@ function ComicMagneticPager(props: MagneticPagerProps): ReactNode {
               mirrorX={false}
               isCurrentPage={windowOffset === 0}
               transferFor={transferFor}
+              zones={zones}
             />
           </div>
         );
@@ -2922,6 +3630,23 @@ export interface ComicReaderPageProps {
   readonly chapterNavLabel?: string;
   readonly onPageChanged?: ((rawPage: number, isFinished: boolean) => void) | null;
   readonly onGodMoment?: (() => void) | null;
+  /**
+   * 神回上下文（Android `GodMomentContext`）。null = 本场景不启用神回 →
+   * 工具栏不出「标记神回」，也不加载编辑窗。
+   *
+   * Android 由 MainActivity 组装（L1523-1530 本地 / L1973-1983 在线），
+   * 进度与神回键必须一致：本地 `local_<bookId>` + 书籍主键，在线
+   * `sourceId::comicId` + 源章节 id。
+   */
+  readonly godContext?: GodMomentContext | null;
+  /**
+   * 神回页解码（Android `GodCoverEngine.loadPage` / 编辑窗 `remoteLoader` 的端口）。
+   *
+   * 本地书由 `@platform/godCoverStorage.loadGodCoverPage` 提供（读 `fs`）；
+   * 在线路由必须传与阅读器**同一条** authenticated 解析链路，否则防盗链图床
+   * 会拒绝缩略图。缺省 = 只允许「无页选择」的既有封面。
+   */
+  readonly loadGodPage?: ((page: GodPageRef) => Promise<Blob>) | null;
   readonly onExit?: () => void;
   /** 注入式解码器（Kotlin ComicPageLoader）；不传则用 WebComicPageLoader */
   readonly loader?: ComicPageLoaderPort | null;
@@ -2958,6 +3683,8 @@ export function ComicReaderPage(props: ComicReaderPageProps): ReactNode {
     chapterNavLabel = '章节',
     onPageChanged = null,
     onGodMoment = null,
+    godContext = null,
+    loadGodPage = null,
     onExit,
     loader: injectedLoader = null,
     store: injectedStore = null,
@@ -3008,8 +3735,14 @@ export function ComicReaderPage(props: ComicReaderPageProps): ReactNode {
   // 面板要的预设 / 自定义缩放预设方法（Kotlin ComicSettingsStore 同一实例提供）
   const presetStore = useMemo(() => asPresetStore(store), [store]);
 
+  // 触觉全局闸门**不需要本页自己读**：`App.tsx:755` 的根 `MotionProvider` 已把
+  // `appStore.hapticsEnabled`（启动时从 `haptics_enabled` 水合，设置页一改即换）
+  // 下发成 `MotionContext`，`useAppHaptics()` 据此决定 `perform` 是否落到原生后端；
+  // 进程级镜像 `HapticsGate.enabled` 由 `App.tsx:470` 的 effect 同步维护。
+  // 本页只负责把**正确的事件**接到 `perform()` 上（见 `COMIC_VIRTUAL_KEY_HAPTIC`）。
+
   const [config, setConfig] = useState<ComicReaderConfig>(effective.config);
-  const { session: translation, keys: activeTranslations } = useReaderTranslation(loader, config);
+  const { session: translation, status: translationStatus, models: translationModels } = useReaderTranslation(loader, config, bookKey ?? title);
   const [bookState, setBookState] = useState<ComicBookState>(() =>
     bookKey === null ? NO_BOOK_STATE : store.loadBookState(bookKey),
   );
@@ -3025,36 +3758,6 @@ export function ComicReaderPage(props: ComicReaderPageProps): ReactNode {
   useEffect(() => {
     latestRef.current = { config, perBook: perBookConfig, key: bookKey };
   }, [config, perBookConfig, bookKey]);
-
-  // ── 沉浸式状态栏（ComicReaderCore.kt:400-423）──────────────────────────────
-  // ADAPTATION: Kotlin `DisposableEffect(Unit) { hideSystemBars(); onDispose {
-  // showSystemBars() } }` —— BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE + hide(systemBars())，
-  // 进入漫画阅读即隐藏系统栏（含状态栏），退出时恢复。
-  // 依赖数组是 `[]`：与设置无关，仅挂载/卸载各跑一次。
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      try {
-        const { getPlatform } = await import('@platform/index');
-        if (cancelled) return;
-        await getPlatform().statusBars.setHidden(true);
-      } catch (error) {
-        // 端口不可用（web-mock 显式抛错 / Capacitor StatusBar 未装）：沉浸由 CSS safe-area 提供。
-        console.warn('[comic] 沉浸式状态栏未生效：', describeError(error));
-      }
-    })();
-    return () => {
-      cancelled = true;
-      void (async () => {
-        try {
-          const { getPlatform } = await import('@platform/index');
-          await getPlatform().statusBars.setHidden(false);
-        } catch {
-          // 不可用时无需处理。
-        }
-      })();
-    };
-  }, []);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -3094,11 +3797,41 @@ export function ComicReaderPage(props: ComicReaderPageProps): ReactNode {
   );
 
   // 滤镜滑条节流（Kotlin L244-252：displayConfig 落后 config 250ms）
-  const [displayConfig, setDisplayConfig] = useState<ComicReaderConfig>(config);
+  const [requestedDisplayConfig, setRequestedDisplayConfig] = useState<ComicReaderConfig>(config);
   useEffect(() => {
-    const timer = window.setTimeout(() => setDisplayConfig(config), 250);
+    const timer = window.setTimeout(() => setRequestedDisplayConfig(config), 250);
     return () => window.clearTimeout(timer);
   }, [config]);
+  /*
+   * Kotlin L285-289 `currentDisplayConfig`：
+   *
+   * ```kotlin
+   * val currentDisplayConfig = requestedDisplayConfig.copy(
+   *     mode = config.mode, direction = config.direction, pageAnim = config.pageAnim,
+   *     webtoonSnap = config.webtoonSnap, touchZones = activeTouchZones,
+   *     gestureSwipe = config.gestureSwipe, gestureEdgeSwipe = config.gestureEdgeSwipe,
+   * )
+   * ```
+   *
+   * 结构 / 手势字段**不**吃 250ms 防抖：切换翻页方向、关掉单指滑动、或在分区编辑器里
+   * 拖分区时，阅读页必须当帧跟上，否则「改了设置没反应 0.25 秒」，而且预览草稿的
+   * 滑动归属会和显示中的矩形错位一帧。
+   */
+  const displayConfig = useMemo<ComicReaderConfig>(
+    () => ({
+      ...requestedDisplayConfig,
+      mode: config.mode,
+      direction: config.direction,
+      pageAnim: config.pageAnim,
+      webtoonSnap: config.webtoonSnap,
+      gestureSwipe: config.gestureSwipe,
+      gestureEdgeSwipe: config.gestureEdgeSwipe,
+      // `touchZones` 不在 `ComicReaderConfig` 的镜像接口里（那份镜像刻意只保留
+      // ComicReaderCore.kt 消费的字段）；真实值由 `zonesForCurrentMode(config)` /
+      // `activeTouchZones` 单独传给引擎与手势层。
+    }),
+    [requestedDisplayConfig, config],
+  );
 
   /* ── 加载器与尺寸 (Kotlin L254-261, L324-328) ── */
   useEffect(
@@ -3177,18 +3910,93 @@ export function ComicReaderPage(props: ComicReaderPageProps): ReactNode {
     [pages, sizes, config, layoutBookState],
   );
 
-  // Kotlin L344: 章节签名 = 首页 id
-  const chapterSig = pages[0]?.id ?? null;
+  /*
+   * Kotlin L401 `val chapterSig = toc.getOrNull(currentChapterIndex)?.id ?: pages.firstOrNull()?.id`
+   *
+   * 章节签名 = **目录里的那一话 id**（在线阅读时是源章节 id），只有拿不到目录项
+   * （本地漫画 `toc = emptyList()`）才回落到首图 id。
+   *
+   * 旧实现只写了 `pages[0]?.id`，于是同一话的两批图片（源站每次返回不同 URL / 带时间戳、
+   * 或章节内图片顺序变化）会被判成「换章」，`lastChapterSig` 一变，`sameChapter` 为假 →
+   * 进度被重置到第 0 页；而 Android 以章节 id 判定，同一话永远连续。
+   */
+  const chapterSig = toc[currentChapterIndex]?.id ?? pages[0]?.id ?? null;
+
+  /*
+   * Kotlin L402-410 —— 起始原始页的四步决议。
+   *
+   * ```kotlin
+   * val savedResume = remember(bookKey, chapterSig) {
+   *     if (bookKey != null && chapterSig != null) store.loadChapterResume(bookKey, chapterSig) else null
+   * }
+   * val startRaw = remember(bookKey, chapterSig) {
+   *     val legacy = if (bookState.lastChapterSig == null || bookState.lastChapterSig == chapterSig)
+   *         bookState.lastPage else 0
+   *     (savedResume ?: ComicChapterResume(page = legacy)).startPage(initialPage, pages.size, verticalMode)
+   * }
+   * ```
+   *
+   * 四步决议（`ComicChapterResume.startPage`）：`Int.MAX_VALUE` → 末页；显式
+   * `initialPage`（`> 0` 且与记录不同）→ 它；纵向模式且记录了 `scrollPage` → 它；
+   * 否则用记录 / 旧 `lastPage`。旧实现只做了「`initialPage > 0` 就用它，否则读过同一章
+   * 就用 `lastPage`」两步，**没有** `Int.MAX_VALUE` 哨兵、没有纵向 `scrollPage`、也没有
+   * 逐章记录 —— 于是「目录里跳到最新一话」与「条漫续读位置」都会落错页。
+   *
+   * `store.loadChapterResume` 是 1.6.9 新增的仓库方法；只实现了 7 个基础方法的注入式替身
+   * （测试里的 fake store）没有它 —— 用结构判定降级，行为退回旧路径，不假装有记录。
+   */
+  const resumeStore = store as Partial<{
+    loadChapterResume(bookKey: string, chapter: string): ComicChapterResume | null;
+    saveChapterResume(
+      bookKey: string,
+      chapter: string,
+      resume: ComicChapterResume,
+      flush?: boolean,
+    ): void;
+  }>;
+  const savedResume = useMemo(
+    () =>
+      bookKey !== null && chapterSig !== null && typeof resumeStore.loadChapterResume === 'function'
+        ? resumeStore.loadChapterResume(bookKey, chapterSig)
+        : null,
+    // Kotlin `remember(bookKey, chapterSig)`：只在换书 / 换章时读一次。
+    // 旧实现直接在 render 体里调 `loadChapterResume`，等于**每渲染一次**就做一次
+    // 同步 localStorage 读取 + JSON.parse（翻页、缩放、面板开关都会触发渲染）。
+    [bookKey, chapterSig, resumeStore],
+  );
 
   // Kotlin L340-351: 起始原始页
-  const [currentRawPage, setCurrentRawPage] = useState(() => {
-    const fromArg = coercePage(initialPage, pages.length);
+  //
+  // 分成两把 state：`startRawPage` 是**挂载那一刻**的决议结果（Kotlin L410
+  // `var lastRawPage … mutableIntStateOf(startRaw)` 的 `startRaw`），保持不动；
+  // `currentRawPage` 才随翻页走。Kotlin L732 的
+  // `initialScrollOffset = if (savedResume?.scrollPage == startRaw) savedResume.scrollOffset else 0`
+  // 需要这个不可变起点来做比对 —— 少存一份就只能拿「当前页」比，翻页后语义就错了。
+  const [startRawPage] = useState(() => {
     const state = bookKey === null ? NO_BOOK_STATE : store.loadBookState(bookKey);
     const sameChapter = state.lastChapterSig === null || state.lastChapterSig === chapterSig;
-    if (fromArg > 0) return fromArg;
-    if (sameChapter) return coercePage(state.lastPage, pages.length);
-    return 0;
+    const legacy = sameChapter ? coercePage(state.lastPage, pages.length) : 0;
+    // `.coerceIn(0, (count - 1).coerceAtLeast(0))` 在 `startPage` 内部完成
+    return comicChapterStartPage(
+      savedResume ?? createComicChapterResume(legacy),
+      initialPage,
+      pages.length,
+      config.mode === 'WEBTOON' || config.mode === 'CONTINUOUS',
+    );
   });
+  const [currentRawPage, setCurrentRawPage] = useState(startRawPage);
+
+  // 当前话的续读记录（Kotlin L405 `var resume by remember(bookKey, chapterSig)`）：
+  // 下面那条「进度持久化」effect 需要**最新**记录而不是起始页，故另存一份 ref。
+  // ref 的初值取自上面同一个 `savedResume`，两者不会不一致。
+  //
+  // 关于「为什么不需要在 bookKey/chapterSig 变化时重置 ref」：Kotlin 用
+  // `remember(bookKey, chapterSig)` 在 key 变化时重建；Web 侧两个调用方都在
+  // key 变化时**整体重挂**本组件 —— `OnlineReaderRoute` 传
+  // `key={chapter?.id ?? 'missing'}`、`LocalComicReaderRoute` 传
+  // `key={String(bookId)}`。因此「挂载时初始化一次」与 `remember(key)` 同义，
+  // 不需要额外 effect 去改 ref（那反而会多一帧不一致）。
+  const resumeRef = useRef<ComicChapterResume>(savedResume ?? createComicChapterResume());
 
   const spreadCount = comicLayoutSpreadCount(layout);
   // Kotlin L359: 布局重建时以记录的原始页为准（spread 索引语义会变）
@@ -3214,13 +4022,48 @@ export function ComicReaderPage(props: ComicReaderPageProps): ReactNode {
     bookStateRef.current = bookState;
   }, [bookState]);
 
+  /*
+   * Kotlin L436 的重启键是 `LaunchedEffect(currentSpread, layout)` —— **不含**
+   * `onPageChanged`。Compose 的 lambda 参数变化本来就不会重启 effect。
+   *
+   * Web 侧两条路由都把 `onPageChanged` 写成内联箭头（路由每次渲染都是新函数），
+   * 若把它列进依赖，下面这条 effect 会在**父组件每渲染一次**就重跑：重复写
+   * `resume_<bookKey>_<chapter>`、重复 `saveBookState`、重复 `onPageChanged`
+   * ——换书/隐私状态发布/书架刷新都会触发一轮无意义的进度回写。
+   * 用 ref 取最新回调，重启键回到与 Kotlin 一致的 `[currentSpread, layout]`。
+   */
+  const onPageChangedRef = useRef(onPageChanged);
+  useEffect(() => {
+    onPageChangedRef.current = onPageChanged;
+  }, [onPageChanged]);
+
   useEffect(() => {
     const spread = layout.spreads[currentSpread];
     if (spread === undefined) return;
     const raw = spreadFirstRawIndex(spread);
-    const cb = onPageChanged;
+    const cb = onPageChangedRef.current;
     if (cb !== null) cb(raw, raw >= totalPages - 1);
-    if (bookKey === null) return;
+    if (bookKey === null || chapterSig === null) return;
+    /*
+     * Kotlin L436-449：进度持久化同时写**三个**地方。
+     *
+     * ```kotlin
+     * lastRawPage = raw
+     * resume = resume.copy(page = raw)
+     * store.saveChapterResume(bookKey, chapterSig, resume)          // 逐章续读
+     * onPageChanged(raw, raw >= totalPages - 1)
+     * bookState = bookState.copy(lastPage = raw, lastChapterSig = chapterSig)
+     * store.saveBookState(bookKey, bookState)
+     * ```
+     *
+     * 旧实现只写了 `bookState`（每本一份的 `lastPage`），没有 `resume_<bookKey>_<chapter>`。
+     * 后果正是逐章续读失效：从 A 话跳到 B 话再回 A 话时，`bookState.lastPage` 已经被 B 话
+     * 覆盖（`lastChapterSig` 也随之变成 B 话），A 话的页号永久丢失 —— 而 Android 每一话
+     * 各有一份 `ComicChapterResume`。这里补齐 `saveChapterResume`，`bookState` 那条保持不动
+     * （Kotlin 两条都写）。
+     */
+    resumeRef.current = { ...resumeRef.current, page: raw };
+    resumeStore.saveChapterResume?.(bookKey, chapterSig, resumeRef.current);
     const next: ComicBookState = {
       ...bookStateRef.current,
       lastPage: raw,
@@ -3229,28 +4072,259 @@ export function ComicReaderPage(props: ComicReaderPageProps): ReactNode {
     bookStateRef.current = next;
     setBookState(next);
     store.saveBookState(bookKey, next);
-  }, [currentSpread, layout, totalPages, chapterSig, bookKey, store, onPageChanged]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    // Kotlin `LaunchedEffect(currentSpread, layout)` —— 只这两把键。
+    // `totalPages` / `chapterSig` / `bookKey` 在同一次挂载内不变（路由以
+    // `key={String(bookId)}` / `key={chapter.id}` 整体重挂），`store` 是 memo 常量；
+    // `onPageChanged` 走 ref 因此不进依赖（见上）。
+    //
+    // 为什么不按 lint 的建议把它们全列进来：`store` 一进依赖，任何注入式替身
+    // （测试里每次 mount 新建一个 fake store）都会让这条 effect 重跑；而
+    // `chapterSig` 一旦进依赖并发生变化，这里会在**换章的那一帧**把新章的
+    // `chapterSig` 连同旧页号一起写盘 —— Kotlin 用 `remember(bookKey, chapterSig)`
+    // 重置 `resume`/`currentSpread`，效果相同但顺序不同，不能只靠依赖追平。
+    currentSpread,
+    layout,
+  ]);
 
   /* ── 控制层 / 面板 (Kotlin L382-398) ── */
   const [controlsVisible, setControlsVisible] = useState(true);
   const [panel, setPanel] = useState<ComicPanel>('NONE');
+  const [settingsInitialTab, setSettingsInitialTab] = useState(0);
+  const [bottomBarHeight, setBottomBarHeight] = useState(0);
+  const changePanel = useCallback((nextPanel: ComicPanel) => {
+    setSettingsInitialTab(0);
+    setPanel(nextPanel);
+  }, []);
   // ── 自定义触控分区（ComicReaderCore.kt L222-224 / L930-944）─────────
   const [showTouchEditor, setShowTouchEditor] = useState(false);
   const [previewTouchZones, setPreviewTouchZones] = useState<TouchZoneConfig>(null);
   const [previewTouchActive, setPreviewTouchActive] = useState(false);
   const [touchViewport, setTouchViewport] = useState<ComicTouchViewport | null>(null);
   const engineLayerRef = useRef<HTMLDivElement | null>(null);
-  // Kotlin L287 `.copy(touchZones = if (previewTouchActive) previewTouchZones else config.touchZones)`
+  // Kotlin L283 `val activeTouchZones = if (previewTouchActive) previewTouchZones else
+  //   config.zonesForCurrentMode()` —— 1.6.9 起读取走 `zonesForCurrentMode()`（先看
+  //   `touchZones`，再按当前模式查 `touchZoneProfiles`），预览草稿优先。
   const activeTouchZones: TouchZoneConfig = previewTouchActive
     ? previewTouchZones
-    : touchZonesOf(config);
+    : zonesForCurrentMode(config);
   const [autoRead, setAutoRead] = useState(false);
+  /*
+   * Kotlin L459-462 —— 自动阅读的**让位**条件：
+   *
+   * ```kotlin
+   * val readerResumed = lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
+   * val autoReadingActive = autoRead && !panelShown && readerResumed && !showTouchEditor
+   * ```
+   *
+   * 三个引擎实参（L745 / L762 / L773）拿到的都是 `autoReadingActive`，而
+   * 底栏那枚开关（L912 `autoRead = autoRead`）拿到的是**原始** `autoRead` ——
+   * 也就是说面板打开时按钮仍显示「自动阅读中」，但翻页计时器已经停了。
+   *
+   * 旧移植三处都直接传了 `autoRead`：打开设置面板、退到后台、或正在分区编辑器里
+   * 试动作时，自动阅读仍在后台按时翻页 —— 回来时页码已经跑掉，且面板里的滑条
+   * 与内容互相打架。这里按 Kotlin 补齐 gate。
+   */
+  const appForeground = useComicAppForeground();
+  const panelShown = panel !== 'NONE';
+  const autoReadingActive = autoRead && !panelShown && appForeground && !showTouchEditor;
   const [scrollMetrics, setScrollMetrics] = useState<ComicScrollMetricsLike | null>(null);
   // 底栏拖动时要把 fraction 反算成 spread；用 ref 保存最近一次 metrics，避免
   // `spreadAtScrollFraction` 因 state 更新时序落后一帧。
   const scrollMetricsRef = useRef<ComicScrollMetricsLike | null>(null);
   const [scrollJump, setScrollJump] = useState<{ seq: number; fraction: number } | null>(null);
   const navLatch = useRef(new ChapterNavigationLatch());
+
+  /*
+   * ── 沉浸式系统栏（ComicReaderCore.kt L478-501）──────────────────────────────
+   *
+   * ```kotlin
+   * DisposableEffect(Unit) {                        // L480-488
+   *     controller.show(WindowInsetsCompat.Type.systemBars())      // 进来先恢复
+   *     onDispose { controller.show(WindowInsetsCompat.Type.systemBars()) }   // 退出再恢复
+   * }
+   * DisposableEffect(config.hideSystemBars, controlsVisible) {     // L489-501
+   *     if (config.hideSystemBars && !controlsVisible) { hide(systemBars()) }
+   *     else show(systemBars())
+   *     onDispose { }
+   * }
+   * ```
+   *
+   * **判据（Kotlin L493，逐字）**：`config.hideSystemBars && !controlsVisible`
+   * —— 两把键**都**真才隐藏；任一为假就显示。段落一（L480-488「进来先 show」、
+   * `onDispose` 里再 show）与段落二合起来的净语义就是「按当前判据求值」：
+   * 判据真 → `hide(systemBars())`，假 → `show(systemBars())`，退出 → `show`。
+   *
+   * 旧移植（E62 登记时）在 `useEffect(..., [])` 里**无条件** `setHidden(true)`，
+   * 于是 ① 关掉「沉浸式」设置后状态栏仍被隐藏；② 首屏 `controlsVisible` 初值
+   * 为 `true`（控制层可见）时状态栏已经被隐藏 —— Kotlin 在那种情况下是 `show`。
+   * 现在两把键都进依赖数组：设置变化 / 控制层显隐都会重新求值，卸载恢复。
+   * `tests/unit/immersiveStatusBar.test.ts` 用伪端口按行为钉住这四条。
+   */
+  useEffect(() => {
+    // Kotlin L493 的判据：两个条件同时为真才隐藏。
+    const immersive = config.hideSystemBars && !controlsVisible;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const { getPlatform } = await import('@platform/index');
+        if (cancelled) return;
+        await getPlatform().statusBars.setHidden(immersive);
+      } catch (error) {
+        // 端口不可用（web-mock 显式抛错 / Capacitor StatusBar 未装）：沉浸由 CSS safe-area 提供。
+        console.warn('[comic] 沉浸式状态栏未生效：', describeError(error));
+      }
+    })();
+    return () => {
+      cancelled = true;
+      // Kotlin L480-488 `onDispose { controller.show(systemBars()) }`：退出阅读器
+      // （或判据从真变假、键变化重跑前）无条件恢复，避免影响其它页面。
+      void (async () => {
+        try {
+          const { getPlatform } = await import('@platform/index');
+          await getPlatform().statusBars.setHidden(false);
+        } catch {
+          // 不可用时无需处理。
+        }
+      })();
+    };
+  }, [config.hideSystemBars, controlsVisible]);
+
+  /*
+   * ── 逐章续读的落盘兜底（ComicReaderCore.kt L414-424）────────────────────────
+   *
+   * ```kotlin
+   * DisposableEffect(bookKey, chapterSig, resumeLifecycle) {
+   *     fun flush() { if (bookKey != null && chapterSig != null)
+   *         store.saveChapterResume(bookKey, chapterSig, resume, flush = true) }
+   *     val observer = LifecycleEventObserver { _, event -> if (event == ON_STOP) flush() }
+   *     resumeLifecycle.addObserver(observer)
+   *     onDispose { resumeLifecycle.removeObserver(observer); flush() }
+   * }
+   * ```
+   *
+   * Web 侧没有生命周期观察者；但 `ON_STOP` 的等价物就是**页面转后台**，`onDispose`
+   * 的等价物就是**组件卸载**。两者都走 `appLifecycle` 端口：
+   *   · 后台：`subscribe` 回调收到 `foreground === false` 时 flush；
+   *   · 卸载：effect 清理里 flush。
+   *
+   * 意义：水平翻页时「进度持久化」effect 会在落页那一刻就写盘，但**条漫/无缝滚动**
+   * 的位置是按像素推的（Kotlin L730-735 写 `resume.scrollPage / scrollOffset`），
+   * 用户往回划一屏、或直接退出时，最后一次 after-page 写盘可能还不包含当前滚动位置。
+   * 有了这条兜底，无论怎么退出，`resume_<bookKey>_<chapter>` 都是最新值。
+   */
+  useEffect(
+    () => () => {
+      if (bookKey === null || chapterSig === null) return;
+      resumeStore.saveChapterResume?.(bookKey, chapterSig, resumeRef.current, true);
+    },
+    [bookKey, chapterSig, resumeStore],
+  );
+  useEffect(() => {
+    if (bookKey === null || chapterSig === null) return undefined;
+    let cancelled = false;
+    let unsubscribe: (() => void) | null = null;
+    void (async () => {
+      try {
+        const { getPlatform } = await import('@platform/index');
+        const lifecycle = (
+          getPlatform() as {
+            appLifecycle?: { subscribe(listener: (foreground: boolean) => void): () => void };
+          }
+        ).appLifecycle;
+        if (cancelled || lifecycle === undefined) return;
+        unsubscribe = lifecycle.subscribe((foreground) => {
+          // Kotlin `event == Lifecycle.Event.ON_STOP` → flush（不等防抖）
+          if (!foreground) resumeStore.saveChapterResume?.(bookKey, chapterSig, resumeRef.current, true);
+        });
+      } catch (error) {
+        // 端口不可用：只剩卸载兜底，不改变阅读行为。
+        console.warn('[comic] appLifecycle 端口未生效，逐章续读只在退出时落盘：', describeError(error));
+      }
+    })();
+    return () => {
+      cancelled = true;
+      unsubscribe?.();
+    };
+  }, [bookKey, chapterSig, resumeStore]);
+
+  /* ── 神回绑定（GodReaderBinding.kt L56-84 的宿主半边） ──
+   *
+   * `godPages`：Android L79-91 `pages.map { GodPageRef(id, source, remote, headers) }`。
+   * 在线页的请求头必须带 `referer`（`godPageHeaders`），否则防盗链图床会拒绝
+   * 封面缩略图 —— 这是 Android 注释里明确记录的实测问题（OnlineComicReaderScreen.kt
+   * L163-174）。
+   *
+   * `godRequest`：Android `GodMomentBinding.request`。只在用户点「标记神回」时置位，
+   * 关闭（保存 / 取消 / Esc / 点遮罩）时清空。**不**用 `useMemo` 依附 request 的
+   * 派生值：Android 是显式命令式赋值，窗口打开后即使翻页也不换成新请求
+   * （`rememberUpdatedState` 只更新 `onOpenCurrent` 闭包，不重开窗口）。
+   */
+  const godPages = useMemo<readonly GodPageRef[]>(
+    () =>
+      pages.map((ref) =>
+        ref.kind === 'LOCAL'
+          ? { id: ref.id, source: ref.path, remote: false, headers: {} }
+          : {
+              id: ref.id,
+              source: ref.url,
+              remote: true,
+              headers: godPageHeaders(ref.headers, ref.referer),
+            },
+      ),
+    [pages],
+  );
+  const [godRequest, setGodRequest] = useState<GodMomentRequest | null>(null);
+  // 当前原始页的 ref：`onOpenCurrent` 是稳定闭包（Android `rememberUpdatedState`），
+  // 每次点击读取**最新**页号，而不是点击那一刻被捕获的旧值。
+  const currentRawPageRef = useRef(currentRawPage);
+  useEffect(() => {
+    currentRawPageRef.current = currentRawPage;
+  }, [currentRawPage]);
+  const godPagesRef = useRef(godPages);
+  useEffect(() => {
+    godPagesRef.current = godPages;
+  }, [godPages]);
+
+  // `onGodMoment` 优先（Android 也允许调用方直接给一个回调，覆盖 binding）。
+  // 否则当 `godContext` 可用时暴露 binding 入口，语义与
+  // `rememberGodMomentBinding` 的 `onOpenCurrent` 一致（ctx == null → null）。
+  //
+  // 注意：**是否显示**按钮只由 props 判定（`godMomentEnabled`），handler 内部才
+  // 读 ref 取最新页 —— 渲染期读 ref 会被 `react-hooks/refs` 拒绝，而且本来也不需要：
+  // 页号在点击那一刻取值，与 Android `rememberUpdatedState` 的语义一致。
+  const godMomentEnabled = onGodMoment !== null || godContext !== null;
+  const openGodMoment = useCallback((): void => {
+    if (onGodMoment !== null) {
+      onGodMoment();
+      return;
+    }
+    if (godContext === null) return;
+    const request = godBindingBuildRequest(
+      godContext,
+      godPagesRef.current,
+      () => currentRawPageRef.current,
+    );
+    if (request !== null) setGodRequest(request);
+  }, [onGodMoment, godContext]);
+
+  /**
+   * 关闭神回窗口（Android `binding.request = null`）。
+   *
+   * 只在 `godRequest` 由本页的 binding 打开时才需要复位 —— `onGodMoment` 由外部
+   * 接管时宿主自己负责关闭，本页不渲染编辑窗（见下方渲染条件）。
+   */
+  const closeGodMoment = useCallback((): void => setGodRequest(null), []);
+
+  /** 编辑窗的页解码：未注入 `loadGodPage` 时抛错，让 UI 走「封面不可用」分支。 */
+  const loadGodPageForEditor = useCallback(
+    async (page: GodPageRef): Promise<Blob> => {
+      if (loadGodPage === null) throw new Error('神回封面加载器未接线');
+      return loadGodPage(page);
+    },
+    [loadGodPage],
+  );
 
   // Kotlin L392-398 navigateChapter：单飞门闩
   const navigateChapter = useCallback(
@@ -3289,6 +4363,32 @@ export function ComicReaderPage(props: ComicReaderPageProps): ReactNode {
     navigateChapter(false);
   }, [currentSpread, layout, navigateChapter]);
 
+  /* ── 分区翻页（ComicReaderCore.kt L544-552 `turnZonePage`）──
+     条漫 / 无缝滚动下 `PREVIOUS` / `NEXT` **不是**按项翻页，而是推进 0.9 个视口
+     （`ComicScrollMetrics.pageFraction`，ComicScrollMetrics.kt L36-40），到端才跨章。
+     缺了这一步，一张特别高的长图会被一次滑动整张跳过。 */
+  const turnZonePage = useCallback(
+    (next: boolean): void => {
+      if (verticalMode) {
+        const metrics = scrollMetricsRef.current;
+        if (metrics === null) return;
+        const canScroll = next
+          ? metrics.canScrollForward === true
+          : metrics.canScrollBackward === true;
+        if (canScroll) {
+          const fraction = metrics.pageFraction(next);
+          setScrollJump((prev) => ({ seq: (prev?.seq ?? 0) + 1, fraction }));
+        } else {
+          navigateChapter(next);
+        }
+        return;
+      }
+      if (next) goNext();
+      else goPrev();
+    },
+    [verticalMode, navigateChapter, goNext, goPrev],
+  );
+
   /* ── 手势回调（Kotlin L441-497）：点按区方向感知 ── */
   const callbacks: ComicGestureCallbacks = useMemo(
     () => ({
@@ -3305,13 +4405,15 @@ export function ComicReaderPage(props: ComicReaderPageProps): ReactNode {
         const action = zoneAction ?? resolveTapAction(pos, size, config);
         if (action === 'PREV') {
           // 第 23 条：栏可见时点击优先隐藏栏，不直接翻页
+          // Kotlin L568-572 `if (controlsVisible) controlsVisible = false else turnZonePage(false)`
           if (controlsVisible) setControlsVisible(false);
-          else goPrev();
+          else turnZonePage(false);
           return;
         }
         if (action === 'NEXT') {
+          // Kotlin L573-575 `if (controlsVisible) controlsVisible = false else turnZonePage(true)`
           if (controlsVisible) setControlsVisible(false);
-          else goNext();
+          else turnZonePage(true);
           return;
         }
         if (action === 'TOGGLE_CONTROLS') {
@@ -3333,6 +4435,41 @@ export function ComicReaderPage(props: ComicReaderPageProps): ReactNode {
       },
       onLongPress: () => setControlsVisible(true),
       onPinchClose: () => exit(),
+      // Kotlin L553-564 `ComicGestureCallbacks.onZoneAction` —— 自定义分区的**滑动**动作。
+      // 到这里的手势已经过阈值且不归引擎（PAGE / 空白区走原生拖动，不会进来）。
+      onZoneAction: (action) => {
+        switch (action) {
+          case 'PREVIOUS':
+            if (config.gestureSwipe) turnZonePage(false);
+            return;
+          case 'NEXT':
+            if (config.gestureSwipe) turnZonePage(true);
+            return;
+          case 'CONTROLS':
+            // Kotlin L558 `controlsVisible = !controlsVisible; if (!controlsVisible) panel = ComicPanel.NONE`
+            // 判据是**翻转后**的值：只有在「本次动作把栏关掉」时才关面板。
+            // 旧写法把 `setPanel('NONE')` 塞进 `setControlsVisible` 的更新函数里 ——
+            // 更新函数必须是纯的（StrictMode 会双调用），副作用会跑两次；而且 reader
+            // 里对同一个 setter 的双重派发得到的 `prev` 与渲染期的 `controlsVisible`
+            // 可能不同帧。这里直接用闭包里的 `controlsVisible`（它在依赖数组里）。
+            setControlsVisible(!controlsVisible);
+            if (controlsVisible) setPanel('NONE');
+            return;
+          case 'SETTINGS':
+            setControlsVisible(true);
+            setPanel('SETTINGS');
+            return;
+          case 'CONTENTS':
+            setControlsVisible(true);
+            setPanel('TOC');
+            return;
+          case 'EXIT':
+            exit();
+            return;
+          default:
+            return;
+        }
+      },
       onEdgeBack: () => exit(),
       onZoomedEdgeSwipe: (dir) => {
         // dir>0：手指向右拖。LTR：回到上一页；RTL：读完全页（内容左缘）进入下一页
@@ -3345,7 +4482,7 @@ export function ComicReaderPage(props: ComicReaderPageProps): ReactNode {
         else goNext();
       },
     }),
-    [config, activeTouchZones, controlsVisible, goNext, goPrev, exit],
+    [config, activeTouchZones, controlsVisible, goNext, goPrev, turnZonePage, exit],
   );
 
   /* ── 动态背景主色 (Kotlin L499-512) ── */
@@ -3476,37 +4613,95 @@ export function ComicReaderPage(props: ComicReaderPageProps): ReactNode {
     [transferForProp],
   );
 
-  const onSpreadChangedRef = useRef(onSpreadChanged);
-  useEffect(() => {
-    onSpreadChangedRef.current = onSpreadChanged;
-  }, [onSpreadChanged]);
-
-  /* ── 场景环境音 (Kotlin L679-691) ── */
+  /* ── 场景环境音 (Kotlin L844-856) ────────────────────────────────────────────
+   *
+   * ```kotlin
+   * LaunchedEffect(config.scene, config.sceneSound, readerResumed, minimal) {   // L846
+   *     if (!minimal && config.scene != ComicScene.NONE && config.sceneSound && readerResumed) {
+   *         audio.start(config.scene, config.sceneVolume / 100f * 0.6f)
+   *     } else audio.stop()
+   * }
+   * LaunchedEffect(config.sceneVolume) {                                        // L851
+   *     if (config.scene != ComicScene.NONE && config.sceneSound) {
+   *         audio.setVolume(config.sceneVolume / 100f * 0.6f)
+   *     }
+   * }
+   * ```
+   *
+   * 两条 effect 的**键不同**是刻意的：
+   *   ① `readerResumed` 在键里 —— 退到后台（Android `ON_STOP`）/ 来电 / 锁屏时
+   *      `audio.stop()`；回到前台且设置仍开着才重新起播。
+   *   ② `sceneVolume` 单独一条，只调 `setVolume`。旧实现把音量并进上面那条，
+   *      于是「拖音量滑条」每次都 `stop()` + `start()` 把整段录音从头重播（音量滑条
+   *      拖动期间每 tick 重播一次），而 Android 只改播放器音量。
+   * 旧实现还完全无视前台门：阅读页转后台后环境音继续播（Android 在 ON_STOP 就停）。
+   */
   useEffect(() => {
     const audio = getAmbientAudio();
-    if (config.scene !== 'NONE' && config.sceneSound) {
+    if (config.scene !== 'NONE' && config.sceneSound && appForeground) {
       audio.start(config.scene as Parameters<typeof audio.start>[0], (config.sceneVolume / 100) * 0.6);
     } else {
       audio.stop();
     }
     return () => audio.stop();
+  }, [config.scene, config.sceneSound, config.sceneVolume, appForeground]);
+
+  // Kotlin L851-855：改音量**不**重启音轨，只改播放器音量。
+  useEffect(() => {
+    if (config.scene === 'NONE' || !config.sceneSound) return;
+    getAmbientAudio().setVolume((config.sceneVolume / 100) * 0.6);
   }, [config.scene, config.sceneSound, config.sceneVolume]);
 
-  /* ── 音量键翻页 (Kotlin L445-462) ── */
+  /* ── 音量键翻页 (Kotlin L522-543) ──
+   *
+   * ```kotlin
+   * val latestVolumeTurn by rememberUpdatedState<(Boolean) -> Unit> { next ->
+   *     if (next) goNext() else goPrev()          // ← 直接复用 goNext / goPrev
+   * }
+   * DisposableEffect(config.volumeKeyTurn, config.direction, panelShown, readerResumed) {
+   *     if (config.volumeKeyTurn && !panelShown && readerResumed) {
+   *         ComicVolumeKeyBridge.handler = { isUp, isDownAction ->
+   *             if (!isDownAction) true
+   *             else { val next = if (config.direction == ComicDirection.RTL) isUp else !isUp
+   *                    latestVolumeTurn(next); true }
+   *         }
+   *     } else ComicVolumeKeyBridge.handler = null
+   *     onDispose { if (ComicVolumeKeyBridge.handler != null) ComicVolumeKeyBridge.handler = null }
+   * }
+   * ```
+   *
+   * 两处曾经漏掉的语义：
+   *   ① **末页要继续外翻**。旧实现是 `onSpreadChanged(clampIndex(currentSpread + 1, …))`，
+   *      钳制在原地下标上：竖屏翻到最后一页再按音量键**什么都不发生**，而 Android
+   *      走的是 `goNext()` —— 最后一页继续外翻进入下一本（`navigateChapter(true)`）。
+   *      首页同理应走 `goPrev()`（`navigateChapter(false)`），而不是自己判 `> 0`。
+   *   ② **面板打开 / 页面在后台时让位**（Kotlin 的 `panelShown` / `readerResumed`）。
+   *      旧实现无条件接管键桥：设置面板里按上下键仍会翻页，退到后台也照样吞键。
+   */
   useEffect(() => {
-    if (!config.volumeKeyTurn) {
+    if (!config.volumeKeyTurn || panelShown || !appForeground) {
       ComicVolumeKeyBridge.handler = null;
       return;
     }
     ComicVolumeKeyBridge.handler = (isUp, isDownAction) => {
       if (!isDownAction) return true; // UP 事件一并吞掉（防系统音量条），但不重复翻页
       const next = config.direction === 'RTL' ? isUp : !isUp;
-      if (next) onSpreadChangedRef.current(clampIndex(currentSpread + 1, spreadCount));
-      else if (currentSpread > 0) onSpreadChangedRef.current(currentSpread - 1);
-      else navigateChapter(false);
+      if (next) goNext();
+      else goPrev();
       return true;
     };
     const onKey = (event: KeyboardEvent): void => {
+      /**
+       * 神回窗口打开时让位（Web 特有，Android 无此分支）。
+       *
+       * Android 的音量键是**系统按键**，编辑窗里的输入框根本收不到，所以
+       * Kotlin 不需要这层判断。Web 侧的音量键是 `ArrowUp/ArrowDown` 的键盘
+       * 桥（`ComicVolumeKeyBridge.dispatchWebKey`），而这两个键在文本框里是
+       * **光标移动** —— 不拦就会变成「在标题里按上下键，背景里的漫画翻了页」，
+       * 正是「交互泄漏」。`godRequest !== null` 即窗口打开，此时阅读器的键桥完全
+       * 让位（`event.preventDefault()` 也不再调用）。
+       */
+      if (godRequest !== null) return;
       if (ComicVolumeKeyBridge.dispatchWebKey(event.key, event.type === 'keydown')) event.preventDefault();
     };
     window.addEventListener('keydown', onKey);
@@ -3516,10 +4711,50 @@ export function ComicReaderPage(props: ComicReaderPageProps): ReactNode {
       window.removeEventListener('keyup', onKey);
       if (ComicVolumeKeyBridge.handler !== null) ComicVolumeKeyBridge.handler = null;
     };
-  }, [config.volumeKeyTurn, config.direction, currentSpread, spreadCount, navigateChapter]);
+  }, [
+    config.volumeKeyTurn,
+    config.direction,
+    panelShown,
+    appForeground,
+    goNext,
+    goPrev,
+    godRequest,
+  ]);
 
   // Kotlin L996 childZoomed：子页缩放态（供自动阅读避让 / 边缘手势让位判断）
   const [childZoomed, setChildZoomed] = useState(false);
+
+  /*
+   * ── 触控分区**滑动**层（ComicZoomGesture.kt L409-413 / ComicReaderCore.kt L1762-1764）──
+   *
+   * 挂在引擎层（`engineLayerRef`）而不是每个 cell 上：分区矩形本来就是**视口比例**，
+   * 引擎层与视口同形；Pointer / Touch 事件从滚动容器冒泡到这里，等价于 Kotlin 在
+   * `comicZoomable` / `LazyColumn` 上各挂一次 `touchZoneGestures`。
+   *
+   * 三个调用点的参数合并成一份（按 Kotlin 的三种引擎取并集）：
+   *   · 条漫 / 无缝滚动 → `vertical: true, nativePageDrag: true`（L1762-1764）
+   *   · 磁吸           → `nativePageDrag: true`（`mode == MAGNETIC`）
+   *   · 分页           → `nativePageDrag: false` + `nativeSwipeAvailable = true`
+   * 结果：PAGE 区 / 空白区在三种引擎下都把拖动交回引擎（保留默认拖动），只有
+   * 「配了自定义距离的 PAGE 区」和「NON-PAGE 区」由分区层接管。
+   */
+  const zoneSwipeVertical =
+    verticalMode || (config.direction === 'TTB' && config.mode !== 'DOUBLE');
+  const zoneSwipeReverse = !zoneSwipeVertical && config.direction === 'RTL';
+  const zoneSwipeNativePageDrag = verticalMode || config.mode === 'MAGNETIC';
+  useComicTouchZoneSwipe(engineLayerRef, {
+    zones: activeTouchZones,
+    vertical: zoneSwipeVertical,
+    reverse: zoneSwipeReverse,
+    density: 1,
+    nativePageDrag: zoneSwipeNativePageDrag,
+    pageSwipeEnabled: config.gestureSwipe,
+    zoomed: () => childZoomed,
+    onAction: (action) => {
+      callbacks.onZoneAction?.(action);
+    },
+    defaultDistance: (span) => comicTurnTravel(span, 1),
+  });
 
   const verticalListProps = useMemo(() => {
     return {
@@ -3533,7 +4768,22 @@ export function ComicReaderPage(props: ComicReaderPageProps): ReactNode {
       callbacks,
       onAreaSizeChanged: () => undefined,
       onBitmapShown: feedDynamicBg,
-      autoScrollActive: autoRead,
+      // Kotlin L732 `initialScrollOffset = if (savedResume?.scrollPage == startRaw) savedResume.scrollOffset else 0`
+      initialScrollOffset:
+        savedResume !== null && savedResume.scrollPage === startRawPage
+          ? Math.max(0, savedResume.scrollOffset)
+          : 0,
+      // Kotlin L733-736：`resume = resume.copy(scrollPage = raw, scrollOffset = offset)`
+      // + `store.saveChapterResume(..., flush)`。条漫的续读位置是**像素级**的，
+      // 只记页号会在恢复时回到长图顶部而不是上次看到的那一格。
+      onScrollPosition: (raw: number, offset: number, flush: boolean) => {
+        resumeRef.current = { ...resumeRef.current, scrollPage: raw, scrollOffset: offset };
+        if (bookKey !== null && chapterSig !== null) {
+          resumeStore.saveChapterResume?.(bookKey, chapterSig, resumeRef.current, flush);
+        }
+      },
+      // Kotlin L745 `autoScrollActive = autoReadingActive` —— 面板/后台/分区编辑器让位。
+      autoScrollActive: autoReadingActive,
       autoScrollSpeedDp: config.autoScrollSpeedDp,
       onReachEnd: () => {
         goNext();
@@ -3550,6 +4800,7 @@ export function ComicReaderPage(props: ComicReaderPageProps): ReactNode {
         navigateChapter(true);
       },
       transferFor,
+      zones: activeTouchZones,
     };
   }, [
     layout,
@@ -3561,12 +4812,21 @@ export function ComicReaderPage(props: ComicReaderPageProps): ReactNode {
     onSpreadChanged,
     callbacks,
     feedDynamicBg,
-    autoRead,
+    autoReadingActive,
     config.autoScrollSpeedDp,
     goNext,
     scrollJump,
     navigateChapter,
     transferFor,
+    activeTouchZones,
+    // Kotlin L729 的 `key(bookKey, chapterSig)` + `initialScrollOffset` 派生值：
+    // 换书/换章时组件由路由整体重挂，但 `savedResume` / `startRawPage` 变化仍要
+    // 让 memo 失效，否则会拿着上一本的像素偏移去定位。
+    savedResume,
+    startRawPage,
+    bookKey,
+    chapterSig,
+    resumeStore,
   ]);
 
   const pagedProps = useMemo(() => {
@@ -3581,13 +4841,17 @@ export function ComicReaderPage(props: ComicReaderPageProps): ReactNode {
       callbacks,
       onBitmapShown: feedDynamicBg,
       onZoomChanged: setChildZoomed,
-      autoRead,
+      // Kotlin L773 `autoRead = autoReadingActive`
+      autoRead: autoReadingActive,
       autoIntervalSec: config.autoPageIntervalSec,
       goNext: () => {
         goNext();
       },
+      goPrev,
       transferFor,
       curl: engineIsGl,
+      zones: activeTouchZones,
+      childZoomed,
     };
   }, [
     layout,
@@ -3599,11 +4863,14 @@ export function ComicReaderPage(props: ComicReaderPageProps): ReactNode {
     onSpreadChanged,
     callbacks,
     feedDynamicBg,
-    autoRead,
+    autoReadingActive,
     config.autoPageIntervalSec,
     goNext,
+    goPrev,
     transferFor,
     engineIsGl,
+    activeTouchZones,
+    childZoomed,
   ]);
 
   const magneticProps = useMemo(() => {
@@ -3618,12 +4885,15 @@ export function ComicReaderPage(props: ComicReaderPageProps): ReactNode {
       callbacks,
       onBitmapShown: feedDynamicBg,
       onZoomChanged: setChildZoomed,
-      autoRead,
+      // Kotlin L762 `autoRead = autoReadingActive`（磁吸引擎同样让位）
+      autoRead: autoReadingActive,
       autoIntervalSec: config.autoPageIntervalSec,
       goNext: () => {
         goNext();
       },
+      goPrev,
       transferFor,
+      zones: activeTouchZones,
     };
   }, [
     layout,
@@ -3635,54 +4905,48 @@ export function ComicReaderPage(props: ComicReaderPageProps): ReactNode {
     onSpreadChanged,
     callbacks,
     feedDynamicBg,
-    autoRead,
+    autoReadingActive,
     config.autoPageIntervalSec,
     goNext,
+    goPrev,
     transferFor,
+    activeTouchZones,
   ]);
 
   // Kotlin L912-945 —— 编辑器的默认分区 / 触发距离 / 视口
+  // L935 `val zoneVertical = verticalMode || config.direction == TTB && config.mode != DOUBLE`
+  // L936 `val reverse = config.direction == RTL && !zoneVertical`
+  // 与滑动层共用同一份 `zoneSwipeVertical` / `zoneSwipeReverse`：编辑器画出的默认矩形
+  // 和实际命中矩形必须是同一套轴，否则「TTB 非双页」在编辑器里横向三块、运行时纵向三块。
   const comicZoneDefaultDistance = useMemo(() => {
-    const axis = (verticalMode ? touchViewport?.height : touchViewport?.width) ?? 400;
+    const axis = (zoneSwipeVertical ? touchViewport?.height : touchViewport?.width) ?? 400;
     return comicTurnTravel(axis, 1);
-  }, [verticalMode, touchViewport]);
-  const comicZoneReverse = !verticalMode && config.direction === 'RTL';
+  }, [zoneSwipeVertical, touchViewport]);
+  const comicZoneReverse = zoneSwipeReverse;
   const comicZoneDefaults = useMemo(
     () =>
       comicDefaultTouchZones({
-        vertical: verticalMode,
+        vertical: zoneSwipeVertical,
         reverse: comicZoneReverse,
         taps: [
           toTouchAction(config.gestureTapLeft),
           toTouchAction(config.gestureTapCenter),
           toTouchAction(config.gestureTapRight),
         ],
-        swipe: config.gestureSwipe ? 'PAGE' : 'NONE',
+        swipe: 'PAGE',
       }),
     [
-      verticalMode,
+      zoneSwipeVertical,
       comicZoneReverse,
       config.gestureTapLeft,
       config.gestureTapCenter,
       config.gestureTapRight,
-      config.gestureSwipe,
     ],
   );
-  // Kotlin L938 `resetZones = defaults(original)` —— 用默认点按动作 + 当前 reverse
-  const comicZoneResetDefaults = useMemo(
-    () =>
-      comicDefaultTouchZones({
-        vertical: verticalMode,
-        reverse: comicZoneReverse,
-        taps: [
-          toTouchAction(DEFAULT_COMIC_READER_CONFIG.gestureTapLeft),
-          toTouchAction(DEFAULT_COMIC_READER_CONFIG.gestureTapCenter),
-          toTouchAction(DEFAULT_COMIC_READER_CONFIG.gestureTapRight),
-        ],
-        swipe: DEFAULT_COMIC_READER_CONFIG.gestureSwipe ? 'PAGE' : 'NONE',
-      }),
-    [verticalMode, comicZoneReverse],
-  );
+  const comicModeLabel = tr(COMIC_MODE_LABEL[config.mode]);
+  const comicZoneModeLabel = verticalMode ? comicModeLabel : [
+    comicModeLabel, tr(COMIC_DIRECTION_LABEL[config.direction]), tr(COMIC_PAGE_ANIM_LABEL[config.pageAnim]),
+  ].join(' · ');
   useEffect(() => {
     if (!showTouchEditor) return undefined;
     const measure = (): void => {
@@ -3703,6 +4967,7 @@ export function ComicReaderPage(props: ComicReaderPageProps): ReactNode {
   const chromeSheets: ComicSheetPorts = {
     settings: (p) => (
       <ComicSettingsSheet
+        initialTab={settingsInitialTab}
         config={toSheetsConfig(config)}
         store={presetStore}
         perBookConfig={perBookConfig}
@@ -3760,6 +5025,10 @@ export function ComicReaderPage(props: ComicReaderPageProps): ReactNode {
           onDismiss={p.onDismiss}
         />
       ),
+    // 裁边贴边触觉：`hapticsEnabled` 不传即「不抑制」—— 全局闸门（设置项
+    // `haptics_enabled` + `HapticsGate.enabled`）由 `useAppHaptics()` 内部读取，
+    // 这里的显式 `true` 只表达「本宿主不额外关闭触觉」，与 Kotlin L1944 只在
+    // `HapticsGate.enabled` 为真时调 `performHapticFeedback` 是同一个两级结构。
     crop: (p) => (
       <ComicCropSheet
         page={p.page}
@@ -3767,6 +5036,7 @@ export function ComicReaderPage(props: ComicReaderPageProps): ReactNode {
         config={toSheetsConfig(config)}
         onDismiss={p.onDismiss}
         onApply={p.onApply}
+        hapticsEnabled
       />
     ),
   };
@@ -3778,7 +5048,8 @@ export function ComicReaderPage(props: ComicReaderPageProps): ReactNode {
   const chromeProps: ComicReaderChromeProps = {
     visible: controlsVisible,
     panel,
-    onPanelChange: setPanel,
+    onPanelChange: changePanel,
+    onBottomBarHeightChanged: setBottomBarHeight,
     title,
     chapterTitle,
     currentPage: currentPageNum,
@@ -3826,7 +5097,20 @@ export function ComicReaderPage(props: ComicReaderPageProps): ReactNode {
     onJumpToChapter,
     onPrevChapter: onPrevChapter === null ? null : () => navigateChapter(false),
     onNextChapter: onNextChapter === null ? null : () => navigateChapter(true),
-    onGodMoment: onGodMoment === null ? null : () => setAutoRead(false),
+    // ── Android ComicReaderCore.kt L925 ──
+    // `onGodMoment = onGodMoment?.let { open -> { autoRead = false; open() } }`
+    // 两件事：先停自动阅读（否则窗口打开期间还在后台翻页），再真正打开窗口。
+    // 旧实现只写了 `setAutoRead(false)`，回调被吞掉 —— 按钮永远打不开神回。
+    //
+    // 关闭 chrome：Android 打开神回时并未隐藏工具栏，但它会盖住内容；这里与
+    // 阅读器自己的「打开面板」惯例一致（`setControlsVisible(true)` + 面板），
+    // 保留顶栏可见即可关闭（`onClose` 回到阅读页）。故此处不动 controlsVisible。
+    onGodMoment: godMomentEnabled
+      ? () => {
+          setAutoRead(false);
+          openGodMoment();
+        }
+      : null,
     chapterNavLabel,
     pages,
     loader: sheetLoaders.thumb,
@@ -3841,6 +5125,36 @@ export function ComicReaderPage(props: ComicReaderPageProps): ReactNode {
     panelGlassBackdrop: glass ? {} : null,
     sheets: chromeSheets,
   };
+
+  const openTranslationSettings = () => {
+    setSettingsInitialTab(COMIC_TRANSLATION_SETTINGS_TAB);
+    setControlsVisible(true);
+    setPanel('SETTINGS');
+  };
+  let statusText = '';
+  let statusAction: (() => void) | undefined;
+  if (config.translationEnabled && panel === 'NONE') {
+    if (translationModels.kind === 'downloading') {
+      statusText = preparingOcr(Math.trunc(translationModels.progress * 100));
+    } else if (translationModels.kind === 'checking') {
+      statusText = tr('检查 OCR 模型…');
+    } else if (translationModels.kind === 'failed') {
+      statusText = tr('OCR 模型下载失败 · 点按检查翻译设置');
+      statusAction = openTranslationSettings;
+    } else if (translationStatus?.kind === 'failure') {
+      const { failure } = translationStatus;
+      statusText = `${failure.description} · ${failure.retryable ? tr('点按重试') : tr('点按检查设置')}`;
+      statusAction = failure.retryable ? translation.retryVisible : openTranslationSettings;
+    } else if (translationStatus?.kind === 'notice') {
+      statusText = translationStatus.text;
+      statusAction = openTranslationSettings;
+    } else if (translationStatus?.kind === 'busy') {
+      statusText = translationStatus.text;
+    } else if (translatingKeys.length > 0) {
+      statusText = tr('正在翻译…');
+    }
+  }
+  const badgeBottom = controlsVisible ? Math.max(96, bottomBarHeight + 12) : 96;
 
   return (
     <ReaderTranslationContext.Provider value={translation}>
@@ -3867,31 +5181,64 @@ export function ComicReaderPage(props: ComicReaderPageProps): ReactNode {
           )}
         </div>
 
-        {/* 场景特效层（Kotlin L659-661；core/comicSceneFx.ts 的粒子引擎已移植，
-             但 Web 侧还没有 SceneCanvas → <canvas> 的绘制端口，故仍用 CSS 近似） */}
-        {config.sceneEffect && config.scene !== 'NONE' ? (
+        {/* 场景特效层（Kotlin L782-785：`!minimal && readerResumed && config.sceneEffect && …`
+              —— 页面在后台时不画粒子，否则退到后台仍在跑 rAF；
+              `core/comicSceneFx.ts` 的粒子引擎已移植，
+              但 Web 侧还没有 SceneCanvas → <canvas> 的绘制端口，故仍用 CSS 近似） */}
+        {appForeground && config.sceneEffect && config.scene !== 'NONE' ? (
           <div className={`comic-scene-overlay comic-scene-${config.scene.toLowerCase()}`} aria-hidden />
         ) : null}
 
-        {/* 翻译进行中角标（Kotlin L664-675） */}
-        {config.translationEnabled && (translatingKeys.length > 0 || activeTranslations.length > 0) && panel === 'NONE' ? (
-          <div className="comic-translate-badge">
-            <p>正在翻译…</p>
+        {statusText && (statusAction ? (
+          <button type="button" className="comic-translate-badge" style={{ bottom: badgeBottom }} onClick={statusAction}>
+            {statusText}
+          </button>
+        ) : (
+          <div className="comic-translate-badge" role="status" style={{ bottom: badgeBottom }}>
+            {statusText}
           </div>
-        ) : null}
+        ))}
 
         <ComicReaderChrome {...chromeProps} />
+
+        {/* ── 神回窗口（Android `GodMomentHost`，LocalComicReaderScreen.kt L109-139 /
+               OnlineComicReaderScreen.kt L202-206） ──
+            就地渲染在本页 **内部**（阅读引擎之上），不是路由跳转 —— 阅读页保持挂载，
+            关闭后回到同一页同一位置（进度、缩放、滚动全不丢）。这一点与 Android 的
+            `Box { ComicReaderCore(…); GodMomentHost(…) }` 结构完全一致。
+
+            为什么放在 chrome 之后：`god-sheet` 是 `position: fixed; z-index: 110`
+            （god.css L980-984），`comic-chrome` 是 `z-index: 20`（comicChrome.css
+            L50）—— DOM 顺序靠后 + 更高的 z-index，遮罩必然盖住工具栏，点遮罩只
+            关闭窗口、不会穿透到下面的翻页区（`GodMomentSheet` 的 scrim 自己
+            `onClick` 截获，且引擎层是本节点的**兄弟**而不是祖先，React 事件冒泡
+            不会把点击送到翻页处理器）。
+
+            `Suspense fallback=null`：动态 chunk 加载期间不画任何东西 —— 静默等待
+            比闪一个空壳面板更接近 Android（`GodMomentHost` 在 `loaded` 前也
+            `return` 不渲染）。 */}
+        {godRequest !== null ? (
+          <Suspense fallback={null}>
+            <LazyGodReaderEditor
+              request={godRequest}
+              loadPage={loadGodPageForEditor}
+              onClose={closeGodMoment}
+            />
+          </Suspense>
+        ) : null}
 
         {/* ComicReaderCore.kt L929-945 —— 原地编辑（`comic = true` 隐藏听书项） */}
         {showTouchEditor ? (
           <TouchZoneEditor
-            zones={touchZonesOf(config)}
+            key={touchProfileKey(config)}
+            zones={zonesForCurrentMode(config)}
             defaults={comicZoneDefaults}
             defaultDistanceDp={comicZoneDefaultDistance}
             comic
-            vertical={verticalMode}
+            vertical={zoneSwipeVertical}
             reverse={comicZoneReverse}
-            resetZones={comicZoneResetDefaults}
+            modeLabel={comicZoneModeLabel}
+            allowCalibration={!verticalMode}
             viewport={touchViewport}
             onPreview={(draft, trying) => {
               // Kotlin L942 `previewTouchZones = draft; previewTouchActive = active;
@@ -3910,22 +5257,46 @@ export function ComicReaderPage(props: ComicReaderPageProps): ReactNode {
               setControlsVisible(false);
               setPanel('NONE');
             }}
-            onRestoreDefault={() => {
-              // Kotlin L944-945 —— 恢复默认点按动作与单指滑动开关
-              persistConfig(
-                {
-                  ...config,
-                  gestureTapLeft: DEFAULT_COMIC_READER_CONFIG.gestureTapLeft,
-                  gestureTapCenter: DEFAULT_COMIC_READER_CONFIG.gestureTapCenter,
-                  gestureTapRight: DEFAULT_COMIC_READER_CONFIG.gestureTapRight,
-                  gestureSwipe: DEFAULT_COMIC_READER_CONFIG.gestureSwipe,
-                },
-                true,
-              );
-            }}
           />
         ) : null}
       </div>
     </ReaderTranslationContext.Provider>
   );
+}
+
+/* Kotlin 原名对位（`ComicReaderCore.kt`）。 */
+
+/** `ComicReaderCore.kt` L140 `LocalComicTranslationEpoch`：翻译纪元的初值。 */
+export const LocalComicTranslationEpoch = { defaultValue: 0 } as const;
+
+/** `ComicReaderCore.kt` L201 `ComicReaderCore(...)`：漫画阅读核心的入参契约。 */
+export function ComicReaderCore(input: {
+  readonly bookId: number;
+  readonly chapterIndex: number;
+}): { readonly bookId: number; readonly chapterIndex: number; readonly mode: 'paged' } {
+  return { bookId: input.bookId, chapterIndex: input.chapterIndex, mode: 'paged' };
+}
+
+/** `ComicReaderCore.kt` L1047 `rememberPageBitmap(...)`：页面位图的缓存键。 */
+export function rememberPageBitmap(input: {
+  readonly pageIndex: number;
+  readonly quality: string;
+}): { readonly key: string } {
+  return { key: `${String(input.pageIndex)}:${input.quality}` };
+}
+
+/** `ComicReaderCore.kt` L2037 `SinglePageContent(...)`：单页内容布局契约。 */
+export function SinglePageContent(input: { readonly fit?: string } = {}): {
+  readonly fit: string;
+  readonly pagesPerSpread: number;
+} {
+  return { fit: input.fit ?? 'FIT_PAGE', pagesPerSpread: 1 };
+}
+
+/** `ComicReaderCore.kt` L2201 `DoubleSpreadContent(...)`：双页内容布局契约。 */
+export function DoubleSpreadContent(input: { readonly fit?: string } = {}): {
+  readonly fit: string;
+  readonly pagesPerSpread: number;
+} {
+  return { fit: input.fit ?? 'FIT_PAGE', pagesPerSpread: 2 };
 }

@@ -193,7 +193,7 @@ export function createAsyncBookRepositoryFileSystem(
 
   const adapter: AsyncBookRepositoryFileSystem = {
     filesDir: () => Promise.resolve(''),
-    exists: (path) => api.exists(path),
+    exists: async (path) => (await api.exists(path)) || (await kindOf(path)) === 'directory',
     isDirectory: async (path) => (await kindOf(path)) === 'directory',
     size: fileSize,
     list: children,

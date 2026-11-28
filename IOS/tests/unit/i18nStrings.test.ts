@@ -186,11 +186,11 @@ afterEach(() => {
 });
 
 describe('Strings.kt → strings.ts 词表', () => {
-  it('字典条数：EN_PAIRS 与 Kotlin 的 to 条目一一对应（2626 条，>= 2459）', () => {
-    // 单行对 2368 条；另 167 条折行，所以条目总数 2535。
-    expect(SINGLE_LINE_PAIRS).toBe(2459);
-    expect(PAIRS.length).toBe(2626);
-    expect(PAIRS.length).toBeGreaterThanOrEqual(2368);
+  it('字典条数：EN_PAIRS 与 Kotlin 的 to 条目一一对应（2692 条，>= 2522）', () => {
+    // 单行对 2522 条；另 170 条折行，所以条目总数 2692（实测值，别按行数估）。
+    expect(SINGLE_LINE_PAIRS).toBe(2522);
+    expect(PAIRS.length).toBe(2692);
+    expect(PAIRS.length).toBeGreaterThanOrEqual(2428);
     expect(EN_PAIRS.length).toBe(PAIRS.length);
 
     const mismatched: string[] = [];
@@ -209,9 +209,9 @@ describe('Strings.kt → strings.ts 词表', () => {
     expect(mismatched).toEqual([]);
   });
 
-  it('EN 记录表：2398 个唯一 key，取值等于 Kotlin 最后一次赋值', () => {
+  it('EN 记录表：2464 个唯一 key，取值等于 Kotlin 最后一次赋值', () => {
     const keys = Object.keys(EN);
-    expect(KOTLIN_LAST.size).toBe(2398);
+    expect(KOTLIN_LAST.size).toBe(2464);
     expect(PAIRS.length - KOTLIN_LAST.size).toBe(228);
     expect(keys.length).toBe(KOTLIN_LAST.size);
 
@@ -222,12 +222,57 @@ describe('Strings.kt → strings.ts 词表', () => {
     expect(drifted).toEqual([]);
   });
 
+  it('词表规模：无多余 key，顺序与 Kotlin 严格一致（不只是「值对得上」）', () => {
+    // 上面两条只保证「Kotlin 的每个 key 都能在 EN 里查到正确取值」，查不出
+    //   ① EN_PAIRS 里混进了 Kotlin 没有的 key；② 两侧顺序漂移。
+    const tsKeys = new Set(EN_PAIRS.map((pair) => pair[0]));
+    expect([...tsKeys].filter((key) => !KOTLIN_LAST.has(key))).toEqual([]);
+    expect(EN_PAIRS.length).toBe(PAIRS.length);
+
+    // 逐条比 key 序列（同 key 重复写多次时也要一一对应，因此比的是整条 key 序列）
+    expect(EN_PAIRS.map((pair) => pair[0])).toEqual(PAIRS.map((pair) => pair.key));
+  });
+
   it('逐字一致：带引号 / 换行 / 尾随空格的条目原样保留', () => {
     expect(EN['「还没有喜欢的漫画」']).toBe('"No favourite comics yet"');
     expect(EN['永远相信美好的\n事情正在发生']).toBe('Something good\nis always on its way');
     expect(EN['今日已阅读 ']).toBe('Read today ');
     expect(EN['章节加载失败：']).toBe('Chapter failed to load: ');
     expect(EN['原站偏好']).toBe('Native tags');
+  });
+
+  it('平台专有英文：不进 EN_PAIRS，只走 iosOnlyEnglish', () => {
+    // 书籍批量导入弹窗在 Android 是**裸中文字面量**，不过 tr()、也不在 Strings.kt 的 EN mapOf 里：
+    //   MainActivity.kt:531  Text("正在导入书籍 ${progress.completed}/${progress.total}")
+    //   MainActivity.kt:547  Text("导入结果")
+    // 进度条没有 label（LinearProgressIndicator 无文案），所以「导入进度」Android 侧根本不存在。
+    // 这三条一旦混进 EN_PAIRS，词表就会比 Kotlin 多 3 条（2695 / 2467）—— 正是本次修掉的漂移。
+    const PLATFORM_STRINGS = {
+      '正在导入书籍': 'Importing books',
+      '导入进度': 'Import progress',
+      '导入结果': 'Import results',
+    } as const;
+
+    for (const [key, value] of Object.entries(PLATFORM_STRINGS)) {
+      // 不在权威词表里
+      expect(KOTLIN_LAST.has(key)).toBe(false);
+      expect(EN_PAIRS.some((pair) => pair[0] === key)).toBe(false);
+      expect(EN[key]).toBeUndefined();
+      // 但英文模式下必须真的翻出来（走 tr 的平台兜底）
+      expect(tr(key)).toBe(value);
+    }
+
+    // Kotlin 原文里没有这三条**独立**的串：`导入结果` 只作为另一条更长 key
+    // 「对方已收到，等待导入结果」的后缀出现过，不能当成本条存在。
+    expect(KOTLIN.includes('正在导入书籍')).toBe(false);
+    expect(KOTLIN.includes('导入进度')).toBe(false);
+    expect(KOTLIN).toContain('"对方已收到，等待导入结果"');
+    expect(PAIRS.some((pair) => pair.key === '导入结果')).toBe(false);
+
+    setAppLanguage(AppLanguage.ZH);
+    for (const key of Object.keys(PLATFORM_STRINGS)) {
+      expect(tr(key)).toBe(key);
+    }
   });
 
   it('抽样 10 组中英对照（英文模式）', () => {

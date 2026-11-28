@@ -59,7 +59,7 @@ import {
   godFastBlur,
   type GodRgbaImage,
 } from '@core/god/godCoverEngine';
-import { GOD_DECODE_MAX_EDGE } from '@core/god/godReaderBinding';
+import { GOD_DECODE_MAX_EDGE, GOD_THUMB_MAX_EDGE } from '@core/god/godReaderBinding';
 import type { CropParams } from '@core/god/godTypes';
 
 /** Kotlin `COVER_W` = 900。 */
@@ -82,29 +82,42 @@ function makeCanvas(w: number, h: number): HTMLCanvasElement | null {
   return c;
 }
 
-/**
- * 把已解码的源图解码成 canvas（Kotlin 侧的 `Bitmap` 在 Web 上的等价物）。
- * 用 `createImageBitmap` 而非 `<img>`：前者能拿到真正的像素（供模糊内核用），
- * 后者只有呈现层。
- */
-async function bitmapToImageData(blob: Blob): Promise<GodRgbaImage | null> {
-  if (typeof createImageBitmap !== 'function' || typeof OffscreenCanvas === 'undefined') {
-    return null;
-  }
-  let bmp: ImageBitmap | null = null;
+async function withGodImage<T>(blob: Blob, processImage: (image: HTMLImageElement) => T | Promise<T>): Promise<T | null> {
+  if (typeof document === 'undefined') return null;
+  const url = URL.createObjectURL(blob);
   try {
-    bmp = await createImageBitmap(blob);
-    const oc = new OffscreenCanvas(bmp.width, bmp.height);
-    const ctx = oc.getContext('2d', { willReadFrequently: true });
-    if (ctx === null) return null;
-    ctx.drawImage(bmp, 0, 0);
-    const id = ctx.getImageData(0, 0, bmp.width, bmp.height);
-    return { width: bmp.width, height: bmp.height, data: id.data };
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    return await processImage(image);
   } catch {
     return null;
   } finally {
-    if (bmp !== null && typeof bmp.close === 'function') bmp.close();
+    URL.revokeObjectURL(url);
   }
+}
+
+async function bitmapToImageData(blob: Blob): Promise<GodRgbaImage | null> {
+  return withGodImage(blob, (image) => {
+    const { naturalWidth: width, naturalHeight: height } = image;
+    const ctx = makeCanvas(width, height)?.getContext('2d', { willReadFrequently: true }) ?? null;
+    if (ctx === null) return null;
+    ctx.drawImage(image, 0, 0);
+    return { width, height, data: ctx.getImageData(0, 0, width, height).data };
+  });
+}
+
+export async function makeGodThumbnail(blob: Blob): Promise<Blob | null> {
+  return withGodImage(blob, async (image) => {
+    const ratio = Math.min(1, GOD_THUMB_MAX_EDGE / Math.max(image.naturalWidth, image.naturalHeight));
+    const width = Math.max(1, Math.round(image.naturalWidth * ratio));
+    const height = Math.max(1, Math.round(image.naturalHeight * ratio));
+    const canvas = makeCanvas(width, height);
+    const context = canvas?.getContext('2d');
+    if (!canvas || !context) return null;
+    context.drawImage(image, 0, 0, width, height);
+    return canvasToBlob(canvas);
+  });
 }
 
 /** `GodRgbaImage` → 可 `drawImage` 的 canvas。 */
@@ -361,13 +374,13 @@ function canvasToBlob(canvas: HTMLCanvasElement): Promise<Blob | null> {
  * Kotlin 侧这三步发生在 `BitmapFactory.decodeFile/stream` + `exifMatrix` +
  * `rotate`；Canvas 里统一表达成「先把位图画进一张画布」。
  */
-function drawDecodedRotated(source: ImageBitmap, rotationDeg: number): HTMLCanvasElement | null {
+function drawDecodedRotated(source: HTMLImageElement, rotationDeg: number): HTMLCanvasElement | null {
   // Kotlin loadUri 的 maxEdge = DECODE_MAX_EDGE（L122-125）；sampleSizeFor 以
   // **长边**计（L99 `val long = max(w, h)`）。
-  const long = Math.max(source.width, source.height);
+  const long = Math.max(source.naturalWidth, source.naturalHeight);
   const sample = godDecodeSampleSize(long, GOD_DECODE_MAX_EDGE);
-  const decodeW = Math.max(1, Math.floor(source.width / sample));
-  const decodeH = Math.max(1, Math.floor(source.height / sample));
+  const decodeW = Math.max(1, Math.floor(source.naturalWidth / sample));
+  const decodeH = Math.max(1, Math.floor(source.naturalHeight / sample));
   const box = godRotatedBBox(decodeW, decodeH, rotationDeg);
   const canvas = makeCanvas(box.width, box.height);
   if (canvas === null) return null;
@@ -394,21 +407,15 @@ function drawDecodedRotated(source: ImageBitmap, rotationDeg: number): HTMLCanva
  * 先旋转，再按归一化矩形取子图；裁剪失败回落旋转后的整图。
  *
  * EXIF 方向：Kotlin 在 decode 时用 `ExifInterface` 校正（L220-246，相册照片常见
- * 90°/270°）；Canvas 侧用 `createImageBitmap(…, { imageOrientation: 'from-image' })`
- * 同义（老 WebKit 忽略字典里的未知成员，不抛错）。
+ * 90°/270°）；WebKit 通过 HTML 图片解码应用 EXIF 方向。
  *
  * @returns 裁剪后的 PNG blob；环境不支持（Node / 无 canvas）或解码失败时 `null`
  *   —— 调用方按「合成本不可得」回落 `existing.coverPath`（Kotlin doSave L355 的
  *   `?: existing?.coverPath` 同一出口）。
  */
 export async function applyCropWeb(source: Blob, crop: CropParams): Promise<Blob | null> {
-  if (typeof createImageBitmap !== 'function' || typeof document === 'undefined') {
-    return null;
-  }
-  let bmp: ImageBitmap | null = null;
-  try {
-    bmp = await createImageBitmap(source, { imageOrientation: 'from-image' });
-    const rotated = drawDecodedRotated(bmp, crop.rotationDeg);
+  return withGodImage(source, async (image) => {
+    const rotated = drawDecodedRotated(image, crop.rotationDeg);
     if (rotated === null) return null;
     // Kotlin L274-275：`runCatching { Bitmap.createBitmap(rotated, l, t, r - l, b - t) }
     // .getOrDefault(rotated)` —— 裁剪失败回落旋转后的整图。
@@ -425,10 +432,5 @@ export async function applyCropWeb(source: Blob, crop: CropParams): Promise<Blob
     } catch {
       return await canvasToBlob(rotated);
     }
-  } catch {
-    // 解码失败（坏图 / 不支持的格式）—— Android loadUri 的 `catch → null` 同一出口。
-    return null;
-  } finally {
-    if (bmp !== null && typeof bmp.close === 'function') bmp.close();
-  }
+  });
 }

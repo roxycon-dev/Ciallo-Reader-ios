@@ -13,10 +13,9 @@ import { readFileSync, writeFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
-const ledger = JSON.parse(readFileSync(path.join(ROOT, 'tests', 'fixtures', 'parityLedger.json'), 'utf8'));
 
-/** Kotlin 文件 → 读它原文的测试（`androidReference()`）。 */
-const TEST_COVERED = {
+/** Kotlin 文件 → 读它原文的测试（`androidReference()`）；导出给 `parityScope.mjs` 直接复用。 */
+export const TEST_COVERED = {
   'com/example/ui/wenku/WenkuGlass.kt': 'tests/unit/wenkuGlassControls.test.tsx',
   'com/example/ui/wenku/WenkuTokens.kt': 'tests/parity/wenkuPackageParity.test.ts + tests/unit/wenkuGlassControls.test.tsx',
   'com/example/ui/wenku/WenkuIconArt.kt': 'tests/parity/wenkuPackageParity.test.ts',
@@ -80,7 +79,11 @@ const TEST_COVERED = {
   'com/example/source/SourceLog.kt': 'tests/parity/smallInsetsAndBudgetParity.test.ts',
   'com/example/source/keyword/LocalKeywordIndex.kt': 'tests/parity/smallInsetsAndBudgetParity.test.ts',
   'com/example/data/ReadingStats.kt': 'tests/parity/smallTypesAndModelsParity.test.ts',
-  'com/example/source/storage/SourceStorage.kt': 'tests/parity/smallTypesAndModelsParity.test.ts',
+  // 本条曾登记两次（L82 / L276，同一个 Kotlin 文件）：对象字面量里后一条静默覆盖前一条，
+  // `smallTypesAndModelsParity.test.ts` 这份「读原文的强断言」无声失效。合并为并集（` + ` 分隔，
+  // 首次出现保序）——`testCoveredFiles()` 会把两份测试都取出来。
+  'com/example/source/storage/SourceStorage.kt':
+    'tests/parity/smallTypesAndModelsParity.test.ts + tests/parity/sourceStorageAndResponseParity.test.ts',
   'com/example/ReaderApplication.kt': 'tests/parity/smallTypesAndModelsParity.test.ts',
   'com/example/ui/comic/MangaJaNaiGpu.kt': 'tests/parity/smallTypesAndModelsParity.test.ts',
   'com/example/source/zlibrary/RemoteEndpointConfig.kt': 'tests/parity/smallTypesAndModelsParity.test.ts',
@@ -274,7 +277,6 @@ const TEST_COVERED = {
   'com/example/ui/components/LiquidGlassControls.kt': 'tests/parity/liquidGlassAndSourceStorageParity.test.ts',
   'com/example/source/storage/SharedPreferencesSourceStorage.kt': 'tests/parity/liquidGlassAndSourceStorageParity.test.ts',
   'com/example/ui/components/OrdinaryControls.kt': 'tests/parity/ordinaryControlsParity.test.ts',
-  'com/example/source/storage/SourceStorage.kt': 'tests/parity/sourceStorageAndResponseParity.test.ts',
   'com/example/source/SourceResponse.kt': 'tests/parity/sourceStorageAndResponseParity.test.ts',
   'com/example/ui/comic/ComicNeuralBackend.kt': 'tests/parity/comicNeuralBackendAndLoadingHandoffParity.test.ts',
   'com/example/ui/wenku/WenkuLoadingHandoff.kt': 'tests/parity/comicNeuralBackendAndLoadingHandoffParity.test.ts',
@@ -302,6 +304,17 @@ const TEST_COVERED = {
   'com/example/library/ZLibraryCoverLoader.kt': 'tests/parity/comicDownloadWorkerAndZlibCoverLoaderParity.test.ts',
   'com/example/transfer/PortableSettings.kt': 'tests/parity/portableSettingsParity.test.ts + tests/unit/portableSettings.test.ts',
 };
+
+/** `TEST_COVERED` 的值 → 测试路径数组（` + ` 分隔，`(说明)` 片段忽略）。`parityScope.mjs` 复用。 */
+export function testCoveredFiles(rel) {
+  const value = TEST_COVERED[rel];
+  if (value === undefined) return [];
+  return value
+    .split('+')
+    .map((s) => s.trim())
+    .filter((s) => s !== '' && !s.startsWith('('))
+    .sort();
+}
 
 /** 已登记的平台差异（`PARITY_EXCEPTIONS.md` 的 E1xx），在备注里点名。 */
 const ADAPTED_NOTES = {
@@ -391,10 +404,24 @@ function collectTestedModules() {
   return tested;
 }
 
+const invokedDirectly =
+  process.argv[1] !== undefined &&
+  path.resolve(process.argv[1]).toLowerCase() === import.meta.filename.toLowerCase();
+
+/** 直接运行时才生成并写 `docs/PARITY_MATRIX.md`；被 `parityScope.mjs` import 时零写入、零扫描。 */
+if (invokedDirectly) {
+/* 块内保持 0 缩进：`header` / `footer` 是多行模板字符串，缩进会原样写进生成的 Markdown。 */
+const ledger = JSON.parse(readFileSync(path.join(ROOT, 'tests', 'fixtures', 'parityLedger.json'), 'utf8'));
 const TESTED_MODULES = collectTestedModules();
 
 const rows = [];
-const counts = { PORTED: 0, EQUIVALENT: 0, ADAPTED: 0, MISSING: 0 };
+/* 一行一条目：逐行正则口径的解析器也能看全（`tests/parity/duplicateKeysTables.test.ts` 用深度游标，两种都认）。 */
+const counts = {
+  PORTED: 0,
+  EQUIVALENT: 0,
+  ADAPTED: 0,
+  MISSING: 0,
+};
 
 for (const file of ledger.scan) {
   const gaps = file.decls.filter((d) => d.status === 'gap');
@@ -442,10 +469,11 @@ const header = `# 逐行等价矩阵（PARITY_MATRIX）
 | Kotlin 非空行 | **${String(ledger.nonBlank)}** | 去空行求和 |
 | 顶层声明 | **${String(ledger.decls)}** | 词法器剥注释/字符串后按花括号深度 0 抓取 |
 | \`port\`（有对应实现） | **${String(ledger.port)}** | 见下表判据 |
+| \`named\`（有同名导出、无断言） | **${String(ledger.named)}** | 不计入 \`port\`；明细在 \`.tmp/parity_named.json\` |
 | \`adapt\` | **${String(ledger.adapt)}** | 手写归类表（当前为空） |
 | \`gap\`（真缺口） | **${String(ledger.gap)}** | 仍无同名/改名实现 |
 
-## 三态口径
+## 四态口径
 
 | 状态 | 含义 | 本表判定 |
 |---|---|---|
@@ -458,15 +486,18 @@ const header = `# 逐行等价矩阵（PARITY_MATRIX）
 （合计 ${String(rows.length)} = ${String(ledger.files)} 个 Kotlin 文件）。
 
 > **当前状态（如实记录）**
-> - \`MISSING = ${String(counts.MISSING)}\` —— 声明级已归零：每个 Kotlin 顶层声明在 iOS 侧都有同名或改名后的实现。
+> - \`MISSING = ${String(counts.MISSING)}\` —— 该文件的声明里仍有 \`gap\`：**iOS 侧没有同名代码行实现**。
+>   2026-11-28 口径修正前这里是 \`0\`，那个 0 是假的 —— 落点索引把注释也算命中，
+>   而每个移植文件的头部「Kotlin 行号映射」注释都把 Kotlin 声明名逐条列了一遍。
+>   修正后 ${String(ledger.decls)} 条声明里有 ${String(ledger.gap)} 条落到 \`gap\`，缺口清单见 \`.tmp/parity_gaps_report.json\`。
 > - \`PORTED = ${String(counts.PORTED)}\` —— 有**强断言**（逐符号、逐常量、逐文案对拍）测试覆盖的文件数。
 > - \`EQUIVALENT = ${String(counts.EQUIVALENT)}\` —— **行为等价**：实现存在且被 \`tests/**\` 直接 import；
 >   口径依据用户 2026-11-20 指令「前后端行为一致即可，无需严格逐行移植」。
 >   它证明「模块被测试执行过」，不证明「每个字面量都对」—— 强断言仍归 PORTED。
 > - \`ADAPTED = ${String(counts.ADAPTED)}\` —— 实现齐，但既无强断言也无任何测试触达。
 >
-> 另有两条**跨全量**的自动门禁（不改变三态判定，只做兜底）：
-> \`tests/parity/kotlinLiterals.test.ts\`（478 文件的 const/枚举字面量必须出现在 iOS 侧归属文件里）
+> 另有两条**跨全量**的自动门禁（不改变四态判定，只做兜底）：
+> \`tests/parity/kotlinLiterals.test.ts\`（全量扫描：每个文件的 const/枚举字面量必须出现在该文件的 iOS 归属文件里）
 > 与 \`tests/parity/constNameBinding.test.ts\`（\`const val\` 的名字与数值**双对齐**，漂移即红）。
 > 弱断言不能替代强断言 —— 它只能证明「值被搬过去了」，证明不了「行为等价」。
 
@@ -483,7 +514,7 @@ const footer = `
 |---|---|---|
 | S1 | iOS 侧 \`export\` 了同名符号 | \`port\` |
 | S2 | 同名标识符出现在该文件的显式映射（\`FILE_MAP\`）或归属文件 | \`port\` |
-| S3 | UPPER_SNAKE ↔ camelCase 改名后命中 | \`port\` |
+| S3 | ~~UPPER_SNAKE ↔ camelCase 改名后命中~~ | **已删除**（2026-11-24 口径修订：改名不算移植） |
 | S4 | 都不中 | \`gap\` |
 
 状态档（在 \`gap == 0\` 前提下）：
@@ -500,3 +531,4 @@ const footer = `
 
 writeFileSync(path.join(ROOT, 'docs', 'PARITY_MATRIX.md'), header + rows.join('\n') + footer, 'utf8');
 console.log(`rows=${String(rows.length)} PORTED=${String(counts.PORTED)} EQUIVALENT=${String(counts.EQUIVALENT)} ADAPTED=${String(counts.ADAPTED)} MISSING=${String(counts.MISSING)}`);
+}

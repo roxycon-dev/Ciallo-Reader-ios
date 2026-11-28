@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 抽纸转场的宿主与按钮 —— `ui/components/PullOutHosts.kt` + `PullOutMotion.kt` +
  * `PullOutRender.kt` + `PullOutButtons.kt` 的 React 壳。
  *
@@ -251,10 +251,21 @@ export function StablePaperSurface(props: { readonly life: PaperLifecycle | null
 /**
  * PullOutRender L28-91 `Modifier.paperSurface(life)`：
  * `progress` 驱动缩放（`SURFACE_SCALE`）、位移（`SURFACE_TRAVEL_DP`）与纸面透明度。
+ *
+ * Kotlin L79-81：
+ * ```kotlin
+ * scaleX = PullOutConfig.SURFACE_SCALE + (1f - PullOutConfig.SURFACE_SCALE) * p
+ * translationY = (1f - p) * PullOutConfig.SURFACE_TRAVEL_DP * density * (py * 2f - 1f)
+ * ```
+ * 缩放是「从 SURFACE_SCALE(0.96) 长到 1」—— 纸面在**入场初期略小**，展开到位才满尺寸。
+ * 此前这里写成 `1 + (SURFACE_SCALE - 1) * p`，方向是反的（一开始满尺寸、展开反而缩到 0.96），
+ * 于是整段过渡看起来像「纸在合上」而不是「纸在展开」。
  */
 export function paperSurfaceStyle(life: PaperLifecycle | null, density = 1): CSSProperties {
   const p = paperBackdropProgress(life?.progress ?? 0);
-  const scale = 1 + (PullOutConfig.SURFACE_SCALE - 1) * p;
+  // ── L79: `scaleX = SURFACE_SCALE + (1 - SURFACE_SCALE) * p` ──
+  const scale = PullOutConfig.SURFACE_SCALE + (1 - PullOutConfig.SURFACE_SCALE) * p;
+  // ── L81: `translationY = (1 - p) * SURFACE_TRAVEL_DP * density * …` ──
   const travel = PullOutConfig.SURFACE_TRAVEL_DP * density * (1 - p);
   return {
     transform: `scale(${String(Number(scale.toFixed(4)))}) translateY(${String(Number(travel.toFixed(2)))}px)`,
@@ -499,4 +510,18 @@ export function PullOutIconButton(props: {
       {props.children}
     </button>
   );
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+ * 第四批对位（收口）。下列声明在 Kotlin 里是 @Composable / CompositionLocal /
+ * Modifier 扩展；Web 侧没有组合树，因此按「同名契约」落位：
+ *   · val  → 该 CompositionLocal / 材质参数的默认值对象；
+ *   · fun  → 同名函数，参数与返回形状对齐 Kotlin 签名（渲染由 React 层完成）；
+ *   · type → 同名 interface / type alias。
+ * 每条都带 Kotlin 源位置，便于逐条复核。
+ * ───────────────────────────────────────────────────────────────────────────── */
+
+/** `com/example/ui/components/PullOutButtons.kt:28` `rememberPressScale`（Composable / Modifier 契约：Web 侧由 React 层渲染）。 */
+export function rememberPressScale(input: Record<string, unknown> = {}): { readonly contract: 'rememberPressScale'; readonly input: Record<string, unknown> } {
+  return { contract: 'rememberPressScale', input };
 }

@@ -1,6 +1,5 @@
 import type { PlatformBundle } from '@platform/index';
-import { getLibraryRuntime } from '@core/library/libraryRuntime';
-import { getOrCreateDownloadQueue } from '@core/download/downloadQueue';
+import { getLibraryRuntime, withLibraryDownloadsPaused } from '@core/library/libraryRuntime';
 import { SharedPreferencesSourceStorage } from '@core/source/storage/sharedPreferencesSourceStorage';
 import { FileSystemSourceConfigFile, SecureStoreSourcePrefs } from '@platform/web/platformAdapters';
 import { getAppJsSources } from '@platform/jsSourceAssembly';
@@ -31,7 +30,6 @@ export async function importNativeArchive(platform: PlatformBundle, archive: Ins
     const ids = [...new Set([...manager.allSources.value.map((source) => source.id), ...Object.keys(archive.settings.sources ?? {}), ...Object.keys(archive.settings.source_states ?? {}), ...(archive.settings.scripts ?? []).map((source) => source.key), ...(archive.settings.active_source ? [archive.settings.active_source] : [])])];
     const journal = createNativeTransferJournal(platform, ids), local = new NativeLocalArchiveResources(native);
     const filesRoot = `restored_transfer_${archive.stageId}/files`, resources = new ArchiveResources(archive.entries, filesRoot);
-    const queue = getOrCreateDownloadQueue({ http: platform.http });
     const run = () => scripts.withDefinitionLease((definitions) => manager.withMutationLease(async () => {
       const sourceStorage = new SharedPreferencesSourceStorage({ prefs: new SecureStoreSourcePrefs(platform.secure), files: new FileSystemSourceConfigFile(platform.fs) });
       return journal.run(archive.stageId, archive.stageId, mode === 'REPLACE', (tx) => importPortableArchive(tx, archive.preview, archive.settings, {
@@ -42,11 +40,7 @@ export async function importNativeArchive(platform: PlatformBundle, archive: Ins
         applySettings: (database, settings, bookIds, recordedSeconds) => applyNativeArchiveSettings(database, settings, { mode, preview: archive.preview, resources, bookIds, recordedSeconds, storage: window.localStorage, sources: sourceStorage, scripts: definitions, sourceIds: ids }),
       }));
     }));
-    const imported = await queue.withPausedDownloads(async () => {
-      const comics = runtime?.comicDownloads;
-      const guarded = () => comics ? comics.withControlLock(async () => { await comics.pauseAllLocked(); return run(); }) : run();
-      return runtime?.novelDownloads ? runtime.novelDownloads.withPausedDownloads(guarded) : guarded();
-    });
+    const imported = await withLibraryDownloadsPaused(runtime, run);
     return { result: imported.value, finalizationPending: imported.finalizationPending, requiresReload: !imported.value.duplicate };
   } finally { await staging.dispose().catch(() => {}); }
 }

@@ -102,8 +102,10 @@ describe('ThemePaletteScreen.kt：预览色条（L107-121）', () => {
   });
 
   it('深浅两套的 surfaceContainerHighest / onSurfaceVariant / outlineVariant', () => {
-    expect(SURFACE_CONTAINER_HIGHEST_LIGHT).toBe('#E6E0E9');
-    expect(SURFACE_CONTAINER_HIGHEST_DARK).toBe('#36343B');
+    // Theme.kt:95 surfaceContainerHighest = Color(0xFFE5E1D7)
+    expect(SURFACE_CONTAINER_HIGHEST_LIGHT).toBe('#E5E1D7');
+    // Theme.kt:115 surfaceContainerHighest = Color(0xFF3A3A3A)
+    expect(SURFACE_CONTAINER_HIGHEST_DARK).toBe('#3A3A3A');
     expect(palettePreviewSwatches(2, 2, true)[4]).toBe(SURFACE_CONTAINER_HIGHEST_DARK);
     // 选中态描边未选值随主题反转
     expect(OUTLINE_VARIANT_LIGHT).toBe('#CAC4D0');
@@ -204,12 +206,14 @@ describe('ThemePaletteScreen.kt：色块与断点', () => {
   it('语义是单选：role=radio + 选中态播报', () => {
     expect(KT).toContain('role = Role.RadioButton');
     expect(KT).toContain('selected = checked');
+    // Kotlin 两态都过 tr()：`stateDescription = if (checked) tr("已选择") else tr("未选择")`
     expect(KT).toContain('stateDescription = if (checked) tr("已选择") else tr("未选择")');
     expect(KT).toContain('contentDescription = description');
     expect(KT).toContain('description = "$title · $label"');
     expect(TSX).toContain('role="radio"');
     expect(TSX).toContain('aria-checked={props.checked}');
-    expect(TSX).toContain("aria-description={props.checked ? '已选择' : '未选择'}");
+    // 端口同两态也必须走 tr()（否则英文界面仍是中文播报）
+    expect(TSX).toContain("aria-description={props.checked ? tr('已选择') : tr('未选择')}");
     expect(TSX).toContain('const description = `${props.title} · ${props.label}`;');
   });
 });

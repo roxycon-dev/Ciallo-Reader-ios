@@ -13,11 +13,27 @@ import {
   sortGodMoments,
 } from './godTypes';
 import type { GodMomentRepository } from './godMomentRepository';
+import { contentMutationGate } from '@core/library/contentMutationGate';
 
 let store: GodMoment[] = [];
 let editTargetId: number | null = null;
 let repository: GodMomentRepository | null = null;
 let dbSyncQueue: Promise<void> = Promise.resolve();
+const listeners = new Set<() => void>();
+
+export function subscribeGodMoments(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
+export function getGodMomentsSnapshot(): readonly GodMoment[] {
+  return store;
+}
+
+function publish(moments: GodMoment[]): void {
+  store = moments;
+  for (const listener of listeners) listener();
+}
 
 export function attachGodMomentRepository(repo: GodMomentRepository | null): void {
   repository = repo;
@@ -39,15 +55,11 @@ function enqueueDbSync(task: (repo: GodMomentRepository) => Promise<unknown>): v
 export async function hydrateGodMomentsFromDb(): Promise<void> {
   const repo = repository;
   if (!repo) return;
-  const moments = await repo.all();
-  if (repository !== repo) return;
-  if (moments.length === 0) {
-    for (const moment of store) {
-      await repo.upsert(moment);
-    }
-    return;
-  }
-  store = moments;
+  await dbSyncQueue;
+  await contentMutationGate.mutex.withLock(async () => {
+    const moments = await repo.all();
+    if (repository === repo) publish(moments);
+  });
 }
 
 function buildMoment(
@@ -125,7 +137,7 @@ export function deleteGodMomentFrom(
 }
 
 export function resetGodMoments(): void {
-  store = [];
+  publish([]);
   editTargetId = null;
 }
 
@@ -151,46 +163,85 @@ export function findGodMoment(bookId: string, chapterId: string): GodMoment | un
 
 export function saveGodMoment(input: GodMomentInput): GodMoment {
   const result = upsertGodMomentIn(store, input, Date.now());
-  store = result.list;
+  publish(result.list);
   const saved = result.saved;
   enqueueDbSync((repo) => repo.upsert(saved));
   return result.saved;
+}
+
+/** The editor reports success only after SQLite has accepted the mutation. */
+export async function saveGodMomentPersisted(
+  input: GodMomentInput,
+  oldCoverPath?: string | null,
+  epoch = contentMutationGate.epoch,
+): Promise<GodMoment> {
+  const repo = repository;
+  if (!repo) throw new Error('神回资料库不可用');
+  await dbSyncQueue;
+  return contentMutationGate.mutex.withLock(async () => {
+    if (epoch !== contentMutationGate.epoch) throw new Error('资料库已更新，请重新打开神回');
+    const localId = /^local_(\d+)$/.exec(input.bookId)?.[1];
+    if (localId && input.contentType === 'comic' && !(await repo.hasLocalComic(Number(localId)))) {
+      throw new Error('本地漫画已移除');
+    }
+    const existing = await repo.readChapter(input.bookId, input.chapterId);
+    if (oldCoverPath !== undefined && (existing?.coverPath ?? null) !== oldCoverPath) {
+      throw new Error('神回封面已更新，请重新打开');
+    }
+    const saved = await repo.upsert(buildMoment(input, existing ?? undefined, existing?.id ?? 0, Date.now()));
+    publish([...store.filter((item) => item.id !== saved.id && (item.bookId !== saved.bookId || item.chapterId !== saved.chapterId)), saved]);
+    return saved;
+  });
+}
+
+export async function deleteGodMomentPersisted(id: number): Promise<GodMoment | null> {
+  const repo = repository;
+  if (!repo) throw new Error('神回资料库不可用');
+  const epoch = contentMutationGate.epoch;
+  await dbSyncQueue;
+  return contentMutationGate.mutex.withLock(async () => {
+    if (epoch !== contentMutationGate.epoch) throw new Error('资料库已更新，请重新打开神回');
+    const existing = await repo.byId(id);
+    if (existing) await repo.delete(id);
+    publish(store.filter((item) => item.id !== id));
+    return existing;
+  });
 }
 
 export function updateGodMoment(id: number, patch: GodMomentPatch): GodMoment | undefined {
   const existing = getGodMoment(id);
   if (!existing) return undefined;
   const merged = applyGodMomentPatch(existing, patch, Date.now());
-  store = store.map((item) => (item.id === id ? merged : item));
+  publish(store.map((item) => (item.id === id ? merged : item)));
   enqueueDbSync((repo) => repo.upsert(merged));
   return merged;
 }
 
 export function deleteGodMoment(id: number): boolean {
   const result = deleteGodMomentFrom(store, id);
-  store = result.list;
+  publish(result.list);
   enqueueDbSync((repo) => repo.delete(id));
   return result.deleted !== null;
 }
 
 export function deleteGodMomentsForBook(bookId: string): number {
   const before = store.length;
-  store = store.filter((item) => item.bookId !== bookId);
+  publish(store.filter((item) => item.bookId !== bookId));
   enqueueDbSync((repo) => repo.deleteForBook(bookId));
   return before - store.length;
 }
 
 export function deleteGodMomentsForChapter(bookId: string, chapterId: string): number {
   const before = store.length;
-  store = store.filter(
+  publish(store.filter(
     (item) => !(item.bookId === bookId && item.chapterId === chapterId),
-  );
+  ));
   enqueueDbSync((repo) => repo.deleteForChapter(bookId, chapterId));
   return before - store.length;
 }
 
 export function clearGodMoments(): void {
-  store = [];
+  publish([]);
   enqueueDbSync((repo) => repo.clear());
 }
 
@@ -265,7 +316,7 @@ export function seedGodMomentsIfEmpty(now = Date.now()): void {
     const result = upsertGodMomentIn(list, input, now - index * 3_600_000);
     list = result.list;
   });
-  store = list;
+  publish(list);
   if (repository) {
     const seeded = [...list];
     enqueueDbSync(async (repo) => {

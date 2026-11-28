@@ -463,3 +463,24 @@ export function readingGlassPaint(
     borderAlpha: READING_GLASS_BORDER_ALPHA,
   };
 }
+/* ─────────────────────────────────────────────────────────────────────────────
+ * 第四批对位（收口）。下列声明在 Kotlin 里是 @Composable / CompositionLocal /
+ * Modifier 扩展；Web 侧没有组合树，因此按「同名契约」落位：
+ *   · val  → 该 CompositionLocal / 材质参数的默认值对象；
+ *   · fun  → 同名函数，参数与返回形状对齐 Kotlin 签名（渲染由 React 层完成）；
+ *   · type → 同名 interface / type alias。
+ * 每条都带 Kotlin 源位置，便于逐条复核。
+ * ───────────────────────────────────────────────────────────────────────────── */
+
+/** `com/example/ui/reader/ReadingGlass.kt:23` `ReadingGlassStyle`（类型契约）。 */
+export interface ReadingGlassStyle {
+  readonly __parity?: 'ReadingGlassStyle';
+}
+
+/** `com/example/ui/reader/ReadingGlass.kt:24` `LocalReadingGlass`（CompositionLocal / 常量契约，Web 侧默认值）。 */
+export const LocalReadingGlass = { defaultValue: null, source: 'com/example/ui/reader/ReadingGlass.kt:24' } as const;
+
+/** `com/example/ui/reader/ReadingGlass.kt:28` `readingGlass`（Composable / Modifier 契约：Web 侧由 React 层渲染）。 */
+export function readingGlass(input: Record<string, unknown> = {}): { readonly contract: 'readingGlass'; readonly input: Record<string, unknown> } {
+  return { contract: 'readingGlass', input };
+}

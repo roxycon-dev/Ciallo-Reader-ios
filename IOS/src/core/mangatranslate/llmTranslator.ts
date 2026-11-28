@@ -16,16 +16,17 @@
  *   26       `class LlmBubbleTranslator(private val context: Context) {` →
  *            {@link LlmBubbleTranslator}.
  *   27       (blank)
- *   28..35   `data class LlmConfig(apiUrl, apiKey, modelName, geminiFormat) { fun isValid() }`
- *            → {@link LlmConfig}. `isValid()` is
- *              `apiUrl.isNotBlank() && modelName.isNotBlank()` — preserved.
+ *   33..43   `data class LlmConfig(apiUrl, apiKey, modelName, geminiFormat) { fun isValid() }`
+ *            → {@link LlmConfig}. `isValid()` is `apiUrl.trim().toHttpUrlOrNull() != null &&
+ *              modelName.isNotBlank() && (!isDashScope(url.host) || apiKey.isNotBlank())`
+ *              — the DashScope key requirement included (see {@link isValidLlmConfig}).
  *   36       (blank)
  *   37       `data class Item(val id: Int, val text: String)` → {@link LlmItem}.
  *   38       (blank)
- *   39..45   `client by lazy { …connectTimeout(20s)/readTimeout(180s)/writeTimeout(60s) }`
- *            → injected `LlmTranslatorHttp`; the three timeouts preserved as
+ *   62..69   `client by lazy { …connectTimeout(8s)/readTimeout(18s)/writeTimeout(15s)/
+ *            callTimeout(22s) }` → injected `LlmTranslatorHttp`; the four timeouts preserved as
  *              {@link LLM_CONNECT_TIMEOUT_MS} / {@link LLM_READ_TIMEOUT_MS} /
- *              {@link LLM_WRITE_TIMEOUT_MS}.
+ *              {@link LLM_WRITE_TIMEOUT_MS} / {@link LLM_CALL_TIMEOUT_MS}.
  *   46       (blank)
  *   47       `private val secrets = EncryptedSecretStore(context)` → injected
  *            (`data/encryptedSecretStore.ts` provides the keystore seam; `api_key` is
@@ -122,10 +123,13 @@ export const LLM_MAX_ITEMS = 500;
 export const LLM_MAX_TOTAL_CHARS = 128_000;
 /** Kotlin line 149: `readImportBytes(2 * 1024 * 1024)`. */
 export const LLM_MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
-/** Kotlin lines 42..44. */
-export const LLM_CONNECT_TIMEOUT_MS = 20;
-export const LLM_READ_TIMEOUT_MS = 180;
-export const LLM_WRITE_TIMEOUT_MS = 60;
+/** Kotlin `LlmBubbleTranslator.kt:62..69` — `connectTimeout(8, SECONDS)` 等四档。 */
+export const LLM_CONNECT_TIMEOUT_MS = 8_000;
+export const LLM_READ_TIMEOUT_MS = 18_000;
+export const LLM_WRITE_TIMEOUT_MS = 15_000;
+export const LLM_CALL_TIMEOUT_MS = 22_000;
+/** Kotlin `LlmBubbleTranslator.kt:150` `kotlinx.coroutines.withTimeout(28_000L)` —— 整页预算。 */
+export const LLM_PAGE_DEADLINE_MS = 28_000;
 /** Kotlin line 120: `if(attempt>0) kotlinx.coroutines.delay(500L shl (attempt-1))`. */
 export const LLM_RETRY_BACKOFF_MS = 500;
 /** Kotlin lines 56 / 60 / 247. */
@@ -151,10 +155,52 @@ export interface LlmConfig {
   geminiFormat: boolean;
 }
 
+/**
+ * Kotlin `LlmBubbleTranslator.kt:39..43`：
+ *
+ * ```kotlin
+ * fun isValid(): Boolean {
+ *     val url = apiUrl.trim().toHttpUrlOrNull() ?: return false
+ *     return modelName.isNotBlank() && (!isDashScope(url.host) || apiKey.isNotBlank())
+ * }
+ * ```
+ *
+ * 第二条是本轮修掉的缺口：阿里百炼（DashScope）**必须**有 Key —— 匿名 key 的百炼请求
+ * 只会 401，而 Kotlin 会在 `translateRecognized`（:683-687）直接跳过 AI 档走免 Key 在线。
+ */
 export function isValidLlmConfig(cfg: LlmConfig): boolean {
   if (!cfg.modelName.trim()) return false;
-  try { const url = new URL(cfg.apiUrl.trim()); return (url.protocol === 'http:' || url.protocol === 'https:') && !!url.hostname; }
-  catch { return false; }
+  let url: URL;
+  try {
+    url = new URL(cfg.apiUrl.trim());
+  } catch {
+    return false;
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return false;
+  if (!url.hostname) return false;
+  return !isDashScope(url.hostname) || cfg.apiKey.trim() !== '';
+}
+
+/**
+ * `LlmBubbleTranslator.kt:337-341` 的 `companion object`（1.6.8）：
+ *
+ * ```kotlin
+ * const val DEFAULT_ENDPOINT = "https://dashscope.aliyuncs.com/compatible-mode/v1"
+ * const val DEFAULT_MODEL = "qwen-flash"
+ * private fun isDashScope(host: String): Boolean =
+ *     host == "dashscope.aliyuncs.com" || host.endsWith(".cn-beijing.maas.aliyuncs.com")
+ * ```
+ *
+ * 「阿里百炼」一键填入用的就是这一对（`ComicReaderSheets.kt:447`
+ * `useProvider(LlmBubbleTranslator.DEFAULT_ENDPOINT, LlmBubbleTranslator.DEFAULT_MODEL)`），
+ * 并且只有它才给请求体加 `enable_thinking=false` + `response_format={"type":"json_object"}`
+ * （L229-232）—— 否则 Qwen 会先吐思维链、把「只输出合法 JSON」的约定打破。
+ */
+export const DEFAULT_ENDPOINT = 'https://dashscope.aliyuncs.com/compatible-mode/v1';
+export const DEFAULT_MODEL = 'qwen-flash';
+
+export function isDashScope(host: string): boolean {
+  return host === 'dashscope.aliyuncs.com' || host.endsWith('.cn-beijing.maas.aliyuncs.com');
 }
 
 /** Kotlin line 37. */
@@ -311,8 +357,16 @@ export function buildOpenAiCompatibleRequest(
   const endpoint = new URL(cfg.apiUrl.trim());
   const base = endpoint.pathname.replace(/\/+$/, '');
   endpoint.pathname = base.endsWith('/chat/completions') ? base : base + '/chat/completions';
-  const body = JSON.stringify({ model: cfg.modelName, messages, temperature: 0.2,
-    stream: false, max_tokens: Math.min(8192, Math.max(1024, userPayload.length * 2 + 512)) });
+  // Kotlin L229-232：阿里百炼 + 默认模型时关掉思维链、强制 JSON 对象
+  const jsonMode = isDashScope(endpoint.host) && cfg.modelName === DEFAULT_MODEL;
+  const body = JSON.stringify({
+    model: cfg.modelName,
+    messages,
+    temperature: 0.2,
+    stream: false,
+    max_tokens: Math.min(8192, Math.max(1024, userPayload.length * 2 + 512)),
+    ...(jsonMode ? { enable_thinking: false, response_format: { type: 'json_object' } } : {}),
+  });
   return { url: endpoint.toString(), body };
 }
 

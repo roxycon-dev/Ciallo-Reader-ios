@@ -108,13 +108,22 @@ export class ArchiveBookImporter {
     if (!matched && envelope.parentOnly) { this.warnings.push(`《${incoming.title}》未在本机找到对应版本，相关标注和记录已跳过；选择书籍类别可完整传送`); return 'skipped'; }
     let outcome: ImportRowOutcome;
     if (matched) {
-      const protection = (await this.rows.database.query<{ isProtected: number }>('SELECT isProtected FROM categories WHERE name=? LIMIT 1', [incoming.category!]))[0]?.isProtected;
-      if (protection && matched.row.category !== incoming.category) {
-        await this.rows.database.execute('UPDATE books SET category=? WHERE id=?', [incoming.category!, matched.row.id!]); matched.row.category = incoming.category!;
-      }
-      if ((incoming.totalChapters as number) > (matched.row.totalChapters as number)) {
-        await this.rows.database.execute('UPDATE books SET totalChapters=? WHERE id=?', [incoming.totalChapters!, matched.row.id!]); matched.row.totalChapters = incoming.totalChapters!;
-      }
+      /*
+       * `ArchiveImporter.kt:117-122` — the merge branch of a *matched* book does
+       * exactly one thing: it may advance the reading progress, and only when HISTORY
+       * was part of the package. It never rewrites `category` or `totalChapters` on the
+       * receiver's row: the receiver's own filing wins, and only the `categories` table
+       * gets the one-way protection upgrade (`ArchiveImporter.kt:84`
+       * `UPDATE categories SET isProtected=1`, handled in `archiveDatabaseRows.ts`).
+       *
+       * This port used to add two writes Kotlin does not have —
+       * `UPDATE books SET category=?` when the incoming category happened to be
+       * protected, and `UPDATE books SET totalChapters=?` when the incoming count was
+       * higher. The first silently re-filed the user's existing book into a category
+       * they may have wanted it out of (and it fired on every merge, not just REPLACE);
+       * the second overwrote a locally-correct chapter count with the sender's. Both
+       * are gone; `archiveBookImporter.test.ts` pins Kotlin's actual behaviour.
+       */
       if (options.categories.includes('HISTORY') && (incoming.lastReadTime as number) > (matched.row.lastReadTime as number)) {
         const progress = ['currentChapterIndex', 'scrollOffset', 'lastReadTime', 'isFinished'];
         await this.rows.database.execute(`UPDATE books SET ${progress.map((key) => `"${key}"=?`).join(',')} WHERE id=? AND lastReadTime<?`, [...progress.map((key) => incoming[key]!), matched.row.id!, incoming.lastReadTime!]);
@@ -140,8 +149,16 @@ export class ArchiveBookImporter {
     if (existing) {
       this.chapters.set(incoming.id as number, existing.id as number);
       if (parentOnly) return 'skipped';
-      if (!(existing.content as string).trim() && content.trim()) {
-        await this.rows.database.execute('UPDATE chapters SET content=?,startCharIndex=?,endCharIndex=? WHERE id=?', [content, incoming.startCharIndex!, incoming.endCharIndex!, existing.id!]); return 'merged';
+      const fillsBody = !(existing.content as string).trim() && content.trim().length > 0;
+      const fields: PortableRow = fillsBody ? { content, startCharIndex: incoming.startCharIndex!, endCharIndex: incoming.endCharIndex! } : {};
+      for (const key of ['formatting', 'writingMode']) {
+        const value = incoming[key];
+        if (value !== undefined && (fillsBody || value !== null && existing[key] == null && content === existing.content)) fields[key] = value;
+      }
+      const columns = Object.keys(fields);
+      if (columns.length) {
+        await this.rows.database.execute(`UPDATE chapters SET ${columns.map((key) => `${key}=?`).join(',')} WHERE id=?`, [...columns.map((key) => fields[key]!), existing.id!]);
+        return 'merged';
       }
       return 'skipped';
     }

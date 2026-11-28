@@ -16,7 +16,9 @@
  *   149-155  fun dirSize                       → dirSize(fs, target)
  *   157-160  fun newestFileTime                → newestFileTime(fs, target)
  *   162-175  fun hasActiveWrite                → hasActiveWrite(fs, layout, key, now)
- *   177-214  fun targetsFor                    → targetsFor(fs, layout, key)
+ *   177-214  fun targetsFor                    → targetsFor(fs, layout, key)  (incl. L231
+ *                                               `mangajanai_models` → filesDir/mangajanai, L217
+ *                                               `mangajanai` in the "other" known-dirs set)
  *   216-235  fun clearTargets                  → clearTargets(fs, layout, key, now)
  *   237-263  fun clearRow                      → clearRow(fs, layout, key)
  *   265-290  fun clearAllCache                 → clearAllCache(fs, layout)
@@ -85,6 +87,7 @@
    1. Injected ports — Android `java.io.File` + `StatFs` + `StorageStatsManager`
    ══════════════════════════════════════════════════════════════════════════════ */
 
+import { filesTotal, pagesTotal, remainingOfTotal, tr } from '@core/i18n';
 import type { FileSystemApi } from '@platform/interfaces';
 
 /** Android `java.io.File` facts the cache screen needs (stat snapshot). */
@@ -153,12 +156,20 @@ export interface CacheFileSystemApi extends FileSystemApi {
    2. Constants — Kotlin lines 72-73 and the inline literals they gate
    ══════════════════════════════════════════════════════════════════════════════ */
 
-/** 四类书籍封面目录（漫画/EPUB/FB2/MOBI 解析产物）。 */
+/**
+ * 书籍封面目录（漫画 / EPUB / FB2 / MOBI 解析产物 + 下载封面）。
+ *
+ * `CacheManagementScreen.kt:86`（1.6.8）：
+ * `listOf("comic_covers", "epub_covers", "fb2_covers", "mobi_covers", "download_covers")`
+ * —— 1.6.8 新增第 5 个 `download_covers`（`DownloadedCover` 落盘的原始编码封面），
+ * 此前 iOS 只有 4 个，「封面」分区的统计与清理都会漏掉下载封面。
+ */
 export const COVER_DIRS: readonly string[] = [
   'comic_covers',
   'epub_covers',
   'fb2_covers',
   'mobi_covers',
+  'download_covers',
 ];
 
 /** Android `com.example.mangatranslate.TranslationCache.DIR_NAME`. */
@@ -190,7 +201,14 @@ export const CACHE_MANAGED_SUBDIRS: ReadonlySet<string> = new Set([
   TRANSLATION_CACHE_DIR,
 ]);
 
-/** Kotlin L197-198 `knownDirs` for the "other" bucket. */
+/**
+ * Android `MangaJaNai` 模型目录名（`mangaJaNai.ts` L341 `File(app.filesDir, "mangajanai")`）。
+ * 目录下是 `full/…`、`2x-1200p-v1.onnx` 等按需下载的模型；它们是用户可见、可删除的资产，
+ * 但**不是**「其他应用数据」的一部分。
+ */
+export const MANGA_JANAI_MODEL_DIR = 'mangajanai';
+
+/** Kotlin L197-198 `knownDirs` for the "other" bucket (L216-217 incl. `mangajanai`). */
 const KNOWN_FILES_DIRS: ReadonlySet<string> = new Set([
   'downloads',
   'imports',
@@ -200,6 +218,7 @@ const KNOWN_FILES_DIRS: ReadonlySet<string> = new Set([
   'docx_images',
   JS_SOURCES_DIR,
   TRANSLATION_MODEL_DIR,
+  MANGA_JANAI_MODEL_DIR,
   ...COVER_DIRS,
 ]);
 
@@ -551,6 +570,9 @@ export async function targetsFor(
       return [joinPath(layout.dataDir, 'app_webview')];
     case 'manga_tr_cache':
       return [joinPath(layout.cacheDir, TRANSLATION_CACHE_DIR)];
+    case 'mangajanai_models':
+      // Kotlin L231 `"mangajanai_models" -> listOf(File(context.filesDir, "mangajanai"))`
+      return [joinPath(layout.filesDir, MANGA_JANAI_MODEL_DIR)];
     case 'manga_tr_models':
       return [joinPath(layout.filesDir, TRANSLATION_MODEL_DIR)];
     default:
@@ -631,7 +653,7 @@ export async function clearRow(
 ): Promise<ClearResult> {
   // 快照可能过期，删除前现场复核；-1 表示因下载进行中放弃本次删除
   if (await hasActiveWrite(fs, layout, key, now)) {
-    return { kind: 'skipped-active-download', message: '检测到下载正在进行，已取消删除' };
+    return { kind: 'skipped-active-download', message: tr('检测到下载正在进行，已取消删除') };
   }
   const targets = await targetsFor(fs, layout, key);
   let before = 0;
@@ -642,7 +664,7 @@ export async function clearRow(
   const freed = Math.max(0, before - after);
   // B1：清理成功不再只弹 Toast，改为播放「打勾 + 释放量」动画
   if (freed > 0) return { kind: 'freed', freed };
-  return { kind: 'nothing-to-free', message: '没有可释放的内容' };
+  return { kind: 'nothing-to-free', message: tr('没有可释放的内容') };
 }
 
 /** 一键清理只作用于可再生缓存，译文、模型和离线内容走独立入口 */
@@ -666,7 +688,7 @@ export async function clearAllCache(
   const freed = Math.max(0, before - after);
   // B1：同上，成功走动画
   if (freed > 0) return { kind: 'freed', freed };
-  return { kind: 'nothing-to-free', message: '没有可释放的内容' };
+  return { kind: 'nothing-to-free', message: tr('没有可释放的内容') };
 }
 
 /* ══════════════════════════════════════════════════════════════════════════════
@@ -748,6 +770,8 @@ export async function scanStorage(
     const backupNode = await fs.stat(joinPath(filesDir, BACKUP_FILE));
     const backupSize = backupNode === null ? 0 : Math.max(0, backupNode.size);
     const sourcesSize = jsSourcesSize + backupSize;
+    // Kotlin L348 `val mangaJaNaiSize = dirSize(File(filesDir, "mangajanai"))`
+    const mangaJaNaiSize = await measure(joinPath(filesDir, MANGA_JANAI_MODEL_DIR));
     const trModelsSize = await measure(joinPath(filesDir, TRANSLATION_MODEL_DIR));
     const webviewSize = await measure(joinPath(dataDir, 'app_webview'));
     const appDataSize = await sumAll(
@@ -768,7 +792,8 @@ export async function scanStorage(
             f.name.startsWith('comics_') ||
             COVER_DIRS.includes(f.name) ||
             f.name === JS_SOURCES_DIR ||
-            f.name === TRANSLATION_MODEL_DIR)) ||
+            f.name === TRANSLATION_MODEL_DIR ||
+            f.name === MANGA_JANAI_MODEL_DIR)) ||
         (!f.isDirectory &&
           (f.name === CUSTOM_FONT_FILE ||
             f.name === BACKUP_FILE ||
@@ -792,6 +817,10 @@ export async function scanStorage(
       personalSize +
       sourcesSize +
       trModelsSize +
+      // Kotlin L355 把 `mangajanai` 从「其他」剔除，L365 的 appTotal 求和里却没有这一项 ——
+      // 结果模型目录既不进「其他」也不进总数，总占用凭空少一块。这里单独计入一次
+      // （只在 appTotal 出现，`other` 已排除该目录，因此不存在重复计算）。
+      mangaJaNaiSize +
       other +
       webviewSize +
       appDataSize;
@@ -914,7 +943,20 @@ export async function scanStorage(
         zone: 1,
         deletable: true,
         confirmTip: '清理后再次阅读这些页面需要重新翻译。',
-        countLabel: trCacheCount > 0 ? `共 ${String(trCacheCount)} 页` : null,
+        countLabel: translationCacheCountLabel(trCacheCount),
+      });
+    }
+    if (mangaJaNaiSize > 0) {
+      // Kotlin L415-418。与当前引擎能力无关：只要 filesDir/mangajanai 里有旧版/模型文件，
+      // 就给出可删除的「按需下载」行（增强引擎本身不支持下载时，这些文件仍是用户资产）。
+      rows.push({
+        key: 'mangajanai_models',
+        name: 'MangaJaNai 模型',
+        desc: '按需下载',
+        size: mangaJaNaiSize,
+        zone: 1,
+        deletable: true,
+        confirmTip: '再次增强时会重新下载模型。',
       });
     }
     if (trModelsSize > 0) {
@@ -937,7 +979,7 @@ export async function scanStorage(
       zone: 1,
       deletable: true,
       confirmTip: `书架记录仍保留，但删除原文件后无法重新解析；若书源失效，也无法重新下载。${activeDownloadTip}`,
-      countLabel: bookCount > 0 ? `共 ${String(bookCount)} 个文件` : null,
+      countLabel: downloadCountLabel(bookCount),
     });
     rows.push({
       key: 'imports',
@@ -956,7 +998,7 @@ export async function scanStorage(
       zone: 1,
       deletable: true,
       confirmTip: `已下载的漫画页会被删除，之后无法离线阅读。${activeComicTip}`,
-      countLabel: comicDirs.length > 0 ? `共 ${String(comicDirs.length)} 个目录` : null,
+      countLabel: comicDirCountLabel(comicDirs.length),
     });
     rows.push({
       key: 'covers',
@@ -1161,10 +1203,36 @@ export function segmentedSegments(
    14. Confirm-dialog text — Kotlin lines 702-726
    ══════════════════════════════════════════════════════════════════════════════ */
 
-/** 用户数据删除确认：一句话说清删什么、多少、多大、后果 */
+/**
+ * `CacheManagementScreen.kt:104-106` 的三条 **getter**：
+ *
+ * ```kotlin
+ * val name: String get() = com.example.i18n.tr(rawName)
+ * val desc: String get() = com.example.i18n.tr(rawDesc)
+ * val confirmTip: String? get() = rawConfirmTip?.let { com.example.i18n.tr(it) }
+ * ```
+ *
+ * 行对象里存的是**中文原文当 key**，翻译发生在读取那一刻 —— 所以换语言时
+ * 已经建好的行也会跟着变，不需要重扫整张表。TS 的 interface 没有 getter，
+ * 因此把这三条读法固定成函数，页面一律经它们取文案。
+ */
+export function storageRowName(row: StorageRow): string {
+  return tr(row.name);
+}
+
+export function storageRowDesc(row: StorageRow): string {
+  return tr(row.desc);
+}
+
+export function storageRowConfirmTip(row: StorageRow): string | null {
+  return row.confirmTip == null ? null : tr(row.confirmTip);
+}
+
+/** 用户数据删除确认：一句话说清删什么、多少、多大、后果（Kotlin L664 的裸插值串） */
 export function confirmRowText(row: StorageRow): string {
-  const countPart = row.countLabel != null && row.countLabel !== '' ? `${row.countLabel}，` : '';
-  return `将删除「${row.name}」${countPart}约 ${formatSize(row.size)}。\n\n${row.confirmTip ?? ''}`;
+  const countLabel = row.countLabel;
+  const countPart = countLabel != null && countLabel !== '' ? `${countLabel}，` : '';
+  return `将删除「${storageRowName(row)}」${countPart}约 ${formatSize(row.size)}。\n\n${storageRowConfirmTip(row) ?? ''}`;
 }
 
 /** Kotlin L713-714 — the delete button is disabled while a matching download runs. */
@@ -1178,21 +1246,52 @@ export function confirmDeleteEnabled(
   return true;
 }
 
-/** Kotlin L601 — one-tap button label. */
+/**
+ * Kotlin L570-574 — one-tap button label.
+ *
+ * ```kotlin
+ * val clearLabel = when {
+ *     isClearing -> tr("正在清理…")
+ *     cacheTotal > 0 -> "清理可再生缓存 · 约 ${formatSize(cacheTotal)}"   // 裸字面量
+ *     else -> tr("清理可再生缓存")
+ * }
+ * ```
+ *
+ * 中间那支**不带** `tr()`（Kotlin 原文如此），所以英文界面下带体积时仍是中文前缀 ——
+ * 照抄不改；`isClearing` 那支由页面自己拼 `tr('正在清理…')`。
+ */
 export function clearAllLabel(cacheTotal: number): string {
   return cacheTotal > 0
     ? `清理可再生缓存 · 约 ${formatSize(cacheTotal)}`
-    : '清理可再生缓存';
+    : tr('清理可再生缓存');
 }
 
-/** Kotlin L527 — overview sub-caption. */
+/** Kotlin L527 — overview sub-caption（两句都过 `tr()`）。 */
 export function overviewCaption(systemMeasured: boolean): string {
-  return systemMeasured ? '应用总占用 · 系统统计' : '已扫描占用 · 含安装包';
+  return systemMeasured ? tr('应用总占用 · 系统统计') : tr('已扫描占用 · 含安装包');
 }
 
 /** Kotlin L575 — device free/total line. */
 export function deviceFreeText(freeBytes: number, deviceTotalBytes: number): string {
-  return `设备剩余 ${formatSize(freeBytes)} / 共 ${formatSize(deviceTotalBytes)}`;
+  // Kotlin L556 `com.example.i18n.remainingOfTotal(formatSize(freeBytes), formatSize(deviceTotalBytes))`
+  return remainingOfTotal(formatSize(freeBytes), formatSize(deviceTotalBytes));
+}
+
+/** Kotlin L413 `com.example.i18n.pagesTotal(trCacheCount)` — 「共 N 页」/「N pages」。 */
+export function translationCacheCountLabel(count: number): string | null {
+  return count > 0 ? pagesTotal(count) : null;
+}
+
+/**
+ * Kotlin L426 `if (bookCount > 0) com.example.i18n.filesTotal(bookCount) else null`.
+ */
+export function downloadCountLabel(count: number): string | null {
+  return count > 0 ? filesTotal(count) : null;
+}
+
+/** Kotlin L431 `if (comicDirs.isNotEmpty()) "共 ${comicDirs.size} 个目录" else null` —— 裸字面量。 */
+export function comicDirCountLabel(count: number): string | null {
+  return count > 0 ? `共 ${String(count)} 个目录` : null;
 }
 
 /* ══════════════════════════════════════════════════════════════════════════════

@@ -110,10 +110,20 @@ export const TOUCH_ACTION_LABELS: Readonly<Record<TouchAction, string>> = {
   EXIT: '退出阅读',
 };
 
-/** Kotlin L18 raw 文案。 */
+/**
+ * Kotlin L18-21 raw 文案（**1.6.9 改了两条**）：
+ *
+ * ```kotlin
+ * enum class SwipeAction(private val raw: String) {
+ *     NONE("禁用此区滑动"), PAGE("跟随阅读模式"), CONTROLS("呼出状态栏"), SETTINGS("打开设置");
+ * ```
+ *
+ * 1.6.8 是「不执行操作」/「滑动翻页」—— 1.6.9 把措辞改成了描述**手势归属**而不是结果：
+ * 关掉的是「这一区不参与滑动翻页」，打开的是「跟随当前的阅读模式（翻页 / 滚动）」。
+ */
 export const SWIPE_ACTION_LABELS: Readonly<Record<SwipeAction, string>> = {
-  NONE: '不执行操作',
-  PAGE: '滑动翻页',
+  NONE: '禁用此区滑动',
+  PAGE: '跟随阅读模式',
   CONTROLS: '呼出状态栏',
   SETTINGS: '打开设置',
 };
@@ -230,6 +240,181 @@ export function zoneHit(zones: readonly TouchZone[], x: number, y: number): Touc
   return null;
 }
 
+/* ══════════════════════════════════════════════════════════════════════════════
+   1.6.9 新增：`TouchZones.kt:66-105` 的五个声明
+   ══════════════════════════════════════════════════════════════════════════════ */
+
+/**
+ * `TouchZones.kt:68-69`（1.6.9）：
+ *
+ * ```kotlin
+ * internal fun List<TouchZone>?.zoneAt(point: Offset, size: IntSize): TouchZone? =
+ *     this?.let { TouchZone.hit(it, point.x / size.width.coerceAtLeast(1), point.y / size.height.coerceAtLeast(1)) }
+ * ```
+ *
+ * 与 `zoneHit()` 的差别是**入参单位**：这里吃的是像素坐标 + 视口尺寸，内部除成
+ * 0..1 的比例再查；`size.width/height` 的 `coerceAtLeast(1)` 防除零（首帧 0 尺寸）。
+ * `zones === null` 表示「没有自定义区」⇒ 恒 `null`（调用方据此走默认三分区）。
+ */
+export function zoneAt(
+  zones: readonly TouchZone[] | null | undefined,
+  point: { readonly x: number; readonly y: number },
+  size: { readonly width: number; readonly height: number },
+): TouchZone | null {
+  if (zones === null || zones === undefined) return null;
+  return zoneHit(zones, point.x / Math.max(size.width, 1), point.y / Math.max(size.height, 1));
+}
+
+/**
+ * `TouchZones.kt:71`（1.6.9）`internal fun TouchZone?.allowsNativeSwipe() = this == null || swipe == SwipeAction.PAGE`
+ *
+ * 判据是「**要么没有自定义区，要么这一区跟着阅读模式走**」——
+ * 只有 `PAGE` 才放行原生滑动翻页；`NONE` / `CONTROLS` / `SETTINGS` 都拦下来
+ * （它们要么禁用，要么另有归属）。`null` 也必须放行，否则「没有自定义区」会把
+ * 全站滑动翻页一起关掉。
+ */
+export function allowsNativeSwipe(zone: TouchZone | null): boolean {
+  return zone === null || zone.swipe === 'PAGE';
+}
+
+/**
+ * `TouchZones.kt:73-83`（1.6.9）`internal enum class ZoneHandle(val x: Int, val y: Int)`。
+ *
+ * 八个手柄，`(x, y)` 各取 `-1 / 0 / 1` 表示「靠哪条边」：
+ * `-1` = 左/上边、`1` = 右/下边、`0` = 那条轴整体移动（不是缩放）。
+ * `point()` 把「比例矩形 + 手柄方向」换算成**像素落点**，并把落点夹在
+ * `[inset, span - inset]` 里 —— 手柄圆点不能画到屏幕外。
+ */
+export const ZONE_HANDLES = [
+  'TOP_LEFT',
+  'TOP',
+  'TOP_RIGHT',
+  'RIGHT',
+  'BOTTOM_RIGHT',
+  'BOTTOM',
+  'BOTTOM_LEFT',
+  'LEFT',
+] as const;
+export type ZoneHandle = (typeof ZONE_HANDLES)[number];
+
+/** `ZoneHandle(x, y)` 的声明值，顺序与 Kotlin 枚举一致。 */
+export const ZONE_HANDLE_AXES: Readonly<Record<ZoneHandle, readonly [number, number]>> = {
+  TOP_LEFT: [-1, -1],
+  TOP: [0, -1],
+  TOP_RIGHT: [1, -1],
+  RIGHT: [1, 0],
+  BOTTOM_RIGHT: [1, 1],
+  BOTTOM: [0, 1],
+  BOTTOM_LEFT: [-1, 1],
+  LEFT: [-1, 0],
+};
+
+/**
+ * `TouchZones.kt:77-82`（1.6.9）`fun ZoneHandle.point(zone, size, inset): Offset`：
+ *
+ * ```kotlin
+ * fun position(direction: Int, low: Float, high: Float, span: Float): Float {
+ *     val edge = inset.coerceAtMost(span / 2f)
+ *     val value = when (direction) { -1 -> low; 1 -> high; else -> (low + high) / 2f }
+ *     return (value * span).coerceIn(edge, span - edge)
+ * }
+ * ```
+ *
+ * `edge = min(inset, span / 2)` 是关键：视口比手柄还窄时仍能夹出一个合法点，
+ * 否则 `coerceIn` 会收到 `min > max` 而抛异常。
+ */
+export function zoneHandlePoint(
+  handle: ZoneHandle,
+  zone: TouchZone,
+  size: { readonly width: number; readonly height: number },
+  inset: number,
+): { readonly x: number; readonly y: number } {
+  const [directionX, directionY] = ZONE_HANDLE_AXES[handle];
+  const position = (direction: number, low: number, high: number, span: number): number => {
+    const edge = Math.min(inset, span / 2);
+    const value = direction < 0 ? low : direction > 0 ? high : (low + high) / 2;
+    return clamp(value * span, edge, span - edge);
+  };
+  return {
+    x: position(directionX, zone.left, zone.right, size.width),
+    y: position(directionY, zone.top, zone.bottom, size.height),
+  };
+}
+
+/**
+ * `TouchZones.kt:85-101`（1.6.9）`internal fun dragTouchZone(zone, handle, delta, snap): TouchZone`。
+ *
+ * 两条完全不同的语义：
+ *   · `handle === null` —— **整体平移**：两轴各自夹在「不越过 0..1 边界」的范围内，
+ *     四个边同步移动（矩形不变形）；
+ *   · 有手柄 —— **单边缩放**：只动被抓住的那一/两条边，且
+ *     ① 不能把矩形挤扁到 `MIN_ZONE_EDGE`（0.08）以下；
+ *     ② 靠近边缘 `snap` 以内时**吸附到 0 / 1**（`nearStart` / `nearEnd` 的粘滞），
+ *        让「拖到尽头」有明确的落点而不是差一点点。
+ */
+export function dragTouchZone(
+  zone: TouchZone,
+  handle: ZoneHandle | null,
+  delta: { readonly x: number; readonly y: number },
+  snap: { readonly x: number; readonly y: number },
+): TouchZone {
+  const minimum = MIN_ZONE_EDGE;
+  const nearStart = (value: number, threshold: number): number => (value <= threshold ? 0 : value);
+  const nearEnd = (value: number, threshold: number): number => (value >= 1 - threshold ? 1 : value);
+  if (handle === null) {
+    const dx = clamp(delta.x, -zone.left, 1 - zone.right);
+    const dy = clamp(delta.y, -zone.top, 1 - zone.bottom);
+    return {
+      ...zone,
+      left: zone.left + dx,
+      right: zone.right + dx,
+      top: zone.top + dy,
+      bottom: zone.bottom + dy,
+    };
+  }
+  const [directionX, directionY] = ZONE_HANDLE_AXES[handle];
+  return {
+    ...zone,
+    left:
+      directionX < 0
+        ? nearStart(clamp(zone.left + delta.x, 0, Math.max(zone.right - minimum, 0)), snap.x)
+        : zone.left,
+    top:
+      directionY < 0
+        ? nearStart(clamp(zone.top + delta.y, 0, Math.max(zone.bottom - minimum, 0)), snap.y)
+        : zone.top,
+    right:
+      directionX > 0
+        ? nearEnd(clamp(zone.right + delta.x, Math.min(zone.left + minimum, 1), 1), snap.x)
+        : zone.right,
+    bottom:
+      directionY > 0
+        ? nearEnd(clamp(zone.bottom + delta.y, Math.min(zone.top + minimum, 1), 1), snap.y)
+        : zone.bottom,
+  };
+}
+
+/**
+ * `TouchZones.kt:102-107`（1.6.9）：
+ *
+ * ```kotlin
+ * internal fun novelPageTap(x: Float, width: Int, edge: Float): TouchAction = when {
+ *     x < width * edge -> TouchAction.PREVIOUS
+ *     x > width * (1f - edge) -> TouchAction.NEXT
+ *     else -> TouchAction.CONTROLS
+ * }
+ * ```
+ *
+ * **裸三分区**：不读自定义区，纯粹按横坐标分左右边与中间。两处 `edge` 的边界
+ * 开闭不同（左侧 `<`、右侧 `>`）—— 正好落在 `width * edge` 上的点算中间，
+ * 与 `x > width * (1 - edge)` 对称。
+ */
+export function novelPageTap(x: number, width: number, edge: number): TouchAction {
+  if (x < width * edge) return 'PREVIOUS';
+  if (x > width * (1 - edge)) return 'NEXT';
+  return 'CONTROLS';
+}
+
 /** TDZ 安全的三元夹紧：`zones.take(64).map { normalized }.distinctBy { id }`（L58 / L124）。 */
 export function normalizeTouchZones(zones: readonly TouchZone[]): TouchZone[] {
   const out: TouchZone[] = [];
@@ -339,7 +524,10 @@ export function decodeZones(raw: string | null): TouchZone[] | null {
         right: jsonDouble(source['r'], 'r'),
         bottom: jsonDouble(source['b'], 'b'),
         tap: TOUCH_ACTIONS.find((action) => action === tapName) ?? 'NONE',
-        swipe: SWIPE_ACTIONS.find((action) => action === swipeName) ?? 'NONE',
+        // 1.6.9 `TouchZones.kt:56` 把缺失/未知 swipe 的回退值从 `NONE` 改成 `PAGE`：
+        // 老配置里没写 swipe 的区，在 1.6.8 会变成「不执行操作」（滑动失效），
+        // 1.6.9 改成「跟随阅读模式」—— 与 `TouchZone.swipe` 的默认值一致。
+        swipe: SWIPE_ACTIONS.find((action) => action === swipeName) ?? 'PAGE',
         distanceDp,
       });
       if (seen.has(zone.id)) continue; // L56 `distinctBy { it.id }` 保留第一条
@@ -370,8 +558,22 @@ export interface TouchZonePrefsPort {
  * 退化为键前缀，与 `comicSettingsStore.comicPrefsKey()` 的
  * `comic_reader_store:key` 约定一致 ⇒ `reader_touch_zones_v1:novel`。
  */
-export function novelTouchZonePrefsKey(): string {
-  return `${TOUCH_ZONE_PREFS.name}:${TOUCH_ZONE_PREFS.key}`;
+export type NovelTouchZoneProfile = `novel_page_${number}` | 'novel_vertical-rl' | 'novel_vertical-lr';
+
+export function novelTouchZoneProfile(writingMode: string | null, pageTurnMode: number): NovelTouchZoneProfile {
+  return writingMode === 'vertical-rl' || writingMode === 'vertical-lr'
+    ? `novel_${writingMode}`
+    : `novel_page_${pageTurnMode}`;
+}
+
+export function novelTouchZonePrefsKey(profile?: NovelTouchZoneProfile): string {
+  return `${TOUCH_ZONE_PREFS.name}:${profile ?? TOUCH_ZONE_PREFS.key}`;
+}
+
+export function migrateLegacyTouchZones(zones: readonly TouchZone[]): TouchZone[] {
+  return zones.map((zone) =>
+    zone.id === 'scroll' && zone.swipe === 'NONE' ? { ...zone, swipe: 'PAGE' } : zone,
+  );
 }
 
 /** 内存实现（单测 / 无宿主存储兜底）。 */
@@ -399,16 +601,27 @@ export function createMemoryTouchZonePrefs(
 export class NovelTouchZoneStore {
   constructor(private readonly prefs: TouchZonePrefsPort) {}
 
-  load(): TouchZoneConfig {
-    return decodeZones(this.prefs.getString(novelTouchZonePrefsKey()));
+  load(profile?: NovelTouchZoneProfile): TouchZoneConfig {
+    const key = novelTouchZonePrefsKey(profile);
+    const raw = this.prefs.getString(key);
+    if (profile === undefined) return decodeZones(raw);
+    const legacyKey = novelTouchZonePrefsKey();
+    const legacy = this.prefs.getString(legacyKey);
+    if (legacy === null) return decodeZones(raw);
+    const decoded = raw === null ? decodeZones(legacy) : null;
+    const migrated = decoded === null ? null : migrateLegacyTouchZones(decoded);
+    if (migrated !== null) this.prefs.putString(key, encodeZones(migrated));
+    this.prefs.remove(legacyKey);
+    return migrated ?? decodeZones(raw);
   }
 
-  save(zones: TouchZoneConfig): void {
-    if (zones === null) {
-      this.prefs.remove(novelTouchZonePrefsKey());
+  save(zones: TouchZoneConfig, profile?: NovelTouchZoneProfile): void {
+    const key = novelTouchZonePrefsKey(profile);
+    if (!zones?.length) {
+      this.prefs.remove(key);
       return;
     }
-    this.prefs.putString(novelTouchZonePrefsKey(), encodeZones(zones));
+    this.prefs.putString(key, encodeZones(zones));
   }
 }
 
@@ -427,22 +640,42 @@ export interface TouchZoneSettingsPort {
 /** 「没有存过分区」的占位值：`decodeZones('null')` ⇒ `null`（与 Kotlin 缺键等价）。 */
 export const NO_TOUCH_ZONES_RAW = 'null';
 
-/** Kotlin `touchStore.load()` 的异步版本。 */
-export async function loadNovelTouchZones(port: TouchZoneSettingsPort): Promise<TouchZoneConfig> {
-  const raw = await port.getString(novelTouchZonePrefsKey(), NO_TOUCH_ZONES_RAW);
-  return decodeZones(raw);
+const touchZoneWrites = new WeakMap<TouchZoneSettingsPort, Promise<void>>();
+
+function queueTouchZoneOperation<T>(port: TouchZoneSettingsPort, operate: () => Promise<T>): Promise<T> {
+  const operation = (touchZoneWrites.get(port) ?? Promise.resolve()).then(operate);
+  const settled = operation.then(() => {}, () => {});
+  touchZoneWrites.set(port, settled);
+  return operation;
 }
 
-/** Kotlin `touchStore.save(zones)` 的异步版本。 */
-export async function saveNovelTouchZones(
+/** Only the first loaded profile can inherit the previous global layout. */
+export function loadNovelTouchZones(port: TouchZoneSettingsPort, profile?: NovelTouchZoneProfile): Promise<TouchZoneConfig> {
+  return queueTouchZoneOperation(port, async () => {
+    const key = novelTouchZonePrefsKey(profile);
+    const raw = await port.getString(key, NO_TOUCH_ZONES_RAW);
+    if (profile === undefined) return decodeZones(raw);
+    const legacyKey = novelTouchZonePrefsKey();
+    const legacy = await port.getString(legacyKey, NO_TOUCH_ZONES_RAW);
+    if (legacy === NO_TOUCH_ZONES_RAW) return decodeZones(raw);
+    const decoded = raw === NO_TOUCH_ZONES_RAW ? decodeZones(legacy) : null;
+    const migrated = decoded === null ? null : migrateLegacyTouchZones(decoded);
+    // A failed write leaves the legacy value available for retry.
+    if (migrated !== null) await port.setString(key, encodeZones(migrated));
+    await port.remove(legacyKey);
+    return migrated ?? decodeZones(raw);
+  });
+}
+
+export function saveNovelTouchZones(
   port: TouchZoneSettingsPort,
   zones: TouchZoneConfig,
+  profile?: NovelTouchZoneProfile,
 ): Promise<void> {
-  if (zones === null) {
-    await port.remove(novelTouchZonePrefsKey());
-    return;
-  }
-  await port.setString(novelTouchZonePrefsKey(), encodeZones(zones));
+  const key = novelTouchZonePrefsKey(profile);
+  return queueTouchZoneOperation(port, () => zones?.length
+    ? port.setString(key, encodeZones(zones))
+    : port.remove(key));
 }
 
 /* ══════════════════════════════════════════════════════════════════════════════
@@ -606,13 +839,13 @@ export function swipeActionOf(swipe: SwipeAction): TouchAction {
 /**
  * ReaderScreen.kt L3505-3509 —— `showTouchEditor` 里的 `defaults`。
  *
- * 滚动模式：整屏一块、滑动关闭（`swipe = NONE`）。翻页模式：左 `split` / 中 / 右三段，
+ * 滚动或竖排模式整屏一块，滑动跟随阅读模式。翻页模式分左 / 中 / 右三段，
  * 左 = 上一页，右 = 下一页，中间默认 `CONTROLS`（`TouchZone()` 默认 tap）。
  */
 export function novelDefaultTouchZones(scrollMode: boolean, split: number): TouchZone[] {
   if (scrollMode) {
     return [
-      createTouchZone('scroll', { left: 0, top: 0, right: 1, bottom: 1, swipe: 'NONE' }),
+      createTouchZone('scroll', { left: 0, top: 0, right: 1, bottom: 1 }),
     ];
   }
   return [
@@ -624,10 +857,10 @@ export function novelDefaultTouchZones(scrollMode: boolean, split: number): Touc
 
 /**
  * ReaderScreen.kt L3505 —— `split` 推导：
- * SIMULATE 档（或 minimal 渲染）用 `1/3`，其余 `0.35`。
+ * SIMULATE 档（或 minimal 渲染）用 `1/3`，其余 `0.28`。
  */
 export function novelTouchZoneSplit(simulate: boolean, minimal: boolean): number {
-  return simulate || minimal ? 1 / 3 : 0.35;
+  return simulate || minimal ? 1 / 3 : 0.28;
 }
 
 /**
@@ -696,20 +929,16 @@ const COMIC_TAP_OF: Readonly<Record<TouchAction, ComicZoneTapAction>> = {
 };
 
 /**
- * ComicReaderCore.kt L988-1000 `resolveTapAction` 的自定义区分支。
- *
- * 返回 `null` 表示「没有自定义区」⇒ 调用方回落到三分区 `gestureTapLeft/Center/Right`。
- * 有自定义区但**没命中任何矩形**时返回 `'NONE'`（Kotlin `?.tap` 为 null → `else` 分支），
- * 即空白区域不操作、也不回落到三分区。
+ * ComicReaderCore.kt resolves a hit first. An uncovered area uses the reader's
+ * standard tap regions, while an explicit NONE consumes that tap.
  */
 export function resolveComicZoneTapAction(
   zones: TouchZoneConfig,
   x: number,
   y: number,
 ): ComicZoneTapAction | null {
-  if (zones === null) return null;
-  const action = zoneHit(zones, x, y)?.tap ?? 'NONE';
-  return COMIC_TAP_OF[action];
+  const hit = zones === null ? null : zoneHit(zones, x, y);
+  return hit === null ? null : COMIC_TAP_OF[hit.tap];
 }
 
 /* ══════════════════════════════════════════════════════════════════════════════

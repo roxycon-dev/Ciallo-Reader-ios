@@ -48,6 +48,11 @@ describe('splitChunks', () => {
     const chunks = splitChunks(content, 80);
     expect(chunks.join('')).toBe(content);
   });
+
+  it('keeps a full inline image token even when it crosses more than one chunk window', () => {
+    const token = '[IMG:/files/chapter-one-illustration.png|12|8]';
+    expect(splitChunks(`正文${token}续文`, 20)).toEqual(['正文', token, '续文']);
+  });
 });
 
 describe('paginateChapter', () => {

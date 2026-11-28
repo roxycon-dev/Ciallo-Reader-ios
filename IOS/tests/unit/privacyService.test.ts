@@ -63,6 +63,49 @@ describe('persisted privacy authorization', () => {
     const service = new PrivacyService(secure); expect(await service.verify('123456')).toBe(true);
     expect(JSON.parse((await secure.get('privacy.pin.v1'))!).kdf).toBe(1);
   });
+  it('drops only the persisted category grant so a re-locked category asks for the PIN again', async () => {
+    const service = new PrivacyService(new MemorySecureStore()); await service.enable('123456');
+    expect(await service.unlockCategory(7, '123456')).toBe(true); expect(await service.unlockCategory(8, '123456')).toBe(true);
+    expect(await service.unlockFavorites('123456')).toBe(true);
+    // 取消保护 → 持久化成功后该分类授权作废，其余分类与收藏授权保持。
+    await service.setCategoryProtected(7, async () => undefined);
+    expect(service.getSnapshot()).toMatchObject({ unlockedCategoryIds: [8], favoritesUnlocked: true });
+    // 再次加锁：同一分类不得继承上一次的解锁。
+    await service.setCategoryProtected(7, async () => undefined);
+    expect(service.canAccessCategory({ id: 7, isProtected: true })).toBe(false);
+    expect(service.canAccessCategory({ id: 8, isProtected: true })).toBe(true);
+    // 重新验证仍然可用，且只影响该分类。
+    expect(await service.unlockCategory(7, '123456')).toBe(true);
+    expect(service.getSnapshot().unlockedCategoryIds).toEqual(expect.arrayContaining([7, 8]));
+  });
+  it('keeps the category grant when persistence fails and retries cleanly', async () => {
+    const service = new PrivacyService(new MemorySecureStore()); await service.enable('123456');
+    expect(await service.unlockCategory(7, '123456')).toBe(true);
+    await expect(service.setCategoryProtected(7, async () => { throw new Error('SQLite busy'); })).rejects.toThrow('SQLite busy');
+    expect(service.canAccessCategory({ id: 7, isProtected: true })).toBe(true);
+    await service.setCategoryProtected(7, async () => undefined);
+    expect(service.canAccessCategory({ id: 7, isProtected: true })).toBe(false);
+  });
+  it('revokes a deleted category grant without touching other scopes', async () => {
+    const service = new PrivacyService(new MemorySecureStore()); await service.enable('123456');
+    expect(await service.unlockCategory(3, '123456')).toBe(true); expect(await service.unlockCategory(4, '123456')).toBe(true);
+    expect(await service.unlockFavorites('123456')).toBe(true);
+    await service.revokeCategoryAccess(3);
+    expect(service.getSnapshot()).toMatchObject({ unlockedCategoryIds: [4], favoritesUnlocked: true });
+    // 撤销一个从未解锁过的分类（或已删除的 id）不产生任何快照变化。
+    const before = service.getSnapshot();
+    await service.revokeCategoryAccess(999);
+    expect(service.getSnapshot()).toBe(before);
+    expect(service.getSnapshot().unlockedCategoryIds).toEqual([4]);
+  });
+  it('keeps the session locked when a lock lands while the protection write is still in flight', async () => {
+    const service = new PrivacyService(new MemorySecureStore()); await service.enable('123456');
+    expect(await service.unlockCategory(5, '123456')).toBe(true);
+    const pending = service.setCategoryProtected(5, async () => undefined);
+    service.lock();
+    await pending;
+    expect(service.getSnapshot()).toMatchObject({ unlockedCategoryIds: [], favoritesUnlocked: false });
+  });
   it('refuses a damaged record instead of silently disabling existing protection', async () => {
     const secure = new MemorySecureStore(); await secure.set('privacy.pin.v1', '{damaged');
     await expect(new PrivacyService(secure).ready()).rejects.toThrow('未解除保护');

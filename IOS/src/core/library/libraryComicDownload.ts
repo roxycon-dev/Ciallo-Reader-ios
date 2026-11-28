@@ -83,6 +83,8 @@ import { AsyncMutex } from './contentMutationGate';
 import { abortable, throwIfAborted } from '@core/download/abortable';
 import { importComicChapter, type ComicChapterImportDeps, type ComicImportedBook } from './libraryComicLocalImporter';
 import { failureMessage, foregroundStartRestricted } from '@core/download/downloadWorker';
+import type { DownloadTaskRecord } from '@core/download/downloadTaskRepository';
+import type { ComicDownloadTaskStorage } from './comicDownloadTaskStorage';
 
 /** Android `enum class ComicDownloadStatus { DOWNLOADING, PAUSED, FAILED, SUCCESS }`. */
 export type ComicDownloadStatus = 'DOWNLOADING' | 'PAUSED' | 'FAILED' | 'SUCCESS';
@@ -133,6 +135,7 @@ export type WithTaskLock = <T>(taskId: string, block: () => Promise<T>) => Promi
 
 export interface ComicDownloadManagerDeps {
   fs: FileSystemApi;
+  taskStorage?: ComicDownloadTaskStorage;
   runner: ComicDownloadTaskRunner;
   bookDao: ComicDownloadBookDao;
   withTaskLock: WithTaskLock;
@@ -237,6 +240,7 @@ function comicDownloadStatusOf(value: unknown): ComicDownloadStatus {
 /** Durable descriptors + unique task jobs, with source-qualified identities. */
 export class ComicDownloadManager {
   private readonly fs: FileSystemApi;
+  private readonly taskStorage: ComicDownloadTaskStorage | undefined;
   private readonly runner: ComicDownloadTaskRunner;
   private readonly bookDao: ComicDownloadBookDao;
   private readonly taskLock: WithTaskLock;
@@ -259,6 +263,7 @@ export class ComicDownloadManager {
 
   constructor(deps: ComicDownloadManagerDeps) {
     this.fs = deps.fs;
+    this.taskStorage = deps.taskStorage;
     this.runner = deps.runner;
     this.bookDao = deps.bookDao;
     this.taskLock = deps.withTaskLock;
@@ -350,9 +355,10 @@ export class ComicDownloadManager {
     if (pending !== null) return pending;
     const run = this.loadOnce();
     this.loading = run;
-    void run.then(() => {
+    const clearLoading = () => {
       if (this.loading === run) this.loading = null;
-    });
+    };
+    void run.then(clearLoading, clearLoading);
     return run;
   }
 
@@ -360,7 +366,11 @@ export class ComicDownloadManager {
     let restored: Map<string, ComicDownloadTask>;
     try {
       restored = await this.readTasks();
-    } catch {
+    } catch (error) {
+      if (this.taskStorage) {
+        this.setMessage('下载任务记录读取失败，原记录已保留');
+        throw error;
+      }
       this.setMessage('下载任务记录损坏，请重新添加任务');
       restored = new Map();
     }
@@ -392,69 +402,103 @@ export class ComicDownloadManager {
     });
   }
 
-  /** Android `private fun load(context)`'s `runCatching { JSONArray(...) }` body. */
   private async readTasks(): Promise<Map<string, ComicDownloadTask>> {
+    if (!this.taskStorage) return this.readLegacyTasks();
+    const { rows, migrated } = await this.taskStorage.load();
+    const restored = new Map<string, ComicDownloadTask>();
+    for (const row of rows) {
+      try {
+        const task = this.decodeTask(JSON.parse(row.downloadUrl) as unknown);
+        if (row.id !== comicDownloadTaskId(task.book, task.chapterId) || row.sourceId !== task.book.sourceId) {
+          throw new Error('漫画下载任务标识无效');
+        }
+        restored.set(row.id, task);
+      } catch {
+        this.setMessage('部分漫画下载任务无法读取，原记录已保留');
+      }
+    }
+    if (migrated || !await this.fs.exists(TASK_FILE)) return restored;
+    let legacy: Map<string, ComicDownloadTask>;
+    try {
+      legacy = await this.readLegacyTasks();
+    } catch {
+      this.setMessage('下载任务记录读取失败，原记录已保留');
+      return restored;
+    }
+    for (const row of rows) legacy.delete(row.id);
+    const additions = await Promise.all([...legacy].map(([id, task]) => this.taskRow(id, task)));
+    await this.taskStorage.save(additions, { migrated: true });
+    for (const [id, task] of legacy) restored.set(id, task);
+    // The migration marker and tasks commit together before the old file can be removed.
+    await this.fs.delete(TASK_FILE).catch(() => {});
+    return restored;
+  }
+
+  private async readLegacyTasks(): Promise<Map<string, ComicDownloadTask>> {
     if (!(await this.fs.exists(TASK_FILE))) return new Map();
     const raw = await this.fs.readFile(TASK_FILE);
     if (raw.length > TASK_FILE_MAX_BYTES) throw new Error('task file too large');
     const parsed: unknown = JSON.parse(new TextDecoder('utf-8').decode(raw));
     if (!Array.isArray(parsed)) throw new Error('task file is not an array');
     const out = new Map<string, ComicDownloadTask>();
-    for (let i = 0; i < parsed.length; i += 1) {
-      const o = parsed[i] as Record<string, unknown>;
-      const b = o['book'] as Record<string, unknown>;
-      const c = o['chapter'] as Record<string, unknown>;
-      const book: SearchBook = {
-        id: String(b['id']),
-        sourceId: String(b['sourceId']),
-        title: String(b['title']),
-        author: typeof b['author'] === 'string' ? b['author'] : '',
-        // Kotlin `b.optString("cover").takeIf { it.isNotBlank() }`.
-        cover: typeof b['cover'] === 'string' && b['cover'].trim() !== '' ? b['cover'] : null,
-        description: null,
-        format: typeof b['format'] === 'string' ? b['format'] : 'comic',
-        language: null,
-        comicId: null,
-        size: null,
-        downloadUrl: null,
-        eapiId: null,
-        eapiHash: null,
-        novelInfo: null,
-        comicInfo: null,
-      };
-      const chapter: ComicChapter = {
-        id: String(c['id']),
-        title: String(c['title']),
-        // Kotlin `c.optString("volume").takeIf { it.isNotBlank() }`.
-        volume: typeof c['volume'] === 'string' && c['volume'].trim() !== '' ? c['volume'] : null,
-        order: typeof c['order'] === 'number' ? c['order'] : 0,
-        external: false,
-        externalUrl: null,
-      };
-      const rawProgress = typeof o['progress'] === 'number' ? o['progress'] : 0;
-      const progress = Number.isFinite(rawProgress)
-        ? Math.min(1, Math.max(0, rawProgress))
-        : 0;
-      out.set(comicDownloadTaskId(book, chapter.id), {
-        chapterId: chapter.id,
-        book,
-        chapter,
-        // Kotlin `ComicDownloadStatus.valueOf(o.getString("status"))` throws
-        // IllegalArgumentException on an unknown name, which the surrounding `runCatching`
-        // turns into "下载任务记录损坏" + an empty task map. Validate so a corrupt file
-        // cannot leak a bogus status into `_tasks`.
-        status: comicDownloadStatusOf(o['status']),
-        progress,
-        // Kotlin `o.optString("error").takeIf { it.isNotBlank() }`.
-        error: typeof o['error'] === 'string' && o['error'].trim() !== '' ? o['error'] : null,
-      });
+    for (const value of parsed) {
+      const task = this.decodeTask(value);
+      out.set(comicDownloadTaskId(task.book, task.chapterId), task);
     }
     return out;
   }
 
-  /** Android `private fun persist()`. */
-  private persist(): void {
-    const a = [...this.state.values()].map((t) => ({
+  private decodeTask(value: unknown): ComicDownloadTask {
+    const o = value as Record<string, unknown>;
+    const b = o['book'] as Record<string, unknown>;
+    const c = o['chapter'] as Record<string, unknown>;
+    if (typeof b?.['id'] !== 'string' || typeof b['sourceId'] !== 'string' || typeof b['title'] !== 'string' ||
+        typeof c?.['id'] !== 'string' || typeof c['title'] !== 'string') throw new Error('漫画下载任务内容无效');
+    const book: SearchBook = {
+      id: b['id'],
+      sourceId: b['sourceId'],
+      title: b['title'],
+      author: typeof b['author'] === 'string' ? b['author'] : '',
+      // Kotlin `b.optString("cover").takeIf { it.isNotBlank() }`.
+      cover: typeof b['cover'] === 'string' && b['cover'].trim() !== '' ? b['cover'] : null,
+      description: null,
+      format: typeof b['format'] === 'string' ? b['format'] : 'comic',
+      language: null,
+      comicId: null,
+      size: null,
+      downloadUrl: null,
+      eapiId: null,
+      eapiHash: null,
+      novelInfo: null,
+      comicInfo: null,
+    };
+    const chapter: ComicChapter = {
+      id: c['id'],
+      title: c['title'],
+      // Kotlin `c.optString("volume").takeIf { it.isNotBlank() }`.
+      volume: typeof c['volume'] === 'string' && c['volume'].trim() !== '' ? c['volume'] : null,
+      order: typeof c['order'] === 'number' ? c['order'] : 0,
+      external: false,
+      externalUrl: null,
+    };
+    const rawProgress = typeof o['progress'] === 'number' ? o['progress'] : 0;
+    const progress = Number.isFinite(rawProgress)
+      ? Math.min(1, Math.max(0, rawProgress))
+      : 0;
+    return {
+      chapterId: chapter.id,
+      book,
+      chapter,
+      // Kotlin `ComicDownloadStatus.valueOf` rejects unknown names.
+      status: comicDownloadStatusOf(o['status']),
+      progress,
+      // Kotlin `o.optString("error").takeIf { it.isNotBlank() }`.
+      error: typeof o['error'] === 'string' && o['error'].trim() !== '' ? o['error'] : null,
+    };
+  }
+
+  private descriptor(t: ComicDownloadTask) {
+    return {
       book: {
         id: t.book.id,
         sourceId: t.book.sourceId,
@@ -472,17 +516,53 @@ export class ComicDownloadManager {
       status: t.status,
       progress: t.progress,
       error: t.error ?? '',
-    }));
-    const bytes = new TextEncoder().encode(JSON.stringify(a));
-    this.writes = this.writes.catch(() => {}).then(() =>
-      this.fs.writeFileAtomic === undefined
-        ? this.fs.writeFile(TASK_FILE, bytes)
-        : this.fs.writeFileAtomic(TASK_FILE, bytes),
-    );
+    };
+  }
+
+  private async taskRow(id: string, task: ComicDownloadTask): Promise<DownloadTaskRecord> {
+    return {
+      id,
+      sourceId: task.book.sourceId,
+      title: task.book.title,
+      author: task.book.author,
+      coverUrl: task.book.cover,
+      downloadUrl: JSON.stringify(this.descriptor(task)),
+      format: 'comic',
+      status: task.status === ComicDownloadStatus.SUCCESS ? 'COMPLETED' : task.status,
+      downloadedBytes: 0,
+      totalBytes: 0,
+      filePath: await this.directory(id),
+      errorMessage: task.error,
+      updatedAt: wallClock(),
+      progress: task.progress,
+    };
+  }
+
+  private persist(id: string): void {
+    const snapshot = this.state;
+    this.writes = this.writes.catch(() => {}).then(async () => {
+      if (this.taskStorage) {
+        const task = snapshot.get(id);
+        if (task) await this.taskStorage.save([await this.taskRow(id, task)]);
+        else await this.taskStorage.save([], { remove: id });
+      } else {
+        const bytes = new TextEncoder().encode(JSON.stringify([...snapshot.values()].map((task) => this.descriptor(task))));
+        if (this.fs.writeFileAtomic) await this.fs.writeFileAtomic(TASK_FILE, bytes);
+        else await this.fs.writeFile(TASK_FILE, bytes);
+      }
+    });
     void this.writes.catch(() => this.onFatalError('下载任务保存失败，请检查存储空间'));
   }
 
-  async flush(): Promise<void> { await this.writes; }
+  async flush(): Promise<void> {
+    const pending = this.writes;
+    try {
+      await pending;
+    } catch (error) {
+      if (this.writes === pending) this.writes = Promise.resolve();
+      throw error;
+    }
+  }
 
   /* ───────────── Task access ───────────── */
 
@@ -507,7 +587,7 @@ export class ComicDownloadManager {
     this.notifyTasks();
     const now = monotonic();
     if (immediate || now - (this.lastSave.get(id) ?? 0) >= 2000) {
-      this.persist();
+      this.persist(id);
       this.lastSave.set(id, now);
     }
   }
@@ -531,22 +611,32 @@ export class ComicDownloadManager {
       await operations.withLock(async () => {
         const id = comicDownloadTaskId(book, chapter.id);
         if (await this.runner.isActive(comicDownloadWorkName(id))) return;
+        const previous = this.state.get(id);
         const next = new Map(this.state);
         next.set(id, {
           chapterId: chapter.id,
           book,
           chapter,
           status: ComicDownloadStatus.DOWNLOADING,
-          progress: this.state.get(id)?.progress ?? 0,
+          progress: previous?.progress ?? 0,
           error: null,
         });
         this.state = next;
         this.notifyTasks();
-        this.persist();
+        this.persist(id);
         // Android persists the descriptor before WorkManager can start the worker.
         // A restart between enqueue and an unflushed FileSystem write would otherwise
         // leave an active job with no durable chapter descriptor to restore.
-        await this.flush();
+        try {
+          await this.flush();
+        } catch (error) {
+          const rollback = new Map(this.state);
+          if (previous) rollback.set(id, previous);
+          else rollback.delete(id);
+          this.state = rollback;
+          this.notifyTasks();
+          throw error;
+        }
         await this.enqueue(id);
       });
     });
@@ -596,6 +686,8 @@ export class ComicDownloadManager {
               targetDir: dir,
               resolveImage: (url: string) => source.resolveChapterImage(url),
               resolveHeaders: (url: string) => source.getResolvedHeaders(url),
+              // Android 1.6.9 `ComicDownloadWorker.kt:47` `coverHeaders = { source.getCoverHeaders(it) }`
+              coverHeaders: (url: string) => source.getCoverHeaders(url),
               concurrency: 3,
               onProgress: (progress: number) => {
                 this.update(key, false, (it) => ({ ...it, progress }));
@@ -605,7 +697,6 @@ export class ComicDownloadManager {
             if (!inserted.ok) throw new Error(inserted.error);
           }
         });
-        throwIfAborted(signal);
         // Kotlin `withContext(NonCancellable) { update(key) { … SUCCESS … } }`.
         this.updateNow(key, (it) => ({
           ...it,
@@ -663,20 +754,13 @@ export class ComicDownloadManager {
   /** Android `fun pause(chapterId, book = null)`. */
   pause(chapterId: string, book: SearchBook | null = null): void {
     void this.launch(async () => {
+      await this.load();
       await operations.withLock(async () => {
         const id = this.resolve(chapterId, book);
         if (id === null) return;
-        const old = this.state.get(id);
-        if (old !== undefined && old.status === ComicDownloadStatus.DOWNLOADING) {
-          const next = new Map(this.state);
-          next.set(id, { ...old, status: ComicDownloadStatus.PAUSED });
-          this.state = next;
-          this.notifyTasks();
-          this.persist();
-        }
         // Persist the pause intent before signaling cancellation, then drain any
         // worker status/progress write produced while its page requests are stopping.
-        await this.flush();
+        await this.pauseState(id);
         await this.runner.cancelUniqueWork(comicDownloadWorkName(id));
         await this.taskLock(id, async () => {});
         await this.flush();
@@ -687,21 +771,31 @@ export class ComicDownloadManager {
   /** Android `fun cancel(chapterId, book = null)`. */
   cancel(chapterId: string, book: SearchBook | null = null): void {
     void this.launch(async () => {
+      await this.load();
       await operations.withLock(async () => {
         const id = this.resolve(chapterId, book);
         if (id === null) return;
-        this.pauseState(id);
-        await this.flush();
+        await this.pauseState(id);
         await this.runner.cancelUniqueWork(comicDownloadWorkName(id));
         await this.taskLock(id, async () => {
           const owned = await this.directory(id);
           const registered = await this.bookDao.getBookByFilePath(owned);
-          const next = new Map(this.state);
+          const previous = this.state;
+          const next = new Map(previous);
           next.delete(id);
           this.state = next;
           this.notifyTasks();
-          this.persist();
-          await this.flush();
+          this.persist(id);
+          try {
+            await this.flush();
+          } catch (error) {
+            const task = previous.get(id);
+            if (task) {
+              this.state = new Map(this.state).set(id, task);
+              this.notifyTasks();
+            }
+            throw error;
+          }
           if (registered === null) await this.deleteTree(owned);
         });
       });
@@ -709,14 +803,21 @@ export class ComicDownloadManager {
   }
 
   /** Android `private fun pauseState(id)`. */
-  private pauseState(id: string): void {
+  private async pauseState(id: string): Promise<void> {
     const current = this.state.get(id);
-    if (current === undefined) return;
+    if (current?.status !== ComicDownloadStatus.DOWNLOADING) return;
     const next = new Map(this.state);
     next.set(id, { ...current, status: ComicDownloadStatus.PAUSED });
     this.state = next;
     this.notifyTasks();
-    this.persist();
+    this.persist(id);
+    try {
+      await this.flush();
+    } catch (error) {
+      this.state = new Map(this.state).set(id, current);
+      this.notifyTasks();
+      throw error;
+    }
   }
 
   /** Android `internal suspend fun source(context, id)`. */
@@ -745,8 +846,7 @@ export class ComicDownloadManager {
     await this.load();
     for (const [id, task] of [...this.state.entries()]) {
       if (task.status !== ComicDownloadStatus.DOWNLOADING) continue;
-      this.pauseState(id);
-      await this.flush();
+      await this.pauseState(id);
       await this.runner.cancelUniqueWork(comicDownloadWorkName(id));
       await this.taskLock(id, async () => {});
       await this.flush();
@@ -755,6 +855,7 @@ export class ComicDownloadManager {
 
   /** Android `internal suspend fun removeForDirectoryLocked(context, path)`. */
   async removeForDirectoryLocked(path: string): Promise<void> {
+    if (!/^comics_[0-9a-f]{64}$/.test(path)) return;
     await this.load();
     const ids: string[] = [];
     for (const id of this.state.keys()) {
@@ -762,8 +863,7 @@ export class ComicDownloadManager {
     }
     for (const id of ids) {
       const task = this.state.get(id);
-      if (task?.status === ComicDownloadStatus.DOWNLOADING) this.pauseState(id);
-      await this.flush();
+      if (task?.status === ComicDownloadStatus.DOWNLOADING) await this.pauseState(id);
       await this.runner.cancelUniqueWork(comicDownloadWorkName(id));
       await this.taskLock(id, async () => {});
       await this.flush();

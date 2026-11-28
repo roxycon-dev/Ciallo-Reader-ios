@@ -50,6 +50,7 @@ import {
   godCaptionOf,
   godChapterIdsOf,
   godChapterTitleOf,
+  godJumpTargetOf,
   godListOf,
   godRatingTextOf,
   heroAuthorLineOf,
@@ -84,7 +85,7 @@ import {
 import type { ComicChapter, SearchBook } from '../../src/core/library/comicSourceTypes';
 import { createSearchBook } from '../../src/core/library/comicSourceTypes';
 import { ChapterReadState } from '../../src/core/library/favoriteTypes';
-import type { ChapterReadEntity, ComicProgressEntity } from '../../src/core/library/favoriteTypes';
+import type { ChapterReadEntity, ComicProgressEntity, FavoriteEntity } from '../../src/core/library/favoriteTypes';
 import type { OrderedChapter } from '../../src/core/library/comicReadingLogic';
 import { cropParamsToTag, DEFAULT_CROP_PARAMS, type GodMoment } from '../../src/core/god/godTypes';
 
@@ -403,6 +404,7 @@ describe('Kotlin 676–742 / 791–1055 — ChapterCardSpec', () => {
     isNew: false,
     downloaded: false,
     downloading: false,
+    paused: false,
     downloadProgress: 0,
     external: false,
     selecting: false,
@@ -465,14 +467,25 @@ describe('Kotlin 676–742 / 791–1055 — ChapterCardSpec', () => {
     expect(chapterCardSpecOf({ ...base, visual: ChapterVisual.READING, pageCount: 0 }).progressFraction).toBe(0);
   });
 
-  it('picks the right column kind in the Kotlin when-order (L982–1015)', () => {
+  it('picks the right column kind in the 1.6.8 when-order (ComicChaptersScreen.kt:893-950)', () => {
     expect(chapterCardSpecOf({ ...base, selecting: true }).rightKind).toBe('check');
+    // 1.6.8 的 `running = downloading && !paused && !downloaded`
     expect(chapterCardSpecOf({ ...base, downloading: true }).rightKind).toBe('downloading');
+    expect(chapterCardSpecOf({ ...base, downloading: true, paused: true }).rightKind).toBe('paused');
+    // 已下载优先于暂停（下完的章节不会因为残留在 paused 里显示 Play）
+    expect(chapterCardSpecOf({ ...base, downloaded: true, paused: true }).rightKind).toBe('downloaded');
     expect(chapterCardSpecOf({ ...base, downloaded: true }).rightKind).toBe('downloaded');
-    expect(chapterCardSpecOf({ ...base, external: true }).rightKind).toBe('hidden');
-    expect(chapterCardSpecOf({ ...base, textMode: true }).rightKind).toBe('hidden');
+    // 1.6.7 的 `'hidden'`（站外/文本模式不画）在 1.6.8 变成 `'forward'`（画前往箭头）
+    expect(chapterCardSpecOf({ ...base, external: true }).rightKind).toBe('forward');
+    expect(chapterCardSpecOf({ ...base, textMode: true }).rightKind).toBe('forward');
     expect(chapterCardSpecOf(base).rightKind).toBe('downloadable');
+    // `running` 与 `rightKind` 各自独立暴露（页面的 aria 只用 rightLabel）
+    expect(chapterCardSpecOf({ ...base, downloading: true }).rightRunning).toBe(true);
+    expect(chapterCardSpecOf({ ...base, downloading: true, paused: true }).rightRunning).toBe(false);
+    expect(chapterCardSpecOf({ ...base, downloading: true, downloaded: true }).rightRunning).toBe(false);
     expect(chapterCardSpecOf({ ...base, downloaded: true }).rightLabel).toBe('已下载');
+    expect(chapterCardSpecOf({ ...base, paused: true }).rightLabel).toBe('继续');
+    expect(chapterCardSpecOf({ ...base, downloading: true }).rightLabel).toBe('暂停');
     expect(chapterCardSpecOf(base).rightLabel).toBe('下载');
     expect(chapterCardSpecOf({ ...base, external: true }).rightLabel).toBeNull();
   });
@@ -851,6 +864,94 @@ describe('target resolution — MainActivity L1046–1062 / 1435', () => {
     setComicDetailTarget({ sourceId: 'a', comicId: 'b', book: null });
     expect(takeComicDetailTarget()?.comicId).toBe('b');
     expect(takeComicDetailTarget()).toBeNull();
+  });
+});
+
+describe('God ranking → online comic details metadata (MainActivity.kt:1334–1353)', () => {
+  function favorite(overrides: Partial<FavoriteEntity> = {}): FavoriteEntity {
+    return {
+      sourceId: 'src',
+      comicId: 'cid',
+      title: '收藏里的书名',
+      author: '收藏作者',
+      coverUrl: 'https://example.invalid/fav-cover.jpg',
+      localThumbPath: '/private/thumbs/cid.jpg',
+      serialStatus: 'ongoing',
+      latestChapterId: 'c9',
+      latestChapterTitle: '第9话',
+      latestChapterUpdateAt: 0,
+      lastCheckedAt: 0,
+      sourceAlive: true,
+      categoryName: '默认',
+      favoritedAt: 0,
+      sortOrder: 0,
+      ...overrides,
+    };
+  }
+
+  it('matches the favorite only when sourceId AND comicId both match (no cross-source leak)', () => {
+    const favorites = [
+      favorite({ sourceId: 'other-source', comicId: 'cid', author: '别源作者', coverUrl: 'https://x.invalid/leak.jpg' }),
+      favorite({ sourceId: 'src', comicId: 'other-comic', author: '同源别作作者' }),
+      favorite({ sourceId: 'src', comicId: 'cid', author: '正确作者' }),
+    ];
+    expect(godJumpTargetOf('src::cid', '书名', favorites)?.book?.author).toBe('正确作者');
+    expect(godJumpTargetOf('src::nothing', '书名', favorites)?.book?.author).toBe('');
+  });
+
+  it('fills author and cover from the source-scoped favorite', () => {
+    const target = godJumpTargetOf('src::cid', '神回里记的书名', [favorite()]);
+    expect(target).not.toBeNull();
+    expect(target?.sourceId).toBe('src');
+    expect(target?.comicId).toBe('cid');
+    expect(target?.book?.author).toBe('收藏作者');
+    expect(target?.book?.cover).toBe('https://example.invalid/fav-cover.jpg');
+    // Kotlin `SearchBook(id = cid, …, comicId = cid, format = "comic")`
+    expect(target?.book?.id).toBe('cid');
+    expect(target?.book?.comicId).toBe('cid');
+    expect(target?.book?.format).toBe('comic');
+    // `title = m.bookTitle` 优先于收藏标题
+    expect(target?.book?.title).toBe('神回里记的书名');
+    // 应用私有缩略图路径绝不外泄到 book.cover
+    expect(target?.book?.cover).not.toBe('/private/thumbs/cid.jpg');
+  });
+
+  it('leaves author empty and cover null for a non-favorite work (no raw id as author)', () => {
+    const target = godJumpTargetOf('src::cid', '神回里记的书名', [
+      favorite({ sourceId: 'other-source', comicId: 'cid' }),
+    ]);
+    expect(target?.book?.author).toBe('');
+    expect(target?.book?.cover).toBeNull();
+    expect(heroAuthorLineOf(target!.book!)).toBe('源站未提供作者');
+    expect(target?.book?.title).toBe('神回里记的书名');
+  });
+
+  it('takes the title verbatim from the moment (Kotlin `title = m.bookTitle`)', () => {
+    // 不回落收藏标题，也不 trim
+    expect(godJumpTargetOf('src::cid', '', [favorite()])?.book?.title).toBe('');
+    expect(godJumpTargetOf('src::cid', ' 神回书名 ', [favorite()])?.book?.title).toBe(' 神回书名 ');
+  });
+
+  it('rejects local / malformed book ids instead of opening a bogus online target', () => {
+    expect(godJumpTargetOf('local_7', '本地书', [favorite()])).toBeNull();
+    expect(godJumpTargetOf('::', '空标识', [favorite()])).toBeNull();
+    expect(godJumpTargetOf('src::   ', '空白漫画', [favorite()])).toBeNull();
+  });
+
+  it('resolveComicDetailTarget keeps the non-favorite and explicit paths untouched', () => {
+    const explicitBook = createSearchBook({ id: 'e', sourceId: 'e', title: '显式书名', author: '显式作者' });
+    const explicit: ComicDetailTarget = { sourceId: 'e', comicId: 'e', book: explicitBook };
+    const favoriteTarget: ComicDetailTarget = { sourceId: 'f', comicId: 'f', book: null };
+    // An explicit target preserves its metadata.
+    expect(resolveComicDetailTarget(explicit, 'src::cid', favoriteTarget)).toBe(explicit);
+    // 没有信标时仍取第一条收藏
+    expect(resolveComicDetailTarget(null, null, favoriteTarget)).toBe(favoriteTarget);
+    // 信标分支（没有对应神回记录时只有标识，没有元数据）
+    expect(resolveComicDetailTarget(null, 'src::cid', favoriteTarget)).toEqual({
+      sourceId: 'src',
+      comicId: 'cid',
+      book: null,
+    });
   });
 });
 

@@ -1,16 +1,27 @@
 /* settings.css — line-by-line port of Android SettingsTabScreen.kt visuals
    Sources: SettingsTabScreen.kt, SettingsControls.kt, ColorMorph.kt, AppSwitch.kt,
             Theme.kt (BasePrimaryColors/BaseSecondaryColors), Color.kt, DesignTokens.kt
-   Default theme is LIGHT: white bg, dark text (#1A1A1E), green accents (#059669). */
+   Default theme is LIGHT: white bg, dark text (var(--wenku-ink)), green accents (#059669). */    /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 
 .settings-page {
-  background: var(--color-light-bg, #ffffff);
-  color: var(--color-on-light, #18191c);
+  /* Kotlin: SettingsTabScreen.kt:1489 根 Box 按 `LocalAppBackgroundActive` 分支 ——
+     未启用自定义背景时**不画底**，由外层 `StarryNightBackground`（HomeScreen.kt:666）
+     提供 `colorScheme.background` + 主色径向光晕（StarryNightBackground.kt:50-60）。
+     上一版这里写死 `--color-light-bg`，把外层光晕整个盖住，所以设置页永远比 Android
+     少那 5% 主色（像素差 60 全来自这一行）。现在透传。 */
+  background: transparent;
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
   max-width: 720px;
   margin: 0 auto;
   padding: 16px;
   padding-top: calc(env(safe-area-inset-top, 0px) + 16px);
   min-height: calc(100dvh - var(--tab-bar-height, 68px));
+}
+
+.settings-page--standalone > .tab-screen-header {
+  position: sticky;
+  top: calc(env(safe-area-inset-top, 0px) + 8px);
+  z-index: 2;
 }
 
 /* LazyColumn: contentPadding 16, verticalArrangement spacedBy(16.dp) */
@@ -36,9 +47,9 @@
 .settings-page .glass-card {
   border-radius: 16px;
   padding: 16px;
-  background: rgba(255, 255, 255, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.45);
-  box-shadow: 0 2px 8px rgba(24, 25, 28, 0.06);
+  background: color-mix(in srgb, var(--wenku-panel) 78%, transparent);   /* Kotlin: WenkuGlass.kt:157 panel@0.78 */
+  border: 1px solid color-mix(in srgb, var(--wenku-outline) 45%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline */
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--wenku-ink) 6%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
   backdrop-filter: blur(22px);
   -webkit-backdrop-filter: blur(22px);
 }
@@ -48,8 +59,8 @@
   border-radius: 12px;
   padding: 14px;
   background: rgba(5, 150, 105, 0.16);
-  border: 1px solid rgba(255, 255, 255, 0.35);
-  box-shadow: 0 2px 8px rgba(24, 25, 28, 0.04);
+  border: 1px solid color-mix(in srgb, var(--wenku-outline) 35%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline */
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--wenku-ink) 4%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
 }
 
 /* ── Section card inner rows ── */
@@ -106,7 +117,7 @@
   width: 100%;
   border: 0;
   margin: 0;
-  background: rgba(227, 229, 231, 0.5);
+  background: color-mix(in srgb, var(--wenku-outline) 50%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline@α */
 }
 
 /* ── AppSwitch — Android AppSwitch.kt defaults: 60×32, circle 24, pad 4 ── */
@@ -117,7 +128,7 @@
   border-radius: 999px;
   border: 0;
   padding: 0;
-  background: rgba(227, 229, 231, 0.85);
+  background: color-mix(in srgb, var(--wenku-outline) 85%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline@α */
   cursor: pointer;
   flex-shrink: 0;
   transition: background 200ms var(--ease-out, cubic-bezier(0, 0, 0.58, 1));
@@ -131,7 +142,7 @@
   width: 24px;
   height: 24px;
   border-radius: 50%;
-  background: #fff;
+  background: var(--wenku-panel);   /* Kotlin: WenkuTokens.kt:33 PanelLight / :39 PanelDark */
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);
   transition: transform 220ms cubic-bezier(0.34, 1.4, 0.64, 1);
 }
@@ -154,7 +165,7 @@
   width: 100%;
   height: 48px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.55);
+  background: color-mix(in srgb, var(--wenku-raised) 55%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.55 */
   border: 1px solid rgba(5, 150, 105, 0.3);
   overflow: hidden;
 }
@@ -188,7 +199,7 @@
   font-family: var(--font-sans);
   font-size: 12px;
   font-weight: 500;
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
   cursor: pointer;
   padding: 0 4px;
   white-space: nowrap;
@@ -231,7 +242,7 @@
     opacity 320ms cubic-bezier(0.34, 1.4, 0.64, 1),
     transform 320ms cubic-bezier(0.34, 1.4, 0.64, 1);
   -webkit-tap-highlight-color: transparent;
-  box-shadow: 0 2px 6px rgba(24, 25, 28, 0.12);
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--wenku-ink) 12%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
 }
 
 .color-swatch--selected {
@@ -246,7 +257,7 @@
   position: absolute;
   width: 20px;
   height: 20px;
-  color: #fff;
+  color: #fff;   /* Kotlin: 色板选中勾 = 白勾 */
   opacity: 0;
   transform: scale(0.6);
   transition: opacity 280ms cubic-bezier(0.34, 1.4, 0.64, 1),
@@ -262,7 +273,7 @@
 .settings-sublabel {
   font-size: 13px;
   font-weight: 600;
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
   margin: 0;
 }
 
@@ -304,7 +315,7 @@
   border-radius: 8px;
   padding: 4px 8px;
   font-size: 11px;
-  color: #fff;
+  color: #fff;   /* Kotlin: 预览 chip = secondary 底 + 白字 */
   background: var(--color-secondary, #10b981);
   line-height: 16px;
 }
@@ -321,7 +332,7 @@
   font-family: var(--font-sans);
   font-size: 14px;
   font-weight: 600;
-  color: #fff;
+  color: #fff;   /* Kotlin: 液态按钮 = primary 底 + 白字 */
   cursor: pointer;
   background: linear-gradient(
     135deg,
@@ -348,10 +359,10 @@
   width: 100%;
   padding: 12px 14px;
   border-radius: 14px;
-  border: 1px solid rgba(227, 229, 231, 0.35);
+  border: 1px solid color-mix(in srgb, var(--wenku-outline) 35%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline@α */
   background: transparent;
   font-family: var(--font-sans);
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
   text-align: left;
   cursor: pointer;
   transition: border-color 180ms ease, background 180ms ease, transform 150ms ease;
@@ -376,8 +387,8 @@
   width: 40px;
   height: 54px;
   border-radius: 6px;
-  background: rgba(24, 25, 28, 0.06);
-  border: 1px solid var(--color-divider-gray, #e3e5e7);
+  background: color-mix(in srgb, var(--wenku-ink) 6%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
+  border: 1px solid var(--color-divider-gray, var(--wenku-outline));   /* Kotlin: WenkuTokens.kt:260 outline（亮 #D9D5CA / 暗 #3C3C3C） */
   position: relative;
   overflow: hidden;
 }
@@ -387,7 +398,7 @@
   left: 6px;
   height: 3px;
   border-radius: 1.5px;
-  background: rgba(24, 25, 28, 0.22);
+  background: color-mix(in srgb, var(--wenku-ink) 22%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
 }
 
 .page-turn-android-row--selected .page-turn-android-row__preview-line {
@@ -405,7 +416,7 @@
 .page-turn-android-row__title {
   font-size: 14px;
   font-weight: 600;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 
 .page-turn-android-row--selected .page-turn-android-row__title {
@@ -415,7 +426,7 @@
 
 .page-turn-android-row__desc {
   font-size: 11px;
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
   line-height: 1.4;
 }
 
@@ -437,7 +448,7 @@
     var(--color-primary, #059669),
     var(--color-secondary, #10b981)
   );
-  color: #fff;
+  color: #fff;   /* Kotlin: 选中行 = primary 底 + 白字 */
 }
 
 /* ── SettingsSlider (FluidSlider stand-in) ── */
@@ -457,8 +468,8 @@
   font-size: 13px;
   font-weight: 700;
   color: var(--color-primary, #059669);
-  background: #fff;
-  box-shadow: 0 2px 8px rgba(24, 25, 28, 0.12);
+  background: var(--wenku-panel);   /* Kotlin: WenkuTokens.kt:33 PanelLight / :39 PanelDark */
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--wenku-ink) 12%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
   pointer-events: none;
   white-space: nowrap;
 }
@@ -487,7 +498,7 @@
   height: 22px;
   border-radius: 50%;
   background: var(--color-primary, #059669);
-  border: 2px solid #fff;
+  border: 2px solid color-mix(in srgb, var(--wenku-outline) 42%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline */
   box-shadow: 0 1px 4px rgba(5, 150, 105, 0.4);
   margin-top: 3px;
 }
@@ -503,7 +514,7 @@
   height: 22px;
   border-radius: 50%;
   background: var(--color-primary, #059669);
-  border: 2px solid #fff;
+  border: 2px solid color-mix(in srgb, var(--wenku-outline) 42%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline */
   box-shadow: 0 1px 4px rgba(5, 150, 105, 0.4);
 }
 
@@ -513,7 +524,7 @@
   margin-top: 2px;
   font-size: 12px;
   font-weight: 600;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 
 .settings-value-row {
@@ -527,7 +538,7 @@
 .settings-value-row__label {
   font-size: 12px;
   font-weight: 600;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 
 .settings-value-row__value {
@@ -542,7 +553,7 @@
   height: 130px;
   border-radius: 12px;
   overflow: hidden;
-  background: rgba(227, 229, 231, 0.55);
+  background: color-mix(in srgb, var(--wenku-outline) 55%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline@α */
   display: flex;
   align-items: center;
   justify-content: center;
@@ -561,7 +572,7 @@
   height: 160px;
   border-radius: 12px;
   overflow: hidden;
-  background: rgba(227, 229, 231, 0.55);
+  background: color-mix(in srgb, var(--wenku-outline) 55%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline@α */
 }
 
 .bg-preview__image {
@@ -586,9 +597,9 @@
   top: 50%;
   transform: translateY(-50%);
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.92);
+  background: color-mix(in srgb, var(--wenku-panel) 92%, transparent);   /* Kotlin: WenkuGlass.kt:157 panel@0.92 */
   padding: 12px;
-  color: #1a1a1e;
+  color: var(--wenku-ink);   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 
 .bg-preview__card-title {
@@ -643,7 +654,7 @@
   border-radius: 16px;
   border: 0;
   background: transparent;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
   font-family: var(--font-sans);
   text-align: left;
   cursor: pointer;
@@ -664,7 +675,7 @@
 .settings-nav-row__title {
   font-size: 14px;
   font-weight: 600;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 
 .settings-nav-row__title--15 {
@@ -674,7 +685,7 @@
 .settings-nav-row__desc {
   margin-top: 2px;
   font-size: 11px;
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
   line-height: 1.4;
 }
 
@@ -683,7 +694,7 @@
 }
 
 .settings-chevron {
-  color: rgba(97, 102, 109, 0.5);
+  color: color-mix(in srgb, var(--wenku-ink-secondary) 50%, transparent);   /* Kotlin: WenkuGlass.kt:143 inkSecondary@α */
   flex-shrink: 0;
   display: inline-flex;
 }
@@ -713,13 +724,13 @@
 .settings-about__version {
   margin: 4px 0 0;
   font-size: 12px;
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 
 .settings-about__tagline {
   margin: 2px 0 0;
   font-size: 11px;
-  color: rgba(97, 102, 109, 0.7);
+  color: color-mix(in srgb, var(--wenku-ink-secondary) 70%, transparent);   /* Kotlin: WenkuGlass.kt:143 inkSecondary@α */
 }
 
 .settings-about__star {
@@ -747,7 +758,7 @@
 .settings-about__hint {
   margin: 5px 0 0;
   font-size: 10px;
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 
 /* ── Card tweak panel (AnimatedVisibility stand-in) ── */
@@ -799,7 +810,7 @@
   position: fixed;
   inset: 0;
   z-index: 1000;
-  background: rgba(24, 25, 28, 0.35);
+  background: color-mix(in srgb, var(--wenku-ink) 35%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
   display: flex;
   align-items: center;
   justify-content: center;
@@ -811,10 +822,10 @@
   max-width: 400px;
   border-radius: 24px;
   padding: 24px;
-  background: rgba(255, 255, 255, 0.92);
-  border: 1.5px solid rgba(255, 255, 255, 0.6);
+  background: color-mix(in srgb, var(--wenku-panel) 92%, transparent);   /* Kotlin: WenkuGlass.kt:157 panel@0.92 */
+  border: 1.5px solid color-mix(in srgb, var(--wenku-outline) 60%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline */
   box-shadow: 0 32px 40px rgba(5, 150, 105, 0.14),
-    0 8px 16px rgba(24, 25, 28, 0.18);
+    0 8px 16px color-mix(in srgb, var(--wenku-ink) 18%, transparent);     /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
   position: relative;
@@ -841,7 +852,7 @@
   margin: 0;
   font-size: 18px;
   font-weight: 700;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 
 .settings-dialog__body {
@@ -882,8 +893,8 @@
   padding: 0 14px;
   font-family: var(--font-sans);
   font-size: 15px;
-  color: var(--color-on-light, #18191c);
-  background: rgba(255, 255, 255, 0.9);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
+  background: color-mix(in srgb, var(--wenku-panel) 90%, transparent);   /* Kotlin: WenkuGlass.kt:157 panel@0.9 */
   outline: none;
 }
 
@@ -895,9 +906,9 @@
   width: 40px;
   height: 40px;
   border-radius: 999px;
-  border: 1px solid rgba(227, 229, 231, 0.9);
-  background: rgba(255, 255, 255, 0.78);
-  color: var(--color-on-light, #18191c);
+  border: 1px solid color-mix(in srgb, var(--wenku-outline) 90%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline@α */
+  background: color-mix(in srgb, var(--wenku-panel) 78%, transparent);   /* Kotlin: WenkuGlass.kt:157 panel@0.78 */
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
   font-size: 20px;
   font-weight: 600;
   cursor: pointer;
@@ -927,7 +938,7 @@
   justify-content: space-between;
   gap: 12px;
   padding: 10px 0;
-  border-bottom: 1px solid rgba(227, 229, 231, 0.6);
+  border-bottom: 1px solid color-mix(in srgb, var(--wenku-outline) 60%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline@α */
 }
 
 .privacy-manage-row:last-child {
@@ -936,7 +947,7 @@
 
 .privacy-manage-row__name {
   font-size: 14px;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 
 /* ── Hidden file inputs ── */
@@ -976,7 +987,7 @@
   padding: 0;
   margin: 0;
   background: transparent;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
@@ -1015,7 +1026,7 @@
   font-family: var(--font-sans);
   font-size: 10px;
   line-height: 1.5;
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
   /* Kotlin wraps `updateMessage` freely (it can be a multi-sentence failure reason,
      e.g. "检查更新失败：…；…。可稍后重试或打开 GitHub 发布页。"). */
   overflow-wrap: anywhere;
@@ -1026,7 +1037,7 @@
   font-family: var(--font-sans);
   font-size: 10px;
   line-height: 1.5;
-  color: rgba(97, 102, 109, 0.65);
+  color: color-mix(in srgb, var(--wenku-ink-secondary) 65%, transparent);   /* Kotlin: WenkuGlass.kt:143 inkSecondary@α */
 }
 
 /* ── Kotlin L1391–1395 / L1398–1400: the two About `TextButton`s ──
@@ -1068,7 +1079,7 @@
   font-family: var(--font-sans);
   font-size: 14px;
   line-height: 1.6;
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 
 /* Kotlin L167/L197: `TextButton(enabled = !backupBusy, …)` — the disabled state of the
@@ -1090,11 +1101,11 @@
   width: 100%;
   box-sizing: border-box;
   min-height: 56px;
-  border: 1px solid rgba(97, 102, 109, 0.38);
+  border: 1px solid color-mix(in srgb, var(--wenku-ink-secondary) 38%, transparent);   /* Kotlin: WenkuGlass.kt:143 inkSecondary@α */
   border-radius: 16px;
   padding: 18px 16px 8px;
   background: transparent;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
   font-family: var(--font-sans);
   font-size: 16px;
   line-height: 1.5;
@@ -1203,7 +1214,7 @@
  * primary 彩色柔光（ambient 0.10 / spot 0.14，MAX 档更浓）。深色就换成它：
  * 深色底上只有主题色柔光能拉开层次，纯黑投影不能。 */
 [data-theme='dark'] .settings-page .glass-card {
-  background: color-mix(in srgb, var(--color-surface, #ffffff) 78%, transparent);
+  background: color-mix(in srgb, var(--color-surface, var(--wenku-panel)) 78%, transparent);   /* Kotlin: WenkuTokens.kt:33 PanelLight / :39 PanelDark */
   box-shadow: 0 4px 16px color-mix(in srgb, var(--color-primary, #059669) 18%, transparent);
 }
 
@@ -1228,7 +1239,7 @@
  * ⚠️ 限定 .settings-page：`.app-switch` 在 components.css L297 还有一份全局实现
  * （隐私/书源/书架页共用，旋钮叫 `__knob`），本文件的 `__thumb` 只有设置页在用。 */
 [data-theme='dark'] .settings-page .app-switch {
-  background: color-mix(in srgb, var(--color-medium-gray, #61666d) 32%, transparent);
+  background: color-mix(in srgb, var(--color-medium-gray, var(--wenku-ink-secondary)) 32%, transparent);   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 
 /* `.app-switch__thumb` 的 `background: #fff` 刻意不动：Android SquishyToggleSwitch
@@ -1239,7 +1250,7 @@
  * 浅色端口写死 rgba(255,255,255,0.55)（= 浅色 surface），深色换成 #222428@0.55。
  * 内部指示器与选中文字都是 primary/secondary 系，无需覆盖。 */
 [data-theme='dark'] .settings-segmented {
-  background: color-mix(in srgb, var(--color-surface, #ffffff) 55%, transparent);
+  background: color-mix(in srgb, var(--color-surface, var(--wenku-panel)) 55%, transparent);   /* Kotlin: WenkuTokens.kt:33 PanelLight / :39 PanelDark */
 }
 
 /* ── L234 `.color-swatch` 阴影 —— 唯一一处「补面」以外的色板边缘 ──
@@ -1248,7 +1259,7 @@
  * 深色底上黑投影无效，未选中色块又是 72% 半透明、边缘更糊，所以改成 1px 白色发丝环：
  * 44px 小圆块在深色卡片上靠这条边就能读出形状。 */
 [data-theme='dark'] .color-swatch {
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--wenku-ink) 14%, transparent);   /* Kotlin: WenkuTokens.kt:44 InkDark(#F2F2F2) 的 alpha 档（深色提亮层） */
 }
 
 /* ── L351 `.page-turn-android-row` 未选中描边 —— Kotlin L264 `outlineVariant.copy(0.35f)` ──
@@ -1264,11 +1275,11 @@
  * 随主题翻转（浅色 #18191C，深色 NightText #D4D4D4）。端口把浅色那一组写死了，
  * 深色必须整体翻到浅墨，否则预览块变全黑、文字线完全看不见。 */
 [data-theme='dark'] .page-turn-android-row__preview {
-  background: color-mix(in srgb, var(--color-on-light, #18191c) 6%, transparent);
+  background: color-mix(in srgb, var(--color-on-light, var(--wenku-ink)) 6%, transparent);   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 
 [data-theme='dark'] .page-turn-android-row__preview-line {
-  background: color-mix(in srgb, var(--color-on-light, #18191c) 22%, transparent);
+  background: color-mix(in srgb, var(--color-on-light, var(--wenku-ink)) 22%, transparent);   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 
 /* ── L451-464 `.settings-slider__bubble` 数值气泡 ──
@@ -1292,14 +1303,14 @@
  * 在浅色轨道上只是微光、在深色轨道上会完全看不见，改成真正的接触投影；
  * 内层 primary 0.30 斜面（L519）保留 —— 它在两个主题里都成立。 */
 [data-theme='dark'] .settings-slider input[type='range']::-webkit-slider-runnable-track {
-  background: color-mix(in srgb, var(--color-on-light, #18191c) 20%, transparent);
+  background: color-mix(in srgb, var(--color-on-light, var(--wenku-ink)) 20%, transparent);   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
   box-shadow:
     inset 0 1px 0 color-mix(in srgb, var(--color-primary, #059669) 30%, transparent),
     0 1px 3px rgba(0, 0, 0, 0.55);
 }
 
 [data-theme='dark'] .settings-slider input[type='range']::-moz-range-track {
-  background: color-mix(in srgb, var(--color-on-light, #18191c) 20%, transparent);
+  background: color-mix(in srgb, var(--color-on-light, var(--wenku-ink)) 20%, transparent);   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
   box-shadow:
     inset 0 1px 0 color-mix(in srgb, var(--color-primary, #059669) 30%, transparent),
     0 1px 3px rgba(0, 0, 0, 0.55);
@@ -1327,7 +1338,7 @@
  * 纯装饰图标。深色 MediumGray 变 #9AA0A6，比浅色亮，所以 alpha 略提（0.5 → 0.55）
  * 补回「比正文弱一档」的层次，又不至于抢标题。 */
 [data-theme='dark'] .settings-chevron {
-  color: color-mix(in srgb, var(--color-medium-gray, #61666d) 55%, transparent);
+  color: color-mix(in srgb, var(--color-medium-gray, var(--wenku-ink-secondary)) 55%, transparent);   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 
 /* ── L722 `.settings-about__tagline` / L1029 `.settings-about__hint-strong` ──
@@ -1335,11 +1346,11 @@
  * 深色 MediumGray(#9AA0A6) 在 #18191c 上本身对比约 6.7:1、够亮，alpha 保持
  * 0.7 / 0.65 就够，按原比例写回 token 即可。 */
 [data-theme='dark'] .settings-about__tagline {
-  color: color-mix(in srgb, var(--color-medium-gray, #61666d) 70%, transparent);
+  color: color-mix(in srgb, var(--color-medium-gray, var(--wenku-ink-secondary)) 70%, transparent);   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 
 [data-theme='dark'] .settings-about__hint-strong {
-  color: color-mix(in srgb, var(--color-medium-gray, #61666d) 65%, transparent);
+  color: color-mix(in srgb, var(--color-medium-gray, var(--wenku-ink-secondary)) 65%, transparent);   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 
 /* ── L963 `.settings-page .settings-section-header` —— 段标题 ──
@@ -1349,7 +1360,7 @@
  * else Color.White`。夜间模式把整页背景换成 #18191c，就落在 else 分支 = 白字，
  * 所以这里换成 on-light token 同款 0.62 —— 不是简单的灰度翻转，是 Kotlin 的另一条分支。 */
 [data-theme='dark'] .settings-page .settings-section-header {
-  color: color-mix(in srgb, var(--color-on-light, #18191c) 62%, transparent);
+  color: color-mix(in srgb, var(--color-on-light, var(--wenku-ink)) 62%, transparent);   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 
 /* ── L814-817 `.settings-dialog`（AcrylicDialog 亚克力立牌）──
@@ -1362,7 +1373,7 @@
  * 依然是唯一有效的一层，抬到 0.20；0 8px 16px rgba(24,25,28,0.18)（Kotlin L48-51 的
  * Black@0.18/0.22 接触投影）在 #18191c 上失效，改成 rgba(0,0,0,0.55) 压在遮罩之上。 */
 [data-theme='dark'] .settings-dialog {
-  background: color-mix(in srgb, var(--color-surface, #ffffff) 92%, transparent);
+  background: color-mix(in srgb, var(--color-surface, var(--wenku-panel)) 92%, transparent);   /* Kotlin: WenkuTokens.kt:33 PanelLight / :39 PanelDark */
   box-shadow:
     0 32px 40px color-mix(in srgb, var(--color-primary, #059669) 20%, transparent),
     0 8px 16px rgba(0, 0, 0, 0.55);
@@ -1374,7 +1385,7 @@
  * 字段规格；填充与同族的 `.settings-dialog`（surface@0.92）几乎同色，M3 的
  * OutlinedTextField 本来就是透明容器 + 描边定位，边界由 primary@0.35 描边给出。 */
 [data-theme='dark'] .minutes-input {
-  background: color-mix(in srgb, var(--color-surface, #ffffff) 90%, transparent);
+  background: color-mix(in srgb, var(--color-surface, var(--wenku-panel)) 90%, transparent);   /* Kotlin: WenkuTokens.kt:33 PanelLight / :39 PanelDark */
 }
 
 /* ── L894-908 `.stepper-icon-btn`（± 步进按钮）──
@@ -1382,8 +1393,8 @@
  * 几乎同色，圆形按钮的边界全靠那条描边，所以描边改用 on-light@0.24 的发丝环
  * （M3 的 outline 在深色下就是浅色环），保证 40px 圆形点击区看得见。 */
 [data-theme='dark'] .stepper-icon-btn {
-  border-color: color-mix(in srgb, var(--color-on-light, #18191c) 24%, transparent);
-  background: color-mix(in srgb, var(--color-surface, #ffffff) 78%, transparent);
+  border-color: color-mix(in srgb, var(--color-on-light, var(--wenku-ink)) 24%, transparent);   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
+  background: color-mix(in srgb, var(--color-surface, var(--wenku-panel)) 78%, transparent);   /* Kotlin: WenkuTokens.kt:33 PanelLight / :39 PanelDark */
 }
 
 /* ── L930 `.privacy-manage-row` 分隔线 —— DividerGray@0.6 ──
@@ -1398,7 +1409,7 @@
  * 端口写死 rgba(97,102,109,0.38) = 浅色 onSurfaceVariant。深色换成
  * --color-medium-gray(#9AA0A6)@0.38，落点 ~#404346，输入框边界清楚。 */
 [data-theme='dark'] .settings-dialog__field {
-  border-color: color-mix(in srgb, var(--color-medium-gray, #61666d) 38%, transparent);
+  border-color: color-mix(in srgb, var(--color-medium-gray, var(--wenku-ink-secondary)) 38%, transparent);   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 
 /* ── 以下刻意不覆盖（两套主题取值相同，逐条给出依据）──────────────────────────

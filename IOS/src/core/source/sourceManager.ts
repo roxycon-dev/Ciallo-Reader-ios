@@ -12,9 +12,31 @@ import type { BookSource } from './bookSource';
 import type { SourceConfig } from './sourceConfig';
 import { SourceResult } from './sourceResult';
 import type { SourceResult as SourceResultType } from './sourceResult';
+import {
+  applySourceOrdering,
+  clampSourceSpeedSample,
+  createSourceOrdering,
+  nextSourceSpeedMillis,
+  sanitizeSourceOrderIds,
+  sourceOrderingEquals,
+} from './sourceOrdering';
+import type { SourceOrdering, SourceSortMode } from './sourceOrdering';
 
-/** Kotlin `storage/SourceStorage.kt` — persistence port (platform implements). */
+export type { SourceOrdering, SourceSortMode } from './sourceOrdering';
+
+/**
+ * Kotlin `storage/SourceStorage.kt` — persistence port (platform implements).
+ *
+ * In Kotlin, `getSourceOrdering` / `saveSourceOrdering` ship **default bodies** on the
+ * interface (`= SourceOrdering()` / `{}`), so a storage that predates 1.6.8 stays valid.
+ * TS interfaces have no default bodies, hence optional members + the `?.` calls below —
+ * an omitted ordering pair behaves exactly like Kotlin's no-op defaults.
+ */
 export interface SourceStorage {
+  /** Kotlin `SourceStorage.kt:6` — default `SourceOrdering()`. */
+  getSourceOrdering?(): Promise<SourceOrdering>;
+  /** Kotlin `SourceStorage.kt:7` — default no-op. */
+  saveSourceOrdering?(ordering: SourceOrdering): Promise<void>;
   saveSourceState(sourceId: string, enabled: boolean): Promise<void>;
   getSourceStates(knownIds?: readonly string[]): Promise<Record<string, boolean>>;
   saveActiveSourceId(sourceId: string): Promise<void>;
@@ -104,6 +126,15 @@ export class SourceManager {
   private readonly _activeSource = createStateFlow<BookSource | null>(null);
   readonly activeSource: StateFlow<BookSource | null> = this._activeSource;
 
+  /**
+   * Kotlin L31-32 `_ordering` / `ordering`。
+   *
+   * 与另外四个流一样是**只读快照**语义（`asStateFlow()`）；`value` 换成新对象才会通知，
+   * 所以 `updateOrdering` 要先判等（Kotlin L195 `if (next == _ordering.value) return`）。
+   */
+  private readonly _ordering = createStateFlow<SourceOrdering>(createSourceOrdering());
+  readonly ordering: StateFlow<SourceOrdering> = this._ordering;
+
   private initialized = false;
   private initializing: Promise<void> | null = null;
   private savedActiveId: string | null = null;
@@ -139,9 +170,24 @@ export class SourceManager {
     await this.initialize();
   }
 
+  /**
+   * Kotlin L48-51 `reloadAfterTransfer()` —— 便携导入之后只重读**本地定义**，不联网安装。
+   *
+   * 注意它与 `loadPersistedData()` 的差别：后者走 `initialize()`，初始化过一次就
+   * 直接返回；这条要**真的重跑**一遍 `loadPersistedDataInternal`（拿到新写进来的
+   * `custom_source_ids` / 排序 / 启用态）。
+   */
+  async reloadAfterTransfer(): Promise<void> {
+    await this.mutex.withLock(async () => {
+      await this.loadPersistedDataInternal();
+    });
+  }
+
   private async loadPersistedDataInternal(): Promise<void> {
     const store = this.storage;
     if (!store) return;
+    // Kotlin L55 `_ordering.value = store.getSourceOrdering()`; optional ⇒ default SourceOrdering().
+    this._ordering.value = (await store.getSourceOrdering?.()) ?? createSourceOrdering();
     const customJsons = await store.getCustomSourceJsons();
     const savedStates = await store.getSourceStates([...this.sourcesMap.keys(), ...Object.keys(customJsons)]);
     for (const [sourceId, enabled] of Object.entries(savedStates)) {
@@ -194,6 +240,11 @@ export class SourceManager {
       if (rawJson != null) {
         this.customJsonsMap.set(source.id, rawJson);
       }
+      // Kotlin L86 `if (_activeSource.value?.id == source.id) _activeSource.value = source`
+      // must run **before** `updateFlowsInternal()` (L85 in Kotlin): that method compares the
+      // active source by *instance* (`availableList.contains(...)`), so refreshing it first is
+      // what keeps a re-registered source selected instead of falling back to the first entry.
+      if (this._activeSource.value?.id === source.id) this._activeSource.value = source;
       this.updateFlowsInternal();
       if (this.savedActiveId === source.id && this.isSourceEnabledInternal(source.id)) {
         this.savedActiveId = null;
@@ -270,6 +321,77 @@ export class SourceManager {
     });
   }
 
+  // ── Kotlin L177-199 — 排序的三个入口 ──────────────────────────────────────────
+  //
+  // 三个都走 `mutex.withLock`：`updateOrdering` 会写盘并重排两个流，与
+  // `registerSource` / `unregisterSource` 并发时必须串行，否则 `customIds` 里可能
+  // 留下刚刚被删掉的 id（`saveCustomOrder` 的过滤读的是同一张表）。
+
+  /** Kotlin L177-179 `setSortMode(mode)` —— 只换模式，保留自定义顺序与测速表。 */
+  async setSortMode(mode: SourceSortMode): Promise<void> {
+    await this.mutex.withLock(async () => {
+      await this.updateOrdering({ ...this._ordering.value, mode });
+    });
+  }
+
+  /**
+   * Kotlin L181-184 `saveCustomOrder(ids)`：
+   *
+   * ```kotlin
+   * val ordered = ids.distinct().filter(sourcesMap::containsKey)
+   * updateOrdering(_ordering.value.copy(customIds = ordered))
+   * ```
+   *
+   * 注意**不**顺手把 `mode` 改成 CUSTOM —— 面板是先 `setSortMode(CUSTOM)` 再
+   * `saveCustomOrder(...)`，两步合成一次持久化；顺序本身与当前模式无关。
+   */
+  async saveCustomOrder(ids: readonly string[]): Promise<void> {
+    await this.mutex.withLock(async () => {
+      const ordered = sanitizeSourceOrderIds(ids, (id) => this.sourcesMap.has(id));
+      await this.updateOrdering({ ...this._ordering.value, customIds: ordered });
+    });
+  }
+
+  /**
+   * Kotlin L186-192 `recordSourceLoad(source, elapsedMillis)`：
+   *
+   * ```kotlin
+   * if (sourcesMap[source.id] !== source) return@withLock      // 身份校验，不是 id 校验
+   * val sample = elapsedMillis.coerceIn(1, 120_000)
+   * val estimate = current.speedMillis[source.id]?.let { (it * 3 + sample) / 4 } ?: sample
+   * updateOrdering(current.copy(speedMillis = current.speedMillis + (source.id to estimate)))
+   * ```
+   *
+   * `!==` 是**引用**比较：书源实例被 `registerSource` 换掉之后，旧实例迟到的耗时样本
+   * 必须丢弃，否则刚注册完就带着上一版的测速权重参与排序。
+   */
+  async recordSourceLoad(source: BookSource, elapsedMillis: number): Promise<void> {
+    await this.mutex.withLock(async () => {
+      if (this.sourcesMap.get(source.id) !== source) return;
+      const current = this._ordering.value;
+      const sample = clampSourceSpeedSample(elapsedMillis);
+      const estimate = nextSourceSpeedMillis(current.speedMillis[source.id], sample);
+      await this.updateOrdering({
+        ...current,
+        speedMillis: { ...current.speedMillis, [source.id]: estimate },
+      });
+    });
+  }
+
+  /**
+   * Kotlin L194-199 `updateOrdering(next)`。
+   *
+   * 三个动作的顺序不能换：先落盘（失败就不改内存），再换 `_ordering`，最后重排两个流。
+   * 判等用 `sourceOrderingEquals` 复刻 `data class` 的 `equals` —— 没有变化时
+   * **不写盘也不通知订阅者**（`recordSourceLoad` 会把同一毫秒的重复样本吃掉）。
+   */
+  private async updateOrdering(next: SourceOrdering): Promise<void> {
+    if (sourceOrderingEquals(next, this._ordering.value)) return;
+    await this.storage?.saveSourceOrdering?.(next);
+    this._ordering.value = next;
+    this.updateFlowsInternal();
+  }
+
   getSource(id: string): BookSource | null {
     return this.sourcesMap.get(id) ?? null;
   }
@@ -291,8 +413,18 @@ export class SourceManager {
     return src?.config?.isCustom === true || this.customJsonsMap.has(sourceId);
   }
 
+  /**
+   * Kotlin L201-211。
+   *
+   * `allSources` **按当前排序模式排过**（`_ordering.value.applyTo(sourcesMap.values)`），
+   * 不再是朴素的注册序；`availableSources` 是在这个结果上再按启用态过滤 ——
+   * 顺序必须与 `allSources` 的子序列一致，源管理页与搜索下拉才不会是两套顺序。
+   *
+   * 选中源的三条规则按原样保留：不在可用列表里就落回第一个；为空就取第一个；
+   * **合法就绝不替换**（重排时不能把用户选中的源换掉）。
+   */
   private updateFlowsInternal(): void {
-    const allList = [...this.sourcesMap.values()];
+    const allList = applySourceOrdering(this._ordering.value, [...this.sourcesMap.values()]);
     this._allSources.value = allList;
     const availableList = allList.filter((s) => this.isSourceEnabledInternal(s.id));
     this._availableSources.value = availableList;

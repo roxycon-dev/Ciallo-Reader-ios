@@ -4,8 +4,8 @@
    这里只补 Kotlin 侧独有的数值（色块尺寸、勾选徽标、错峰入场）。 */
 
 .theme-palette-page {
-  background: var(--color-light-bg, #ffffff);
-  color: var(--color-on-light, #18191c);
+  background: var(--color-light-bg, var(--wenku-panel));   /* Kotlin: WenkuTokens.kt:33 PanelLight / :39 PanelDark */
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
   max-width: 1060px; /* Kotlin L65 `widthIn(max = 1060.dp)` */
 }
 
@@ -103,7 +103,7 @@
   font-weight: 600;
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 
 .theme-palette__section-title {
@@ -111,7 +111,7 @@
   min-width: 0;
   font-size: 14px;
   font-weight: 600;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 
 .theme-palette__preview-part {
@@ -157,7 +157,7 @@
   font-size: 16px; /* titleMedium */
   line-height: 24px;
   font-weight: 600;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 
 .theme-palette__preview-desc {
@@ -206,8 +206,8 @@
   padding: 4px; /* Kotlin L195 `contentPadding = PaddingValues(4.dp)` */
   border: 0;
   border-radius: var(--radius-sm, 12px); /* Kotlin L192 `RoundedCornerShape(12.dp)` */
-  background: var(--glass-card-bg, rgba(255, 255, 255, 0.82));
-  box-shadow: 0 1px 3px rgba(24, 25, 28, 0.08);
+  background: color-mix(in srgb, var(--wenku-panel) 82%, transparent);   /* Kotlin: WenkuGlass.kt:157 panel@0.82 */
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--wenku-ink) 8%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   transition: transform 150ms var(--ease-out), box-shadow 150ms var(--ease-out);
@@ -215,7 +215,7 @@
 
 .theme-palette__swatch:active {
   transform: scale(0.96);
-  box-shadow: 0 1px 2px rgba(24, 25, 28, 0.12);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--wenku-ink) 12%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
 }
 
 .theme-palette__swatch:focus-visible {
@@ -266,7 +266,7 @@
   align-items: center;
   justify-content: center;
   border-radius: 5px; /* Kotlin L215 `RoundedCornerShape(5.dp)` */
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
   animation: tp-check-pop 180ms var(--ease-out) both;
 }
 
@@ -291,6 +291,6 @@
   padding-bottom: 2px;
   font-size: 11px; /* labelSmall */
   line-height: 16px;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
   text-align: center;
 }

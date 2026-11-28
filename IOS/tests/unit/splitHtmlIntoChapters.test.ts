@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { decodeBookSpans } from '../../src/core/data/formattedBookText';
+import { parseFb2 } from '../../src/core/parser/fb2Parser';
 import { splitHtmlIntoChapters } from '../../src/core/parser/mobiParser';
 
 describe('splitHtmlIntoChapters', () => {
@@ -44,7 +46,21 @@ describe('splitHtmlIntoChapters', () => {
     expect(chapters[0]?.title).toBe('标题 & 副题');
     expect(chapters[0]?.content).toContain('标题 & 副题');
     expect(chapters[1]?.title).toBe('第 2 章');
-    expect(chapters[1]?.content).toContain('a <b> c d');
+    // `readBookHtml` collapses `[\t\n\r\f ]+` but keeps `&nbsp;` as U+00A0 (jsoup +
+    // FormattedBookText.kt:77 `horizontalSpace`), so the separator survives verbatim.
+    expect(chapters[1]?.content).toContain('a <b> c\u00a0d');
+  });
+
+  it('正文 span / writing-mode 随章节带出', () => {
+    // `readBookHtml` looks at body → html → the single body child for the mode, so the
+    // wrapper lives inside the segment (fragments are parsed on their own, as on Android).
+    const chapters = splitHtmlIntoChapters(
+      '<div style="writing-mode: vertical-rl"><p><b>粗</b>体</p></div>',
+    );
+    expect(chapters).toHaveLength(1);
+    expect(chapters[0]?.formatting).not.toBeNull();
+    expect(chapters[0]?.writingMode).toBe('vertical-rl');
+    expect(decodeBookSpans(chapters[0]?.formatting)).toContainEqual({ start: 0, end: 1, style: 1 });
   });
 
   it('单章超过 5000 字时按 5000 字拆分为「第 N 部分」', () => {
@@ -75,5 +91,57 @@ describe('splitHtmlIntoChapters', () => {
   it('空白输入返回空数组', () => {
     expect(splitHtmlIntoChapters('')).toEqual([]);
     expect(splitHtmlIntoChapters('   \n  ')).toEqual([]);
+  });
+});
+
+describe('parseFb2 富文本', () => {
+  const xml = `<?xml version="1.0" encoding="utf-8"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink">
+<description><title-info><book-title>书名</book-title><author><first-name>甲</first-name></author></title-info></description>
+<body>
+<section>
+<title><p>第一章</p></title>
+<p>普通 <emphasis>斜体</emphasis> 结尾</p>
+<subtitle>小标题</subtitle>
+<v>诗句</v>
+<image l:href="#pic1"/>
+</section>
+<section><title><p>第二章</p></title><p>没有格式</p></section>
+</body>
+</FictionBook>`;
+
+  it('section 走 StyledTextBuilder + readBookHtml，带出 span 与章节边界', () => {
+    const parsed = parseFb2(new TextEncoder().encode(xml), 'x.fb2');
+    expect(parsed.chapters).toHaveLength(2);
+    expect(parsed.chapters[0]?.title).toBe('第一章');
+    expect(parsed.chapters[1]?.title).toBe('第二章');
+    const first = parsed.chapters[0];
+    expect(first?.content).toContain('普通 斜体 结尾');
+    expect(first?.content).toContain('小标题');
+    expect(first?.content).toContain('诗句');
+    // `emphasis` = Italic(2)，且 title 段落不会重复进入正文
+    expect(decodeBookSpans(first?.formatting)).toContainEqual({ start: 3, end: 5, style: 2 });
+    expect(first?.content).not.toContain('第一章');
+  });
+
+  it('每个 section 只收自己直属的块元素（嵌套 section 不重复）', () => {
+    const nested = `<FictionBook><body><section><title><p>外</p></title><p>父段</p>
+<section><title><p>内</p></title><p>子段</p></section></section></body></FictionBook>`;
+    const parsed = parseFb2(new TextEncoder().encode(nested), 'n.fb2');
+    // Android 的 sections 是 body.select("section")（含嵌套），父段只归属于外层 section。
+    expect(parsed.chapters.map((c) => c.content)).toEqual(['父段', '子段']);
+  });
+
+  it('内嵌图片占位符仍在正文里（保留 <image l:href>）', () => {
+    const png =
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    const withImage = `<FictionBook xmlns:l="http://www.w3.org/1999/xlink"><body><section><title><p>图</p></title><p>前</p>
+<image l:href="#pic1"/><p>后</p></section></body>
+<binary id="pic1" content-type="image/png">${png}</binary></FictionBook>`;
+    const parsed = parseFb2(new TextEncoder().encode(withImage), 'i.fb2');
+    expect(parsed.binaryImages).toHaveLength(1);
+    expect(parsed.chapters[0]?.content).toContain('[IMG:pic1|1|1]');
+    expect(parsed.chapters[0]?.content).toContain('前');
+    expect(parsed.chapters[0]?.content).toContain('后');
   });
 });

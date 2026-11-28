@@ -4,7 +4,7 @@
 > 移植进度看 [`PORT_STATUS.md`](PORT_STATUS.md)，逐文件矩阵看 [`PARITY_MATRIX.md`](PARITY_MATRIX.md)，
 > iOS 侧的合规声明看 [`IPA_SECURITY_DECLARATION.md`](IPA_SECURITY_DECLARATION.md)。
 >
-> 本轮实测版本：**1.6.4 (264)**，对应 Android 1.6.4。
+> 当前 Xcode 构建目标为 **1.6.9 (270)**。原生验收结果见 `Native iOS verification` 工作流。
 
 ---
 
@@ -73,6 +73,16 @@ npm ci
 ```
 
 产物在 `build/ipa/CialloReader-1.6.4-264-<模式>.ipa`，脚本末尾会打印 sha256。
+
+默认包体**不含** MangaJaNai 手机模型。要在本机验证增强路径：
+
+```bash
+CIALLO_BUNDLE_MANGAJANAI=1 ./scripts/build-ipa.sh   # 从 ../novel-reader 取模型
+CIALLO_BUNDLE_MANGAJANAI=1 CIALLO_ANDROID_ROOT=~/src/novel-reader ./scripts/build-ipa.sh
+```
+
+装载只写生成的载荷（`dist/comic_enhancement/` → cap sync → `ios/App/App/public/comic_enhancement/`），
+字节与 SHA-256 钉在 `scripts/stage-mangajanai-model.sh` 里，同步后再复验一次；详见 `docs/BUILD_IPA.md`。
 
 脚本自己会做四件容易漏的事（都已实测过预检逻辑）：
 

@@ -53,6 +53,7 @@
     "@capacitor/splash-screen": "8.0.2",
     "@capacitor/status-bar": "8.0.4",
     "@noble/hashes": "2.4.0",
+    "acorn": "8.18.0",
     "buffer": "6.0.3",
     "fast-png": "8.0.0",
     "fflate": "0.8.3",

@@ -1,5 +1,21 @@
 /**
  * Setting type map + ranges — port of Android `BackupArchive` settingTypes / INT_RANGES / FLOAT ranges.
+ *
+ * Two of the Kotlin entries are **not** part of the `listOf(...).forEach { put(it, …) }`
+ * blocks: `BackupArchive.kt:29-30` writes
+ *
+ * ```kotlin
+ * put(PreferencesManager.SHELF_USES_3D_VIEW, "boolean")   // "shelf_uses_3d_view"
+ * put(PreferencesManager.FAVORITES_USE_3D_VIEW, "boolean") // "favorites_use_3d_view"
+ * ```
+ *
+ * with the literals living in `PreferencesManager.kt:134-135`. Missing them here was not
+ * a cosmetic gap: `settingType()` returning `null` makes
+ *
+ *   1. `BackupArchive.restore` skip both keys (a 3D-shelf choice never travels), and
+ *   2. `PortableSettings.validate` treat them as unportable — `require(portableNovelKey(key))`
+ *      *throws* 「包含不可迁移设置」, so a phone-to-phone archive written by Android
+ *      (which exports every `safeSetting && settingType != null` key) was rejected whole.
  */
 
 export const SETTING_TYPES: Record<string, string> = {};
@@ -82,6 +98,14 @@ for (const key of FLOAT_KEYS) SETTING_TYPES[key] = 'float';
 for (const key of INT_KEYS) SETTING_TYPES[key] = 'int';
 for (const key of LONG_KEYS) SETTING_TYPES[key] = 'long';
 for (const key of STRING_KEYS) SETTING_TYPES[key] = 'string';
+
+/**
+ * Kotlin `BackupArchive.kt:29-30` — the two `put(PreferencesManager.X, "boolean")` entries
+ * whose key strings come from `PreferencesManager.kt:134-135`. Kept as a separate named
+ * pair (not appended to {@link BOOLEAN_KEYS}) so the Kotlin structure stays visible.
+ */
+export const THREE_D_VIEW_SETTING_KEYS = ['shelf_uses_3d_view', 'favorites_use_3d_view'] as const;
+for (const key of THREE_D_VIEW_SETTING_KEYS) SETTING_TYPES[key] = 'boolean';
 
 const DAILY_READ_TIME_RE = /^daily_read_time_\d{4}-\d{2}-\d{2}$/;
 

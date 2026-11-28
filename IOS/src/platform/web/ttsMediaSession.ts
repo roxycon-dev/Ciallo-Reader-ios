@@ -10,6 +10,7 @@
  * | Android | Web / WKWebView | 说明 |
  * |---|---|---|
  * | `audio.requestAudioFocus(focus, STREAM_MUSIC, GAIN)` | `navigator.mediaSession.setActionHandler` | 语义不同：Web 无「焦点」概念，改用**可见性 + 中断事件**近似 |
+ * | `MediaSession.Callback`（pause/stop/skipNext/skipPrevious/fastForward/rewind） | `setActionHandler('pause'/'stop'/'nexttrack'/'previoustrack'/'seekforward'/'seekbackward')` | 六个动作逐一对应；`onPlay` / `onSeekTo` Kotlin 没 override，这里也不绑 |
  * | `AUDIOFOCUS_LOSS / LOSS_TRANSIENT → pause()` | `visibilitychange`（切后台）+ `pagehide` | 两者都暂停，比 Android 更保守 |
  * | `abandonAudioFocus` | `playbackState = 'paused'` | — |
  * | `startForeground` + `NotificationCompat` | `navigator.mediaSession.metadata / playbackState` | **WKWebView 原生支持**，会出现在 iOS 锁屏与控制中心 |
@@ -54,6 +55,16 @@ export interface TtsMediaHandlers {
   readonly onPrevious?: () => void;
   /** 锁屏进度条拖动 —— Kotlin `MediaSession.seekTo`。 */
   readonly onSeek?: (positionMs: number) => void;
+  /**
+   * 锁屏「快进」—— Kotlin `TtsPlaybackService.kt:86` `onFastForward() { owner?.skipSeconds(15) }`。
+   *
+   * Web 的 `seekforward` 动作会带 `details.seekOffset`（浏览器给的默认 10s），但 Kotlin 的
+   * `onFastForward` **忽略**系统给的数量、硬编码 15 秒；这里同样不给调用方任何实参，
+   * 步长由管理器决定（`ttsManager.ts` 的 `MEDIA_SKIP_SECONDS`）。
+   */
+  readonly onSeekForward?: () => void;
+  /** 锁屏「快退」—— `TtsPlaybackService.kt:87` `onRewind() { owner?.skipSeconds(-15) }`。 */
+  readonly onSeekBackward?: () => void;
 }
 
 /** 无 mediaSession / 无 DOM 时的空实现（测试宿主与非浏览器环境）。 */
@@ -86,6 +97,9 @@ export function createTtsMediaHost(onBackgroundPause: () => void): TtsMediaHost 
   win.document.addEventListener('visibilitychange', onVisibilityChange);
   win.addEventListener('pagehide', onBackgroundPause);
 
+  /** 本宿主**当前**绑定的动作集合（`setHandlers({})` 只解绑这里面的东西）。 */
+  const bound = new Set<MediaSessionAction>();
+
   return {
     setPlaying(playing: boolean): void {
       if (session === undefined) return;
@@ -111,19 +125,40 @@ export function createTtsMediaHost(onBackgroundPause: () => void): TtsMediaHost 
     setHandlers(handlers: TtsMediaHandlers): void {
       if (session === undefined) return;
       // Android `MediaSession.Callback` 的对应集合。
+      //
+      // 两个语义要点（都对应 Kotlin 的真实形状）：
+      //   · **没给的 handler 就不是可用的动作** —— Kotlin 只 override 了
+      //     pause/stop/skipToNext/skipToPrevious/fastForward/rewind，`onPlay` / `onSeekTo`
+      //     没 override，`PlaybackState` 的 action 掩码里也没有 ACTION_PLAY / ACTION_SEEK_TO，
+      //     所以锁屏上根本不会出现这些按钮。这里对「从未绑定过的动作」不做任何写入，
+      //     行为等价：不会因为绑过一次而残留一个空壳 handler。
+      //   · **`setHandlers({})` 必须真的解除** —— Kotlin 服务 `onDestroy` 里
+      //     `mediaSession?.release()`；Web 侧对应把之前绑过的动作逐个置 null，
+      //     否则 `stop()` 之后锁屏按钮还能点进一个已停的状态机。
       const bind = (action: MediaSessionAction, fn: (() => void) | undefined): void => {
-        session.setActionHandler(action, fn === undefined ? null : () => fn());
+        if (fn === undefined) {
+          if (!bound.has(action)) return;
+          bound.delete(action);
+          session.setActionHandler(action, null);
+          return;
+        }
+        bound.add(action);
+        session.setActionHandler(action, () => fn());
       };
       bind('play', handlers.onPlay);
       bind('pause', handlers.onPause);
       bind('stop', handlers.onStop);
       bind('nexttrack', handlers.onNext);
       bind('previoustrack', handlers.onPrevious);
+      bind('seekforward', handlers.onSeekForward);
+      bind('seekbackward', handlers.onSeekBackward);
       if (handlers.onSeek === undefined) {
-        session.setActionHandler('seekto', null);
+        bind('seekto', undefined);
       } else {
+        const onSeek = handlers.onSeek;
+        bound.add('seekto');
         session.setActionHandler('seekto', (details) => {
-          handlers.onSeek?.(Number((details as { seekTime?: number }).seekTime ?? 0));
+          onSeek(Number((details as { seekTime?: number }).seekTime ?? 0));
         });
       }
     },

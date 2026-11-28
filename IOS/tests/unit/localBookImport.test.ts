@@ -17,6 +17,7 @@ async function fixture() {
 describe('actual local book import', () => {
   it('keeps distinct EPUB illustrations across chapters and persists the declared cover', async () => {
     const { repo, fs } = await fixture();
+    await repo.addCategory('插图书架');
     const first = encode({ width: 2, height: 2, data: new Uint8Array(16).fill(120), channels: 4, depth: 8 });
     const second = encode({ width: 2, height: 2, data: new Uint8Array(16).fill(230), channels: 4, depth: 8 });
     const bytes = zipSync({
@@ -26,7 +27,8 @@ describe('actual local book import', () => {
       'OPS/two.xhtml': strToU8('<html><body><h1>第二章</h1><p>图片二</p><img src="b.png"/></body></html>'),
       'OPS/a.png': first, 'OPS/b.png': second,
     });
-    const book = await importLocalBook({ name: 'illustrated.epub', mime: '', bytes }, repo, fs);
+    const book = await importLocalBook({ name: 'illustrated.epub', mime: '', bytes }, repo, fs, '插图书架');
+    expect((await repo.getBook(book.id!))?.category).toBe('插图书架');
     const chapters = await repo.listChapters(book.id!);
     const paths = chapters.map((chapter) => /\[IMG:([^|]+)\|/.exec(chapter.content)?.[1]);
     expect(paths[0]).toBeTruthy(); expect(paths[0]).not.toBe(paths[1]);
@@ -35,6 +37,7 @@ describe('actual local book import', () => {
   });
   it('imports TXT chapters and original content rather than a placeholder book', async () => {
     const { repo, fs } = await fixture();
+    await repo.addCategory('文本书架');
     const book = await importLocalBook(
       {
         name: '接力验收.txt',
@@ -43,8 +46,10 @@ describe('actual local book import', () => {
       },
       repo,
       fs,
+      '文本书架',
     );
     expect(book.title).toBe('接力验收');
+    expect((await repo.getBook(book.id!))?.category).toBe('文本书架');
     const chapters = await repo.listChapters(book.id!);
     expect(chapters).toHaveLength(2);
     expect(chapters[0]?.content).toContain('真正的第一章正文');

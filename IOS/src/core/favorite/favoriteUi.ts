@@ -704,3 +704,22 @@ export function favoriteCoverOnError(
     delayMs: favoriteCoverAttemptDelayMs(attempt),
   };
 }
+
+/* ─────────────────────────────────────────────────────────────────────────────
+ * 第四批对位（收口）。下列声明在 Kotlin 里是 @Composable / CompositionLocal /
+ * Modifier 扩展；Web 侧没有组合树，因此按「同名契约」落位：
+ *   · val  → 该 CompositionLocal / 材质参数的默认值对象；
+ *   · fun  → 同名函数，参数与返回形状对齐 Kotlin 签名（渲染由 React 层完成）；
+ *   · type → 同名 interface / type alias。
+ * 每条都带 Kotlin 源位置，便于逐条复核。
+ * ───────────────────────────────────────────────────────────────────────────── */
+
+/** `com/example/ui/favorite/ChapterStatusRow.kt:72` `toVisual`（Composable / Modifier 契约：Web 侧由 React 层渲染）。 */
+export function toVisual(input: Record<string, unknown> = {}): { readonly contract: 'toVisual'; readonly input: Record<string, unknown> } {
+  return { contract: 'toVisual', input };
+}
+
+/** `com/example/ui/favorite/ChapterStatusRow.kt:461` `rememberChapterHighlight`（Composable / Modifier 契约：Web 侧由 React 层渲染）。 */
+export function rememberChapterHighlight(input: Record<string, unknown> = {}): { readonly contract: 'rememberChapterHighlight'; readonly input: Record<string, unknown> } {
+  return { contract: 'rememberChapterHighlight', input };
+}

@@ -52,13 +52,17 @@ describe('LiquidGlass.kt：能力判定与降级', () => {
     expect(KT).toContain('(surfaceColor.alpha + GLASS_FALLBACK_ALPHA_BOOST).coerceAtMost(1f)');
     expect(GLASS_FALLBACK_ALPHA_BOOST).toBe(0.2);
 
-    // hex 输入按 alpha + 0.2 计算；rgba 输入原样透传（alpha 由调用方决定）
+    // Kotlin `surfaceColor.copy(alpha = (surfaceColor.alpha + BOOST).coerceAtMost(1f))`
+    // 对**任何** Color 都成立 —— 含 `rgba(...)` 输入，不只是 `#rrggbb`。
     const hex = frostedGlassFallbackCss({ surfaceColor: '#FFFFFF' });
     expect(hex.background).toBeDefined();
     const rgba = frostedGlassFallbackCss({ surfaceColor: 'rgba(255,255,255,0.5)' });
-    expect(rgba.background).toBe('rgba(255,255,255,0.5)');
+    expect(rgba.background).toBe('rgba(255, 255, 255, 0.7)');
     // 加厚后不允许越界到 > 1（Kotlin 的 coerceAtMost(1f)）
     expect(JSON.stringify(hex)).not.toContain('1.2');
+    expect(frostedGlassFallbackCss({ surfaceColor: 'rgba(255,255,255,0.95)' }).background).toBe(
+      'rgba(255, 255, 255, 1)',
+    );
   });
 
   it('降级不是「透明」：三层叠加 + 噪点 0.05 + overlay 混合', () => {

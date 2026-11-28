@@ -26,23 +26,38 @@ export async function applyNativeArchiveSettings(database: SqliteExecutor, input
   const settings = validatePortableSettings(input), { preview, mode, storage, sources, scripts } = context;
   const selected = new Set(preview.categories), repository = new SettingsRepository(database), all = await repository.getAll();
   const chosenNovel = (key: string) => portableNovelKey(key) && !portableCounterKey(key) && selected.has(portableResourceKey(key) ? 'RESOURCES' : 'SETTINGS');
-  const existing = Object.fromEntries(all.filter((item) => chosenNovel(item.key)).map(({ key, type, value }) => [key, { type, value }]));
-  const incoming: PortableSettingEntries = Object.create(null) as PortableSettingEntries;
-  for (const [key, setting] of Object.entries(settings.novel_reader_prefs ?? {})) if (chosenNovel(key)) incoming[key] = portableResourceKey(key) ? { ...setting, value: context.resources.relocate(setting.value as string) } : setting;
-  const merged = mergePortableSettings(existing, incoming, 'novel_reader_prefs', mode, context.bookIds);
   const put = async (key: string, setting: PortableSetting) => { await database.execute('INSERT OR REPLACE INTO app_settings (key,type,value) VALUES (?,?,?)', [key, setting.type, JSON.stringify(setting.value)]); };
-  for (const key of Object.keys(existing)) if (!Object.hasOwn(merged, key)) await database.execute('DELETE FROM app_settings WHERE key=?', [key]);
-  for (const [key, setting] of Object.entries(merged)) await put(key, setting);
-  if (selected.has('SETTINGS')) {
-    const current: PortableSettingEntries = Object.create(null) as PortableSettingEntries;
-    for (let index = 0; index < storage.length; index++) {
-      const key = storage.key(index);
-      if (key?.startsWith(comicPrefix) && portableComicKey(key.slice(comicPrefix.length))) { const value = storage.getItem(key); if (value !== null) current[key.slice(comicPrefix.length)] = { type: 'string', value }; }
+  // An omitted section leaves its local settings intact. An explicitly empty
+  // section can clear portable settings in the selected categories on REPLACE.
+  if (settings.novel_reader_prefs !== undefined) {
+    const existing = Object.fromEntries(all.filter((item) => chosenNovel(item.key)).map(({ key, type, value }) => [key, { type, value }]));
+    const incoming: PortableSettingEntries = Object.create(null) as PortableSettingEntries;
+    for (const [key, setting] of Object.entries(settings.novel_reader_prefs)) {
+      if (!chosenNovel(key)) continue;
+      if (!portableResourceKey(key)) { incoming[key] = setting; continue; }
+      const path = setting.value as string;
+      const relocated = context.resources.relocate(path);
+      if (path === '' || relocated !== '') incoming[key] = { ...setting, value: relocated };
     }
-    const comic = mergePortableSettings(current, settings.comic_reader_store ?? {}, 'comic_reader_store', mode, context.bookIds);
-    for (const key of Object.keys(current)) if (!Object.hasOwn(comic, key)) storage.removeItem(comicPrefix + key);
-    for (const [key, item] of Object.entries(comic)) storage.setItem(comicPrefix + key, item.value as string);
-    if (settings.god && (mode === 'REPLACE' || storage.getItem('god_moment_prefs') === null)) storage.setItem('god_moment_prefs', JSON.stringify(settings.god));
+    const merged = mergePortableSettings(existing, incoming, 'novel_reader_prefs', mode, context.bookIds);
+    for (const key of Object.keys(existing)) {
+      if (!Object.hasOwn(merged, key)) await database.execute('DELETE FROM app_settings WHERE key=?', [key]);
+    }
+    for (const [key, setting] of Object.entries(merged)) await put(key, setting);
+  }
+  if (selected.has('SETTINGS')) {
+    if (settings.comic_reader_store !== undefined) {
+      const current: PortableSettingEntries = Object.create(null) as PortableSettingEntries;
+      for (let index = 0; index < storage.length; index++) {
+        const key = storage.key(index);
+        if (key?.startsWith(comicPrefix) && portableComicKey(key.slice(comicPrefix.length))) { const value = storage.getItem(key); if (value !== null) current[key.slice(comicPrefix.length)] = { type: 'string', value }; }
+      }
+      const comic = mergePortableSettings(current, settings.comic_reader_store, 'comic_reader_store', mode, context.bookIds);
+      for (const key of Object.keys(current)) if (!Object.hasOwn(comic, key)) storage.removeItem(comicPrefix + key);
+      for (const [key, item] of Object.entries(comic)) storage.setItem(comicPrefix + key, item.value as string);
+    }
+    // Kotlin L128 `if (mode == ImportMode.REPLACE) … importPortable(it)` —— MERGE 绝不碰神回设置。
+    if (settings.god && mode === 'REPLACE') storage.setItem('god_moment_prefs', JSON.stringify(settings.god));
   }
   if (selected.has('SOURCES')) {
     const definitions = await sources.getCustomSourceJsons();

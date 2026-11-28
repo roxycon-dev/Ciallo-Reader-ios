@@ -251,7 +251,7 @@ export class DownloadManager {
       const online = await this.connectivity!.connected();
       if (online) {
         for (const task of await this.dao.getActiveTasks()) {
-          if (task.status === 'PENDING' && !this.activeRuns.has(task.id)) {
+          if (task.format !== 'comic' && task.status === 'PENDING' && !this.activeRuns.has(task.id)) {
             await this.enqueueWorker(task.id, task.downloadUrl, task.title, task.format);
           }
         }
@@ -296,6 +296,7 @@ export class DownloadManager {
       const unfinished = await this.dao.getAllTasks();
       this.log(`Restoring unfinished tasks from DB. Count=${unfinished.length}`);
       for (const task of unfinished) {
+        if (task.format === 'comic') continue;
         if (task.status === 'PENDING' || task.status === 'DOWNLOADING') {
           // Android: getWorkInfosForUniqueWork("download_${task.id}") → unfinished work ⇒ skip.
           if (this.activeRuns.has(task.id)) continue;
@@ -352,10 +353,11 @@ export class DownloadManager {
 
   /** Map the canonical `v2:…` id onto a legacy row id when one exists. */
   private async resolveTaskId(id: string): Promise<string> {
-    if ((await this.dao.getTask(id)) != null) return id;
+    const exact = await this.dao.getTask(id);
+    if (exact !== null && exact.format !== 'comic') return id;
     const tasks = await this.dao.getAllTasks();
     const legacy = tasks.find(
-      (task) => taskId(task.sourceId, originalBookId(task.id, task.sourceId)) === id,
+      (task) => task.format !== 'comic' && taskId(task.sourceId, originalBookId(task.id, task.sourceId)) === id,
     );
     return legacy?.id ?? id;
   }
@@ -498,7 +500,7 @@ export class DownloadManager {
       const runs = [...this.activeRuns.keys()];
       await Promise.all(runs.map((id) => this.stopRun(id)));
       const active = await this.dao.getActiveTasks();
-      for (const task of active) await this.recordPaused(task.id, true);
+      for (const task of active) if (task.format !== 'comic') await this.recordPaused(task.id, true);
       return operation();
     });
   }
@@ -506,7 +508,7 @@ export class DownloadManager {
   private async recordPaused(bookId: string, onlyActive = false): Promise<void> {
     await withTaskLock(bookId, async () => {
       const task = await this.dao.getTask(bookId);
-      if (task == null) return;
+      if (task == null || task.format === 'comic') return;
       if (task.status === 'COMPLETED' || (onlyActive && task.status !== 'PENDING' && task.status !== 'DOWNLOADING')) return;
       const tempFile = joinPath(
         this.downloadsDir,
@@ -537,7 +539,7 @@ export class DownloadManager {
     await withControlLock(async () => {
       const bookId = await this.resolveTaskId(requestedId);
       const task = await this.dao.getTask(bookId);
-      if (task == null) return;
+      if (task == null || task.format === 'comic') return;
       if (task.status === 'COMPLETED') return;
       await this.dao.updateProgressAndStatus(
         bookId,
@@ -560,7 +562,7 @@ export class DownloadManager {
       await this.stopRun(bookId);
       await withTaskLock(bookId, async () => {
         const task = await this.dao.getTask(bookId);
-        if (task == null) return;
+        if (task == null || task.format === 'comic') return;
         const completed = task.status === 'COMPLETED';
         const base = nameWithoutExtension(task.filePath);
         await deleteQuietly(this.fs, joinPath(this.downloadsDir, `${base}.tmp`));
@@ -573,6 +575,58 @@ export class DownloadManager {
         this.broadcaster.removeState(bookId);
       });
     });
+  }
+
+  /**
+   * Shelf-deletion seam — Android `BookRepository.deleteBook` (Kotlin L618-634):
+   *
+   * ```
+   * tasks.forEach { task ->
+   *     workManager.cancelUniqueWork("download_${task.id}").result.get()
+   *     DownloadWorker.withTaskLock(task.id) { }
+   * }
+   * ```
+   *
+   * The parent has already matched the book's real task rows and is holding the
+   * global {@link withControlLock}; this method must never acquire it again.
+   *
+   * `ids` are persisted task ids (`v2:…` / legacy). Unknown ids and `comic` rows
+   * are ignored: comic work is owned by the comic manager. Stops only the
+   * in-process run (abort + settle), drains the companion task lock so no worker
+   * body can still write under the deleted book, and then drops any native
+   * URLSession slot parked for that task.
+   *
+   * Retain the task in history. Pausing any unfinished row prevents a later
+   * connectivity callback or restart from queuing the removed book again.
+   */
+  async stopTasksForBookDeletionLocked(ids: readonly string[]): Promise<void> {
+    const seen = new Set<string>();
+    for (const requestedId of ids) {
+      if (typeof requestedId !== 'string' || requestedId.trim() === '') continue;
+      // Accepts a persisted id as-is and maps a canonical `v2:…` id onto its
+      // legacy row, like every other control method here.
+      const task = await this.dao.getTask(await this.resolveTaskId(requestedId));
+      // Only a real, still-persisted novel task can own a worker: comics belong
+      // to the comic manager, and a row whose format never passed
+      // `enqueueDownload`'s `[a-z0-9]{1,10}` guard never started one.
+      if (
+        task === null ||
+        task.format === 'comic' ||
+        !/^[a-z0-9]{1,10}$/.test(task.format) ||
+        seen.has(task.id)
+      ) {
+        continue;
+      }
+      seen.add(task.id);
+
+      // workManager.cancelUniqueWork("download_${task.id}").result.get()
+      await this.stopRun(task.id);
+      await this.recordPaused(task.id, true);
+
+      // iOS-only: a parked URLSession checkpoint survives AbortError (the native
+      // port keeps it on pause). Clear the slot before removing its shelf files.
+      await this.workerConfig.background?.discard(task.id);
+    }
   }
 
   /**

@@ -295,6 +295,9 @@ fun SourceManagementScreen(
     val activeSource by viewModel.activeSource.collectAsStateWithLifecycle()
     val enabledStates by viewModel.enabledStates.collectAsStateWithLifecycle()
     val importStatus by viewModel.importStatus.collectAsStateWithLifecycle()
+    val comicImport by viewModel.comicImport.collectAsStateWithLifecycle()
+    val ordering by viewModel.ordering.collectAsStateWithLifecycle()
+    var showSourceOrder by rememberSaveable { mutableStateOf(false) }
 
     var showPasteDialog by remember { mutableStateOf(false) }
     var showNetworkDialog by remember { mutableStateOf(false) }
@@ -327,6 +330,9 @@ fun SourceManagementScreen(
         uri?.let {
             viewModel.importSourceFromUri(it)
         }
+    }
+    val comicFileLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) {
+        viewModel.previewComicSources(it)
     }
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -362,9 +368,10 @@ fun SourceManagementScreen(
             if (novels.isNotEmpty()) add(SourceGroup(com.example.i18n.tr("小说"), SourceGroupKind.NOVEL, novels))
             if (comics.isNotEmpty()) add(SourceGroup(com.example.i18n.tr("漫画"), SourceGroupKind.COMIC, comics))
             if (others.isNotEmpty()) add(SourceGroup(com.example.i18n.tr("其他"), SourceGroupKind.OTHER, others))
-            if (customSources.isNotEmpty()) {
-                add(SourceGroup(com.example.i18n.tr("自定义"), SourceGroupKind.CUSTOM, customSources))
-            }
+            val customComics = customSources.filter { it.isComicSource }
+            val customNovels = customSources.filterNot { it.isComicSource }
+            if (customComics.isNotEmpty()) add(SourceGroup(tr("自定义漫画源"), SourceGroupKind.CUSTOM, customComics))
+            if (customNovels.isNotEmpty()) add(SourceGroup(tr("自定义小说源"), SourceGroupKind.CUSTOM, customNovels))
         }
     }
 
@@ -465,6 +472,14 @@ fun SourceManagementScreen(
                         )
                     }
 
+                    item(key = "source_order", span = { GridItemSpan(maxLineSpan) }) {
+                        SourceOrderEntry(ordering.mode, onClick = { showSourceOrder = true })
+                    }
+
+                    item(key = "import_row", span = { GridItemSpan(maxLineSpan) }) {
+                        SourceImportEntryRow(onClick = { showImportPicker = true })
+                    }
+
                     // ── B / C（+ 自定义）分组：每张卡 = 头部 + 行列表 ──
                     groups.forEachIndexed { index, group ->
                         item(key = "body_${group.title}") {
@@ -502,17 +517,17 @@ fun SourceManagementScreen(
                         }
                     }
 
-                    // ── D 导入行：虚线胶囊「＋ 导入 JSON 书源」 ──
-                    item(key = "import_row", span = { GridItemSpan(maxLineSpan) }) {
-                        SourceImportEntryRow(
-                            onClick = { showImportPicker = true },
-                            modifier = Modifier.wenkuPagePart(groups.size + 2)
-                        )
-                    }
                 }
                 }
             }
         }
+    }
+
+    if (showSourceOrder) {
+        SourceOrderSheet(
+            ordering, allSources, { showSourceOrder = false },
+            { viewModel.setSortMode(it) }, { viewModel.saveCustomOrder(it) },
+        )
     }
 
     if (showDebugLog) {
@@ -550,9 +565,15 @@ fun SourceManagementScreen(
 
     if (showImportPicker) {
         WenkuActionSheet(tr("导入书源"), onDismiss = { showImportPicker = false }) {
-            Text(tr("支持「阅读」书源 JSON 文件、粘贴配置和社区合集。"), color = MaterialTheme.colorScheme.onSurfaceVariant)
             WenkuTextButton(
-                com.example.i18n.tr("从本地文件导入"), onClick = paperDismiss { fileLauncher.launch("*/*") },
+                tr("导入漫画源 JS 文件"), onClick = paperDismiss {
+                    showImportPicker = false
+                    comicFileLauncher.launch(arrayOf("*/*"))
+                },
+                modifier = Modifier.fillMaxWidth(), selected = true, wenkuSymbol = WenkuSymbol.FolderOpen
+            )
+            WenkuTextButton(
+                tr("导入小说书源 JSON 文件"), onClick = paperDismiss { fileLauncher.launch("*/*") },
                 modifier = Modifier.fillMaxWidth(), wenkuSymbol = WenkuSymbol.FolderOpen
             )
             WenkuTextButton(
@@ -564,6 +585,15 @@ fun SourceManagementScreen(
                 modifier = Modifier.fillMaxWidth(), wenkuSymbol = WenkuSymbol.Link
             )
         }
+    }
+
+    comicImport?.let { preview ->
+        ComicSourceImportSheet(
+            preview = preview,
+            existing = allSources.associateBy { it.id },
+            onDismiss = viewModel::dismissComicImport,
+            onInstall = viewModel::installComicSources,
+        )
     }
 
     if (showPasteDialog) {
@@ -640,6 +670,7 @@ fun SourceManagementScreen(
                             loginLoading = false
                             loginMessage = tr("登录成功")
                             loggedIn = true
+                            sourceAuthEpoch.intValue++
                             close()
                         }
                         is SourceResult.Error -> {
@@ -657,7 +688,7 @@ fun SourceManagementScreen(
         ZLibraryLoginDialog(
             source = src,
             onDismiss = { loginSource = null },
-            onSuccess = { loginSource = null },
+            onSuccess = { loginSource = null; sourceAuthEpoch.intValue++ },
             // vomic 支持站内注册：登录窗口下方出现「注册新账号」（弹窗链驱动）
             onRegister = if (src.id == "js_vomic") {
                 {
@@ -1074,22 +1105,26 @@ private fun SourceGroupCard(
                     group.sources.take(previewLimit)
                 }
                 visibleSources.forEachIndexed { index, source ->
-                    SourceRow(
-                        source = source,
-                        isActive = activeSourceId == source.id,
-                        isEnabled = enabledStates[source.id] ?: true,
-                        isCustom = group.kind == SourceGroupKind.CUSTOM,
-                        onToggleEnable = { onToggleEnable(source, it) },
-                        onOpenLogin = if (
-                            (source.capabilities.requiresLogin || source.id in setOf("js_mycomic", "js_bilimanga")) && source.id != "zlibrary"
-                        ) {
-                            { onOpenLogin(source) }
-                        } else null,
-                        onOpenNodeManager = if (source.id == "zlibrary") {
-                            onOpenNodeManager
-                        } else null,
-                        onDelete = { onDelete(source) }
-                    )
+                    androidx.compose.runtime.key(source.id) {
+                        SourceRow(
+                            source = source,
+                            isActive = activeSourceId == source.id,
+                            isEnabled = enabledStates[source.id] ?: true,
+                            isCustom = group.kind == SourceGroupKind.CUSTOM,
+                            onToggleEnable = { onToggleEnable(source, it) },
+                            onOpenLogin = if (
+                                (source.capabilities.requiresLogin ||
+                                    (source as? com.example.source.js.JsComicSource)?.supportsImportedLogin == true ||
+                                    source.id in setOf("js_mycomic", "js_bilimanga", "xbookcn")) && source.id != "zlibrary"
+                            ) {
+                                { onOpenLogin(source) }
+                            } else null,
+                            onOpenNodeManager = if (source.id == "zlibrary") {
+                                onOpenNodeManager
+                            } else null,
+                            onDelete = { onDelete(source) }
+                        )
+                    }
                     // 行分割线：左侧从文字起点开始（缩进 64），右侧到卡片边缘；最后一行不画
                     if (index < visibleSources.lastIndex) {
                         SourceLine(modifier = Modifier.padding(start = SourceRowDividerIndent))
@@ -1242,6 +1277,9 @@ private fun SourceExpandRestRow(
  *   触觉反馈原样保留，只是尺寸变小）；
  * - 禁用态：整行 0.55 透明 + 头像去饱和。
  */
+/** 登录/验证成功后自增，通知所有 SourceRow 重新查询登录态（静态能力位不会随登录改变）。 */
+private val sourceAuthEpoch = mutableIntStateOf(0)
+
 @Composable
 private fun SourceRow(
     source: BookSource,
@@ -1256,6 +1294,15 @@ private fun SourceRow(
 ) {
     var showSourceInfo by remember(source.id) { mutableStateOf(false) }
     if (showSourceInfo) SourceInfoDialog(source = source, enabled = isEnabled, onDismiss = { showSourceInfo = false })
+    // “需登录/已登录”必须反映真实登录态，而非构造期的静态能力位：
+    // 登录成功后 capabilities.requiresLogin 不变，旧实现因此永远显示“需登录”。
+    val needsAuth = source.capabilities.requiresLogin ||
+        (source as? com.example.source.js.JsComicSource)?.supportsImportedLogin == true ||
+        source.id in setOf("js_mycomic", "js_bilimanga", "xbookcn")
+    var authed by remember(source.id) { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(source.id, sourceAuthEpoch.intValue) {
+        if (needsAuth) authed = runCatching { source.isLoggedIn() }.getOrDefault(false)
+    }
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -1291,9 +1338,17 @@ private fun SourceRow(
                     Spacer(modifier = Modifier.width(6.dp))
                     ActiveDot()
                 }
-                if (source.capabilities.requiresLogin) {
+                if (needsAuth) {
                     Spacer(modifier = Modifier.width(6.dp))
-                    SourceMiniLabel(text = tr("需登录"))
+                    // 书阁是 Cloudflare 站点验证而非账号登录，标签用「需验证/已验证」更准确。
+                    val verifySource = source.id == "xbookcn"
+                    SourceMiniLabel(
+                        text = when {
+                            authed == true -> if (verifySource) tr("已验证") else tr("已登录")
+                            else -> if (verifySource) tr("需验证") else tr("需登录")
+                        },
+                        success = authed == true
+                    )
                 }
             }
             Spacer(modifier = Modifier.height(2.dp))
@@ -1319,7 +1374,7 @@ private fun SourceRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             if (onOpenLogin != null) {
-                SourceMiniActionChip(text = if (source.id in setOf("js_mycomic", "js_bilimanga")) tr("验证") else tr("登录"), onClick = onOpenLogin)
+                SourceMiniActionChip(text = if (source.id in setOf("js_mycomic", "js_bilimanga", "xbookcn")) tr("验证") else tr("登录"), onClick = onOpenLogin)
             }
             if (onOpenNodeManager != null) {
                 SourceMiniActionChip(text = tr("节点"), onClick = onOpenNodeManager)
@@ -1357,13 +1412,16 @@ private fun ActiveDot(modifier: Modifier = Modifier) {
     )
 }
 
-/** 名称后面的小标签（「需登录」）：primary 12% 底 + 加深 20% 的主色文字，11sp。 */
+/** 名称后面的小标签（「需登录/已登录」）：默认 primary 12% 底 + 加深 20% 的主色文字，11sp；
+ *  success=true 时改用 tertiary 成功色调，便于一眼区分已登录。 */
 @Composable
-private fun SourceMiniLabel(text: String, modifier: Modifier = Modifier) {
+private fun SourceMiniLabel(text: String, modifier: Modifier = Modifier, success: Boolean = false) {
+    val container = if (success) MaterialTheme.colorScheme.tertiaryContainer else accentContainer()
+    val content = if (success) MaterialTheme.colorScheme.onTertiaryContainer else accentText()
     Box(
         modifier = modifier
             .clip(PillShape)
-            .background(accentContainer())
+            .background(container)
             .padding(horizontal = 6.dp, vertical = 2.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -1371,7 +1429,7 @@ private fun SourceMiniLabel(text: String, modifier: Modifier = Modifier) {
             text = text,
             fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,
-            color = accentText()
+            color = content
         )
     }
 }
@@ -1433,7 +1491,7 @@ private fun SourceImportEntryRow(
         WenkuIcon(WenkuSymbol.Add, size = 18.dp, tint = accentText(), entrance = false)
         Spacer(modifier = Modifier.width(8.dp))
         Text(
-            text = tr("导入 JSON 书源"),
+            text = tr("导入书源"),
             fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold,
             color = accentText()

@@ -40,7 +40,6 @@ import {
 import {
   BASE_PRIMARY_COLORS,
   BASE_SECONDARY_COLORS,
-  DARK_SURFACE,
   DEFAULT_PRIMARY_INDEX,
   DEFAULT_SECONDARY_INDEX,
   THEME_COLOR_TRANSITION_MS,
@@ -99,37 +98,46 @@ describe('Theme.kt — resolveAccent() getOrElse fallback', () => {
 // ── Theme.kt L58-L78 — the two colour schemes ────────────────────────────────
 
 describe('Theme.kt — light / dark colour schemes', () => {
-  it('light: white background, pure-white surface, charcoal on-surface', () => {
+  it('light: PaperLight background, PanelLight surface, InkLight on-surface (1.6.6)', () => {
     expect(lightColorScheme('#059669', '#10B981')).toEqual({
       primary: '#059669',
       secondary: '#10B981',
       tertiary: '#059669', // tertiary = primaryColor (L61)
-      background: '#FFFFFF', // LightBg (L62)
-      surface: '#FFFFFF', // PureWhite (L63)
-      onBackground: '#18191C', // DarkCharcoal (L64)
-      onSurface: '#18191C', // DarkCharcoal (L65)
+      // 1.6.6 Theme.kt:82-87 已把 lightColorScheme 换成 Wenku 论文字纸色：
+      // L82 background = WenkuTokens.PaperLight = #F4F3EF（不是 Color.kt 的 LightBg #FFFFFF）
+      // L83 surface    = WenkuTokens.PanelLight = #FDFCFA（不是 PureWhite）
+      // L86-87 onBackground/onSurface = InkLight = #161613（不是 DarkCharcoal #18191C）
+      background: '#f4f3ef',
+      surface: '#fdfcfa',
+      onBackground: '#161613',
+      onSurface: '#161613',
     });
   });
 
-  it('dark: charcoal background, #222428 surface, #D4D4D4 on-surface', () => {
+  it('dark: PaperDark background, PanelDark surface, InkDark on-surface (1.6.6)', () => {
     expect(darkColorScheme('#059669', '#10B981')).toEqual({
       primary: '#059669',
       secondary: '#10B981',
       tertiary: '#059669',
-      background: '#18191C', // DarkCharcoal (L72)
-      surface: '#222428', // Color(0xFF222428) (L73)
-      onBackground: '#D4D4D4', // NightText (L74)
-      onSurface: '#D4D4D4', // NightText (L75)
+      // 1.6.6 Theme.kt:102-107：
+      // L102 background = PaperDark = #191919（不是 DarkCharcoal #18191C）
+      // L103 surface    = PanelDark = #242424（不是 #222428）
+      // L106-107 onBackground/onSurface = InkDark = #F2F2F2（不是 NightText #D4D4D4）
+      background: '#191919',
+      surface: '#242424',
+      onBackground: '#f2f2f2',
+      onSurface: '#f2f2f2',
     });
   });
 
-  it('theme.css now carries the dark surface #222428', async () => {
-    expect(DARK_SURFACE).toBe('#222428');
+  it('theme.css carries the Wenku six colours for both schemes', async () => {
+    // 浅色底 = Theme.kt:82 PaperLight；surface = :83 PanelLight（都不是纯白）
     const { readFileSync } = await import('node:fs');
     const { join } = await import('node:path');
     const css = readFileSync(join(process.cwd(), 'src/styles/theme.css'), 'utf8');
-    // 浅色仍是默认值
-    expect(css).toContain('--color-surface: #ffffff;');
+    expect(css).toContain('--wenku-paper: #f4f3ef;');
+    expect(css).toContain('--wenku-panel: #fdfcfa;');
+    expect(css).toContain('--color-surface: var(--wenku-panel);');
     // 深色 token 由 [data-theme='dark'] 提供 —— 不是 @media，因为
     // MainActivity.kt L213 用的是设置项 autoNightMode，不是 isSystemInDarkTheme()。
     expect(css).toMatch(/\[data-theme='dark'\]/);
@@ -138,16 +146,20 @@ describe('Theme.kt — light / dark colour schemes', () => {
     const cssNoComments = css.replace(/\/\*[\s\S]*?\*\//g, '');
     expect(cssNoComments).not.toMatch(/@media[^{]*prefers-color-scheme/);
     const darkBlock = css.slice(css.indexOf("[data-theme='dark']"));
-    expect(darkBlock).toContain('--color-surface: #222428;');
-    expect(darkBlock).toContain('--color-light-bg: #18191c;');
-    // Theme.kt L74-75 onBackground = onSurface = NightText #D4D4D4
-    expect(darkBlock).toContain('--color-on-light: #d4d4d4;');
+    // 暗色档 = Theme.kt:102-107 的 Wenku token
+    expect(darkBlock).toContain('--wenku-paper: #191919;');
+    expect(darkBlock).toContain('--wenku-panel: #242424;');
+    expect(darkBlock).toContain('--wenku-ink: #f2f2f2;');
+    expect(darkBlock).toContain('--color-surface: var(--wenku-panel);');
+    expect(darkBlock).toContain('--color-light-bg: var(--wenku-paper);');
   });
 
-  it('resolveColorScheme picks by darkTheme (Kotlin L78)', () => {
-    expect(resolveColorScheme({ darkTheme: false }).colorScheme.surface).toBe('#FFFFFF');
-    expect(resolveColorScheme({ darkTheme: true }).colorScheme.surface).toBe(DARK_SURFACE);
-    expect(resolveColorScheme({ darkTheme: true }).colorScheme.background).toBe('#18191C');
+  it('resolveColorScheme picks by darkTheme (Kotlin L118)', () => {
+    expect(resolveColorScheme({ darkTheme: false }).colorScheme.surface).toBe('#fdfcfa');
+    // 暗色 surface = Theme.kt:103 PanelDark = WenkuTokens.kt:39 #242424
+    expect(resolveColorScheme({ darkTheme: true }).colorScheme.surface).toBe('#242424');
+    // 暗色 background = Theme.kt:102 PaperDark = WenkuTokens.kt:38 #191919
+    expect(resolveColorScheme({ darkTheme: true }).colorScheme.background).toBe('#191919');
   });
 
   it('carries the Kotlin animateColorAsState labels through', () => {

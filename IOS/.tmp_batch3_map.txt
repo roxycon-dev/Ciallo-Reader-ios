@@ -1,0 +1,144 @@
+== com/example/data/GithubUpdateChecker.kt  owners: src/core/update/githubUpdateChecker.ts, src/ui/pages/SettingsPage.tsx, src/core/update/appUpdateDownload.ts, src/core/update/appUpdateStore.ts
+  UpdateCheckResult [type] -> src/core/update/githubUpdateChecker.ts:122 (UpdateCheckResult)
+  checksumLine [val] -> src/core/update/githubUpdateChecker.ts:350 (checksumLine)
+== com/example/data/ListeningChapter.kt  owners: src/core/data/listeningChapter.ts, src/core/data/ttsManager.ts, src/ui/reader/readerListeningPanel.ts, src/ui/pages/ReaderPage.tsx
+  SpokenParagraph [type] -> src/core/data/listeningChapter.ts:17 (SpokenParagraph)
+  inlineImage [val] -> src/core/data/listeningChapter.ts:9 (inlineImage)
+  paragraphLine [val] -> src/core/data/listeningChapter.ts:71 (paragraphLine)
+  spokenParagraphs [fun] -> src/core/data/listeningChapter.ts:79 (spokenParagraphs)
+  formatNovelReadingText [fun] -> src/core/data/listeningChapter.ts:118 (formatNovelReadingText)
+== com/example/data/MdxDictionary.kt  owners: src/core/data/mdxDictionary.ts, src/core/data/readerDictionaryStore.ts
+  MdxKey [type] -> src/core/data/mdxDictionary.ts:44 (MdxKey)
+  MdxBlock [type] -> src/core/data/mdxDictionary.ts:50 (MdxBlock)
+== com/example/discover/DiscoverFilters.kt  owners: src/ui/components/discover/DiscoverFilters.tsx
+  discoverPressSelect [fun] -> src/ui/components/discover/DiscoverFilters.tsx:173 (discoverPressSelect)
+== com/example/discover/DiscoverPanels.kt  owners: src/ui/components/discover/DiscoverPanels.tsx
+  SourceOption [fun] -> src/ui/components/discover/DiscoverPanels.tsx:107 (SourceOption)
+  CategorySearchHeader [fun] -> src/ui/components/discover/DiscoverPanels.tsx:205 (CategorySearchHeader)
+== com/example/discover/DiscoverScreen.kt  owners: src/core/discover/cards.ts, src/ui/pages/DiscoverPage.tsx, src/ui/components/discover/DiscoverCards.tsx, src/core/discover/status.ts
+  DiscoverPartitionContent [fun] -> src/ui/components/discover/DiscoverCards.tsx:254 (DiscoverPartitionContent)
+  DiscoverChip [fun] -> src/ui/components/discover/DiscoverCards.tsx:269 (DiscoverChip)
+  serialLabel [fun] -> src/core/discover/status.ts:3 (serialLabel)
+  filterWorkStatus [fun] -> src/core/discover/status.ts:10 (filterWorkStatus)
+  workStatus [fun] -> src/core/discover/cards.ts:56 (workStatus)
+  dateLabel [fun] -> src/core/discover/cards.ts:47 (dateLabel)
+== com/example/god/GodStarRating.kt  owners: src/core/god/godReaderBinding.ts, src/ui/components/god/GodStarRatingEditable.tsx, src/core/god/godStarRating.ts, src/core/god/godTypes.ts
+  GodStar [fun] -> src/core/god/godReaderBinding.ts:43 (GodStar)
+== com/example/library/DownloadCenterButton.kt  owners: src/core/library/uiHelpers.ts
+  DownloadCenterEntry [fun] -> src/core/library/uiHelpers.ts:89 (DownloadCenterEntry)
+  DownloadCenterButton [fun] -> src/core/library/uiHelpers.ts:98 (DownloadCenterButton)
+  AttentionMarker [fun] -> src/core/library/uiHelpers.ts:105 (AttentionMarker)
+== com/example/library/LibraryViewModel.kt  owners: src/core/library/uiHelpers.ts, src/core/library/libraryViewModel.ts, src/core/library/libraryAssembly.ts, src/core/library/libraryDisplay.ts
+  OnlineNovelPage [type] -> src/core/library/uiHelpers.ts:73 (OnlineNovelPage)
+  OnlineNovelChapterState [type] -> src/core/library/uiHelpers.ts:81 (OnlineNovelChapterState)
+== com/example/source/anilist/AniListClient.kt  owners: src/core/source/anilist/anilistClient.ts, src/core/source/impl/jsonSupport.ts
+  AniListClient [type] -> src/core/source/anilist/anilistClient.ts:107 (AniListClient)
+== com/example/source/impl/Wenku8Discovery.kt  owners: src/core/source/impl/wenku8LibrarySource.ts
+  Wenku8Discovery [type] -> src/core/source/impl/wenku8Discovery.ts:17 (Wenku8Discovery)
+== com/example/transfer/ArchiveImporter.kt  owners: src/core/transfer/archiveImporter.ts, src/core/ui/parityMisc.ts
+  ArchiveImporter [type] -> src/core/ui/parityMisc.ts:127 (ArchiveImporter)
+== com/example/ui/CardAppearanceScreen.kt  owners: src/ui/pages/CardAppearancePage.tsx, src/ui/pages/SettingsPage.tsx
+  CardTweakSlider [fun] -> src/ui/pages/CardAppearancePage.tsx:330 (CardTweakSlider)
+== com/example/ui/ReaderProgressEffect.kt  owners: src/core/components/cardDent.ts
+  rememberReaderScrollTopVisible [fun] -> src/core/components/cardDent.ts:14 (rememberReaderScrollTopVisible)
+  ReaderScrollProgressEffect [fun] -> src/core/components/cardDent.ts:16 (ReaderScrollProgressEffect)
+== com/example/ui/ReaderScreen.kt  owners: src/ui/pages/ReaderPage.tsx, src/core/reader/readerScreenLogic.ts, src/core/reader/touchZones.ts, src/platform/interfaces.ts
+  BookmarkHangingRibbon [fun] -> src/core/reader/readerScreenLogic.ts:41 (BookmarkHangingRibbon)
+  RenderSinglePage [fun] -> src/core/reader/readerScreenLogic.ts:36 (RenderSinglePage)
+  ReaderThemePreviewCard [fun] -> src/ui/pages/ReaderPage.tsx:2073 (ReaderThemePreviewCard)
+  ReaderPageModeChip [fun] -> src/core/reader/readerScreenLogic.ts:62 (ReaderPageModeChip)
+  ReaderFontOptionRow [fun] -> src/core/reader/readerScreenLogic.ts:63 (ReaderFontOptionRow)
+== com/example/ui/adaptive/AdaptiveSpec.kt  owners: src/core/ui/designTokens.ts, src/core/glass/adaptiveSpec.ts, src/ui/components/adaptive/AdaptiveSpec.tsx, src/core/ui-theme/appInsets.ts
+  rememberWindowWidthClass [fun] -> src/core/glass/adaptiveSpec.ts:8 (rememberWindowWidthClass)
+  AdaptiveSizing [type] -> src/core/glass/adaptiveSpec.ts:132 (AdaptiveSizing)
+  rememberAdaptiveSizing [fun] -> src/core/glass/adaptiveSpec.ts:11 (rememberAdaptiveSizing)
+  adaptivePageWidth [fun] -> src/core/glass/adaptiveSpec.ts:14 (adaptivePageWidth)
+  AdaptiveSheetContent [fun] -> src/ui/components/adaptive/AdaptiveSpec.tsx:101 (AdaptiveSheetContent)
+  AdaptivePageContent [fun] -> src/ui/components/adaptive/AdaptiveSpec.tsx:126 (AdaptivePageContent)
+  AdaptiveWorkspace [fun] -> src/core/ui/designTokens.ts:209 (AdaptiveWorkspace)
+== com/example/ui/comic/ComicChapterEdgeGesture.kt  owners: src/ui/components/comic/comicChapterEdgeGesture.tsx, src/core/comic/comicPortTypes.ts, src/core/comic/comicChapterEdgeGesture.ts, src/core/comic/comicHarismCurl.ts
+  comicChapterEdgeSwipe [fun] -> src/core/comic/comicChapterEdgeGesture.ts:13 (comicChapterEdgeSwipe)
+== com/example/ui/comic/ComicHarismCurl.kt  owners: src/core/ui/parityMisc.ts, src/core/comic/comicHarismCurl.ts, src/platform/web/webCurlGl.ts, src/ui/pages/ComicReaderPage.tsx
+  ComicCurlView [type] -> src/core/comic/comicHarismCurl.ts:12 (ComicCurlView)
+  ComicHarismController [type] -> src/core/comic/comicHarismCurl.ts:612 (ComicHarismController)
+  applyCurlBackground [fun] -> src/core/comic/comicHarismCurl.ts:486 (applyCurlBackground)
+  CurlSyncPlan [type] -> src/core/comic/comicHarismCurl.ts:407 (CurlSyncPlan)
+  pagePaperInt [fun] -> src/core/comic/comicHarismCurl.ts:42 (pagePaperInt)
+  CurlLayoutInputs [type] -> src/core/ui/parityMisc.ts:306 (CurlLayoutInputs)
+  curlLayoutInputs [fun] -> src/core/ui/parityMisc.ts:314 (curlLayoutInputs)
+  ComicHarismCurlReader [fun] -> src/core/comic/comicHarismCurl.ts:43 (ComicHarismCurlReader)
+  ComicCurlZoomOverlay [fun] -> src/core/comic/comicHarismCurl.ts:50 (ComicCurlZoomOverlay)
+== com/example/ui/comic/MangaJaNai.kt  owners: src/core/comic/mangaJaNai.ts, src/core/comic/mangaJaNaiFull.ts, src/core/comic/mangaJaNaiRuntime.ts, src/core/comic/mangaJaNaiMobile.ts
+  MangaJaNaiBudgetExceeded [type] -> src/core/comic/mangaJaNai.ts:9 (MangaJaNaiBudgetExceeded)
+== com/example/ui/components/AppButton.kt  owners: src/core/components/appButtonStyle.ts, src/ui/components/AppButton.tsx, src/ui/components/GradientActionButton.tsx, src/ui/components/discover/DiscoverSettings.tsx
+  AppButtonColors [type] -> src/core/components/appButtonStyle.ts:44 (AppButtonColors)
+  LocalAppButtonColors [val] -> src/core/components/appButtonStyle.ts:9 (LocalAppButtonColors)
+  rememberAppButtonColors [fun] -> src/core/components/appButtonStyle.ts:10 (rememberAppButtonColors)
+== com/example/ui/components/AppSnackbar.kt  owners: src/ui/components/AppSnackbar.tsx, src/ui/shell/SnackbarHost.tsx
+  AppSnackbarVisuals [type] -> src/ui/components/AppSnackbar.tsx:33 (AppSnackbarVisuals)
+  AppToastSnackbar [fun] -> src/ui/components/AppSnackbar.tsx:128 (AppToastSnackbar)
+== com/example/ui/components/MascotEmptyState.kt  owners: src/ui/pages/LibraryPage.tsx, src/core/home/homeViewModel.ts, src/ui/pages/StatisticsPage.tsx, src/ui/components/favorite/FavoritesPanel.tsx
+  MascotEmptyState [fun] -> src/ui/components/MascotEmptyState.tsx:55 (MascotEmptyState)
+== com/example/ui/components/WeeklyReadingChart.kt  owners: src/ui/components/WeeklyReadingChart.tsx, src/ui/pages/StatisticsPage.tsx
+  DayCoverCarousel [fun] -> src/ui/components/WeeklyReadingChart.tsx:21 (DayCoverCarousel)
+  DayCoverCard [fun] -> src/ui/components/WeeklyReadingChart.tsx:22 (DayCoverCard)
+== com/example/ui/favorite/SourceMigration.kt  owners: src/ui/components/favorite/SourceMigration.tsx, src/core/favorite/favoriteUi.ts, src/ui/pages/ComicChaptersPage.tsx
+  SourceCandidate [type] -> src/core/favorite/favoriteUi.ts:325 (SourceCandidate)
+  ComicSourceMigration [type] -> src/core/favorite/favoriteUi.ts:30 (ComicSourceMigration)
+  SourceMigrateSheet [fun] -> src/ui/components/favorite/SourceMigration.tsx:91 (SourceMigrateSheet)
+  SourceCandidateRow [fun] -> src/ui/components/favorite/SourceMigration.tsx:35 (SourceCandidateRow)
+== com/example/ui/help/HelpSection.kt  owners: src/ui/components/help/LibraryHelpBottomSheet.tsx, src/ui/components/help/HelpSection.tsx
+  HelpSectionHeader [fun] -> src/ui/components/help/HelpSection.tsx:22 (HelpSectionHeader)
+  FlowStepItem [fun] -> src/ui/components/help/HelpSection.tsx:39 (FlowStepItem)
+  TextDetailCard [fun] -> src/ui/components/help/HelpSection.tsx:66 (TextDetailCard)
+== com/example/ui/pageturn/PaperPalette.kt  owners: src/ui/components/pageturn/PaperPalette.ts, src/core/pageturn/paperPalette.ts, src/core/glass/color.ts, src/ui/components/source/SourceManagementParts.tsx
+  rememberPaperPalette [fun] -> src/core/pageturn/paperPalette.ts:6 (rememberPaperPalette)
+== com/example/ui/reader/TouchZoneEditor.kt  owners: src/ui/components/reader/TouchZoneEditor.tsx, src/core/reader/touchZones.ts, src/ui/pages/ComicReaderPage.tsx, src/ui/pages/ReaderPage.tsx
+  ActionChoices [fun] -> src/ui/components/reader/TouchZoneEditor.tsx:67 (ActionChoices)
+  SwipeCalibrationArt [fun] -> src/ui/components/reader/TouchZoneEditor.tsx:55 (SwipeCalibrationArt)
+== com/example/ui/shelf/ShelfSelectionHost.kt  owners: src/core/ui/designTokens.ts, src/ui/components/shelf/ShelfSelectionHost.tsx, src/ui/pages/HomePage.tsx, src/core/home/homeViewModel.ts, src/ui/components/shelf/ShelfSelectionState.ts
+  ShelfChrome [type] -> src/ui/components/shelf/ShelfSelectionHost.tsx:5 (ShelfChrome)
+  EDGE_TICK_MS [val] -> src/core/home/homeViewModel.ts:223 (EDGE_TICK_MS)
+  DragFlightKind [type] -> src/ui/components/shelf/ShelfSelectionHost.tsx:334 (DragFlightKind)
+  DragFlight [type] -> src/ui/components/shelf/ShelfSelectionHost.tsx:346 (DragFlight)
+  ShelfSelectBadge [fun] -> src/ui/components/shelf/CategoryPill.tsx:375 (ShelfSelectBadge)
+  multiSelectGlassBar [fun] -> src/ui/components/shelf/ShelfSelectionHost.tsx:27 (multiSelectGlassBar)
+  MultiSelectTopBar [fun] -> src/ui/components/shelf/ShelfSelectionHost.tsx:447 (MultiSelectTopBar)
+  ShelfAction [type] -> src/ui/components/shelf/ShelfSelectionHost.tsx:377 (ShelfAction)
+  MultiSelectActionBar [fun] -> src/ui/components/shelf/ShelfSelectionHost.tsx:490 (MultiSelectActionBar)
+  MoreActionSheet [fun] -> src/ui/components/shelf/ShelfSelectionHost.tsx:534 (MoreActionSheet)
+  CategoryPickerSheet [fun] -> src/ui/components/shelf/ShelfSelectionHost.tsx:573 (CategoryPickerSheet)
+  PlaceholderBox [fun] -> src/ui/components/shelf/ShelfSelectionHost.tsx:116 (PlaceholderBox)
+  DragStack [fun] -> src/ui/components/shelf/ShelfSelectionHost.tsx:110 (DragStack)
+  DragFlightLayer [fun] -> src/ui/components/shelf/ShelfSelectionHost.tsx:114 (DragFlightLayer)
+  SatelliteHeart [type] -> src/ui/components/shelf/ShelfSelectionHost.tsx:180 (SatelliteHeart)
+== com/example/ui/theme/Theme.kt  owners: src/ui/theme/theme.ts, src/core/ui/designTokens.ts, src/core/wenku/themeCssVars.ts, src/core/ui-theme/theme.ts, src/ui/theme/AppThemeContext.tsx, src/core/ui/parityMisc.ts
+  themeTextContrast [fun] -> src/core/ui/parityMisc.ts:514 (themeTextContrast)
+  legibleThemeInk [fun] -> src/core/ui/parityMisc.ts:528 (legibleThemeInk)
+  BaseSecondaryColors [val] -> src/core/ui-theme/theme.ts:31 (BaseSecondaryColors)
+  MyApplicationTheme [fun] -> src/core/ui-theme/theme.ts:38 (MyApplicationTheme)
+== eu/wewox/pagecurl/page/DragCommonGesture.kt  owners: src/core/pagecurl/pageCurl.ts, src/core/ui/parityMisc.ts
+  detectCurlGestures [fun] -> src/core/ui/parityMisc.ts:719 (detectCurlGestures)
+  detectCustomDragGestures [fun] -> src/core/pagecurl/pageCurl.ts:22 (detectCustomDragGestures)
+== eu/wewox/pagecurl/page/DragGesture.kt  owners: src/core/pagecurl/pageCurl.ts
+  dragGesture [fun] -> src/core/pagecurl/pageCurl.ts:24 (dragGesture)
+== net/engawapg/lib/zoomable/ExperimentalZoomableApi.kt  owners: src/core/zoom/gestures.ts, src/core/ui/parityMisc.ts
+  ExperimentalZoomableApi [type] -> src/core/ui/parityMisc.ts:693 (ExperimentalZoomableApi)
+== net/engawapg/lib/zoomable/SnapBackZoomableBox.kt  owners: src/ui/components/zoom/SnapBackZoomableBox.tsx
+  SnapBackZoomableOverlayController [type] -> src/ui/components/zoom/SnapBackZoomableBox.tsx:93 (SnapBackZoomableOverlayController)
+  SnapBackZoomableOverlayEntry [type] -> src/ui/components/zoom/SnapBackZoomableBox.tsx:83 (SnapBackZoomableOverlayEntry)
+  LocalSnapBackZoomableOverlayController [val] -> src/ui/components/zoom/SnapBackZoomableBox.tsx:100 (LocalSnapBackZoomableOverlayController)
+  SnapBackZoomableOverlayHost [fun] -> src/ui/components/zoom/SnapBackZoomableBox.tsx:110 (SnapBackZoomableOverlayHost)
+  HostedSnapBackZoomableBox [fun] -> src/ui/components/zoom/SnapBackZoomableBox.tsx:14 (HostedSnapBackZoomableBox)
+  scrimAlphaForScale [fun] -> src/ui/components/zoom/SnapBackZoomableBox.tsx:144 (scrimAlphaForScale)
+  rememberScrimAlpha [fun] -> src/ui/components/zoom/SnapBackZoomableBox.tsx:16 (rememberScrimAlpha)
+  HostedZoomOverlay [fun] -> src/ui/components/zoom/SnapBackZoomableBox.tsx:285 (HostedZoomOverlay)
+  PopupSnapBackZoomableBox [fun] -> src/ui/components/zoom/SnapBackZoomableBox.tsx:18 (PopupSnapBackZoomableBox)
+  ReservedSpace [fun] -> src/ui/components/zoom/SnapBackZoomableBox.tsx:319 (ReservedSpace)
+  ZoomablePopup [fun] -> src/ui/components/zoom/SnapBackZoomableBox.tsx:264 (ZoomablePopup)
+== net/engawapg/lib/zoomable/Zoomable.kt  owners: src/ui/components/zoom/Zoomable.tsx, src/core/zoom/zoomState.ts, src/ui/components/zoom/SnapBackZoomableBox.tsx, src/core/enums/kotlinEnums.ts
+  snapBackZoomable [fun] -> src/ui/components/zoom/SnapBackZoomableBox.tsx:235 (snapBackZoomable)
+  zoomableWithScroll [fun] -> src/ui/components/zoom/Zoomable.tsx:2 (zoomableWithScroll)
+  ZoomableElement [type] -> src/ui/components/zoom/Zoomable.tsx:14 (ZoomableElement)
+  ZoomableNode [type] -> src/ui/components/zoom/Zoomable.tsx:15 (ZoomableNode)
+  toggleScale [fun] -> src/core/zoom/zoomState.ts:266 (toggleScale)

@@ -41,7 +41,7 @@
 - `styles/theme.css` — font-face/CSS 变量/玻璃/按钮/芯片/设置行/阅读主题类
 - `components/` — GlassCard、TabScreenHeader、AppBottomTabBar、AppButton、Chips、SegmentedPillSelector、PageTurnSelectorRow、SettingsRow/Section、EmptyState、Toast
 - `state/appStore.ts` — Zustand + bootstrapLibrary（DB 加载）+ 进度保存协调器 + 书签
-- `pages/` — SplashPage、OnboardingPage、BookshelfPage（DB 书架）、LibraryPage（搜索）、StatisticsPage、SettingsPage（DB 持久化 + 备份导出/导入）、SourceManagementPage（源导入/启用/排序）、ReaderPage（进度/书签/分页）、ComicChaptersPage、ComicReaderPage（横向翻页+缩放）、GodRankingPage、GodEditorPage、DownloadManagerPage（队列 UI）、NovelReaderOnlinePage、ComicReaderOnlinePage
+- `pages/` — SplashPage、OnboardingPage、BookshelfPage（DB 书架）、LibraryPage（搜索）、StatisticsPage、SettingsPage（DB 持久化 + 备份导出/导入）、SourceManagementPage（源导入/启用/排序）、ReaderPage（进度/书签/分页）、ComicChaptersPage、ComicReaderPage（横向翻页+缩放）、GodRankingPage、GodEditorPage、CacheManagementPage、ThemePalettePage、CardAppearancePage、DeviceTransferPage、NovelReaderOnlinePage、ComicReaderOnlinePage（~~`DownloadManagerPage`~~ 已删除：Android 无此界面，队列 UI 现由根层 `GlobalDownloadCenter` 覆盖层承担）
 - `App.tsx` — 路由壳（含所有新页面路由）
 
 ### Tests
@@ -109,7 +109,10 @@ Android com.example 下 200 个 Kotlin 文件已全部逐行移植，或按 E1�
 
 ## 未做 / 待接入
 
-- God cover 裁剪屏 + 位图合成 UI（纯函数已就绪，需 Canvas/Photo Picker）
+- ~~God cover 裁剪屏 + 位图合成 UI（纯函数已就绪，需 Canvas/Photo Picker）~~ **已接入（2026-11-28 复核）**：
+  `src/ui/pages/GodCoverCropPage.tsx` + `src/platform/web/webGodCoverComposer.ts` 已由
+  `GodMomentSheet.tsx` 的 `showCrop` 分支内联渲染（不是路由，见上方「没有路由的页：神回封面裁剪」），
+  e2e `god-moment-album.spec.ts:49-53` 已点到 `裁剪封面` 对话框。
 - 真机/IPA 构建验证（需 Mac + GitHub Actions macos-26）
 
 ## 差异总览（差异的唯一真相在 `docs/PARITY_EXCEPTIONS.md`，此处只做索引）
@@ -205,7 +208,7 @@ Android com.example 下 200 个 Kotlin 文件已全部逐行移植，或按 E1�
 | `source/` + `impl/` + `importer/` + `parser/` + `keyword/` + `anilist/` | 41 / 251KB | `src/core/source/{impl,importer,keyword,anilist,parser}/` | ported |
 | `source/js/` | 14 / 231KB | `src/core/source/js/` (14 文件, 7200 行) + `src/platform/web/jsSourcePlatform.ts` | ported（QuickJS 隔离差异见 E33） |
 | `source/zlibrary/` | 18 / 116KB | `src/core/source/zlibrary/`（含自建 jsoup 替代 `parser/htmlDocument.ts` 897 行 + MD5） | ported |
-| `ui/`（18 文件） | 18 / 742KB | `src/ui/pages/{Library,Home,Reader,ComicChapters,ComicReader,Settings,Statistics,SourceManagement,CacheManagement,Splash,Onboarding,GodRanking,GodEditor,GodCoverCrop,NovelReaderOnline,ComicReaderOnline,DownloadManager}.tsx` | ported |
+| `ui/`（18 文件） | 18 / 742KB | `src/ui/pages/{Library,Home,Reader,ComicChapters,ComicReader,Settings,Statistics,SourceManagement,CacheManagement,Splash,Onboarding,GodRanking,GodEditor,GodCoverCrop,NovelReaderOnline,ComicReaderOnline}Page.tsx`（16 个；`DownloadManagerPage.tsx` 已于组 1 删除 —— `DownloadManagerScreen` 在 Kotlin 源码里不存在，Android 侧无此界面） | ported |
 | `ui/comic/` | 21 / 600KB | `src/core/comic/` (18) + `src/ui/components/comic/**` (23) + `src/styles/comic*.css` | ported（HarismCurl GL 面 / Anime4K 权重表走 declared） |
 | `ui/components/` | 35 / 332KB | `src/ui/components/**` + `src/core/{glass,pageturn,mascot}/` | ported |
 | `ui/shelf/` | 3 / 108KB | `src/ui/components/shelf/**` + `src/ui/pages/BookshelfPage.tsx` | ported |
@@ -214,7 +217,7 @@ Android com.example 下 200 个 Kotlin 文件已全部逐行移植，或按 E1�
 | `ui/pageturn/` + `help/` + `mascot/` + `privacy/` + `glasskit/` + `adaptive/` + `design/` + `feedback/` + `reader/` | 21 / 205KB | `src/ui/components/{pageturn,help,mascot,privacy,glasskit,adaptive,feedback}/` + `src/core/{glass,pageturn,mascot}/` | ported |
 | `mangatranslate/` | 12 / 202KB | `src/core/mangatranslate/` (13 文件) | **有意排除** ONNX 推理；数据形状/常量/提示词全保留，推理入口抛 `MangaTranslateUnsupportedError` |
 
-### App.tsx 路由表（对齐 `MainActivity.kt` 的 13 个 `composable`）
+### App.tsx 路由表（`ROUTE_NAME_BY_KEY`，对齐 `MainActivity.kt` 的 NavHost 目的地）
 
 | Kotlin `composable("…")` | iOS route | 组件 |
 |---|---|---|
@@ -230,7 +233,34 @@ Android com.example 下 200 个 Kotlin 文件已全部逐行移植，或按 E1�
 | `cache_management` | `cacheManagement` | `CacheManagementPage` |
 | `novel_reader_online` | `novelReaderOnline` | `NovelReaderOnlinePage` |
 | `comic_reader_online` | `comicReaderOnline` | `ComicReaderOnlinePage` |
-| （Android 独立 Activity） | `godCoverCrop` | `GodCoverCropPage`（走 `getGodCropTarget()` 信标进、回写 `takeGodCropResult()`） |
+| `settings` | `settings` | `AppSettings`（`SettingsPage` 的 standalone 包装，`App.tsx:251`） |
+| `theme_palette` | `themePalette` | `ThemePaletteRoute` → `ThemePalettePage`（注入 store + 落 `color_*_index`） |
+| `card_appearance` | `cardAppearance` | `CardAppearanceRoute` → `CardAppearancePage`（`useCardTweaks` + 八个 `card_*` 键） |
+| `device_transfer` | `deviceTransfer` | `DeviceTransferPage` |
+
+**没有路由的页：神回封面裁剪。** Kotlin 的 `GodCoverCropScreen`（`god/GodCoverCropScreen.kt:71`）
+不是 `composable(...)` 目的地 —— 它由 `god/GodMomentSheet.kt:597-607` 的 `if (showCrop)` 内联渲染
+（`onConfirm = { newCrop -> setCrop(newCrop); showCrop = false }`）。TS 侧同构：
+`GodMomentSheet.tsx` 自己持 `showCrop` 状态，命中时直接挂 `<GodCoverCropPage>`
+（`onConfirm` 里 `setCropTag(cropParamsToTag(next))` + `setShowCrop(false)`），**不经路由、
+也没有跨路由信标**。早期为它开的 `godCoverCrop` 键，连它专用的 `GodCropTarget` 类型与
+`setGodCropTarget` / `getGodCropTarget` / `clearGodCropTarget` / `setGodCropResult` /
+`takeGodCropResult` 五个访问器，已于 2026-11-28 一并删除（当时它们零调用方，那条路由的分支
+恒走「无 target → 渲染 `null`」）。可达性由 e2e `tests/e2e/god-moment-album.spec.ts:49-53` 钉住
+（点「裁剪」→ `裁剪封面` 对话框出现 → 点取消后消失）；防回归由
+`tests/unit/noDeadRouteRefs.test.ts` 钉住（剥离注释后的 `src/**` 里再出现该键或任一访问器即红，
+且路由键集合必须与 `ROUTE_NAME_BY_KEY` 完全相等）。
+Kotlin 另有两条 `paperComposable` 目的地在 iOS 侧**没有**独立路由键 —— 它们用「就地渲染」表达同一屏，
+不是漏接：`downloads`（`MainActivity.kt:2040-2042` → `DownloadCenter`）在 TS 侧是根层覆盖层
+`<GlobalDownloadCenter />`（`src/App.tsx:779`，对应 Kotlin 把下载中心挂在 Activity 根同一取舍）；
+`source_nodes`（`MainActivity.kt:2077-2081` → `ZLibraryNodeManagementScreen`）在 TS 侧是
+`SourceManagementPage.tsx` 的 `showNodeManagement` 早退分支（`SourceManagementPage.tsx:839-843`，
+`onOpenNodeManager` 进入，`onBack` 退出）—— 同一屏、同一 `ZLibraryNodeManagementScreen` 组件，
+只是走状态不走路由。带参的 `library_search/{sessionId}` 与 `comic_chapters?…` 由 `librarySearch/<id>` /
+`comicChapters/<id>` 两条模板键表达，也不是独立目的地。
+（`RouteKey` 的 16 个键全部有 Kotlin 对应物、`ROUTE_NAME_BY_KEY` 也是 16 个键 —— 这条双向不变量由
+`tests/unit/noDeadRouteRefs.test.ts` 的「键集 = `ROUTE_NAME_BY_KEY` 键集」与「取值 ↔ `ROUTES` 双射」
+两条断言钉住。）
 
 主壳 fade-through 时序（`MainActivity.kt` L646-650 的 M3 规范）：
 出场 90ms 先走 → 入场 210ms 延迟 90ms 淡入，**两页永不同时可见**。
@@ -324,8 +354,12 @@ Android com.example 下 200 个 Kotlin 文件已全部逐行移植，或按 E1�
   `PRESET` / `CROP` 面板在 `ComicReaderPage.tsx:2490` 仍是占位文案。本轮只修了
   `ComicSettingsGestureTab`（它在 sheets 层，被 E58 掩盖着，一并按 Kotlin 校正），
   **接线层（把 sheets 接进 ComicReaderPage）本轮未做**。
-- **E81/E82**（🔴 P0）：`GodMomentSheet.tsx`（1057 行逐行移植版）零调用方，路由跑的是
-  566 行重写版 `GodEditorPage.tsx`，神回编辑窗的裁剪入口完全不可达。
+- ~~**E81/E82**（🔴 P0）：`GodMomentSheet.tsx`（1057 行逐行移植版）零调用方，路由跑的是
+  566 行重写版 `GodEditorPage.tsx`，神回编辑窗的裁剪入口完全不可达。~~ **已于 2026-10-07 闭合**：
+  `GodEditorPage.tsx` 收成纯宿主（取 request/existing、解码预览、`onSave` 落库、相册选择、Toast），
+  全部 UI 交给 `GodMomentSheet`；裁剪入口由 Sheet 自己的 `showCrop` 分支内联挂
+  `<GodCoverCropPage>`（对应 `GodMomentSheet.kt:597-607` 的 `if (showCrop)`），**不经路由**。
+  那条 `godCoverCrop` 路由连同 `GodCropTarget` / 五个访问器已于 2026-11-28 删除。
 - E62 / E65 / E66 / E67：`@capacitor/status-bar`、`haptics`、`app`、`device`、`network`、
   `keyboard` 七个插件仍零 import；`keep_screen_on` 仍是空开关。
 - E64：Info.plist 缺 `NSAppTransportSecurity`，明文 HTTP 书源必然失败。

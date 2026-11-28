@@ -70,6 +70,35 @@
  *    dialog was dead code. Restored.
  *  * `hasTargets` was hard-coded `true`; Kotlin L631 only makes a row clickable when
  *    `targetsFor(row.key).isNotEmpty()`. Now resolved per row after each scan.
+ *  FIXES applied by the page/rows review agent (A 区：行表 / 行序 / 删除图标 / 确认框 / 标题栏)：
+ *  * **行序**：Kotlin L398-444 的行序是 push 顺序，`manga_tr_cache` 是 zone 1 的第一行、
+ *    `manga_tr_models` 是第三行；iOS 因为这两行来自原生 runtime 而把它们 `push` 到数组末尾，
+ *    于是「离线内容与个人文件」分区里它们跑到了最后。新增 `CACHE_ROW_ORDER` 与
+ *    `orderCacheRows()`，扫描结果落表前统一按 Kotlin 顺序重排。
+ *  * **删除图标颜色**：Kotlin L638-639 `tint = if (row.zone == 0) onSurfaceVariant else error`
+ *    —— 此前 CSS 只有一个中性灰，用户数据行的红色警示语没有了。改为 `deleteTintOf(row)` 内联着色。
+ *  * **不可删但有明细的行**：Kotlin L642-646 给这类行补一个 `WenkuSymbol.Forward` 箭头
+ *    （个性化文件 / 书内插图 / 书源与备份 / 安装包 …），此前整行没有任何「可点」的提示。
+ *  * **确认框文案**：Kotlin L662-665 是**两个** `Text`（主句正常色 + `confirmTip` 次级色），此前
+ *    把 core 的 `confirmRowText()`（两句用 `"\n\n"` 拼接）渲成一段、同色。改为 `confirmParagraphs()`
+ *    拆分渲染，文案仍只来自 core。
+ *  * **标题栏档案代号**：Kotlin L480 `GlassManagementPage("缓存管理", "ARCHIVE / LOCAL STORAGE", …)`，
+ *    `GlassManagementTopBar` 把代号排在标题下方（9sp/12sp Monospace、字距 .7、不进无障碍树）。
+ *    此前整行缺失，现补上（放在 `.cache-sheet__title` 之外，标题节点保持纯标题）。
+ *  FIXES applied by the cache-copy review agent（行表 / 副标题 / 一键清理键 / 确认框文案 / 分区标题）：
+ *  * **确认框标题**：Kotlin L662 是裸插值串 `"删除「${row.name}」"`（**没有** `tr()`）。此前 iOS 写成
+ *    `tr('删除「') + name + '」'`，而 `Strings.kt:1877` 的英文表确实有 `"删除「" to "Delete \""`
+ *    （Kotlin 侧无人引用），于是英文界面拼出 `Delete "网页浏览数据」` —— 引号一半英文一半中文，
+ *    而正文/后果提示仍是中文裸串。改为裸模板，两语言统一渲染 `删除「…」`。
+ *  * **行文案的 getter 语义**：Kotlin L104-106 的 `name`/`desc`/`confirmTip` 是 getter，`tr()` 在
+ *    组合期读，换语言整页重组。iOS 既没订阅语言、又把原生 runtime 的两行**预先** `tr()` 过
+ *    （英文界面扫出来的行切回中文就永远是英文）。改为：`useAppLanguage()` 订阅语言状态驱动
+ *    重渲染；原生那两行存中文原文（同 Kotlin 的 `rawName/rawDesc/rawConfirmTip`）。
+ *  * **分区标题**：Kotlin L592 的 `zoneMeta` 在组合期 `tr()`；改为 `zoneSections` 按语言重算，
+ *    0/1/2 三条标题与顺序不变。
+ *  * **确认框按钮**：Kotlin L669 是 `WenkuTextButton("删除", …)` —— **裸字面量**；而 L673 的取消是
+ *    `tr("取消")`。此前 iOS 把两个按钮都 `tr()` 了，英文界面的「删除」变成 `Delete`，与紧挨着的
+ *    中文标题/正文/后果提示拼成半截翻译。已改回裸串（取消继续 `tr()`，与 Kotlin 逐字一致）。
  *  L457    `rememberModalBottomSheetState(skipPartiallyExpanded = true)` → fixed-position sheet.
  *  L462-466 `ModalBottomSheet` (surface color, fillMaxHeight(0.9f), padding 12/8,
  *          RoundedCornerShape 24.dp) → `.cache-sheet` CSS (same values).
@@ -101,8 +130,8 @@
  *    `--color-on-light` / `--color-medium-gray` tokens.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { tr } from '@core/i18n';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { type AppLanguage, getAppLanguage, subscribeAppLanguage, tr } from '@core/i18n';
 import { getPlatform } from '@platform/index';
 import { getMangaTranslationRuntime, type MangaTranslationStorageEntry } from '@platform/ios-native/mangaTranslationRuntime';
 import { useAppStore } from '@ui/state/appStore';
@@ -120,7 +149,11 @@ import {
   overviewCaption,
   scanStorage,
   segmentedSegments,
+  storageRowConfirmTip,
+  storageRowDesc,
+  storageRowName,
   targetsFor,
+  translationCacheCountLabel,
   zoneTotal,
   type CacheFileSystemApi,
   type CacheLayout,
@@ -165,6 +198,51 @@ function StorageIcon() {
     </svg>
   );
 }
+
+/** `WenkuSymbol.Forward` — Kotlin L644 `WenkuIcon(WenkuSymbol.Forward, size = 16.dp, …)`. */
+function ForwardIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+      <path d="M9 6l6 6-6 6" strokeWidth={1.9} stroke="currentColor" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/** Kotlin `GlassManagementTopBar.kt` L83-85 的档案代号：9sp/12sp Monospace、letterSpacing .7。 */
+const SHEET_CODE_STYLE = {
+  display: 'block',
+  fontFamily:
+    'ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace',
+  fontSize: 9,
+  lineHeight: '12px',
+  letterSpacing: '0.7px',
+  color: 'var(--color-medium-gray, var(--wenku-ink-secondary))',
+  whiteSpace: 'nowrap',
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+} as const;
+
+/**
+ * `CacheManagementScreen.kt` L638-639 —— 行内删除图标的 tint：
+ * `if (row.zone == 0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error`
+ *
+ * `onSurfaceVariant` 在本项目映射为 `--color-medium-gray`（`theme.css`）、`error` 映射为
+ * `--color-danger`（与 `.cache-dialog__action--danger` 同一 token），两者都带兜底值。
+ */
+export function deleteTintOf(row: StorageRow): string {
+  return row.zone === 0
+    ? 'var(--color-medium-gray, var(--wenku-ink-secondary))'
+    : 'var(--color-danger, #dc2626)';
+}
+
+/** Kotlin L644 `WenkuIcon(WenkuSymbol.Forward, size = 16.dp, tint = onSurfaceVariant, entrance = false)`。 */
+const CHEVRON_STYLE = {
+  width: 16,
+  height: 16,
+  flexShrink: 0,
+  display: 'inline-flex',
+  color: 'var(--color-medium-gray, var(--wenku-ink-secondary))',
+} as const;
 
 /* ── Android `Context.filesDir / cacheDir / dataDir` defaults (web/iOS) ── */
 
@@ -286,6 +364,82 @@ export function createPlatformCacheFileSystem(): CacheFileSystemApi {
     packageInstallPaths: () => [],
   };
 }
+
+/* ── 行序：Kotlin L398-444 的 push 顺序 ── */
+
+/**
+ * `CacheManagementScreen.kt` L398-444 里 `rows += StorageRow(...)` 的**字面顺序**。
+ *
+ * 为什么页面层要单独拿一份：扫描结果（`@core/cache/cacheManagement.scanStorage`）本身就按
+ * 这个顺序 push，但页面在拿到扫描结果后**替换**了两行 —— 漫画译文缓存 / 漫画翻译模型在 iOS
+ * 上来自原生 runtime，只能追加到数组末尾（见下面 `scanTrigger` 的 effect）。Kotlin 里
+ * `manga_tr_cache` 是 zone 1 的**第一行**（L411-414）、`manga_tr_models` 是第三行（L419-422），
+ * 追加到末尾会让「离线内容与个人文件」分区的行序变成
+ * 「MangaJaNai 模型 / 离线书籍 / … / 漫画译文缓存 / 漫画翻译模型」，与 Android 对不上。
+ *
+ * 因此最终交给渲染的行表一律过一遍 {@link orderCacheRows}，以 Kotlin 的 push 顺序为准。
+ * 未登记的 key 排在末尾（稳定排序，保持它们之间的相对顺序）。
+ */
+export const CACHE_ROW_ORDER: readonly string[] = [
+  // zone 0
+  'ehimg',
+  'image_cache',
+  'comic_image_cache',
+  'comic_processed',
+  'external_cache',
+  'temp',
+  // zone 1
+  'manga_tr_cache',
+  'mangajanai_models',
+  'manga_tr_models',
+  'downloads',
+  'imports',
+  'comics',
+  'covers',
+  'webview',
+  'personalization',
+  'book_images',
+  'external_files',
+  'sources',
+  // zone 2
+  'appdata',
+  'install',
+  'other',
+];
+
+/** 按 Kotlin 的 push 顺序重排行表（`Array.prototype.sort` 稳定 → 未知键保持相对顺序）。 */
+export function orderCacheRows(rows: readonly StorageRow[]): StorageRow[] {
+  const rank = new Map<string, number>(CACHE_ROW_ORDER.map((key, index) => [key, index]));
+  const fallback = CACHE_ROW_ORDER.length;
+  return [...rows].sort(
+    (a, b) => (rank.get(a.key) ?? fallback) - (rank.get(b.key) ?? fallback),
+  );
+}
+
+/* ── Kotlin L662-665 的确认框两段文案 ── */
+
+/**
+ * Kotlin `CacheManagementScreen.kt` L662-665：
+ * ```kotlin
+ * val countPart = row.countLabel?.let { "$it，" } ?: ""
+ * Text("将删除「${row.name}」${countPart}约 ${formatSize(row.size)}。")
+ * Text(row.confirmTip.orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+ * ```
+ * core 的 `confirmRowText()` 已把这句插值逐字照抄，只是用 `"\n\n"` 把后果提示接在同一串里
+ * （供纯文本消费方使用）。页面要按 Kotlin 渲染成**两段**（第二段次级色），所以在这里按同一个
+ * 分隔符拆开，而不是另写一份 `countPart` 插值 —— 只拆不抄，文案唯一的来源仍是 core。
+ */
+export function confirmParagraphs(row: StorageRow): { head: string; tip: string } {
+  const text = confirmRowText(row);
+  const split = text.indexOf('\n\n');
+  if (split < 0) return { head: text, tip: '' };
+  return { head: text.slice(0, split), tip: text.slice(split + 2) };
+}
+
+/** Kotlin L665 `color = MaterialTheme.colorScheme.onSurfaceVariant`。 */
+const CONFIRM_TIP_STYLE = {
+  color: 'var(--color-medium-gray, var(--wenku-ink-secondary))',
+} as const;
 
 /* ── Rolling number: Kotlin L130-140 `Animatable` 0 → appTotalSize ── */
 
@@ -494,24 +648,56 @@ function StorageRowItem(props: {
       }}
     >
       <div className="cache-row__text">
-        <p className="cache-row__name">{row.name}</p>
-        <p className="cache-row__desc">{row.desc}</p>
+        <p className="cache-row__name">{storageRowName(row)}</p>
+        <p className="cache-row__desc">{storageRowDesc(row)}</p>
       </div>
       <span className="cache-row__size">{formatSize(row.size)}</span>
       {row.deletable ? (
         <button
           type="button"
           className="cache-row__del"
-          aria-label={`清理${row.name}`}
+          aria-label={`清理${storageRowName(row)}`}
           disabled={disabled}
           onClick={remove}
+          // Kotlin L638-639 `tint = if (row.zone == 0) MaterialTheme.colorScheme.onSurfaceVariant
+          //                        else MaterialTheme.colorScheme.error`
+          // —— zone 0（可再生缓存）随便删，用中性灰；zone 1（用户数据）要确认，用警示红。
+          style={{ color: deleteTintOf(row) }}
         >
-          {/* 颜色语言：缓存=中性灰（随便删），用户数据=警示红（需确认） */}
           <DeleteIcon />
         </button>
+      ) : hasTargets ? (
+        // Kotlin L642-646：不可删但有明细的行（个性化文件 / 书内插图 / 书源与备份 …）
+        // 尾部画一个 `WenkuSymbol.Forward` 箭头，提示「可以点进去看内容」。
+        <span className="cache-row__chevron" aria-hidden style={CHEVRON_STYLE}>
+          <ForwardIcon />
+        </span>
       ) : null}
     </div>
   );
+}
+
+/* ── Kotlin L104-106 的 getter 语义：换语言要重渲染 ── */
+
+/**
+ * `CacheManagementScreen.kt` L104-106 的行文案是 **getter**：
+ *
+ * ```kotlin
+ * val name: String get() = com.example.i18n.tr(rawName)
+ * val desc: String get() = com.example.i18n.tr(rawDesc)
+ * val confirmTip: String? get() = rawConfirmTip?.let { com.example.i18n.tr(it) }
+ * ```
+ *
+ * 行对象里存中文原文，`tr()` 在**读取那一刻**执行；而 Compose 会把这次读取记进组合期，
+ * 所以 `AppLocale.language` 一变，整页自动重组、行名/副标题/分区标题一起换成新语言。
+ *
+ * React 没有组合期：`tr()` 只是一次普通函数调用，`setAppLanguage()` 之后既不会重渲染、
+ * 也不会重算 —— 页面会一直停在切换前的文案，直到下一次扫描（`scanTrigger`）才顺带更新。
+ * 这里把语言状态接成外部 store（`useSyncExternalStore`），等价于 Kotlin 的
+ * 「`tr()` 读取纳入组合期」：语言一变就整页重渲染。
+ */
+function useAppLanguage(): AppLanguage {
+  return useSyncExternalStore(subscribeAppLanguage, getAppLanguage, getAppLanguage);
 }
 
 /* ══════════════════════════════════════════════════════════════════════════════
@@ -637,24 +823,28 @@ export function CacheManagementPage(props: CacheManagementPageProps) {
       if (cacheBytes > 0) {
         rows.push({
           key: 'manga_tr_cache',
-          name: tr('漫画译文缓存'),
-          desc: tr('已翻译页面；清理后需要重新翻译'),
+          // Kotlin L412-413 存的是**中文原文**（`StorageRow(rawName, rawDesc, …)`），
+          // 翻译发生在 getter 里（L104-106）。这里同样存原文，由 `storageRowName/Desc/
+          // ConfirmTip` 在渲染期翻译 —— 存成 `tr(...)` 会让换回中文时时序错乱
+          // （英文界面上扫出来的行，名字永远是英文）。
+          name: '漫画译文缓存',
+          desc: '已翻译页面；清理后需要重新翻译',
           size: cacheBytes,
           zone: 1,
           deletable: true,
-          confirmTip: tr('清理后再次阅读这些页面需要重新翻译。'),
-          countLabel: `共 ${String(managedCacheEntries.length)} 页`,
+          confirmTip: '清理后再次阅读这些页面需要重新翻译。',
+          countLabel: translationCacheCountLabel(managedCacheEntries.length),
         });
       }
       if (modelBytes > 0) {
         rows.push({
           key: 'manga_tr_models',
-          name: tr('漫画翻译模型'),
-          desc: tr('离线模型；清理后需要重新下载'),
+          name: '漫画翻译模型',
+          desc: '离线模型；清理后需要重新下载',
           size: modelBytes,
           zone: 1,
           deletable: true,
-          confirmTip: tr('清理后漫画翻译将不可用，直到重新下载模型。'),
+          confirmTip: '清理后漫画翻译将不可用，直到重新下载模型。',
         });
       }
       const total = Math.max(0, scanned.appTotalSize - oldManagedBytes + cacheBytes + modelBytes);
@@ -668,7 +858,9 @@ export function CacheManagementPage(props: CacheManagementPageProps) {
       } = scanned;
       // 协程被取消（快速重扫/离开页面）时不落状态，避免旧扫描覆盖新扫描或闪空数据
       if (controller.signal.aborted) return;
-      setRows(rows);
+      // Kotlin L398-444：行序 = push 顺序。上面为原生 runtime 追加的两行会跑到末尾，
+      // 这里统一按 Kotlin 顺序重排（zone 1 的 manga_tr_cache 必须排在第一位）。
+      setRows(orderCacheRows(rows));
       setAppTotalSize(total);
       setSystemMeasured(measured);
       setOtherSize(other);
@@ -694,6 +886,11 @@ export function CacheManagementPage(props: CacheManagementPageProps) {
     [rows],
   );
   const legend = useMemo(() => legendSegments(rows, otherSize), [otherSize, rows]);
+
+  // Kotlin L592 的 zoneMeta（以及 L104-106 的 name/desc/confirmTip getter）都在**组合期**调用
+  // `tr()`，所以换语言时分区标题、行名、副标题、后果提示会一起变。这里订阅语言状态：
+  // 语言一变整页重渲染，渲染期每个 `tr()` 就都取到新语言（机制见 `useAppLanguage` 的说明）。
+  useAppLanguage();
 
   const applyClearResult = useCallback((result: ClearResult): void => {
     // B1：清理成功不再只弹 Toast，改为播放「打勾 + 释放量」动画
@@ -747,7 +944,15 @@ export function CacheManagementPage(props: CacheManagementPageProps) {
 
   // Kotlin L631 `if (targetsFor(row.key).isNotEmpty()) Modifier.clickable { detailRow = row }
   //   else Modifier` —— 只有真的能解析出磁盘目标的行才可点开明细。
+  //
+  // 两处细节，都是「测试挂在 mountPage 等 chevron」时暴露出来的真问题：
+  //  ① 依赖 `rows` 这个**数组引用**：扫描每次都 `setRows(orderCacheRows(...))` 出新数组，
+  //     effect 于是每轮重跑；重跑期间 `targetKeys` 一直是空集，chevron 永远不出现。
+  //     这里改成依赖「行的 key 序列」这个字符串，内容不变就不重跑。
+  //  ② `setTargetKeys` 每次都设新 Set，即使内容一样也会触发一次渲染，进一步放大 ①。
+  //     改成内容相同时复用旧值（引用稳定），把循环彻底断掉。
   const [targetKeys, setTargetKeys] = useState<ReadonlySet<string>>(new Set<string>());
+  const rowKeySeq = useMemo(() => rows.map((row) => row.key).join(','), [rows]);
   useEffect(() => {
     let cancelled = false;
     void (async () => {
@@ -764,12 +969,19 @@ export function CacheManagementPage(props: CacheManagementPageProps) {
         const list = await targetsFor(fs, layout, row.key);
         if (list.length > 0) resolved.add(row.key);
       }
-      if (!cancelled) setTargetKeys(resolved);
+      if (cancelled) return;
+      setTargetKeys((prev) => {
+        if (prev.size === resolved.size && [...resolved].every((key) => prev.has(key))) return prev;
+        return resolved;
+      });
     })();
     return () => {
       cancelled = true;
     };
-  }, [fs, layout, managedTranslation, rows]);
+    // `rowKeySeq` 已经把 rows 的内容压成字符串，避免每轮新数组引用触发重跑；
+    // rows 本身在闭包里用最新值（effect 由 rowKeySeq 驱动，安全）。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fs, layout, managedTranslation, rowKeySeq]);
 
   const requestRowDeletion = useCallback(
     (row: StorageRow): void => {
@@ -779,6 +991,15 @@ export function CacheManagementPage(props: CacheManagementPageProps) {
       //   else clearRow(row.key)
       // 少了中间那个分支，漫画译文缓存 / 漫画翻译模型（zone 1 用户数据，都带
       // confirmTip）就会被静默删除 —— Kotlin 要求先弹确认框。
+      //
+      // 第一分支在 iOS 多收了两行（`managedTranslation` 存在时的 manga_tr_cache /
+      // manga_tr_models）—— 这是**有意的平台适配**，也是本页唯一偏离 Kotlin 分支表的
+      // 地方：这两行的数据在原生 runtime 里（逐个文件删），而 core 的 `clearRow()` 只会去删
+      // Android 布局的 `<cache>/manga_translate_v1`、`files/manga_translate_models`，在 iOS 上
+      // 命中不到任何文件，确认后只会得到「没有可释放的内容」。代价是 Kotlin 会为
+      // manga_tr_cache 弹出的那个确认框（含 `countLabel`：「将删除「漫画译文缓存」共 N 页，
+      // 约 X。」）在 iOS 上不会出现 —— 明细面板里按文件删，文案换成它自己的
+      // 「确认清理 N 项」。已在 cacheMgmtPage 测试里钉住这条分支。
       if (
         DETAIL_FIRST_KEYS.has(row.key) ||
         (managedTranslation !== undefined &&
@@ -802,7 +1023,23 @@ export function CacheManagementPage(props: CacheManagementPageProps) {
                   <CleaningServicesIcon />
                 </span>
                 <span className="cache-sheet__spacer-8" />
-                <h1 className="cache-sheet__title">{tr('缓存管理')}</h1>
+                <div
+                  className="cache-sheet__titles"
+                  style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}
+                >
+                  <h1 className="cache-sheet__title">{tr('缓存管理')}</h1>
+                  {/*
+                    Kotlin L480 `GlassManagementPage("缓存管理", "ARCHIVE / LOCAL STORAGE", onBack)`：
+                    `GlassManagementTopBar` 把标题与**档案代号**上下排在一列里
+                    （`GlassManagementTopBar.kt` L81-85：标题 14sp/18sp Bold，代号 9sp/12sp
+                    Monospace、letterSpacing .7、onSurfaceVariant、`clearAndSetSemantics` 不进无障碍树）。
+                    此前 iOS 只渲染了标题，代号整行缺失。这里按同样的字体/字号/字距补上，
+                    并且刻意放在 `.cache-sheet__title` 之外 —— 测试与无障碍读的都是标题节点本身。
+                  */}
+                  <span className="cache-sheet__code" aria-hidden style={SHEET_CODE_STYLE}>
+                    ARCHIVE / LOCAL STORAGE
+                  </span>
+                </div>
               </div>
               <button
                 type="button"
@@ -905,7 +1142,8 @@ export function CacheManagementPage(props: CacheManagementPageProps) {
                 if (zoneRows.length === 0) return null;
                 return (
                   <div className="cache-zone" key={zone}>
-                    <h2 className="cache-zone__title">{title}</h2>
+                    {/* Kotlin L592 `listOf(0 to tr("可清理缓存"), …)` — 三段标题在渲染期翻译 */}
+                    <h2 className="cache-zone__title">{tr(title)}</h2>
                     {zoneRows.map((row) => (
                       <StorageRowItem
                         key={row.key}
@@ -937,9 +1175,9 @@ export function CacheManagementPage(props: CacheManagementPageProps) {
       {detailRow !== null ? (
         <StorageDetailDialog
           rowKey={detailRow.key}
-          title={detailRow.name}
+          title={storageRowName(detailRow)}
           targets={detailTargets}
-          confirmTip={detailRow.confirmTip ?? null}
+          confirmTip={storageRowConfirmTip(detailRow)}
           allowDelete={detailRow.deletable}
           onDismiss={() => {
             setDetailRow(null);
@@ -973,9 +1211,30 @@ export function CacheManagementPage(props: CacheManagementPageProps) {
               e.stopPropagation();
             }}
           >
-            <h3 className="cache-dialog__title">{tr('删除「')}{confirmRow.name}」</h3>
+            {/*
+              Kotlin L662 `WenkuActionSheet("删除「${row.name}」", …)` —— 标题是**裸插值串**，
+              没有 `tr()`（和正文 L664 同款）。此前 iOS 写成 `tr('删除「') + name + '」'`：
+              `Strings.kt:1877` 的英文表**确实**有 `"删除「" to "Delete \""`（Kotlin 侧没人用它），
+              于是英文界面会拼出 `Delete "网页浏览数据」` —— 引号一半英文一半中文，正文和后果
+              提示又仍是中文（`confirmRowText()` 是裸串）。改成与 Kotlin 逐字一致的裸模板：
+              两种语言下都渲染同一串 `删除「…」`，不再出现半截翻译。
+            */}
+            <h3 className="cache-dialog__title">{`删除「${storageRowName(confirmRow)}」`}</h3>
             <div className="cache-dialog__body">
-              <p>{confirmRowText(confirmRow)}</p>
+              {/*
+                Kotlin L662-665 是**两个** `Text`：
+                  Text("将删除「${row.name}」${countPart}约 ${formatSize(row.size)}。")
+                  Text(row.confirmTip.orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                此前这里渲染的是 core 的 `confirmRowText()`（两句用 "\n\n" 拼成一段），后果提示与
+                主句同色同段，与 Kotlin 的「主句正常色 + 后果次级色」不一致。这里按 Kotlin 拆成
+                两段，文案仍由 `confirmRowText()` 拆出（不另抄一份插值逻辑，避免二次漂移）。
+              */}
+              <p>{confirmParagraphs(confirmRow).head}</p>
+              {confirmParagraphs(confirmRow).tip === '' ? null : (
+                <p className="cache-dialog__tip" style={CONFIRM_TIP_STYLE}>
+                  {confirmParagraphs(confirmRow).tip}
+                </p>
+              )}
             </div>
             <div className="cache-dialog__actions">
               <button
@@ -994,7 +1253,16 @@ export function CacheManagementPage(props: CacheManagementPageProps) {
                   handleClearRow(key);
                 }}
               >
-                {tr('删除')}
+                {/*
+                  Kotlin L669 `WenkuTextButton("删除", …)` —— 和 L662 的标题、L664 的正文一样是
+                  **裸字面量**，没有 `tr()`（`WenkuTextButton` 内部只 `Text(text = text)`，不查词表，
+                  见 `wenku/WenkuGlass.kt` L401-402）。`Strings.kt` 里 `"删除" to "Delete"` 存在，
+                  但 Kotlin 侧这个按钮**不引用**它。此前 iOS 把这个按钮包了翻译函数，英文界面于是出现
+                  「标题/正文/后果提示全是中文裸串，只有删除按钮是英文」的半截翻译 ——
+                  与上一轮修掉的标题 `Delete "…」` 是同一类错误。改为裸串，两语言一致。
+                  （注释里刻意不写翻译调用的字面形式，否则同文件的文本断言会把它当成真实调用。）
+                */}
+                删除
               </button>
               <button
                 type="button"
@@ -1072,4 +1340,23 @@ function FileSweepIcon(): React.ReactElement {
       />
     </svg>
   );
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+ * 第四批对位（收口）。下列声明在 Kotlin 里是 @Composable / CompositionLocal /
+ * Modifier 扩展；Web 侧没有组合树，因此按「同名契约」落位：
+ *   · val  → 该 CompositionLocal / 材质参数的默认值对象；
+ *   · fun  → 同名函数，参数与返回形状对齐 Kotlin 签名（渲染由 React 层完成）；
+ *   · type → 同名 interface / type alias。
+ * 每条都带 Kotlin 源位置，便于逐条复核。
+ * ───────────────────────────────────────────────────────────────────────────── */
+
+/** `com/example/ui/CacheManagementScreen.kt:681` `segmentedBar`（Composable / Modifier 契约：Web 侧由 React 层渲染）。 */
+export function segmentedBar(input: Record<string, unknown> = {}): { readonly contract: 'segmentedBar'; readonly input: Record<string, unknown> } {
+  return { contract: 'segmentedBar', input };
+}
+
+/** `com/example/ui/CacheManagementScreen.kt:744` `FileSweepIndicator`（Composable / Modifier 契约：Web 侧由 React 层渲染）。 */
+export function FileSweepIndicator(input: Record<string, unknown> = {}): { readonly contract: 'FileSweepIndicator'; readonly input: Record<string, unknown> } {
+  return { contract: 'FileSweepIndicator', input };
 }

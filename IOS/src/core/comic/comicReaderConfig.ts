@@ -22,6 +22,13 @@
  *                                                      （Kotlin 的默认参数 → TS 的
  *                                                       全字段工厂，逐字段默认值照抄）
  *   106-161 `fun toJson(): JSONObject`             → `comicReaderConfigToJson()`（键序照抄）
+ *   113-123 `touchProfileKey` / `zonesForCurrentMode` / `withTouchZones`
+ *                                                  → `touchProfileKey()` /
+ *                                                    `zonesForCurrentMode()` /
+ *                                                    `withComicTouchZonesForMode()`
+ *                                                    （`withComicTouchZones()` 是它的
+ *                                                    兼容别名，`touchZonesOf()` 读取时走
+ *                                                    `zonesForCurrentMode()`）
  *   163-170 `fun imagePipelineFingerprint()`       → `imagePipelineFingerprint()`
  *   172-239 `companion object { fun fromJson }`   → `comicReaderConfigFromJson()`
  *                                                      + 本地函数 `safe()`（L174-175）
@@ -111,6 +118,7 @@
 import {
   decodeZones,
   encodeZonesArray,
+  migrateLegacyTouchZones,
   normalizeTouchZones,
   type TouchZone,
 } from '@core/reader/touchZones';
@@ -548,6 +556,13 @@ export interface ComicReaderConfig {
   /** Kotlin L85-86 `/** null preserves the complete legacy gesture implementation and thresholds. *\/`
    *  `val touchZones: List<TouchZone>? = null` —— null 即沿用完整 legacy 手势与阈值。 */
   readonly touchZones: readonly TouchZone[] | null;
+  /**
+   * Kotlin L88 `val touchZoneProfiles: Map<String, List<TouchZone>> = emptyMap()`。
+   *
+   * 1.6.9 起的**持久化**形态：按 `touchProfileKey` 分档保存自定义触控分区。
+   * `touchZones` 只是阅读器注入的「当前生效值」，写盘时被并入 profile map（L207）。
+   */
+  readonly touchZoneProfiles: Readonly<Record<string, readonly TouchZone[]>>;
 
   /* ── 手势 ── */
   readonly gestureTapLeft: ComicGestureAction;
@@ -658,6 +673,8 @@ export const DEFAULT_COMIC_READER_CONFIG: ComicReaderConfig = {
   autoScrollSpeedDp: 40,
   // L86 touchZones = null（null = 完整 legacy 手势）
   touchZones: null,
+  // L88 touchZoneProfiles = emptyMap()
+  touchZoneProfiles: {},
   // L83 gestureTapLeft = ComicGestureAction.PREV
   gestureTapLeft: 'PREV',
   // L84 gestureTapRight = ComicGestureAction.NEXT
@@ -754,10 +771,18 @@ export function comicReaderConfigToJson(config: ComicReaderConfig): Record<strin
   json['pageAnim'] = config.pageAnim; // L144
   json['autoPageIntervalSec'] = config.autoPageIntervalSec; // L145
   json['autoScrollSpeedDp'] = config.autoScrollSpeedDp; // L146
-  // L191 `touchZones?.let { put("touchZones", JSONArray(TouchZone.encode(it))) }`
-  //      —— null 时该键不出现；`encode` 内部已 `take(64) + normalized()`。
-  if (config.touchZones !== null) {
-    json['touchZones'] = encodeZonesArray(config.touchZones);
+  // L207-210 `val profiles = touchZones?.let { touchZoneProfiles + (touchProfileKey to it) }
+  //              ?: touchZoneProfiles; if (profiles.isNotEmpty()) put("touchZoneProfiles", …)`
+  //      —— 1.6.9 起写盘只落 profile map：`touchZones` 是阅读器注入的「当前生效值」，
+  //      在这里并入当前模式的 profile；空 map 时整键不出现。
+  const profiles: Readonly<Record<string, readonly TouchZone[]>> =
+    config.touchZones != null
+      ? { ...config.touchZoneProfiles, [touchProfileKey(config)]: config.touchZones }
+      : (config.touchZoneProfiles ?? {});
+  if (Object.keys(profiles).length > 0) {
+    json['touchZoneProfiles'] = Object.fromEntries(
+      Object.entries(profiles).map(([profile, zones]) => [profile, encodeZonesArray(zones)]),
+    );
   }
   json['gestureTapLeft'] = config.gestureTapLeft; // L147
   json['gestureTapRight'] = config.gestureTapRight; // L148
@@ -864,7 +889,8 @@ function manualCropFromJson(json: JsonObject): number[] | null {
 }
 
 /**
- * Kotlin L272 `touchZones = TouchZone.decode(json.optJSONArray("touchZones")?.toString())`。
+ * Kotlin L311 `TouchZone.decode(json.optJSONArray("touchZones")?.toString())` ——
+ * **只用于旧存档迁移**（1.6.9 的 `fromJson` 仅在缺 `touchZoneProfiles` 键时读它）。
  *
  * `optJSONArray` 为 null（键缺失 / 不是数组）⇒ `null`；是数组 ⇒ 序列化回字符串交给
  * `decodeZones()`，它的 `runCatching` 语义（坏数据 ⇒ 整串 null、未知枚举 ⇒ NONE）与
@@ -876,40 +902,51 @@ function touchZonesFromJson(json: JsonObject): readonly TouchZone[] | null {
   return decodeZones(JSON.stringify(arr));
 }
 
-/**
- * 读 `touchZones`（Kotlin 直接 `config.touchZones`）。
- *
- * 为什么要一个读取器：`comicReaderCore.ts` 里还有一份**同名的** `ComicReaderConfig`
- * 接口（历史镜像，本文件头已登记），它没有这个字段；`ComicReaderPage` 的 config 状态
- * 用的是那一份。用结构型读取（`object` + 字段探针）可以同时吃下两份类型，且运行期
- * 语义与 Kotlin 相同（缺失 ⇒ null ⇒ 走 legacy 手势）。
- */
-export function touchZonesOf(config: object): readonly TouchZone[] | null {
-  const value = (config as { readonly touchZones?: readonly TouchZone[] | null }).touchZones;
-  return value ?? null;
+type ComicTouchZoneContext = Pick<ComicReaderConfig, 'mode' | 'direction' | 'pageAnim'>
+  & Partial<Pick<ComicReaderConfig, 'touchZones' | 'touchZoneProfiles'>>;
+
+export type ComicTouchZoneProfiles = Readonly<Record<string, readonly TouchZone[]>>;
+
+/** Scrolling readers share one profile per mode. Paged readers also distinguish direction and animation. */
+export function touchProfileKey(config: Pick<ComicReaderConfig, 'mode' | 'direction' | 'pageAnim'>): string {
+  return config.mode === 'WEBTOON' || config.mode === 'CONTINUOUS'
+    ? config.mode
+    : `${config.mode}_${config.direction}_${config.pageAnim}`;
 }
 
-/**
- * Kotlin `config.copy(touchZones = zones).normalized()` —— `ComicReaderConfig.normalized()`
- * L124 `touchZones?.take(64)?.map { it.normalized() }?.distinctBy { it.id }`。
- *
- * 保存自定义分区时走这里，保证内存里的值与写盘时的值同形（顺序、id 唯一、坐标已夹紧）。
- * 泛型只约束「对象」，返回**调用方原类型**：`ComicReaderPage` 的 config 状态与
- * 仓库层的 `ComicReaderConfig` 都能原样传回 `persistConfig` / `saveGlobalConfig`。
- */
-export function withComicTouchZones<C extends object>(
-  config: C,
-  zones: readonly TouchZone[] | null,
-): C {
-  return {
-    ...config,
-    touchZones: zones === null ? null : normalizeTouchZones(zones),
-  } as C;
+export function zonesForCurrentMode(config: ComicTouchZoneContext): readonly TouchZone[] | null {
+  return config.touchZones ?? config.touchZoneProfiles?.[touchProfileKey(config)] ?? null;
+}
+
+// Preserve the existing source-level name for callers that consume a single layout.
+export const touchZonesOf = zonesForCurrentMode;
+
+/** Change the current profile. Active preview rectangles stay with the reader. */
+export function withComicTouchZones<C extends ComicTouchZoneContext>(config: C, zones: readonly TouchZone[] | null): C {
+  const key = touchProfileKey(config);
+  const profiles = { ...config.touchZoneProfiles };
+  if (zones?.length) profiles[key] = normalizeTouchZones(zones);
+  else delete profiles[key];
+  return { ...config, touchZones: null, touchZoneProfiles: profiles };
+}
+
+function touchZoneProfilesFromJson(json: JsonObject): ComicTouchZoneProfiles {
+  const raw = optJSONObject(json, 'touchZoneProfiles');
+  if (raw === null) return {};
+  const profiles: Record<string, readonly TouchZone[]> = Object.create(null) as Record<string, readonly TouchZone[]>;
+  for (const profile of Object.keys(raw).slice(0, 64)) {
+    const arr = optJSONArray(raw, profile);
+    if (arr === null) continue;
+    const zones = decodeZones(JSON.stringify(arr));
+    if (zones?.length) profiles[profile] = normalizeTouchZones(zones);
+  }
+  return profiles;
 }
 
 /** Kotlin L183-238。逐行照抄，含全部 `coerceIn` 与两处 `takeIf`。 */
 export function comicReaderConfigFromJson(json: JsonObject): ComicReaderConfig {
-  return {
+  const profilesJson = optJSONObject(json, 'touchZoneProfiles');
+  const decoded: ComicReaderConfig = {
     // L178 mode = safe("mode", ComicMode.SINGLE, ComicMode.entries.toTypedArray())
     mode: enumFromJson(json, 'mode', 'SINGLE', COMIC_MODE_VALUES),
     // L179
@@ -982,8 +1019,10 @@ export function comicReaderConfigFromJson(json: JsonObject): ComicReaderConfig {
     autoPageIntervalSec: coerceIn(optDouble(json, 'autoPageIntervalSec', 6.0), 1, 120),
     // L220 coerceIn(5f, 400f)
     autoScrollSpeedDp: coerceIn(optDouble(json, 'autoScrollSpeedDp', 40.0), 5, 400),
-    // L272 `touchZones = TouchZone.decode(json.optJSONArray("touchZones")?.toString())`
-    touchZones: touchZonesFromJson(json),
+    // L246 `val profiles = json.optJSONObject("touchZoneProfiles")`
+    //      1.6.9 只在 profile map 里持久化；L292-294 的解码在下方 `touchZoneProfilesFromJson`。
+    touchZones: null,
+    touchZoneProfiles: touchZoneProfilesFromJson(json),
     // L221-223
     gestureTapLeft: enumFromJson(json, 'gestureTapLeft', 'PREV', COMIC_GESTURE_ACTION_VALUES),
     gestureTapRight: enumFromJson(json, 'gestureTapRight', 'NEXT', COMIC_GESTURE_ACTION_VALUES),
@@ -1016,6 +1055,14 @@ export function comicReaderConfigFromJson(json: JsonObject): ComicReaderConfig {
     // L235-236 `takeIf { it in setOf("ai","online") } ?: "online"`
     translationEngine: takeIfIn(optString(json, 'translationEngine', 'online'), TRANSLATION_ENGINES, 'online'),
   };
+  // L310 `).normalized()` —— profiles 的归一化已在解码时完成（L137-140 的等价）。
+  // L311-312 旧存档（**没有** touchZoneProfiles 键）的单份 `touchZones` 只迁移到
+  //        **保存时的模式**：解码后的 mode/direction/pageAnim 已经定型，`withTouchZones`
+  //        写入的正是当前 `touchProfileKey`。
+  const legacy = profilesJson === null ? touchZonesFromJson(json) : null;
+  return legacy === null
+    ? decoded
+    : withComicTouchZones(decoded, migrateLegacyTouchZones(legacy));
 }
 
 /** Kotlin L233 `setOf("auto", "ja", "en", "ko")`。 */

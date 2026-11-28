@@ -28,6 +28,7 @@ import type {
   ShareTextPort,
   SQLiteDatabase,
   StorageStatsPort,
+  PdfRenderPort,
   TtsEngine,
 } from '@platform/interfaces';
 import { createIosNativePlatform } from '@platform/ios-native';
@@ -73,6 +74,13 @@ export interface PlatformBundle {
   storageStats: StorageStatsPort;
   documents: DocumentPort;
   appInfo: AppInfoPort;
+  /**
+   * PDF 逐页栅格化（`data/ComicParser.kt:52-70` 的 `PdfRenderer` 分支）。
+   *
+   * iOS → `platform/ios-native/pdfRender.ts`（PDFKit）；
+   * Web → `platform/web/webPdfRender.ts`（显式抛 `PDF_RENDER_UNAVAILABLE`）。
+   */
+  pdfRender: PdfRenderPort;
 }
 
 export type {
@@ -93,6 +101,7 @@ export type {
   NetworkPort,
   OffscreenBitmapPort,
   OrientationLockPort,
+  PdfRenderPort,
   PickedFile,
   ScreenAwakePort,
   SecureStore,

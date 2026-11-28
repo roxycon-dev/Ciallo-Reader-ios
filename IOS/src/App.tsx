@@ -19,15 +19,18 @@
  *   novel_reader_online → NovelReaderOnlinePage
  *   comic_reader_online → ComicReaderOnlinePage
  *
- * ── 与 Kotlin NavHost 的三处结构差异（都登记在 docs/PARITY_EXCEPTIONS.md）──────
- *   ① `cache_management` 不是 Kotlin 的 NavHost 路由：`CacheManagementScreen` 在
- *      `SettingsTabScreen.kt` L1441 里由 `showCacheManager` 布尔量控制的全屏层，
- *      不是 `composable("cache_management")`。Web 侧用路由表达同一跳转，落点一致。
- *   ② `godCoverCrop` 在 Kotlin 里没有 NavHost 路由：
- *      `GodCoverCropScreen`（`god/GodCoverCropScreen.kt` L69）是被
- *      `god/GodMomentSheet.kt` L589 内嵌渲染的弹层，**不是独立 Activity**。
- *      （原 `downloadManager` 键已删除：`DownloadManagerScreen` 在整个 Kotlin
- *       源码里**不存在**，Android 侧无此界面 —— 见 REACHABILITY_AUDIT 组 1。）
+ * ── 与 Kotlin NavHost 的结构差异（都登记在 docs/PARITY_EXCEPTIONS.md）──────────
+ *   ① `cache_management` **是** Kotlin 的 NavHost 目的地，只是用 `paperComposable` 声明：
+ *      `MainActivity.kt:2044-2045` 的 `paperComposable("cache_management") {`
+ *      `CacheManagementScreen(onBack = …) }`（`paperComposable` 只是 `composable` 的纸页包装）；Web 侧 1:1 用路由表达它。
+ *   ② 原来还有一条 `godCoverCrop` 键，**已在 2026-11-28 删除**：Kotlin 里
+ *      `GodCoverCropScreen`（`god/GodCoverCropScreen.kt` L69）没有 `composable(...)`，
+ *      它由 `god/GodMomentSheet.kt` L597-607 的 `if (showCrop)` 内嵌渲染；TS 侧
+ *      同样是 `GodMomentSheet.tsx` 内部的 `showCrop` 状态 + `<GodCoverCropPage>`。
+ *      当初把它做成路由时没有任何调用方去 `setGodCropTarget()`，于是该分支恒走
+ *      `target === null → goBack(); return null`，永远渲染不出内容。
+ *      （更早的 `downloadManager` 键也已删除：`DownloadManagerScreen` 在整个
+ *       Kotlin 源码里**不存在**，Android 侧无此界面 —— 见 REACHABILITY_AUDIT 组 1。）
  *   ③ 没有返回栈：`useAppStore.route` 是扁平字段，各页面的「返回」写死成
  *      `setRoute('main')` / `setRoute('comicChapters')`，因此系统返回键 /
  *      手势返回目前无处可接（Android 的 NavController 自动 popBackStack）。
@@ -40,24 +43,24 @@
  *   路由容器上播放**入场**那一半。出场（exit）那一半依赖返回栈，目前无法复现 ——
  *   同样登记为 E59。
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { SourceDialogs } from '@ui/sourceDialogs';
 import { GlobalDownloadCenter } from '@ui/components/library/DownloadCenter';
+import { BookImportDialogs } from '@ui/components/BookImportDialogs';
 import { SharedNovelTarget } from '@ui/sharedNovelTarget';
 import { getPrivacyService } from '@platform/privacyRuntime';
 import { ReaderPrivacyGate } from '@ui/components/privacy/ReaderPrivacyGate';
-import { createSourceManagementIo } from '@ui/sourceManagementRuntime';
+import { comicSourceImportIo, createSourceManagementIo } from '@ui/sourceManagementRuntime';
 import { AppBottomTabBar } from '@ui/components/AppBottomTabBar';
 import { CacheManagementPage } from '@ui/pages/CacheManagementPage';
 import { ComicChaptersPage } from '@ui/pages/ComicChaptersPage';
 import { OnlineReaderRoute } from '@ui/pages/OnlineReaderRoute';
 import { LocalComicReaderRoute } from '@ui/pages/LocalComicReaderRoute';
-import { GodCoverCropPage } from '@ui/pages/GodCoverCropPage';
-import { GodEditorPage } from '@ui/pages/GodEditorPage';
 import { GodRankingPage } from '@ui/pages/GodRankingPage';
 import { HomePage } from '@ui/pages/HomePage';
 import { LibraryPage } from '@ui/pages/LibraryPage';
-import { mountLibraryPaperRoute, pruneLibraryPaperRoutes } from '@ui/shared/paperRouteHost';
+import { mountLibraryPaperRoute, pruneLibraryPaperRoutes, revealsPaperContent } from '@ui/shared/paperRouteHost';
+import { WenkuPageEntrance } from '@ui/components/wenku/WenkuPageEntrance';
 import { pruneLibrarySearchSessions } from '@ui/pages/librarySearchSessions';
 import { pruneComicChapterRouteTargets } from '@ui/pages/comicChapterRouteTargets';
 import { DiscoverPage } from '@ui/pages/DiscoverPage';
@@ -77,8 +80,9 @@ import { writeCardTweaks } from '@ui/lib/cardTweaksPersistence';
 import { SettingsRepository } from '@core/settings/settingsRepository';
 import { DeviceTransferPage } from '@ui/pages/DeviceTransferPage';
 import { SourceManagementPage } from '@ui/pages/SourceManagementPage';
+import { WenkuCardSurface } from '@ui/components/GlassCard';
 import { SplashPage } from '@ui/pages/SplashPage';
-import { StatisticsPage } from '@ui/pages/StatisticsPage';
+import { StatisticsTab } from '@ui/pages/StatisticsTab';
 import { TabContent } from '@ui/shell/TabShell';
 import {
   DEFAULT_ROUTE_TRANSITION,
@@ -93,9 +97,6 @@ import { AppLanguage } from '@core/i18n';
 import {
   useAppStore,
   bootstrapLibrary,
-  clearGodCropTarget,
-  getGodCropTarget,
-  setGodCropResult,
   type RouteKey,
   type LibrarySearchRequest,
   isLibrarySearchRoute,
@@ -103,6 +104,12 @@ import {
 } from '@ui/state/appStore';
 import { Toast, TOAST_DURATION_LONG, showToast } from '@ui/toast';
 import { MascotOverlay } from '@ui/components/mascot/MascotAnimationController';
+import { MotionProvider, useLiveSystemReduceMotion } from '@ui/components/feedback/Motion';
+import { HapticsGate } from '@core/glass/motion';
+import { WenkuFlightOverlay, wenkuFlightBridge } from '@ui/components/wenku/WenkuFlightBridge';
+import { WenkuVolumeFlightOverlay } from '@ui/components/wenku/WenkuVolumeFlightOverlay';
+import { wenkuVolumeFlightBridge } from '@ui/components/wenku/WenkuVolumeFlightBridge';
+import { WenkuCoverFlight } from '@ui/components/wenku/WenkuCoverFlight';
 import { DuplicateFavoriteHost } from '@ui/components/favorite/DuplicateFavoriteHost';
 import { RenderRecoveryBoundary } from '@ui/shell/RenderRecoveryBoundary';
 import { getAutoBackupRuntime } from '@platform/autoBackupRuntime';
@@ -110,6 +117,8 @@ import type { AutoBackupOutcome } from '@core/backup/autoBackup';
 import './styles/theme.css';
 import './styles/home.css';
 import './styles/shell.css';
+
+const GodEditorPage = lazy(() => import('@ui/pages/GodEditorPage').then((page) => ({ default: page.GodEditorPage })));
 
 type AppRoute =
   | RouteKey
@@ -120,9 +129,10 @@ type AppRoute =
 
 /**
  * `appStore.RouteKey` ↔ Kotlin 的 `composable("…")` 路由名。
- * 两个在 Kotlin 里没有 NavHost 路由的键（`godCoverCrop` / `cacheManagement`）
- * 返回 `null` → 只吃 NavHost 默认的 250ms fade。
- * （原第三键 `downloadManager` 已删除：Android 侧无此界面，见组 1 清理。）
+ * 唯一在 Kotlin 里没有 NavHost 路由的键（`cacheManagement`）返回 `null`
+ * → 只吃 NavHost 默认的 250ms fade。
+ * （原 `godCoverCrop` / `downloadManager` 两键已删除：前者在 Kotlin 里是
+ *   `GodMomentSheet.kt` L597-607 的内嵌层，TS 侧也已内嵌；后者 Android 无此界面。）
  *
  * `main` ↔ `ROUTES.home`：Compose 侧是 `composable("home")` 包着 MainShell，
  * Web 侧那个壳本身就是主路由，所以键名不同、目的地相同。
@@ -131,6 +141,7 @@ const ROUTE_NAME_BY_KEY: Readonly<Partial<Record<AppRoute, RouteName | null>>> =
   splash: ROUTES.splash,
   onboarding: ROUTES.onboarding,
   main: ROUTES.home,
+  settings: ROUTES.settings,
   reader: ROUTES.reader,
   comicReader: ROUTES.comicReader,
   comicChapters: ROUTES.comicChapters,
@@ -143,7 +154,6 @@ const ROUTE_NAME_BY_KEY: Readonly<Partial<Record<AppRoute, RouteName | null>>> =
   themePalette: ROUTES.themePalette,
   cardAppearance: ROUTES.cardAppearance,
   deviceTransfer: ROUTES.deviceTransfer,
-  godCoverCrop: null,
 };
 
 /**
@@ -200,9 +210,6 @@ function LibrarySearchRoute(props: { route: RouteKey; request: LibrarySearchRequ
 function MainShell() {
   const activeTab = useAppStore((s) => s.activeTab);
   const setTab = useAppStore((s) => s.setTab);
-  const settingsUpdateIo = useMemo(() => getPlatformKind() === 'ios-native'
-    ? createIosSettingsUpdateIo(getPlatform())
-    : null, []);
   const [discoverRefresh, setDiscoverRefresh] = useState(0);
   const lastTap = useRef({ tab: activeTab, time: 0 });
 
@@ -220,11 +227,14 @@ function MainShell() {
             case 'bookshelf':
               return <HomePage />;
             case 'stats':
-              return <StatisticsPage />;
+              // Android `MainActivity.kt` L1083-1121：`StatisticsScreen(...)` 带
+              // `recordCovers / recordBooks / recordCoverHeaders` 与四个回调
+              // （解析封面、解析表头、打开记录详情、打开本地书）。
+              // 生产接线收在 `@ui/pages/StatisticsTab`（订阅 LibraryViewModel 的
+              // 三张映射 + 真实仓库/`openOnlineBook`），这里只保留一站入口。
+              return <StatisticsTab />;
             default:
-              return settingsUpdateIo === null
-                ? <SettingsPage />
-                : <SettingsPage updateIo={settingsUpdateIo} />;
+              return <AppSettings />;
           }
         }}
       </TabContent>
@@ -238,40 +248,15 @@ function MainShell() {
   );
 }
 
-/**
- * 神回封面裁剪路由壳：从 store 的信标取入参，回写结果后回编辑器页。
- * （Android 里 GodCoverCropScreen 是独立 Activity；web 侧用路由表达同一跳转。）
- */
-function GodCoverCropRoute() {
-  const target = getGodCropTarget();
-  // RouteKey 已含 'godEditor'，直接用 store 的 setRoute（不再需要强转）
-  const setRoute = useAppStore((s) => s.setRoute);
-  const goBack = (): void => {
-    clearGodCropTarget();
-    setRoute('godEditor');
-  };
-  if (target === null) {
-    // 没有信标 = 误进，直接回编辑器（Android 也会被系统 back 弹回）
-    goBack();
-    return null;
-  }
-  return (
-    <GodCoverCropPage
-      // 位图解码留空：裁剪屏用 <img src> + canvas 预览，
-      // 真实像素合成走注入的 GodCoverImageDecoder（见 godReaderBinding.ts）。
-      source={null}
-      sourceUrl={target.sourceUrl}
-      sourceWidth={target.sourceWidth}
-      sourceHeight={target.sourceHeight}
-      initialCrop={target.initialCrop}
-      onCancel={goBack}
-      onConfirm={(crop) => {
-        setGodCropResult(crop);
-        clearGodCropTarget();
-        setRoute('godEditor');
-      }}
-    />
-  );
+function AppSettings({ standalone = false }: { standalone?: boolean }) {
+  const goBack = useAppStore((state) => state.goBack);
+  const updateIo = useMemo(() => getPlatformKind() === 'ios-native'
+    ? createIosSettingsUpdateIo(getPlatform())
+    : null, []);
+  return <SettingsPage
+    {...(standalone ? { onBack: () => goBack() } : {})}
+    {...(updateIo === null ? {} : { updateIo })}
+  />;
 }
 
 /**
@@ -414,7 +399,47 @@ export async function offerAutoBackupRestore(): Promise<void> {
 
 export function App() {
   const sourceManagementIo = useMemo(() => createSourceManagementIo(), []);
+  /**
+   * 系统「减少动态效果」的**实时**值 —— 本组件是整棵 UI 的共享根，`MotionProvider`
+   * 在这里挂**一次**（Android `MainActivity.kt:451` 的
+   * `LocalReduceMotion provides systemReduceMotion()` 就写在 Activity 级的
+   * `CompositionLocalProvider` 里，不是某个页面自己包）。
+   *
+   * 为什么必须在根上挂：`useWenkuAccessibility()`（`WenkuAccessibility.tsx:82`）从
+   * `useMotion()` 的 Context 取 `reduceMotion`，`WenkuFlightOverlay`（L170）、
+   * `WenkuCoverFlight`（L147）、`WenkuVolumeFlightOverlay`（L246）、
+   * `PullOut` / `LiquidSegmentedSelector` / `WenkuMenuHost` 全走这条链。没有 Provider
+   * 时 `useContext` 永远拿到 `{ reduceMotion: false }` 默认值 —— 系统偏好被整条路径
+   * 忽略，封面照样飞（本任务修的正是这个）。
+   *
+   * 用 `useLiveSystemReduceMotion()` 而不是一次性 `systemReduceMotion()`：Compose 在
+   * 系统设置变化后会重新组合、读取点自动重算；React 侧只有订阅 `change` 才能等价，
+   * 否则偏好只在首帧生效、运行中改设置不生效。
+   *
+   * 只在根上换 Provider **不重挂载路由**：`route` 仍是 `.app-route` 的 `key`，
+   * Provider 值变化只是重渲染，`<div className="app-route" key={route}>` 的子树身份不变。
+   */
+  const systemReduceMotion = useLiveSystemReduceMotion();
+  /**
+   * 触觉总开关（设置项，默认开）—— Android `MainActivity.kt:436-438`：
+   * ```kotlin
+   * androidx.compose.runtime.SideEffect { com.example.ui.feedback.HapticsGate.enabled = hapticsEnabled }
+   * ```
+   * 与 `:452` 的 `LocalHapticsEnabled provides hapticsEnabled` 读的是**同一个**
+   * `viewModel.hapticsEnabled.collectAsStateWithLifecycle()`（`MainViewModel.kt:420`
+   * `updateHapticsEnabled` 写 `_hapticsEnabled`）。两处都必须跟手：
+   *  - `MotionProvider` 的入参驱动 `useMotion()` / `useAppHaptics()`（= CompositionLocal）；
+   *  - `HapticsGate.enabled` 是**非组合环境**的进程级镜像（漫画翻页、裁切滑块这类
+   *    组合期之外直接震的地方读它），Compose 用 `SideEffect` 在每次重组后同步一次，
+   *    这里用 `useEffect`（同样是提交之后）等价复刻。
+   */
+  const hapticsEnabled = useAppStore((s) => s.hapticsEnabled);
+  useEffect(() => {
+    HapticsGate.enabled = hapticsEnabled;
+  }, [hapticsEnabled]);
   const route = useAppStore((s) => s.route) as AppRoute;
+  /** `MainActivity.kt:2100` `val flightBookKey = if (route == "reader") book?.id?.toString() else null`。 */
+  const flightBookKey = useAppStore((s) => (s.route === 'reader' && s.currentBookId !== null ? String(s.currentBookId) : null));
   /** 界面语言 —— 订阅即「整棵 UI 重渲染」的等价物（见下方 lang effect）。 */
   const appLanguage = useAppStore((s) => s.appLanguage);
   const { wallpaper, mode: wallpaperMode, dim: wallpaperDim } = useVisualAssets();
@@ -651,6 +676,7 @@ export function App() {
     routeDepthRef.current = routeHistoryDepth;
     const el = routeLayerRef.current;
     if (el === null) return;
+    if (wenkuVolumeFlightBridge.suppressRouteMotion) return;
     if (typeof el.animate !== 'function') return;
     if (
       typeof window.matchMedia === 'function' &&
@@ -685,6 +711,20 @@ export function App() {
   }, [route, routeHistoryDepth]);
 
   return (
+    /* Android `MainActivity.kt:451` 的进程级 `ProvideMotion`：`App` 是整棵树唯一的
+       共享根（`main.tsx` 只 `createRoot(...).render(<StartupGate><App /></StartupGate>)`
+       一次），Provider 落在这里就覆盖全部路由、全部覆盖层，且**只挂一次** ——
+       不重建 `.app-route`、不重置任何路由/飞行状态。`hapticsEnabled` 取根级 state
+       （`appStore.hapticsEnabled`，启动时从 `haptics_enabled` 水合），设置页一改就换闸门，
+       消费方（`useMotion` / `useAppHaptics`）下一次渲染立刻生效 —— 与 Android
+       `MainActivity.kt:452` 的 `LocalHapticsEnabled provides hapticsEnabled` 同义；
+       进程级镜像 `HapticsGate.enabled` 由上面的 `useEffect` 同步（对应 `:436-438`
+       的 `SideEffect { HapticsGate.enabled = hapticsEnabled }`）。 */
+    <MotionProvider reduceMotion={systemReduceMotion} hapticsEnabled={hapticsEnabled}>
+    <WenkuCardSurface.Provider value={
+      route !== 'reader' && route !== 'comicReader' &&
+      route !== 'novelReaderOnline' && route !== 'comicReaderOnline'
+    }>
     <div className="app-shell" data-wallpaper={activeWallpaper
       ? (activeWallpaper.tone * (1 - wallpaperDim / 100) > 0.4 ? 'light' : 'dark') : undefined}>
       {activeWallpaper && (
@@ -694,6 +734,12 @@ export function App() {
         </div>
       )}
       <div className="app-route" key={route} ref={routeLayerRef} data-route={route}>
+        {/* `PullOutHosts.kt:177-188` —— `paperComposable(..., revealContent = true)` 的 13 条路由
+            在 Compose 侧被 `WenkuPageEntrance(transition)` 包住：只有首次呈现、且
+            `decorativeMotion` 为真时才播 420ms 线性内容时钟，页面各部用
+            `Modifier.wenkuPagePart(order)` 错峰浮现。不在表里的路由直接渲染内容。
+            时钟通过 `LocalWenkuSequence` 下发，`wenkuPagePart()` 读它换算 `animation-delay`。 */}
+        <WenkuPageEntrance routeKey={route} phase="Visible" enabled={revealsPaperContent(route)}>
         {route === 'splash' ? <SplashPage /> : null}
         {route === 'onboarding' ? <OnboardingPage /> : null}
         {/*
@@ -705,6 +751,7 @@ export function App() {
             <MainShell />
           </RenderRecoveryBoundary>
         ) : null}
+        {route === 'settings' ? <AppSettings standalone /> : null}
         {route === 'reader' ? <ReaderPrivacyGate><ReaderPage /></ReaderPrivacyGate> : null}
         {route === 'comicReader' ? <ReaderPrivacyGate><LocalComicReaderRoute /></ReaderPrivacyGate> : null}
         {route === 'comicChapters' || route.startsWith('comicChapters/') ? <ComicChaptersPage /> : null}
@@ -714,29 +761,62 @@ export function App() {
             request={librarySearchRequests[librarySessionIdFromRoute(route) ?? '']}
           />
         ) : null}
-        {route === 'sourceManagement' ? <SourceManagementPage io={sourceManagementIo} /> : null}
+        {route === 'sourceManagement' ? (
+          <SourceManagementPage io={sourceManagementIo} comicSourceImportIo={comicSourceImportIo} />
+        ) : null}
         {route === 'novelReaderOnline' ? <OnlineReaderRoute textMode /> : null}
         {route === 'comicReaderOnline' ? <OnlineReaderRoute /> : null}
         {route === 'godRanking' ? <GodRankingPage /> : null}
-        {route === 'godEditor' ? <GodEditorPage /> : null}
-        {route === 'godCoverCrop' ? <GodCoverCropRoute /> : null}
+        {route === 'godEditor' ? <Suspense fallback={null}><GodEditorPage /></Suspense> : null}
         {route === 'cacheManagement' ? <CacheManagementPage /> : null}
         {route === 'themePalette' ? <ThemePaletteRoute /> : null}
         {route === 'cardAppearance' ? <CardAppearanceRoute /> : null}
         {route === 'deviceTransfer' ? <DeviceTransferPage /> : null}
+        </WenkuPageEntrance>
       </div>
       <Toast />
       <SourceDialogs />
       <GlobalDownloadCenter />
+      <BookImportDialogs />
       <SharedNovelTarget />
       {/* `MainActivity.kt:2086` `MascotOverlay()` —— 根部挂**一次**。
           吉祥物是 Activity 级覆盖层（`.mascot-overlay` 为 fixed + pointer-events:none，
           只有播放时才渲染出节点），页面只通过 `playMascotEvent()` 发事件。 */}
       <MascotOverlay />
+      {/* `MainActivity.kt:2100-2104` —— 紧跟在 `MascotOverlay()` 之后的根层覆盖层：
+          ```kotlin
+          val flightBookKey = if (sharedEntry?.destination?.route == "reader") {
+              val book by viewModel.selectedBook.collectAsStateWithLifecycle()
+              book?.id?.toString()
+          } else null
+          com.example.ui.wenku.WenkuFlightOverlay(flightBookKey, Modifier.fillMaxSize())
+          ```
+          `readerBookKey` 只决定拆掉阅读器的那本书；覆盖层本身无条件存在（Kotlin 注释：不等它到位再画，否则会看到「转身结束 → 空白一瞬 → 封面才出现」）。 */}
+      <WenkuFlightOverlay
+        readerBookKey={flightBookKey}
+        renderCover={(frame) => (
+          <WenkuCoverFlight
+            visible
+            frame={frame}
+            departing={!frame.request.returning}
+            seamless={frame.request.seamless}
+            /* `WenkuCoverFlight.kt:441` `onFinished = { WenkuFlightBridge.finished(request) }` ——
+               不接这一步的话 `request` 永远不会回到 null，覆盖层会一直挂在 active 状态。 */
+            onFinished={() => wenkuFlightBridge.finished(frame.request)}
+          />
+        )}
+      />
+      {/* `MainActivity.kt:2107` —— 整卷飞行覆盖层，紧跟在封面飞行之后。
+          与封面飞行是**两个独立的 object**（`WenkuVolumeFlightBridge` vs `WenkuFlightBridge`），
+          各有自己的 request / progress / suppressRouteMotion，合并会破坏「互不干扰」这条语义。
+          没有请求时它是一张空盒子（零绘制成本），但**不能卸载** —— 书架删掉覆盖层的那一刻飞行就会中断。 */}
+      <WenkuVolumeFlightOverlay />
       {/* `MainActivity.kt:604-620` 鈥?`favoriteAddRequest` 闈炵┖鏃舵覆鏌撴煡閲嶇‘璁ゅ脊绐楋紝
           `favoriteActionMessage` 璧?`AppToast`锛圠ENGTH_LONG锛夈€傚鏃呮寕鏍瑰眰涓€娆★紝
           涓変釜鍏ュ彛椤碉紙涔﹀簱 / 鍙戠幇 / 婕敾鐩綍锛夐兘缁?`requestFavoriteAdd` 鍙戣姹傘€?*/}
       <DuplicateFavoriteHost />
     </div>
+    </WenkuCardSurface.Provider>
+    </MotionProvider>
   );
 }

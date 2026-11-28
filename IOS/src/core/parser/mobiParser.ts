@@ -6,7 +6,12 @@
  * KF8 hybrid containers are detected via the BOUNDARY record.
  */
 
-import { MAX_CHAPTER_LENGTH, splitChapterText } from '@core/data/splitChapterText';
+import {
+  createFormattedBookText,
+  decodeBookSpans,
+  formattedBookChapters,
+  readBookHtml,
+} from '@core/data/formattedBookText';
 import { CONTENT_TYPE_NOVEL, DEFAULT_CATEGORY, type BookRow, type ChapterRow } from '@core/library/bookTypes';
 import type { FileSystemApi } from '@platform/interfaces';
 import { probeImageSize } from './imageBytes';
@@ -37,6 +42,25 @@ export interface ParsedMobi {
   records: Uint8Array[];
   /** Android `ParsedMobi.firstImageIndex` — MOBI header offset 108. */
   firstImageIndex: number;
+  /**
+   * Android `ParsedMobi.dictionaryText`（默认 `null`）——
+   * `MobiDictionary.kt:11` 的 `val raw = requireNotNull(parsed.dictionaryText)` 用它取
+   * 全部正文（词典的释义都在这块里按 offset 切片）。
+   *
+   * Kotlin：`decompressed.takeIf { forDictionary }`，即只有 `forDictionary = true`
+   * 时才带出，普通阅读路径**不额外持有**这份字节。
+   */
+  dictionaryText: Uint8Array | null;
+  /** Android `ParsedMobi.dictionaryEncoding`（默认 `0`）—— 释义正文的字符集 id。 */
+  dictionaryEncoding: number;
+  /**
+   * Android `ParsedMobi.orthRecord`（默认 `-1`）—— 词典 orth 索引记录的**绝对**下标。
+   *
+   * Kotlin L249-250：`readU32(records[active.recordIndex], 40).takeIf { it < records.size }
+   * ?.toInt()?.plus(active.recordIndex) ?: -1`。注意 `active.recordIndex` 会被**加回去**：
+   * INDX 头里的 40 偏移是相对 MOBI 头记录的，不是绝对记录号。
+   */
+  orthRecord: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -590,7 +614,7 @@ function decompressText(
 // parseMobi
 // ---------------------------------------------------------------------------
 
-export function parseMobi(bytes: Uint8Array): ParsedMobi | null {
+export function parseMobi(bytes: Uint8Array, forDictionary = false): ParsedMobi | null {
   // Kotlin L166-183 — `bytes.size < 80` → null, record table parse, MOBI magic.
   if (bytes.length < 80) return null;
   const recordCount = readU16(bytes, 76);
@@ -667,6 +691,9 @@ export function parseMobi(bytes: Uint8Array): ParsedMobi | null {
       coverBytes: null,
       records: [],
       firstImageIndex: 0,
+      dictionaryText: null,
+      dictionaryEncoding: 0,
+      orthRecord: -1,
     };
   }
 
@@ -685,10 +712,18 @@ export function parseMobi(bytes: Uint8Array): ParsedMobi | null {
       // Kotlin L232-239 — the 7th/8th arguments default to emptyList()/0 here too.
       records: [],
       firstImageIndex: 0,
+      dictionaryText: null,
+      dictionaryEncoding: 0,
+      orthRecord: -1,
     };
   }
 
   const html = decodeMobiText(decompressed, active.textEncoding);
+  // Kotlin L249-250：`orthRecord = readU32(records[active.recordIndex], 40)
+  //   .takeIf { it < records.size }?.toInt()?.plus(active.recordIndex) ?: -1`
+  const orthRecordValue = readU32(records[active.recordIndex] ?? new Uint8Array(0), 40);
+  const orthRecord =
+    forDictionary && orthRecordValue < records.length ? orthRecordValue + active.recordIndex : -1;
   return {
     title: title.length > 0 ? title : null,
     author: author.length > 0 ? author : null,
@@ -698,6 +733,10 @@ export function parseMobi(bytes: Uint8Array): ParsedMobi | null {
     coverBytes: extractCover(records, active, startRecord),
     records,
     firstImageIndex: active.firstImageIndex,
+    // Kotlin `decompressed.takeIf { forDictionary }`
+    dictionaryText: forDictionary ? decompressed : null,
+    dictionaryEncoding: active.textEncoding,
+    orthRecord,
   };
 }
 
@@ -945,7 +984,20 @@ function cleanHeadingText(raw: string): string {
   return text.split('\n').find((l) => l.length > 0) ?? '';
 }
 
-export function splitHtmlIntoChapters(html: string): Array<{ title: string; content: string }> {
+/** Android `Chapter` draft: rich text + writing mode travel with each chapter. */
+export interface MobiChapterDraft {
+  title: string;
+  content: string;
+  formatting: string | null;
+  writingMode: string | null;
+}
+
+/**
+ * Kotlin L838-893 `splitHtmlIntoChapters`. Each segment goes through
+ * `readBookHtml(segment)` (so bold/italic/heading spans and the writing mode are
+ * real), then `FormattedBookText.chapters(...)` owns the 30 000-char split.
+ */
+export function splitHtmlIntoChapters(html: string): MobiChapterDraft[] {
   if (!html || !html.trim()) return [];
 
   // 1. Coarse split on pagebreak / hr
@@ -983,45 +1035,45 @@ export function splitHtmlIntoChapters(html: string): Array<{ title: string; cont
     }
   }
 
-  const chapters: Array<{ title: string; content: string }> = [];
+  const chapters: MobiChapterDraft[] = [];
+  let order = 0;
   for (const { hint, segment } of rawSegments) {
-    const text = cleanHtmlText(segment);
-    if (!text.trim()) continue;
+    // Kotlin L874-877 — `readBookHtml(segment)` carries the spans and writing mode;
+    // the 30 000-char split is `FormattedBookText.chapters`', not a naive slice.
+    const text = readBookHtml(segment);
+    if (text.text.trim() === '') continue;
     const title = hint.length > 0 ? hint : `第 ${chapters.length + 1} 章`;
-    // Kotlin L919-929 — `splitChapterText`, not a naive fixed-width slice.
-    if (text.length <= MAX_CHAPTER_LENGTH) {
-      chapters.push({ title, content: text });
-    } else {
-      const parts = splitChapterText(text);
-      parts.forEach((part, index) => {
-        chapters.push({
-          title: index === 0 ? title : `${title} (续${index + 1})`,
-          content: part,
-        });
+    for (const part of formattedBookChapters(text, 0, order, title)) {
+      chapters.push({
+        title: part.title,
+        content: part.content,
+        formatting: part.formatting ?? null,
+        writingMode: part.writingMode ?? null,
       });
     }
+    order = chapters.length;
   }
 
   if (chapters.length === 0) return [];
 
-  // 3. Structureless book: fixed-length fallback split
+  // 3. Structureless book: fixed-length fallback split (Kotlin L884-890 keeps the
+  //    existing spans by replaying the single chapter through `.chapters(..., 5000)`).
   if (chapters.length === 1 && rawSegments.length === 1) {
     const only = chapters[0];
     if (only && only.content.length > FALLBACK_SPLIT_LENGTH) {
-      const fullText = only.content;
-      const fallback: Array<{ title: string; content: string }> = [];
-      let idx = 0;
-      let chunkNo = 1;
-      while (idx < fullText.length) {
-        const end = Math.min(idx + FALLBACK_SPLIT_LENGTH, fullText.length);
-        fallback.push({
-          title: `第 ${chunkNo} 部分`,
-          content: fullText.slice(idx, end),
-        });
-        chunkNo += 1;
-        idx = end;
-      }
-      return fallback;
+      const formatted = createFormattedBookText(
+        only.content,
+        decodeBookSpans(only.formatting),
+        only.writingMode,
+      );
+      return formattedBookChapters(formatted, 0, 0, '第 1 部分', FALLBACK_SPLIT_LENGTH).map(
+        (part, index) => ({
+          title: `第 ${index + 1} 部分`,
+          content: part.content,
+          formatting: part.formatting ?? null,
+          writingMode: part.writingMode ?? null,
+        }),
+      );
     }
   }
 
@@ -1168,6 +1220,8 @@ export async function importMobi(
         content: ch.content,
         startCharIndex: 0,
         endCharIndex: 0,
+        formatting: ch.formatting,
+        writingMode: ch.writingMode,
       })),
     );
     const finalBook: BookRow = {

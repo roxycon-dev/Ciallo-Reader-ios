@@ -1,4 +1,4 @@
-﻿import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_ROUTE_TRANSITION,
   FADE_KIND,
@@ -26,10 +26,11 @@ import {
  * 本树 `MainActivity.kt` 里唯一的 per-route `enterTransition` 就是
  * `composable("god_editor", …)` 的四个 `None`（L1360-1363）。
  */
-describe('NavHost default transition = paperPage* (PullOutHosts.kt L151-175)', () => {
+describe('NavHost default transition = paperPage* (PullOutHosts.kt L153-175)', () => {
   it('uses the same easing on both sides', () => {
     expect(PAGE_EASE_CSS).toBe(PAPER_PAGE_EASE);
-    expect(PAGE_EASE_CSS).toBe('cubic-bezier(0.18, 1, 0.04, 1)');
+    // 1.6.8 `PullOutHosts.kt:153` 把 (.18, 1, .04, 1) 改成 (.22, .8, .2, 1)
+    expect(PAGE_EASE_CSS).toBe('cubic-bezier(0.22, 0.8, 0.2, 1)');
   });
 
   const cases = [

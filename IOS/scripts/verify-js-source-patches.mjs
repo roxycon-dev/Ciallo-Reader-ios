@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 
 // Expected hashes were produced by compiling/running the current Android Kotlin
 // patch functions, independently of this TypeScript implementation.
-const manifest = JSON.parse(await readFile(new URL('../tests/fixtures/source-patches-49/oracle.json', import.meta.url), 'utf8'));
+const manifest = JSON.parse(await readFile(new URL('../tests/fixtures/source-patches-51/oracle.json', import.meta.url), 'utf8'));
 const server = await createServer({ server: { middlewareMode: true } });
 const sha256 = (value) => createHash('sha256').update(value).digest('hex');
 try {

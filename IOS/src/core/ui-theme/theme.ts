@@ -119,14 +119,20 @@
  */
 
 import {
-  DARK_CHARCOAL,
-  LIGHT_BG,
-  NIGHT_TEXT,
-  PURE_WHITE,
   type MaterialColorScheme,
 } from './color';
 import { IOS_EASING_CSS } from './iosMotion';
 import { TYPOGRAPHY, type TextStyle, type TypographySlot } from './type';
+/**
+ * `Theme.kt:82-88` / `:102-108` 的底色与墨色现在全部来自 Wenku token。
+ *
+ * `wenkuColorSet(false/true)` 是 `WenkuTokens.kt:240-266 wenkuColors()` 的纯数据版
+ * （见 `src/core/wenku/tokens.ts`），`argbToCssHex` 把 `0xAARRGGBB` 转成 `#rrggbb`。
+ * 这样 `lightColorScheme` / `darkColorScheme` 与 `theme.css` 的 `--wenku-*` 同源，
+ * 不会再出现「tokens.ts 对、theme 错」的两份真相。
+ */
+import { wenkuColorSet } from '@core/wenku/tokens';
+import { argbToCssHex } from '@core/wenku/themeCssVars';
 
 /** The five-entry shape both Kotlin `listOf(…)` calls have. */
 export type AccentPalette = readonly [string, string, string, string, string];
@@ -218,35 +224,67 @@ export interface ResolvedTheme {
   readonly colorTransitionCss: string;
 }
 
-/** Kotlin L58-L66 `lightColorScheme(primary, secondary, tertiary, background, surface, onBackground, onSurface)`. */
+/**
+ * `Theme.kt:78-96` `lightColorScheme(...)` —— **1.6.6 已改用 Wenku 论文字纸色**。
+ *
+ * ```
+ *   L82 background      = com.example.ui.wenku.WenkuTokens.PaperLight       = #F4F3EF
+ *   L83 surface         = com.example.ui.wenku.WenkuTokens.PanelLight       = #FDFCFA
+ *   L86 onBackground    = com.example.ui.wenku.WenkuTokens.InkLight         = #161613
+ *   L87 onSurface       = com.example.ui.wenku.WenkuTokens.InkLight         = #161613
+ *   L88 onSurfaceVariant= com.example.ui.wenku.WenkuTokens.InkSecondaryLight = #646B62
+ * ```
+ *
+ * 本函数此前返回 `LIGHT_BG (#FFFFFF)` / `PURE_WHITE (#FFFFFF)` / `DARK_CHARCOAL (#18191C)`
+ * —— 那是 `ui/theme/Color.kt` 的旧 `LightBg` / `PureWhite` / `DarkCharcoal`，
+ * 在 1.6.6 的 `lightColorScheme` 里**已无引用**（grep `LightBg` 只命中声明行）。
+ * 这个错值一路传到 `theme.css`，就是「整站白底」的源头。
+ *
+ * 值的唯一真相是 `src/core/wenku/tokens.ts` 的 `wenkuColorSet(false)`。
+ */
 export function lightColorScheme(
   primaryColor: string,
   secondaryColor: string,
 ): MaterialColorScheme {
+  const wenku = wenkuColorSet(false);
   return {
     primary: primaryColor,
     secondary: secondaryColor,
     tertiary: primaryColor,
-    background: LIGHT_BG,
-    surface: PURE_WHITE,
-    onBackground: DARK_CHARCOAL,
-    onSurface: DARK_CHARCOAL,
+    background: argbToCssHex(wenku.paper),
+    surface: argbToCssHex(wenku.panel),
+    onBackground: argbToCssHex(wenku.ink),
+    onSurface: argbToCssHex(wenku.ink),
   };
 }
 
-/** Kotlin L68-L76 `darkColorScheme(primary, secondary, tertiary, background, surface, onBackground, onSurface)`. */
+/**
+ * `Theme.kt:98-116` `darkColorScheme(...)` —— 同样改用 Wenku 暗色 token：
+ *
+ * ```
+ *   L102 background       = WenkuTokens.PaperDark          = #191919
+ *   L103 surface          = WenkuTokens.PanelDark          = #242424
+ *   L106 onBackground     = WenkuTokens.InkDark            = #F2F2F2
+ *   L107 onSurface        = WenkuTokens.InkDark            = #F2F2F2
+ *   L108 onSurfaceVariant = WenkuTokens.InkSecondaryDark   = #B7B7B7
+ * ```
+ *
+ * 此前返回 `DARK_CHARCOAL (#18191C)` / `DARK_SURFACE (#222428)` / `NIGHT_TEXT (#D4D4D4)`
+ * —— 全是被 1.6.6 取代的旧值。
+ */
 export function darkColorScheme(
   primaryColor: string,
   secondaryColor: string,
 ): MaterialColorScheme {
+  const wenku = wenkuColorSet(true);
   return {
     primary: primaryColor,
     secondary: secondaryColor,
     tertiary: primaryColor,
-    background: DARK_CHARCOAL,
-    surface: DARK_SURFACE,
-    onBackground: NIGHT_TEXT,
-    onSurface: NIGHT_TEXT,
+    background: argbToCssHex(wenku.paper),
+    surface: argbToCssHex(wenku.panel),
+    onBackground: argbToCssHex(wenku.ink),
+    onSurface: argbToCssHex(wenku.ink),
   };
 }
 

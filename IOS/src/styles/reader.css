@@ -17,8 +17,8 @@
   transition: background-color 380ms var(--ease-out), color 380ms var(--ease-out);
 
   /* MaterialTheme.colorScheme → iOS 主题令牌的映射 */
-  --rd-surface: var(--color-surface, #ffffff);
-  --rd-surface-93: rgba(255, 255, 255, 0.93);
+  --rd-surface: color-mix(in srgb, var(--wenku-panel) 100%, transparent);   /* Kotlin: WenkuGlass.kt:157 panel@1 */
+  --rd-surface-93: color-mix(in srgb, var(--wenku-panel) 93%, transparent);   /* Kotlin: WenkuGlass.kt:157 panel@0.93 */
   --rd-surface-variant: #e3e5e7;
   --rd-surface-variant-35: rgba(227, 229, 231, 0.35);
   --rd-outline-variant: #e3e5e7;
@@ -91,6 +91,22 @@
 }
 
 /* ── 滚动模式正文（verticalScroll(scrollState)）── */
+.rd-vertical-frame {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.rd-vertical-selection {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  white-space: nowrap;
+  background: var(--rd-surface);
+}
+
 .rd-scroll {
   flex: 1;
   min-width: 0;
@@ -185,6 +201,23 @@
 .rd-search-hl {
   background: rgba(5, 150, 105, 0.45);
   font-weight: 700;
+}
+
+/* ── 朗读段高亮（ReaderScreen.kt:1511 `listeningHighlightColor = textColor.copy(alpha = .15f)`）──
+ *
+ * 为什么用 `background-image` 而不是 `background-color`：同一个 span 上可能同时有
+ * 批注底色（`backgroundColor`，来自 `marks`）和朗读高亮。Kotlin 的 `AnnotatedString`
+ * 里两者是先后 `addStyle`，后者覆盖前者；DOM 侧要保留「批注底色仍在、朗读底色叠在上层」
+ * 的层级关系，所以朗读走独立的一层渐变背景，不抢 `background-color` 这个槽位。
+ *
+ * 颜色来自 `.rd-root` 上的 `--rd-listening-color`（`withAlpha(theme.text, 0.15)`，
+ * 在 ReaderPage 的 `rootStyle` 里随主题一起换），这里只负责铺满整个行盒
+ * （`background-size: 100% 100%`），跨行的高亮段落因此不会出现行间缝隙。 */
+[data-listening='spoken'] {
+  background-image: linear-gradient(var(--rd-listening-color), var(--rd-listening-color));
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  border-radius: 2px;
 }
 
 /* ── 翻页模式单页（RenderSinglePage：padding h=margin v=12dp）── */
@@ -336,7 +369,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  color: #ffffff;
+  color: var(--wenku-ink);   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
   font-size: 14px;
 }
 
@@ -438,7 +471,7 @@
 }
 
 .rd-fullscreen-error {
-  color: #ffffff;
+  color: #ffffff;   /* Kotlin: 全屏错误层文字，压在深色遮罩上 */
   font-size: 15px;
 }
 
@@ -457,7 +490,7 @@
   border: 0;
   padding: 10px 14px;
   background: transparent;
-  color: #ffffff;
+  color: #ffffff;   /* Kotlin: 全屏按钮 = primary 底 + 白字 */
   font-family: inherit;
   font-size: 15px;
   cursor: pointer;
@@ -581,7 +614,7 @@
   padding: 16px;
   border-radius: 16px;
   background: rgba(5, 150, 105, 0.92);
-  color: #ffffff;
+  color: #ffffff;   /* Kotlin: 下拉 chip = primary 底 + 白字 */
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.22);
   animation: rd-fade-in 120ms var(--ease-out);
 }
@@ -620,13 +653,13 @@
   height: 3px;
   margin-top: 6px;
   border-radius: 2px;
-  background: rgba(255, 255, 255, 0.3);
+  background: color-mix(in srgb, var(--wenku-raised) 30%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.3 */
   overflow: hidden;
 }
 
 .rd-pull-chip-fill {
   height: 100%;
-  background: rgba(255, 255, 255, 0.9);
+  background: color-mix(in srgb, var(--wenku-panel) 90%, transparent);   /* Kotlin: WenkuGlass.kt:157 panel@0.9 */
 }
 
 /* ── 书签吊坠（BookmarkHangingRibbon：20x34dp，V 缺口 8dp）── */
@@ -710,7 +743,7 @@
   border: 0;
   border-radius: 50%;
   background: var(--rd-primary);
-  color: #ffffff;
+  color: var(--wenku-ink);   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
   font-size: 22px;
   cursor: pointer;
 }
@@ -733,7 +766,7 @@
   border: 0;
   border-radius: 20px;
   background: var(--rd-primary);
-  color: #ffffff;
+  color: #ffffff;   /* Kotlin: 返回 chip = primary 底 + 白字 */
   font-family: inherit;
   font-size: 12px;
   font-weight: 700;
@@ -773,7 +806,7 @@
   border: 0;
   border-radius: 20px;
   background: rgba(5, 150, 105, 0.9);
-  color: #ffffff;
+  color: #ffffff;   /* Kotlin: 自动滚动 chip = primary 底 + 白字 */
   font-family: inherit;
   font-size: 12px;
   font-weight: 500;
@@ -795,7 +828,7 @@
   justify-content: center;
   border: 1px solid rgba(5, 150, 105, 0.5);
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.9);
+  background: color-mix(in srgb, var(--wenku-panel) 90%, transparent);   /* Kotlin: WenkuGlass.kt:157 panel@0.9 */
   color: var(--rd-primary);
   font-size: 22px;
   cursor: pointer;
@@ -813,7 +846,19 @@
   transition: opacity 160ms var(--ease-out);
 }
 
-/* ── 菜单遮罩（Color.Black 0.6f，fadeIn 300ms）── */
+/* ── 菜单遮罩（**不染色**，Kotlin ReaderScreen.kt:3188-3194）──
+ *
+ * Kotlin 原文：
+ *   if (showBars) {
+ *       // Outside taps dismiss controls without tinting or changing the reading paper.
+ *       Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { showBars = false } })
+ *   }
+ * —— 那一层只有点击语义，**没有** `.background()`。
+ *
+ * 本文件此前给它 `rgba(0,0,0,.6)` + 300ms fade，于是 iOS 一唤出 chrome 整页纸面就
+ * 压暗 60%：`reader-chrome` / `reader-listening` 两屏与 Android 的 Δ 达 153 / 133，
+ * 全靠这一层造成的。真正的亮度遮罩是 `.rd-dim`（`(1-brightness)*0.6`）。
+ */
 .rd-scrim {
   position: absolute;
   inset: 0;
@@ -821,8 +866,8 @@
   width: 100%;
   border: 0;
   padding: 0;
-  background: rgba(0, 0, 0, 0.6);
-  animation: rd-fade-in 300ms var(--ease-out);
+  background: transparent;
+  cursor: default;
 }
 
 @keyframes rd-fade-in {
@@ -859,7 +904,7 @@
   }
 }
 
-/* ── 底栏（同顶栏风格，发丝线在顶部，navigationBarsPadding）── */
+/* ReaderScreen.kt:3411-3527 — progress and dock each use their own capsule. */
 .rd-bottom-bar {
   position: absolute;
   bottom: 0;
@@ -867,9 +912,8 @@
   right: 0;
   z-index: 30;
   box-sizing: border-box;
-  padding-bottom: var(--safe-bottom);
-  background: var(--rd-bar-bg);
-  border-top: 0.8px solid var(--rd-bar-line);
+  padding: 0 16px calc(var(--safe-bottom) + 8px);
+  pointer-events: none;
   animation: rd-bar-in-bottom 260ms var(--ease-out);
 }
 
@@ -890,10 +934,10 @@
   padding: 8px 4px;
 }
 
-/* AppIconButton：Material3 IconButton 40dp */
+/* CustomButtons.kt:59 — Wenku glyph inside a 48dp target. */
 .rd-icon-btn {
-  width: 40px;
-  height: 40px;
+  width: 48px;
+  height: 48px;
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
@@ -912,6 +956,11 @@
 
 .rd-icon-btn:active {
   background: rgba(128, 128, 128, 0.18);
+}
+
+.rd-icon-btn:disabled {
+  opacity: 0.38;
+  cursor: default;
 }
 
 .rd-bar-text {
@@ -994,15 +1043,27 @@
   text-align: center;
 }
 
-/* ── 底栏内容（padding horizontal 16 / vertical 4）── */
 .rd-bottom-inner {
-  padding: 4px 16px;
+  display: grid;
+  gap: 10px;
+  max-width: 448px;
+  margin-inline: auto;
+}
+
+.rd-chapter-nav,
+.rd-progress-row {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 48px;
+  border: 0.5px solid var(--rd-chrome-outline);
+  border-radius: 24px;
+  background: var(--rd-chrome-fill);
+  pointer-events: auto;
 }
 
 .rd-chapter-nav {
-  display: flex;
-  align-items: center;
-  gap: 4px;
+  padding-inline: 8px;
 }
 
 /* TextButton */
@@ -1029,57 +1090,95 @@
   font-size: 14px;
 }
 
-/* ── FluidSlider 复刻（FluidSliderCompose.kt：barHeightDp=26）
-     容器高 = barH*2.5=65，轨道 top = barH*1.5=39，气泡直径 = barH=26，
-     松手升起量 = barH*1.1=28.6（Overshoot 回弹）── */
-.rd-fluid {
+.rd-chapter-slider {
   position: relative;
   flex: 1;
   min-width: 0;
-  height: 65px;
-  touch-action: pan-y;
-  user-select: none;
-  -webkit-user-select: none;
+  height: 40px;
 }
 
-.rd-fluid-track {
+.rd-chapter-slider-input {
   position: absolute;
+  z-index: 1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.rd-chapter-slider-track {
+  position: absolute;
+  inset: 0 3px;
+  pointer-events: none;
+}
+
+.rd-chapter-slider-input:focus-visible + .rd-chapter-slider-track {
+  outline: 2px solid currentColor;
+  border-radius: 8px;
+}
+
+.rd-chapter-slider-input:disabled + .rd-chapter-slider-track {
+  opacity: 0.38;
+}
+
+.rd-chapter-slider-active,
+.rd-chapter-slider-inactive,
+.rd-chapter-slider-thumb {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.rd-chapter-slider-active,
+.rd-chapter-slider-inactive {
+  height: 14px;
+}
+
+.rd-chapter-slider-active {
   left: 0;
+  width: max(0px, calc(var(--rd-slider-position) - 5px));
+  border-radius: 8px 2px 2px 8px;
+  background: currentColor;
+}
+
+.rd-chapter-slider-inactive {
   right: 0;
-  top: 39px;
-  height: 26px;
-  border-radius: 13px;
-  background: var(--rd-bar-fg);
+  width: max(0px, calc(100% - var(--rd-slider-position) - 5px));
+  border-radius: 2px 8px 8px 2px;
+  background: color-mix(in srgb, currentColor 20%, transparent);
+  overflow: hidden;
 }
 
-.rd-fluid-bubble {
+.rd-chapter-slider-inactive::after {
+  content: '';
   position: absolute;
-  top: 42px;
-  width: 26px;
-  height: 26px;
-  margin-left: -13px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  top: 5px;
+  right: 5px;
+  width: 4px;
+  height: 4px;
   border-radius: 50%;
-  background: #ffffff;
-  color: #000000;
-  font-weight: 700;
-  box-shadow: 0 1.5px 2px rgba(0, 0, 0, 0.1);
-  transition: top 400ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  background: currentColor;
 }
 
-.rd-fluid--dragging .rd-fluid-bubble {
-  top: 13.4px; /* 42 - 28.6 */
+.rd-chapter-slider-thumb {
+  left: clamp(0px, calc(var(--rd-slider-position) - 2px), calc(100% - 4px));
+  width: 4px;
+  height: 36px;
+  border-radius: 2px;
+  background: currentColor;
 }
 
-/* ── 底栏进度行 ── */
 .rd-progress-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-height: 40px;
+  padding-inline: 14px 8px;
+}
+
+.rd-reading-aloud {
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--color-mint-gold, #e8c97a);
 }
 
 .rd-progress-text {
@@ -1189,10 +1288,13 @@
     color-mix(in srgb, var(--rd-reading-glass-ink) calc(var(--rd-settings-border-alpha) * 100%), transparent);
   /* L72 `.shadow(elevation = 10.dp, ambient 0.08, spot 0.10)` —— Android RenderNode 的
      双层阴影没有 CSS 同构物，这里用「贴地一层取 ambient + 抬高 10px 一层取 spot」近似。
-     两个 alpha 与 elevation 都是 `READING_SETTINGS_SHADOW` 的可判定值。 */
-  box-shadow:
+     两个 alpha 与 elevation 都是 `READING_SETTINGS_SHADOW` 的可判定值。
+     收进一个局部变量，是因为深色下要按同权重补回一次（见 ② 之后的 dark 兜底），
+     投影只写一份，避免两处漂移。 */
+  --rd-settings-shadow:
     0 2px 6px rgb(0 0 0 / 0.08),
     0 10px 24px -6px rgb(0 0 0 / 0.1);
+  box-shadow: var(--rd-settings-shadow);
 }
 
 @keyframes rd-sheet-up {
@@ -1350,7 +1452,7 @@
   width: 18px;
   height: 18px;
   margin-top: -6px;
-  border: 2px solid #ffffff;
+  border: 2px solid color-mix(in srgb, var(--wenku-outline) 42%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline */
   border-radius: 50%;
   background: var(--rd-slider-color, var(--rd-primary));
   box-shadow: 0 1px 4px rgba(24, 25, 28, 0.3);
@@ -1365,7 +1467,7 @@
 .rd-slider::-moz-range-thumb {
   width: 18px;
   height: 18px;
-  border: 2px solid #ffffff;
+  border: 2px solid color-mix(in srgb, var(--wenku-outline) 42%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline */
   border-radius: 50%;
   background: var(--rd-slider-color, var(--rd-primary));
   box-shadow: 0 1px 4px rgba(24, 25, 28, 0.3);
@@ -1376,7 +1478,7 @@
   display: inline-flex;
   align-items: center;
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.9);
+  background: color-mix(in srgb, var(--wenku-panel) 90%, transparent);   /* Kotlin: WenkuGlass.kt:157 panel@0.9 */
 }
 
 .rd-stepper-value {
@@ -1611,6 +1713,104 @@
   margin: 0;
   color: var(--rd-on-surface-variant);
   font-size: 14px;
+}
+
+/* ── 批注 / 书签面板（ReaderScreen.kt:4199-4309）──────────────────────────────
+ *
+ * 只作用于 `ReaderAnnotationsSheet.tsx`（`rd-ann-*` 前缀）。书签段沿用上面的
+ * `.rd-bookmark-*` / `.rd-sheet-*` 既有标记，这里只补 Kotlin 里新出现的
+ * 「范围批注」段：标题 / 最高 176dp 的列表 / 行 / 分隔线。
+ *
+ *   4213-4234 `Text("范围批注", titleMedium, Bold)` + `LazyColumn(heightIn max 176.dp)`
+ *   4216-4230 行内 `Column(weight(1f))`：选段 maxLines 2（bodyMedium）+ 笔记 maxLines 2（bodySmall）
+ *   4228      `AppIconButton(Icons.Filled.Delete)`（tint 由调用方给 error）
+ *   4232-4233 `HorizontalDivider()` + `Spacer(8.dp)`
+ */
+.rd-ann-annotations {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
+.rd-ann-section-title {
+  margin: 0;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 700;
+}
+
+/* L4215 `heightIn(max = 176.dp)` —— 批注再多也只占 176px，书签段始终露在下面。 */
+.rd-ann-list {
+  max-height: 176px;
+  overflow-y: auto;
+}
+
+.rd-ann-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+}
+
+/* 独立的「选择」按钮：48px 命中区由 padding 撑出，文字左对齐（L4218-4227）。 */
+.rd-ann-main {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.rd-ann-main:active {
+  background: rgba(128, 128, 128, 0.14);
+}
+
+/* L4224 `Text(mark.selectedText, maxLines = 2, bodyMedium)` */
+.rd-ann-snippet {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 20px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* L4225-4226 `Text(mark.note, maxLines = 2, bodySmall)` */
+.rd-ann-note {
+  display: -webkit-box;
+  margin: 2px 0 0;
+  overflow: hidden;
+  color: var(--rd-on-surface-variant);
+  font-size: 12px;
+  line-height: 16px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* L4228 删除键 tint = MaterialTheme.colorScheme.error。 */
+.rd-ann-delete {
+  color: var(--rd-error);
+}
+
+/* L4232 `HorizontalDivider()` —— 1px，outlineVariant。 */
+.rd-ann-divider {
+  width: 100%;
+  height: 1px;
+  margin: 0;
+  border: 0;
+  background: var(--rd-outline-variant);
+}
+
+/* L4233 `Spacer(Modifier.height(8.dp))` */
+.rd-ann-gap {
+  height: 8px;
 }
 
 /* ── 搜索结果卡（Card surfaceVariant）── */
@@ -1864,7 +2064,7 @@
      复用本项目已落地的同族深色令牌 --color-divider-gray（L118）。 */
   --rd-surface-variant: var(--color-divider-gray);
   /* L3857 / L3914 `surfaceVariant.copy(alpha = 0.35f)`：深色底上「加白」才抬得起来 */
-  --rd-surface-variant-35: rgba(255, 255, 255, 0.07);
+  --rd-surface-variant-35: color-mix(in srgb, var(--wenku-raised) 7%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised */
   /* outlineVariant → --color-divider-gray（L5032 / L3962 / FaqExpandableItem.kt L46 同款） */
   --rd-outline-variant: var(--color-divider-gray);
   /* Theme.kt L75 `onSurface = NightText = Color(0xFFD4D4D4)` */
@@ -1881,6 +2081,17 @@
   box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.5);
 }
 
+/* ②b 排版面板不是 ModalBottomSheet，不能吃上面这条「不透明面板」投影。
+      它的容器是 `ReadingSettingsPanel.kt` L72-80 的半透明玻璃面（themeColor@0.56 + 8px 模糊），
+      Android 那边 `ReadingSettingsPanel` 也没有深色分支 —— 投影恒定取 L72 的
+      ambient .08 / spot .10 双层，深浅两个主题是同一组值。
+      但 `[data-theme='dark'] .rd-sheet` 是 0-2-0，会压掉 `.rd-sheet--settings`（0-1-0）
+      的 L72 投影，深色下这个面板就悄悄换成了上向的 0.5 黑投影 —— 比 Android 重一档，
+      和它自己的 1px 描边 / 高光也不成套。这里按同权重补回同一个值。 */
+[data-theme='dark'] .rd-sheet--settings {
+  box-shadow: var(--rd-settings-shadow);
+}
+
 [data-theme='dark'] .rd-dialog,
 [data-theme='dark'] .rd-rest-card {
   /* AlertDialog 居中浮层，四向投影 */
@@ -1894,7 +2105,7 @@
 
 /* ③ DropdownMenuItem 的按下反馈：M3 用主题色做叠加层，深色下必须是白叠加。 */
 [data-theme='dark'] .rd-menu-item:active {
-  background: rgba(255, 255, 255, 0.08);
+  background: color-mix(in srgb, var(--wenku-raised) 8%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.08 */
 }
 
 /* ④ TTS 播放条（L2859 containerColor = surfaceVariant → App 级）。
@@ -1932,7 +2143,7 @@
 /* ⑧ 翻页方式卡（L5083 `surfaceVariant.copy(alpha = 0.45f)` /
       L5106 `onSurface.copy(alpha = 0.85f)`）。 */
 [data-theme='dark'] .rd-mode-chip {
-  background: rgba(255, 255, 255, 0.09);
+  background: color-mix(in srgb, var(--wenku-raised) 9%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.09 */
   color: rgba(212, 212, 212, 0.85);
 }
 

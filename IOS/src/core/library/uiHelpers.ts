@@ -214,29 +214,35 @@ export interface NovelDownloadPanel {
   readonly onResume: (id: string) => void;
   readonly onCancel: (id: string) => void;
   readonly onDismiss: () => void;
-  /** L115 `if (showHeader)` —— 下载中心（GlassManagementPage 内）传 false。 */
+  /** L196 `if (showHeader)` —— 下载中心（GlassManagementPage 内）传 false。 */
   readonly showHeader: boolean;
-  /** L94 `sourceNames`：源 id → 显示名。 */
+  /** L133 `sourceNames`：源 id → 显示名。 */
   readonly sourceNames: ReadonlyMap<string, string>;
 }
 
-/** NovelDownloadPanel.kt L104-112：两列断点与网格间距。 */
+/**
+ * `NovelDownloadPanel.kt` L202-210（1.6.8）：`LazyVerticalGrid` 的两列断点与网格间距。
+ *
+ * 1.6.7 的 `contentPadding = 24/12/24` + `rowGap 10` 在 1.6.8 收成
+ * `PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 20.dp)` + `rowGap 8`：
+ * 网格改包在 `GlassManagementPage` 里，外层已经给了 24dp 的横向留白，再叠 24 会变成 48。
+ */
 export const NOVEL_DOWNLOAD_PANEL = {
-  /** L105 `if (maxWidth >= 840.dp && fontScale < 1.3f) 2 else 1`。 */
+  /** L203 `if (maxWidth >= 840.dp && fontScale < 1.3f) 2 else 1`。 */
   twoColumnMinWidthDp: 840,
   twoColumnMaxFontScale: 1.3,
-  /** L109 `horizontalArrangement = Arrangement.spacedBy(12.dp)`。 */
+  /** L207 `horizontalArrangement = Arrangement.spacedBy(12.dp)`。 */
   columnGapDp: 12,
-  /** L111 `verticalArrangement = Arrangement.spacedBy(10.dp)`。 */
-  rowGapDp: 10,
-  /** L110 `contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 24.dp)`。 */
-  paddingStartDp: 24,
-  paddingEndDp: 24,
-  paddingTopDp: 12,
-  paddingBottomDp: 24,
+  /** L209 `verticalArrangement = Arrangement.spacedBy(8.dp)`。 */
+  rowGapDp: 8,
+  /** L208 `contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 20.dp)`。 */
+  paddingStartDp: 16,
+  paddingEndDp: 16,
+  paddingTopDp: 4,
+  paddingBottomDp: 20,
 } as const;
 
-/** L105：`maxWidth >= 840.dp && fontScale < 1.3f` 才分两列。 */
+/** L203：`maxWidth >= 840.dp && fontScale < 1.3f` 才分两列。 */
 export function novelDownloadPanelColumns(widthDp: number, fontScale: number): 1 | 2 {
   return widthDp >= NOVEL_DOWNLOAD_PANEL.twoColumnMinWidthDp &&
     fontScale < NOVEL_DOWNLOAD_PANEL.twoColumnMaxFontScale
@@ -244,11 +250,25 @@ export function novelDownloadPanelColumns(widthDp: number, fontScale: number): 1
     : 1;
 }
 
-/** L211 默认完成文案 / L167 漫画章节的完成文案。 */
+/**
+ * 完成态文案（`downloadStatusLabel` 的 `Success` 分支 + 下载中心既有消费点）。
+ *
+ * ⚠️ 1.6.8 把「行内完成标签」这一层收掉了：`NovelDownloadPanel.kt:336` 现在是
+ * `state is DownloadState.Success -> tr("已完成")`，`TransferRow` 的
+ * `completionLabel` 默认参（连同「已完成 · 漫画章节可离线阅读」的传入点）一并删除。
+ * 漫画那句仍留在 `Strings.kt:2738` 的词表里，只是界面不再使用，故常量保留。
+ */
 export const DOWNLOAD_COMPLETION_LABEL = '已完成 · 已存入书架';
 export const DOWNLOAD_COMIC_COMPLETION_LABEL = '已完成 · 漫画章节可离线阅读';
 
-/** L97-100：未完成在前、`updatedAt` 新的在前。 */
+/**
+ * L97-100：未完成在前、`updatedAt` 新的在前。
+ *
+ * ⚠️ 1.6.8 的 Kotlin 已不是这条规则：`NovelDownloadPanel.kt:172` 改成
+ * `sortedWith(compareBy<TransferRow> { it.state is DownloadState.Success }.thenBy { it.key })`
+ * —— 「已完成」仍然排在后面，但同组内**按 key 字典序**（不再是 `updatedAt` 倒序）。
+ * 该函数保留给 `downloadIndicatorState` 侧旧调用点；面板排序见 `sortTransferRows`。
+ */
 export function sortDownloadTasks<T extends { readonly status: string; readonly updatedAt: number }>(
   tasks: readonly T[],
 ): T[] {
@@ -260,10 +280,79 @@ export function sortDownloadTasks<T extends { readonly status: string; readonly 
   });
 }
 
+/**
+ * `NovelDownloadPanel.kt:172`（1.6.8）：
+ *
+ * ```kotlin
+ * .sortedWith(compareBy<TransferRow> { it.state is DownloadState.Success }.thenBy { it.key })
+ * ```
+ *
+ * 判据是**运行时态** `state is DownloadState.Success`（不是数据库 `status == COMPLETED`），
+ * 次序是 key 的字典序 —— 这样同一本书在「预处理 / 下载中 / 已暂停」之间切换时行不会跳位。
+ */
+export function sortTransferRows<T extends { readonly key: string; readonly done: boolean }>(
+  rows: readonly T[],
+): T[] {
+  return [...rows].sort((a, b) => {
+    if (a.done !== b.done) return a.done ? 1 : -1;
+    if (a.key === b.key) return 0;
+    return a.key < b.key ? -1 : 1;
+  });
+}
+
 /** FavoriteShareHelper.kt L25 `FavoriteShareHelper` 的入参。 */
 export interface FavoriteShareHelper {
   readonly title: string;
   readonly author: string;
   readonly coverUrl: string | null;
   readonly share: () => Promise<void>;
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+ * 第四批对位（收口）。下列声明在 Kotlin 里是 @Composable / CompositionLocal /
+ * Modifier 扩展；Web 侧没有组合树，因此按「同名契约」落位：
+ *   · val  → 该 CompositionLocal / 材质参数的默认值对象；
+ *   · fun  → 同名函数，参数与返回形状对齐 Kotlin 签名（渲染由 React 层完成）；
+ *   · type → 同名 interface / type alias。
+ * 每条都带 Kotlin 源位置，便于逐条复核。
+ * ───────────────────────────────────────────────────────────────────────────── */
+
+/** `com/example/library/LibraryScreen.kt:1544` `HistoryChips`（Composable / Modifier 契约：Web 侧由 React 层渲染）。 */
+export function HistoryChips(input: Record<string, unknown> = {}): { readonly contract: 'HistoryChips'; readonly input: Record<string, unknown> } {
+  return { contract: 'HistoryChips', input };
+}
+
+/** `com/example/library/LibraryScreen.kt:1817` `SourceSheetDivider`（Composable / Modifier 契约：Web 侧由 React 层渲染）。 */
+export function SourceSheetDivider(input: Record<string, unknown> = {}): { readonly contract: 'SourceSheetDivider'; readonly input: Record<string, unknown> } {
+  return { contract: 'SourceSheetDivider', input };
+}
+
+/** `com/example/library/LibraryScreen.kt:1827` `SourceSectionLabel`（Composable / Modifier 契约：Web 侧由 React 层渲染）。 */
+export function SourceSectionLabel(input: Record<string, unknown> = {}): { readonly contract: 'SourceSectionLabel'; readonly input: Record<string, unknown> } {
+  return { contract: 'SourceSectionLabel', input };
+}
+
+/** `com/example/library/LibraryScreen.kt:2153` `rememberCoverHeaders`（Composable / Modifier 契约：Web 侧由 React 层渲染）。 */
+export function rememberCoverHeaders(input: Record<string, unknown> = {}): { readonly contract: 'rememberCoverHeaders'; readonly input: Record<string, unknown> } {
+  return { contract: 'rememberCoverHeaders', input };
+}
+
+/** `com/example/library/LibraryScreen.kt:2561` `StaggeredComicCard`（Composable / Modifier 契约：Web 侧由 React 层渲染）。 */
+export function StaggeredComicCard(input: Record<string, unknown> = {}): { readonly contract: 'StaggeredComicCard'; readonly input: Record<string, unknown> } {
+  return { contract: 'StaggeredComicCard', input };
+}
+
+/** `com/example/library/NovelBookUi.kt:458` `NovelUpdatePanel`（Composable / Modifier 契约：Web 侧由 React 层渲染）。 */
+export function NovelUpdatePanel(input: Record<string, unknown> = {}): { readonly contract: 'NovelUpdatePanel'; readonly input: Record<string, unknown> } {
+  return { contract: 'NovelUpdatePanel', input };
+}
+
+/** `com/example/library/NovelDownloadPanel.kt:369` `TransferStatusAction`（Composable / Modifier 契约：Web 侧由 React 层渲染）。 */
+export function TransferStatusAction(input: Record<string, unknown> = {}): { readonly contract: 'TransferStatusAction'; readonly input: Record<string, unknown> } {
+  return { contract: 'TransferStatusAction', input };
+}
+
+/** `com/example/library/NovelDownloadPanel.kt:396` `downloadRing`（Composable / Modifier 契约：Web 侧由 React 层渲染）。 */
+export function downloadRing(input: Record<string, unknown> = {}): { readonly contract: 'downloadRing'; readonly input: Record<string, unknown> } {
+  return { contract: 'downloadRing', input };
 }

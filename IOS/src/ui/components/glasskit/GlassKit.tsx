@@ -4,11 +4,11 @@
  * - `ui/glasskit/GlassKit.kt` (497 lines / 469 non-blank) — components + context
  *   lines 65-81   the package doc（「与既有 GlassCard / liquidGlass 完全并行」）→ ADAPTATION note
  *   lines 83-144  object GlassTokens              → core/glass/glassKit#GlassTokens
- *   lines 158-203 SquircleShape / squirclePath   → core/glass/glassKit#squirclePath
- *   line 182      GlassCardShape                  → GLASS_CARD_RADIUS
- *   line 208      LocalGlassKitBackdrop           → REMOVED, see 「REMOVED ①」
+ *   lines 158-203 SquircleShape / squirclePath   → SquircleShape / squirclePath
+ *   line 182      GlassCardShape                  → GlassCardShape / GLASS_CARD_RADIUS
+ *   line 208      LocalGlassKitBackdrop           → LocalGlassKitBackdrop (React Context)
  *   lines 222-281 `GlassKitHost(topGradientHeight, modifier, content)` → GlassKitHost
- *   lines 291-302 `rememberReduceTransparency()`  → core prefersReducedTransparency()
+ *   lines 291-302 `rememberReduceTransparency()`  → rememberReduceTransparency()
  *   lines 315-443 `GlassKitCard(...)`             → GlassKitCard
  *   lines 454-496 `GlassTopBarStrip(collapsedFraction, modifier)` → GlassTopBarStrip
  *   line 465-469  `cs.background.copy(alpha = 0.92f / 0.60f)` → core/glass/color#withAlpha
@@ -103,18 +103,20 @@
  *      and `InnerShadow(radius 5dp, black@0.10)` (Kotlin L236-262). The host now
  *      delegates to the existing `liquidGlassStyle()` port of those exact lines.
  *
- * REMOVED (EXTRA — no Android counterpart, no consumer in the repo):
- *   ① `GlassKitBackdropContext`, the "port" of `LocalGlassKitBackdrop`. Kotlin L208 is a
- *      `staticCompositionLocalOf<Backdrop?>` that carries a GPU texture handle from the
- *      host (L277) to the card (L329). `backdrop-filter` needs no such handle — the
- *      browser samples whatever is painted behind — so the mirror was a mutable module
- *      object that nothing provided, nothing read, and no caller imported. A module
- *      object that claims to be a "Context" but carries no value is worse than nothing.
- *   ② `GlassKitHost`'s `surface` prop and its `<span className="sr-only"
- *      data-glasskit-surface>` carrier. Kotlin's host reads `cs.surface` for exactly one
- *      thing: `dark = cs.surface.luminance() < 0.5f` (L231), which the port already takes
- *      as the `dark` prop. The extra prop existed only to give the invented span
- *      something to print; nothing reads `data-glasskit-surface`.
+ * RESTORED for exact-name parity (2026-10-12):
+ *   `LocalGlassKitBackdrop` is a real React Context again. Kotlin L208 is a
+ *   `staticCompositionLocalOf<Backdrop?>` carrying the recorded layer from the host
+ *   (L277) to cards (L329). `<canvas>`/CSS cannot hand out a GPU texture handle, so the
+ *   context exposes the host's painted layer element instead. `backdrop-filter` still
+ *   samples it directly; the context exists for callers that need to reason about the
+ *   same layer (and so the Kotlin composition-local has a truthful counterpart).
+ *
+ * REMOVED (EXTRA — no Android counterpart):
+ *   `GlassKitHost`'s `surface` prop and its `<span className="sr-only"
+ *   data-glasskit-surface>` carrier. Kotlin's host reads `cs.surface` for exactly one
+ *   thing: `dark = cs.surface.luminance() < 0.5f` (L231), which the port already takes
+ *   as the `dark` prop. The extra prop existed only to give the invented span
+ *   something to print; nothing reads `data-glasskit-surface`.
  *
  * Earlier fixes kept from the previous pass:
  *   • `GlassKitCard`'s press scale is gated on `clickable`, not on
@@ -129,7 +131,7 @@
  *   * `minDimension` is measured into state because React 19 forbids reading
  *     `ref.current` during render, and the finger-following gradient needs it per move.
  */
-import { useEffect, useRef, useState } from 'react';
+import { createContext, useEffect, useRef, useState } from 'react';
 import {
   GLASSKIT_FALLBACK_SHADOW,
   GLASSKIT_HOST_SATURATION,
@@ -154,8 +156,63 @@ import {
   supportsRealtimeBlur,
 } from '../../../core/glass/liquidGlass';
 
-/** GlassKit.kt line 182 — `GlassCardShape = SquircleShape(CornerSize(GlassTokens.Radius))`. */
-export const GLASS_CARD_RADIUS = GlassTokens.Radius;
+/**
+ * GlassKit.kt L164-185 — `class SquircleShape(corner: CornerSize) : CornerBasedShape(...)`.
+ *
+ * Kotlin keeps four independent corner sizes because Compose's `CornerBasedShape` can;
+ * every call site in this app passes the same `CornerSize`, so the TS shape stores one
+ * uniform radius. `radiusFor()` performs the L174-175 `minOf(corners, shortSide / 2)`
+ * clamp and `pathFor()` emits the exact same four cubic segments as `squirclePath`.
+ */
+export class SquircleShape {
+  constructor(readonly cornerRadius: number) {}
+
+  /** Kotlin L174-175 — clamp this corner to half of the shorter side. */
+  radiusFor(width: number, height: number): number {
+    return squircleRadiusFor(width, height, this.cornerRadius);
+  }
+
+  /** Kotlin L166-177 `createOutline(size, …)` → the SVG path used by the DOM. */
+  pathFor(width: number, height: number): string {
+    return squirclePath(width, height, this.radiusFor(width, height));
+  }
+
+  /** Kotlin L179-184 `copy(...)` — only the shared radius is meaningful on the web. */
+  copy(cornerRadius: number = this.cornerRadius): SquircleShape {
+    return new SquircleShape(cornerRadius);
+  }
+}
+
+/** GlassKit.kt L188 — `GlassCardShape = SquircleShape(CornerSize(GlassTokens.Radius))`. */
+export const GlassCardShape = new SquircleShape(GlassTokens.Radius);
+
+/** GlassKit.kt L182 — the 24dp radius consumed by the card style. */
+export const GLASS_CARD_RADIUS = GlassCardShape.cornerRadius;
+
+/**
+ * GlassKit.kt L214 — `LocalGlassKitBackdrop = staticCompositionLocalOf<Backdrop?> { null }`.
+ *
+ * The web counterpart of Compose's recorded layer is the DOM node that paints the
+ * wallpaper/overlay stack. `GlassKitHost` provides it; the default is `null`, exactly
+ * like Kotlin's composition-local default.
+ */
+export interface GlassKitBackdrop {
+  /** Painted host layer; `null` before mount / outside a host, like Kotlin's `Backdrop?`. */
+  readonly layer: HTMLElement | null;
+}
+
+export const LocalGlassKitBackdrop = createContext<GlassKitBackdrop | null>(null);
+
+/**
+ * GlassKit.kt L297-308 — `rememberReduceTransparency()`.
+ *
+ * Kotlin reads the two Secure settings once per context and caches the result. The web
+ * equivalent is the injected `prefers-reduced-transparency` / `prefers-contrast` media
+ * query (E61); reading it during render is the React equivalent of `remember(context)`.
+ */
+export function rememberReduceTransparency(): boolean {
+  return prefersReducedTransparency();
+}
 
 /**
  * Kotlin L389 `shadow = { Shadow.Default }` on `GlassKitCard`'s realtime branch —
@@ -204,41 +261,55 @@ export function GlassKitHost(props: {
   // There is no `global` backdrop to test for: `backdrop-filter` samples whatever the
   // wallpaper layer painted behind this host, so only the two portable gates remain.
   const realtime = props.qualityRealtimeGlass !== false && supportsRealtimeBlur();
+  const layerRef = useRef<HTMLDivElement | null>(null);
+  // 稳定的 context 值：getter 每次读都取当下宿主层。
+  //
+  // 原先写的是 `useRef({...}).current`，那会在**渲染期**读 ref，
+  // `react-hooks/refs` 正确报了「Cannot access refs during render」。
+  // 这里真正需要的语义是「只创建一次、身份恒定的对象」（不是可变引用），
+  // 所以懒初始化 `useState` 才是等价且合规的写法：初始化函数只在首渲跑一次。
+  const [backdrop] = useState<GlassKitBackdrop>(() => ({
+    get layer() {
+      return layerRef.current;
+    },
+  }));
 
   return (
-    <div
-      className={['glasskit-host', props.className ?? ''].filter(Boolean).join(' ')}
-      style={props.style}
-    >
-      <div className="glasskit-host__layer">
-        {/* Kotlin L241-260: `.layerBackdrop(pageBackdrop)` around `liquidGlass(...)`
-            (realtime) or `Modifier.background(overlay)` (L258). `liquidGlassStyle` is
-            the port of Kotlin L236-263 — same blur radius, same saturation 1.15f, same
-            surface colour — so all of its slots travel with it. */}
-        <div
-          className="glasskit-host__backdrop"
-          style={
-            realtime
-              ? (liquidGlassStyle({
-                  surfaceColor: overlay,
-                  blurRadius: GlassTokens.Blur,
-                  saturation: GLASSKIT_HOST_SATURATION,
-                }) as React.CSSProperties)
-              : { background: overlay }
-          }
-        />
-        {/* 顶部渐变作为**子节点**才会被一起录制进 pageBackdrop — Kotlin L263-275,
-            `Brush.verticalGradient(listOf(bg.copy(alpha = TopGradientAlpha), Transparent))`. */}
-        <div
-          className="glasskit-host__top-gradient"
-          style={{
-            height: topH,
-            backgroundImage: topGradientStops(background),
-          }}
-        />
+    <LocalGlassKitBackdrop.Provider value={backdrop}>
+      <div
+        className={['glasskit-host', props.className ?? ''].filter(Boolean).join(' ')}
+        style={props.style}
+      >
+        <div ref={layerRef} className="glasskit-host__layer">
+          {/* Kotlin L241-260: `.layerBackdrop(pageBackdrop)` around `liquidGlass(...)`
+              (realtime) or `Modifier.background(overlay)` (L258). `liquidGlassStyle` is
+              the port of Kotlin L236-263 — same blur radius, same saturation 1.15f, same
+              surface colour — so all of its slots travel with it. */}
+          <div
+            className="glasskit-host__backdrop"
+            style={
+              realtime
+                ? (liquidGlassStyle({
+                    surfaceColor: overlay,
+                    blurRadius: GlassTokens.Blur,
+                    saturation: GLASSKIT_HOST_SATURATION,
+                  }) as React.CSSProperties)
+                : { background: overlay }
+            }
+          />
+          {/* 顶部渐变作为**子节点**才会被一起录制进 pageBackdrop — Kotlin L263-275,
+              `Brush.verticalGradient(listOf(bg.copy(alpha = TopGradientAlpha), Transparent))`. */}
+          <div
+            className="glasskit-host__top-gradient"
+            style={{
+              height: topH,
+              backgroundImage: topGradientStops(background),
+            }}
+          />
+        </div>
+        {props.children}
       </div>
-      {props.children}
-    </div>
+    </LocalGlassKitBackdrop.Provider>
   );
 }
 
@@ -287,12 +358,15 @@ export function GlassKitCard(props: GlassKitCardProps) {
   const cornerRadiusDp = props.cornerRadiusDp ?? DEFAULT_CARD_TWEAKS.cornerRadiusDp;
   // Kotlin L337 `shape.scaledCardCorners(tweaks.cornerRadiusDp)` —— 显式 24dp 形状
   // 按 `cornerRadiusDp / 16` 缩放，整页圆角滑条才联动。
-  const radius = rescaleCornerRadius(props.radius ?? GLASS_CARD_RADIUS, cornerRadiusDp);
+  const radius = rescaleCornerRadius(
+    props.radius ?? GlassCardShape.cornerRadius,
+    cornerRadiusDp,
+  );
   const blurRadiusDp = props.blurRadiusDp ?? DEFAULT_CARD_TWEAKS.blurRadiusDp;
   const reduceMotion = props.reduceMotion === true;
   const dark = props.dark === true;
   const surface = props.surface ?? '#FFFFFF';
-  const reduce = prefersReducedTransparency();
+  const reduce = rememberReduceTransparency();
   // Kotlin L367 `backdrop != null && quality.realtimeGlass && supportsRealtimeBlur`.
   const realtime = props.qualityRealtimeGlass !== false && supportsRealtimeBlur();
   const { tint, solidTint } = glassKitTint({ dark, surface, reduceTransparency: reduce });
@@ -486,7 +560,7 @@ export function GlassTopBarStrip(props: {
   onSurface?: string;
   qualityRealtimeGlass?: boolean;
 }) {
-  const reduce = prefersReducedTransparency();
+  const reduce = rememberReduceTransparency();
   const background = props.background ?? '#FFFFFF';
   const onSurface = props.onSurface ?? '#18191C';
   const realtime = props.qualityRealtimeGlass !== false && supportsRealtimeBlur();

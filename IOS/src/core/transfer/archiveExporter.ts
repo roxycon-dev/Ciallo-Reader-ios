@@ -1,11 +1,11 @@
-import { BACKUP_TABLES, TABLES } from '@core/db/schemaV14';
 import type { SqliteExecutor } from '@platform/interfaces';
 import { SettingsRepository } from '@core/settings/settingsRepository';
 import { BookContentFingerprint } from './bookFingerprint';
 import { TransferChapterIndex, localBookChapters } from './chapterIndex';
-import { PORTABLE_ROWS_HEADER, PORTABLE_TABLE_CATEGORY, PortableRowsInspector, parsePortableRow, portableOnlineIdentity, type PortableEnvelope, type PortableRow, type TransferCategory } from './portableFormat';
+import { archiveTables, BACKUP_TABLES, PORTABLE_ROWS_HEADER, PORTABLE_TABLE_CATEGORY, PortableRowsInspector, parsePortableRow, portableLocalBookId, portableOnlineIdentity, type PortableEnvelope, type PortableRow, type TransferCategory } from './portableFormat';
 import { requireTransfer } from './transferWire';
 import { boundedTransferBatch } from './rowBatch';
+import { portableCoverRow } from './importedCoverReference';
 
 export interface ArchiveExportSelection { categories: readonly TransferCategory[]; protectedAuthorized: boolean; }
 export interface ExportResourceCatalog {
@@ -56,17 +56,31 @@ export async function exportPortableRows(database: SqliteExecutor, stageId: stri
         if (['reading_records', 'reading_sessions'].includes(table) && row.bookId === null && !mayFavorites) continue;
         if (table === 'categories' && protectedNames.has(row.name as string) && !selection.protectedAuthorized) continue;
         if (table === 'god_moments') {
-          const key = row.bookId as string;
-          if (hiddenKeys.has(key) || /^-?\d+$/.test(key) && !selectedBooks.has(Number(key)) || key.includes('::') && !mayFavorites) continue;
+          const key = row.bookId as string, localId = portableLocalBookId(key);
+          if (hiddenKeys.has(key)) continue;
+          if (localId !== null) {
+            const book = selectedBooks.get(localId);
+            if (!book) continue;
+            if (protectedNames.has(book.category as string)) containsProtected = true;
+          }
+          if (key.includes('::') && !mayFavorites) continue;
           if (key.includes('::') && favoritesProtected) { containsProtected = true; containsProtectedFavorites = true; }
         }
         if (table === 'books' && protectedNames.has(row.category as string) || table === 'categories' && row.isProtected !== 0) containsProtected = true;
         if (favoritesProtected && ['favorites', 'comic_progress', 'comic_chapter_read'].includes(table)) { containsProtected = true; containsProtectedFavorites = true; }
         if (table === 'books' && !categories.has('HISTORY')) { row.currentChapterIndex = 0; row.scrollOffset = 0; row.lastReadTime = 0; row.isFinished = 0; }
         if (parent && table === 'books') { row.filePath = ''; row.coverUri = null; }
-        if (parent && table === 'chapters') row.content = '';
+        if (parent && table === 'chapters') {
+          row.content = '';
+          // Layout spans accompany chapter content, not an annotations-only index.
+          if ('formatting' in row) row.formatting = null;
+          if ('writingMode' in row) row.writingMode = null;
+        }
         if (!parent) {
-          row = await resources.exportRow(row);
+          // Portable covers are ordinary HTTP(S) URLs. Restricted imported-media
+          // references become plain URLs *before* the resource catalog sees them,
+          // otherwise the catalog stats the reference as a local path and drops it.
+          row = await resources.exportRow(portableCoverRow(row));
           if (table === 'chapters') row.content = await resources.exportBody(row.content as string, selectedBooks.get(row.bookId as number)!.contentType as string);
         }
         const metadata = table === 'books' ? bodies.get(row.id as number)! : undefined;
@@ -83,14 +97,20 @@ export async function exportPortableRows(database: SqliteExecutor, stageId: stri
 
 export async function* tableRows(database: SqliteExecutor, table: string): AsyncGenerator<PortableRow> {
   requireTransfer(BACKUP_TABLES.includes(table), '导出数据表无效'); let cursor: number | null = null;
-  const lengths = TABLES.find((definition) => definition.name === table)!.columns.filter((column) => column.type === 'TEXT').map((column) => `COALESCE(length(CAST("${column.name}" AS BLOB)),0)`);
+  const columns = archiveTables.get(table)!.columns;
+  // Only the composed cover is portable. Album originals and legacy inline photos stay on the device.
+  const expression = (name: string) => table === 'god_moments' && name === 'coverSource'
+    ? `CASE WHEN substr("coverSource",1,6)='album|' THEN 'album|' ELSE "coverSource" END`
+    : `"${name}"`;
+  const lengths = columns.filter((column) => column.type === 'TEXT').map((column) => `COALESCE(length(CAST(${expression(column.name)} AS BLOB)),0)`);
+  const selectedColumns = table === 'god_moments' ? columns.map(({ name }) => `${expression(name)} AS "${name}"`).join(',') : '*';
   const size = lengths.length ? lengths.join('+') : '0';
   while (true) {
     const metadata: { id: number; bytes: number }[] = await database.query(`SELECT rowid AS id,(${size}) AS bytes FROM "${table}" WHERE (? IS NULL OR rowid>?) ORDER BY rowid LIMIT 128`, [cursor, cursor]);
     if (!metadata.length) return;
     const selected = boundedTransferBatch(metadata, 6);
     requireTransfer(selected.every((row) => Number.isSafeInteger(row.id)), '本机数据行编号无效');
-    const rows: PortableRow[] = await database.query(`SELECT rowid AS _transferRowid,* FROM "${table}" WHERE rowid IN (${selected.map(() => '?').join(',')}) ORDER BY rowid`, selected.map((row) => row.id));
+    const rows: PortableRow[] = await database.query(`SELECT rowid AS _transferRowid,${selectedColumns} FROM "${table}" WHERE rowid IN (${selected.map(() => '?').join(',')}) ORDER BY rowid`, selected.map((row) => row.id));
     requireTransfer(rows.length === selected.length, '本机数据在导出时发生变化');
     for (const value of rows) { cursor = value._transferRowid as number; const row = { ...value }; delete row._transferRowid; yield row; }
   }

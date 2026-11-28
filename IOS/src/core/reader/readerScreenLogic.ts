@@ -92,6 +92,7 @@
  */
 
 import { charsPerLineFor } from './pagination';
+import { inlineImageChunkEnd } from './novelInlineImages';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Constants — every value lifted verbatim from ReaderScreen.kt / PreferencesManager.kt
@@ -519,21 +520,30 @@ export function formatForReader(text: string, firstLineIndent: boolean): string 
  * `substring(start, newline)` **不含**该换行符，故分块拼接会丢掉边界处的 `\n`。
  */
 export function chunkForScroll(content: string, maxChars = 40_000): string[] {
-  if (content.length <= maxChars) return [content];
-  const chunks: string[] = [];
+  return scrollChunksWithOffsets(content, maxChars).map(({ text }) => text);
+}
+
+export interface ScrollTextChunk { readonly text: string; readonly start: number; }
+
+export function scrollChunksWithOffsets(content: string, maxChars = 40_000): ScrollTextChunk[] {
+  if (content.length <= maxChars) return [{ text: content, start: 0 }];
+  const chunks: ScrollTextChunk[] = [];
+  const imageSafeEnd = inlineImageChunkEnd(content);
   let start = 0;
   while (start < content.length) {
     const end = Math.min(content.length, start + maxChars);
     if (end < content.length) {
       const newline = content.lastIndexOf('\n', end);
       if (newline > start + maxChars / 2) {
-        chunks.push(content.substring(start, newline));
-        start = newline + 1;
+        const cut = imageSafeEnd(start, newline);
+        chunks.push({ text: content.substring(start, cut), start });
+        start = cut === newline ? cut + 1 : cut;
         continue;
       }
     }
-    chunks.push(content.substring(start, end));
-    start = end;
+    const cut = imageSafeEnd(start, end);
+    chunks.push({ text: content.substring(start, cut), start });
+    start = cut;
   }
   return chunks;
 }
@@ -716,24 +726,104 @@ export interface ReaderProgressInput {
 }
 
 /**
+ * 滚动档偏移的合法域 —— `0..maxValue`。
+ *
+ * Kotlin 侧这个域由 Compose 保证，`scrollState.value` 永远出不去：
+ *   · 用户拖动 → `dispatchRawDelta` 内部 `coerceIn(0, maxValue)`；
+ *   · 代码定位 → `scrollTo(value)` 内部同样是 `value.coerceIn(0, maxValue)`
+ *     （ReaderScreen.kt:1142 / 1143 的 `target` 先自己 `coerceIn` 一次，正说明调用方
+ *     视该域为硬约束）；ReaderScreen.kt:837-848 的恢复入口也直接 `scrollTo(book.scrollOffset)`。
+ * 所以 Kotlin 的四处保存（:868-880 / :886-901 / :907-919 / :925-942）写进库的 px
+ * 必定落在 `0..maxValue` 内。
+ *
+ * Web 侧 `scrollTop` 同样被浏览器夹紧，唯一的例外是**恢复时合成的初始值**
+ * （`scrollValue` 用 `entryPosition.offset` 初始化）与「字号/章节变化后 maxValue 变小」：
+ * 这两种情况下界面停在末尾，库里却留着旧的大偏移 —— 下次打开就按一个够不到的位置恢复，
+ * 永远回不到真正的段落。这里补上同一道夹紧，参数沿用 Kotlin 的 `maxValue > 0` 守卫：
+ * 布局尚未测量（maxValue 未知/为 0）时**保留原值**，绝不把进度写成 0。
+ */
+export function clampScrollOffset(offset: number, scrollMaxValue: number): number {
+  const positive = Math.max(Math.trunc(offset), 0);
+  if (!(scrollMaxValue > 0)) return positive;
+  return Math.min(positive, scrollMaxValue);
+}
+
+/**
  * ReaderScreen.kt:819-821（滚动防抖保存）与 859-861（退出兜底保存）共用同一判定：
  * `isFinished = book.isFinished || reachedBookEnd || (末章 && 正文非空 && maxValue > 0 && offset >= maxValue)`.
+ *
+ * 副带一条 Kotlin 的不变量：滚动档的落库值先夹进 `0..maxValue`（见 `clampScrollOffset`），
+ * 翻页档保留原始 `currentCharOffset`（Kotlin :907-919 写的就是它，不做上限收口，
+ * 越界由 `pageIndexForOffset` 在恢复/重锚时饱和到最后一页）。
  */
 export function resolveReaderProgress(input: ReaderProgressInput): {
   offset: number;
   isFinished: boolean;
 } {
-  const offset = input.isScrollMode ? input.scrollOffset : input.charOffset;
+  const offset = input.isScrollMode
+    ? clampScrollOffset(input.scrollOffset, input.scrollMaxValue)
+    : input.charOffset;
   const atScrollEnd =
     input.isScrollMode &&
     input.chapterIndex === input.chapterCount - 1 &&
     !input.currentChapterContentEmpty &&
     input.scrollMaxValue > 0 &&
-    input.scrollOffset >= input.scrollMaxValue;
+    offset >= input.scrollMaxValue;
   return {
     offset,
     isFinished: input.bookFinishedOrReachedEnd || atScrollEnd,
   };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Progress restore — MainViewModel.kt:699-707 / ReaderScreen.kt:835-855
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * MainViewModel.kt:699-701 —— 打开书时把库里的章号收口到**当前真实章节数**：
+ * ```kotlin
+ * val physicalStart = effectiveBook.currentChapterIndex.coerceAtLeast(0)
+ * val logicalStart = logical.logicalIndexOf(physicalStart)
+ *     .coerceIn(0, logical.chapters.lastIndex)
+ * ```
+ * `logical.chapters` 由 `getChaptersMetadataList`（真实行）构建，所以「章节数变少」
+ * （重新导入、被拆分/合并规则改写）时落到最后一章；负数落 0。
+ *
+ * 注意 Web 端必须传**真实章节数**，不能传 `books.totalChapters`：后者是导入时写下的
+ * 旧计数，章节缩减后比真实值大，用它当上限会恢复到不存在的章（读到空白）。
+ */
+export function clampRestoreChapterIndex(storedIndex: number, chapterCount: number): number {
+  const last = Math.max(chapterCount - 1, 0);
+  return Math.min(Math.max(Math.trunc(storedIndex), 0), last);
+}
+
+/** ReaderScreen.kt:837 —— 恢复只有在 `book.scrollOffset > 0` 时才动（0 = 章首，无需恢复）。 */
+export function hasRestorableOffset(storedOffset: number): boolean {
+  return storedOffset > 0;
+}
+
+export interface ReaderRestoredLocation {
+  pageIndex: number;
+  charOffset: number;
+}
+
+/**
+ * ReaderScreen.kt:1485-1492 + ReaderPagination.kt:191-201 —— 翻页档恢复的落地位置。
+ *
+ * Kotlin 把库里的 `scrollOffset` 原样交给 `currentCharOffset`（:847），随后：
+ *   · `activeSubPageIndex = pageAnchors.pageAt(currentCharOffset)` —— 二分找第一个
+ *     `end > offset` 的页，offset 超出全文时饱和到最后一页；
+ *   · 用户翻页时 `currentCharOffset = pageAnchors.startOf(page)` —— 换成该页起始偏移。
+ * 因此「越界偏移」在 Kotlin 里的**可见结果**是最后一页的页首，而不是第 0 页或空白。
+ * 这里把这两步（`pageIndexForOffset` + `charOffsetForPage`）合成一次调用，
+ * 供恢复路径断言「两端落到同一个段落」。
+ */
+export function restorePagedLocation(
+  pages: ReadonlyArray<string>,
+  storedOffset: number,
+): ReaderRestoredLocation {
+  const pageIndex = pageIndexForOffset(pages, Math.max(Math.trunc(storedOffset), 0));
+  return { pageIndex, charOffset: charOffsetForPage(pages, pageIndex) };
 }
 
 /** ReaderScreen.kt:1796 — 页脚 `((currentChapterIndex + 1) / chapters.size * 100).toInt()`. */
@@ -841,6 +931,7 @@ export interface ScrollBlockTarget {
 export interface ScrollBlockRaw {
   raw: string;
   isText: boolean;
+  start?: number;
 }
 
 /**
@@ -849,7 +940,7 @@ export interface ScrollBlockRaw {
  *
  * ADAPTATION: Kotlin 在循环体内对每个 chunk 调 `splitIntoBlocks(chunk, w, MAX)`；
  * 这里改为调用方传入**每块一段**的扁平序列（`flattenBlocks`），保证块序列与渲染
- * 侧（`ScrollBlockSequence`）逐块同源。块 raw 拼接 === formattedContent。
+ * 侧逐块同源。显式起点保留分块时省略的换行坐标。
  */
 export function findScrollBlockTarget(
   blocks: ReadonlyArray<ScrollBlockRaw>,
@@ -858,15 +949,16 @@ export function findScrollBlockTarget(
   let gb = 0;
   let acc = 0;
   for (const block of blocks) {
+    const start = block.start ?? acc;
     const len = block.raw.length;
-    if (pos < acc + len) {
+    if (pos < start + len) {
       return {
         blockIndex: gb,
         isText: block.isText,
-        localInBlock: Math.max(pos - acc, 0),
+        localInBlock: Math.max(pos - start, 0),
       };
     }
-    acc += len;
+    acc = start + len;
     gb += 1;
   }
   // ReaderScreen.kt:1611 — 没命中就落到最后一个块，并按图片块处理（滚到块顶）

@@ -5,8 +5,13 @@
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
-  /* Brush.verticalGradient(surfaceVariant 0.3 → background) */
-  background: linear-gradient(180deg, rgba(238, 238, 238, 0.3) 0%, #ffffff 100%);
+  /* Kotlin: OnboardingScreen.kt:106 根 Box 是 `.background(MaterialTheme.colorScheme.background)`
+     —— **纯色 PaperLight / PaperDark，没有渐变**。
+     上一版写的是 `Brush.verticalGradient(surfaceVariant 0.3 → background)` 烘成的
+     `rgba(238,238,238,0.3) → #ffffff`：Kotlin 里根本没有这个 Brush（全文件 grep
+     `verticalGradient` 零命中），终点 #ffffff 更是把整屏刷成白底。
+     现在逐值对齐：Theme.kt:82 background = PaperLight(#F4F3EF) / :102 PaperDark(#191919)。 */
+  background: var(--wenku-paper);
   padding: 0;
 }
 
@@ -22,7 +27,7 @@
   font-family: inherit;
   font-size: 14px;
   font-weight: 500;
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
   cursor: pointer;
 }
 
@@ -90,8 +95,8 @@
   width: 200px;
   height: 200px;
   border-radius: 24px;
-  background: var(--color-surface, #ffffff);
-  box-shadow: 0 4px 12px rgba(24, 25, 28, 0.1);
+  background: var(--color-surface, var(--wenku-panel));   /* Kotlin: WenkuTokens.kt:33 PanelLight / :39 PanelDark */
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--wenku-ink) 10%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
   display: flex;
   align-items: center;
   justify-content: center;
@@ -109,7 +114,7 @@
   padding: 0 8px;
   font-size: 24px;
   font-weight: 700;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
   text-align: center;
 }
 
@@ -119,7 +124,7 @@
   padding: 0 16px;
   font-size: 14px;
   line-height: 22px;
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
   text-align: center;
 }
 
@@ -147,7 +152,7 @@
   height: 8px;
   margin: 0 4px;
   border-radius: 999px;
-  background: rgba(97, 102, 109, 0.3);
+  background: color-mix(in srgb, var(--wenku-ink-secondary) 30%, transparent);   /* Kotlin: WenkuGlass.kt:143 inkSecondary@α */
   transition: width var(--motion-normal, 250ms) var(--ease-out, ease),
     background var(--motion-normal, 250ms) var(--ease-out, ease);
 }
@@ -163,28 +168,26 @@
         → MainActivity.kt L213 MyApplicationTheme(darkTheme = autoNightMode)
    ══════════════════════════════════════════════════════════════ */
 
-/* 页面底：OnboardingScreen.kt L84-91
-   `Brush.verticalGradient(surfaceVariant.copy(alpha = 0.3f) → background)`。
-   原来烘死在白底上的 rgba(238,238,238,0.3) → #ffffff 只在浅色成立。 */
-[data-theme='dark'] .onboarding-page {
-  /* 深色档：#18191c 底上叠 7% 白，才等价于「surfaceVariant 30% 提亮」；
-     末端接 --color-light-bg（Theme.kt L72 DarkCharcoal #18191c）。 */
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.07) 0%, var(--color-light-bg) 100%);
-}
+/* 页面底：OnboardingScreen.kt:106 是 `.background(MaterialTheme.colorScheme.background)`
+   —— 纯色，无 Brush（原文注释里写的 `Brush.verticalGradient(surfaceVariant…→background)`
+   在 Kotlin 侧不存在，全文件 grep `verticalGradient` 零命中）。
+   深色档 = Theme.kt:102 background = PaperDark(#191919)，由 --wenku-paper 自动给出，
+   因此**不需要**覆盖块（原来的 `#181919 上叠 7% 白` 是凭空发明的提亮层）。 */
 
 /* 插画卡：Android `Card` + `shadow(4.dp)`。底色已由 --color-surface 自动翻成
-   #222428，但 0 4px 12px rgba(24,25,28,0.1) 这条「深色投影」在深色卡下完全看不见，
-   卡片会糊进页面 —— 补一条 divider 发丝线把边界画出来。 */
+   WenkuTokens.kt:39 PanelDark(#242424)，但 0 4px 12px rgba(24,25,28,0.1) 这条
+   「浅色投影」在深色卡下完全看不见，卡片会糊进页面 —— 补一条 outline 发丝线把边界画出来。
+   Kotlin: WenkuTokens.kt:43 OutlineDark(#3C3C3C)（Theme.kt:109 outline）。 */
 [data-theme='dark'] .onboarding-card {
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
-  border: 1px solid var(--color-divider-gray);
+  border: 1px solid var(--wenku-outline);
 }
 
-/* 分页点：OnboardingScreen.kt L221 `onSurfaceVariant.copy(alpha = 0.3f)`。
-   rgba(97,102,109,0.3) 就是浅色 onSurfaceVariant 的 30%；深色档取
-   Theme.kt 的 --color-medium-gray(#9aa0a6) 同一 alpha。 */
-[data-theme='dark'] .onboarding-dot {
-  background: rgba(154, 160, 166, 0.3);
+/* 分页点：OnboardingScreen.kt:159/221 `onSurfaceVariant.copy(alpha = 0.3f)`。
+   亮色 onSurfaceVariant = WenkuTokens.kt:36 InkSecondaryLight(#646B62)，
+   深色 = :45 InkSecondaryDark(#B7B7B7)。统一写成 ink-secondary 的 30% 档。 */
+.onboarding-dot {
+  background: color-mix(in srgb, var(--wenku-ink-secondary) 30%, transparent);
 }
 
 /* 权重兜底：`[data-theme='dark'] .onboarding-dot`（0-2-0）高于

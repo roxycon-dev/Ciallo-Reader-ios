@@ -389,7 +389,9 @@ public class ReaderDocumentsPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPicke
             let url = root.appendingPathComponent(path).standardizedFileURL
             guard url.path.hasPrefix(root.path + "/"), let document = PDFDocument(url: url) else { call.reject("无法打开 PDF"); return }
             guard !document.isLocked || document.unlock(withPassword: "") else { call.reject("PDF 已加密，请先解除密码保护"); return }
-            guard document.pageCount > 0, document.pageCount <= 10000 else { call.reject("PDF 页数不在支持范围内"); return }
+            // Kotlin ComicParser.kt:58 `require(renderer.pageCount <= 10_000) { tr("PDF页数超过安全上限") }`
+            guard document.pageCount > 0 else { call.reject("PDF 没有可阅读的页面"); return }
+            guard document.pageCount <= 10000 else { call.reject("PDF页数超过安全上限"); return }
             let directory = url.deletingLastPathComponent().appendingPathComponent("pdf-pages", isDirectory: true)
             do {
                 try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -399,7 +401,9 @@ public class ReaderDocumentsPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPicke
                         guard let page = document.page(at: index) else { throw NSError(domain: "ReaderPDF", code: 1, userInfo: [NSLocalizedDescriptionKey: "PDF 页面损坏"]) }
                         let bounds = page.bounds(for: .mediaBox)
                         guard bounds.width > 0, bounds.height > 0 else { throw NSError(domain: "ReaderPDF", code: 2, userInfo: [NSLocalizedDescriptionKey: "PDF 页面尺寸无效"]) }
-                        let scale = min(2, 2240 / max(bounds.width, bounds.height))
+                        // Kotlin ComicParser.kt:58 `val scale = minOf(1080f / page.width, 1920f / page.height, 2f)`
+                        // ——三档取最小，逐值对齐；不是 min(2, 长边归一)。
+                        let scale = min(1080 / bounds.width, 1920 / bounds.height, 2)
                         let size = CGSize(width: max(1, bounds.width * scale), height: max(1, bounds.height * scale))
                         let format = UIGraphicsImageRendererFormat(); format.scale = 1; format.opaque = true
                         let image = UIGraphicsImageRenderer(size: size, format: format).image { context in
@@ -409,7 +413,8 @@ public class ReaderDocumentsPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPicke
                             context.cgContext.translateBy(x: -bounds.minX, y: -bounds.minY)
                             page.draw(with: .mediaBox, to: context.cgContext)
                         }
-                        guard let data = image.jpegData(compressionQuality: 0.9) else { throw NSError(domain: "ReaderPDF", code: 3) }
+                        // Kotlin ComicParser.kt:66 `bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)`
+                        guard let data = image.jpegData(compressionQuality: 0.85) else { throw NSError(domain: "ReaderPDF", code: 3) }
                         let output = directory.appendingPathComponent(String(format: "page_%05d.jpg", index + 1))
                         try data.write(to: output, options: .atomic)
                         pages.append(String(output.path.dropFirst(root.path.count + 1)))
@@ -492,19 +497,31 @@ public class ReaderDocumentsPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPicke
             }
             return
         }
+        guard let call = pending else { return }
+        let allowsPartial = call.getBool("allowPartial") ?? false
         // File-provider reads may download from iCloud. Keep them off the UI thread.
         DispatchQueue.global(qos: .userInitiated).async {
             do {
                 let files: [[String: String]] = try urls.map { url in
                     let scoped = url.startAccessingSecurityScopedResource()
                     defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                    let data = try Data(contentsOf: url)
+                    let name = url.lastPathComponent
                     let mime = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
-                    return ["name": url.lastPathComponent, "mime": mime, "data": data.base64EncodedString()]
+                    do {
+                        let data = try Data(contentsOf: url)
+                        return ["name": name, "mime": mime, "data": data.base64EncodedString()]
+                    } catch {
+                        if !allowsPartial { throw error }
+                        return ["name": name, "mime": mime, "error": error.localizedDescription]
+                    }
                 }
-                DispatchQueue.main.async { self.finish(files: files) }
+                DispatchQueue.main.async {
+                    if self.pending === call { self.finish(files: files) }
+                }
             } catch {
-                DispatchQueue.main.async { self.finish(error: error.localizedDescription) }
+                DispatchQueue.main.async {
+                    if self.pending === call { self.finish(error: error.localizedDescription) }
+                }
             }
         }
     }

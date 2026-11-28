@@ -9,6 +9,7 @@
  */
 
 import { splitChapterText } from '@core/data/splitChapterText'
+import { ownedGodAlbumPath } from '@core/god/godTypes';
 import { cleanSplitTitle } from '@core/data/chapterMerger'
 import type {
   Bookmark,
@@ -47,6 +48,7 @@ export interface DatabaseLike {
     params?: Array<string | number | null>,
   ): Promise<{ rowsAffected: number; lastInsertRowId?: number }>;
   query<T>(sql: string, params?: Array<string | number | null>): Promise<T[]>;
+  transaction?<T>(operation: (executor: DatabaseLike) => Promise<T>): Promise<T>;
 }
 
 const BOOK_COLUMNS =
@@ -60,10 +62,44 @@ const BOOKMARK_COLUMNS =
   '"id", "bookId", "chapterIndex", "scrollOffset", "title", "snippet", "createdTime"';
 
 const CHAPTER_COLUMNS =
-  '"id", "bookId", "chapterOrder", "title", "content", "startCharIndex", "endCharIndex"';
+  '"id", "bookId", "chapterOrder", "title", "content", "startCharIndex", "endCharIndex", ' +
+  '"formatting", "writingMode"';
+
+/**
+ * `BookDao.getChaptersMetadataList` projection — Kotlin `AppDatabase.kt:59` verbatim:
+ * `SELECT id, bookId, chapterOrder, title, startCharIndex, endCharIndex, writingMode,
+ * NULL as formatting, '' as content …`
+ *
+ * `writingMode` **is** selected: the reader decides vertical layout from the chapter
+ * row before any body text is loaded (`ReaderScreen.kt:460`). `formatting` is forced
+ * to NULL because spans are only meaningful next to the content this projection drops,
+ * and `content` is the empty string for the same reason.
+ */
+const CHAPTER_METADATA_SELECT =
+  'SELECT id, bookId, chapterOrder, title, startCharIndex, endCharIndex, writingMode, ' +
+  "NULL as formatting, '' as content FROM chapters WHERE bookId = ? ORDER BY chapterOrder ASC";
 
 const HIGHLIGHT_COLUMNS =
-  '"id", "bookId", "chapterIndex", "selectedText", "note", "colorHex", "createdTime"';
+  '"id", "bookId", "chapterIndex", "selectedText", "note", "colorHex", "createdTime", ' +
+  '"startOffset", "endOffset", "markStyle"';
+
+/** 章节的可空格式列（Book.kt:60-61）—— 未写时落 NULL，不能落 undefined。 */
+function formattingOf(chapter: Pick<ChapterRow, 'formatting'>): string | null {
+  return chapter.formatting ?? null;
+}
+
+function writingModeOf(chapter: Pick<ChapterRow, 'writingMode'>): string | null {
+  return chapter.writingMode ?? null;
+}
+
+/** 高亮的三列可选偏移（Book.kt:87-89）；`undefined` 与 `null` 语义相同。 */
+function highlightOffsets(highlight: HighlightRow): [number | null, number | null, string | null] {
+  return [
+    highlight.startOffset ?? null,
+    highlight.endOffset ?? null,
+    highlight.markStyle ?? null,
+  ];
+}
 
 const CATEGORY_COLUMNS = '"id", "name", "isProtected"';
 
@@ -160,6 +196,10 @@ export type BookTaskMatcher = (
   tasks: readonly DownloadTaskRow[],
 ) => readonly DownloadTaskRow[]
 
+export type BookDeletionDownloadGuard = (
+  operation: (stopForBook: (path: string | null, tasks: readonly DownloadTaskRow[]) => Promise<void>) => Promise<void>,
+) => Promise<void>
+
 /**
  * Ports the post-transaction half of `BookRepository.deleteBook` needs
  * (`BookRepository.kt:647-652`). Everything is optional: a caller that passes an
@@ -170,15 +210,11 @@ export interface BookDeletionDeps {
   secrets?: BookDeletionSecretStore | undefined
   broadcaster?: BookDeletionBroadcaster | undefined
   matchTasks?: BookTaskMatcher | undefined
+  withDeletionDownloads?: BookDeletionDownloadGuard | undefined
 }
 
 /** Fallback ports registered once by the host assembly (see `libraryAssembly`). */
-export interface BookRepositoryDefaults {
-  fs?: AsyncBookRepositoryFileSystem | undefined
-  secrets?: BookDeletionSecretStore | undefined
-  broadcaster?: BookDeletionBroadcaster | undefined
-  matchTasks?: BookTaskMatcher | undefined
-}
+export type BookRepositoryDefaults = BookDeletionDeps
 
 let repositoryDefaults: BookRepositoryDefaults = {}
 
@@ -239,6 +275,7 @@ function defaultMatchTasks(
   tasks: readonly DownloadTaskRow[],
 ): readonly DownloadTaskRow[] {
   const bookPath = stripFileScheme(book.filePath ?? '');
+  if (bookPath === '') return [];
   return tasks.filter((task) => stripFileScheme(task.filePath ?? '') === bookPath);
 }
 
@@ -443,35 +480,43 @@ export class BookRepository {
       await this.db.execute('DELETE FROM books WHERE id = ?', [book.id ?? 0])
       return
     }
-    await contentMutationGate.mutex.withLock(async () => {
-      // Kotlin L621-624: the tasks that belong to this book.
+    const withDownloads = deps.withDeletionDownloads ?? repositoryDefaults.withDeletionDownloads;
+    if (withDownloads) {
+      await withDownloads(async (stopForBook) => {
+        const tasks = await this.matchingTasks(book, deps);
+        await stopForBook(await this.appRelativeBookPath(book, deps), tasks);
+        await this.deleteBookContent(book, tasks, deps);
+      });
+    } else {
       const tasks = await this.matchingTasks(book, deps)
+      await this.deleteBookContent(book, tasks, deps)
+    }
+  }
+
+  private async deleteBookContent(book: BookRow, tasks: readonly DownloadTaskRow[], deps: BookDeletionDeps): Promise<void> {
+    await contentMutationGate.mutex.withLock(async () => {
       const local = `local_${String(book.id ?? 0)}`
-      let godCovers: string[] = []
-      await this.db.execute('BEGIN')
-      try {
+      const deleteRows = async (db: DatabaseLike): Promise<string[]> => {
+        const dao = db === this.db ? this : new BookRepository(db)
         // Kotlin L636-638: collect the cover paths first, then drop the rows.
-        const rows = await this.db.query<{ coverPath: string | null }>(
-          'SELECT "coverPath" FROM god_moments WHERE "bookId" = ?',
+        const rows = await db.query<{ coverPath: string | null; coverSource: string }>(
+          'SELECT "coverPath", "coverSource" FROM god_moments WHERE "bookId" = ?',
           [local],
         )
-        godCovers = rows
-          .map((row) => row.coverPath)
-          .filter((path): path is string => typeof path === 'string' && path.trim() !== '')
-        await this.db.execute('DELETE FROM god_moments WHERE "bookId" = ?', [local])
+        await db.execute('DELETE FROM god_moments WHERE "bookId" = ?', [local])
         // Kotlin L639-643.
-        await this.nullifyBookIdInReadingRecords(book.id ?? 0)
-        await this.nullifyBookIdInReadingSessions(book.id ?? 0)
-        await this.deleteBookmarksForBook(book.id ?? 0)
-        await this.deleteHighlightsForBook(book.id ?? 0)
-        await this.deleteChaptersForBook(book.id ?? 0)
-        // Kotlin L644-645: download history is retained independently of shelf files.
-        await this.db.execute('DELETE FROM books WHERE id = ?', [book.id ?? 0])
-        await this.db.execute('COMMIT')
-      } catch (err) {
-        await this.db.execute('ROLLBACK')
-        throw err
+        await dao.nullifyBookIdInReadingRecords(book.id ?? 0)
+        await dao.nullifyBookIdInReadingSessions(book.id ?? 0)
+        await dao.deleteBookmarksForBook(book.id ?? 0)
+        await dao.deleteHighlightsForBook(book.id ?? 0)
+        await dao.deleteChaptersForBook(book.id ?? 0)
+        await dao.deleteBook(book)
+        return rows.flatMap((row) => [row.coverPath, ownedGodAlbumPath(row.coverSource)])
+          .filter((path): path is string => typeof path === 'string' && path.trim() !== '')
       }
+      const godCovers = this.db.transaction
+        ? await this.db.transaction(deleteRows)
+        : await this.deleteBookRowsLegacy(deleteRows)
       // Kotlin L647-652: `withContext(NonCancellable + Dispatchers.IO)`.
       const fs = this.fileSystemOf(deps)
       if (fs !== undefined) {
@@ -498,6 +543,29 @@ export class BookRepository {
       }
       await this.deleteBookFiles(book, tasks, deps)
     })
+  }
+
+  private async deleteBookRowsLegacy(deleteRows: (db: DatabaseLike) => Promise<string[]>): Promise<string[]> {
+    await this.db.execute('BEGIN')
+    try {
+      const covers = await deleteRows(this.db)
+      await this.db.execute('COMMIT')
+      return covers
+    } catch (error) {
+      await this.db.execute('ROLLBACK')
+      throw error
+    }
+  }
+
+  private async appRelativeBookPath(book: BookRow, deps: BookDeletionDeps): Promise<string | null> {
+    const local = deletablePath(book.filePath ?? '')
+    const fs = this.fileSystemOf(deps)
+    if (!local || !fs) return local
+    const path = await fs.canonicalPath(local)
+    const root = await fs.filesDir()
+    if (!path || root === '') return path
+    const prefix = root.endsWith('/') ? root : `${root}/`
+    return path.startsWith(prefix) ? path.slice(prefix.length) : path.startsWith('/') ? null : path
   }
 
   /** Resolve the FS port for one delete/accounting call (deps → instance → assembly). */
@@ -543,9 +611,37 @@ export class BookRepository {
   }
 
   async getChaptersMetadataList(bookId: number): Promise<ChapterRow[]> {
-    return this.db.query<ChapterRow>(
-      'SELECT id, bookId, chapterOrder, title, startCharIndex, endCharIndex, \'\' as content FROM chapters WHERE bookId = ? ORDER BY chapterOrder ASC',
-      [bookId],
+    return this.db.query<ChapterRow>(CHAPTER_METADATA_SELECT, [bookId])
+  }
+
+  /** `BookDao.hasChapterFormatting(bookId)` — any row already carries spans or a writing mode. */
+  async hasChapterFormatting(bookId: number): Promise<boolean> {
+    for (const column of ['formatting', 'writingMode'] as const) {
+      const rows = await this.db.query<{ id: number }>(
+        `SELECT id FROM chapters WHERE bookId = ? AND ${column} IS NOT NULL LIMIT 1`, [bookId],
+      )
+      if (rows.length > 0) return true
+    }
+    return false
+  }
+
+  /**
+   * `BookDao.setChapterFormatting(bookId, id, text, formatting, writingMode)` — the
+   * `content = :text AND formatting IS NULL AND writingMode IS NULL` guard means a
+   * chapter is only ever back-filled once, and only while its stored text still
+   * matches what the parser saw (`LegacyEpubLayout` relies on both).
+   */
+  async setChapterFormatting(
+    bookId: number,
+    id: number,
+    text: string,
+    formatting: string | null,
+    writingMode: string | null,
+  ): Promise<void> {
+    await this.db.execute(
+      'UPDATE chapters SET formatting = ?, writingMode = ? WHERE bookId = ? AND id = ? AND content = ? ' +
+        'AND formatting IS NULL AND writingMode IS NULL',
+      [formatting, writingMode, bookId, id, text],
     )
   }
 
@@ -575,8 +671,17 @@ export class BookRepository {
   async insertChapters(chapters: ChapterRow[]): Promise<void> {
     for (const ch of chapters) {
       await this.db.execute(
-        'INSERT OR REPLACE INTO chapters ("bookId", "chapterOrder", "title", "content", "startCharIndex", "endCharIndex") VALUES (?,?,?,?,?,?)',
-        [ch.bookId, ch.chapterOrder, ch.title, ch.content, ch.startCharIndex, ch.endCharIndex],
+        'INSERT OR REPLACE INTO chapters ("bookId", "chapterOrder", "title", "content", "startCharIndex", "endCharIndex", "formatting", "writingMode") VALUES (?,?,?,?,?,?,?,?)',
+        [
+          ch.bookId,
+          ch.chapterOrder,
+          ch.title,
+          ch.content,
+          ch.startCharIndex,
+          ch.endCharIndex,
+          formattingOf(ch),
+          writingModeOf(ch),
+        ],
       )
     }
   }
@@ -584,8 +689,17 @@ export class BookRepository {
   insertChapter(ch: Omit<ChapterRow, 'id'>): Promise<number> {
     return this.db
       .execute(
-        'INSERT INTO chapters ("bookId", "chapterOrder", "title", "content", "startCharIndex", "endCharIndex") VALUES (?,?,?,?,?,?)',
-        [ch.bookId, ch.chapterOrder, ch.title, ch.content, ch.startCharIndex, ch.endCharIndex],
+        'INSERT INTO chapters ("bookId", "chapterOrder", "title", "content", "startCharIndex", "endCharIndex", "formatting", "writingMode") VALUES (?,?,?,?,?,?,?,?)',
+        [
+          ch.bookId,
+          ch.chapterOrder,
+          ch.title,
+          ch.content,
+          ch.startCharIndex,
+          ch.endCharIndex,
+          formattingOf(ch),
+          writingModeOf(ch),
+        ],
       )
       .then((res) => res.lastInsertRowId ?? 0);
   }
@@ -672,16 +786,17 @@ export class BookRepository {
   }
 
   async insertHighlight(highlight: HighlightRow): Promise<void> {
+    const [startOffset, endOffset, markStyle] = highlightOffsets(highlight);
     if (highlight.id !== undefined && highlight.id > 0) {
       await this.db.execute(
-        'INSERT OR REPLACE INTO highlights ("id", "bookId", "chapterIndex", "selectedText", "note", "colorHex", "createdTime") VALUES (?,?,?,?,?,?,?)',
-        [highlight.id, highlight.bookId, highlight.chapterIndex, highlight.selectedText, highlight.note, highlight.colorHex, highlight.createdTime],
+        'INSERT OR REPLACE INTO highlights ("id", "bookId", "chapterIndex", "selectedText", "note", "colorHex", "createdTime", "startOffset", "endOffset", "markStyle") VALUES (?,?,?,?,?,?,?,?,?,?)',
+        [highlight.id, highlight.bookId, highlight.chapterIndex, highlight.selectedText, highlight.note, highlight.colorHex, highlight.createdTime, startOffset, endOffset, markStyle],
       );
       return;
     }
     await this.db.execute(
-      'INSERT OR REPLACE INTO highlights ("bookId", "chapterIndex", "selectedText", "note", "colorHex", "createdTime") VALUES (?,?,?,?,?,?)',
-      [highlight.bookId, highlight.chapterIndex, highlight.selectedText, highlight.note, highlight.colorHex, highlight.createdTime],
+      'INSERT OR REPLACE INTO highlights ("bookId", "chapterIndex", "selectedText", "note", "colorHex", "createdTime", "startOffset", "endOffset", "markStyle") VALUES (?,?,?,?,?,?,?,?,?)',
+      [highlight.bookId, highlight.chapterIndex, highlight.selectedText, highlight.note, highlight.colorHex, highlight.createdTime, startOffset, endOffset, markStyle],
     )
   }
 
@@ -1407,7 +1522,7 @@ export class BookRepository {
   async importTextBook(
     fileName: string,
     lines: AsyncIterable<string> | Iterable<string>,
-    opts?: { sourceId?: string | null; comicId?: string | null },
+    opts?: { sourceId?: string | null; comicId?: string | null; category?: string },
   ): Promise<BookRow> {
     const uriKey = fileName
     const existing = await this.getBookByFilePath(uriKey)
@@ -1442,7 +1557,7 @@ export class BookRepository {
       author: '未知作者',
       filePath: uriKey,
       coverUri: null,
-      category: DEFAULT_CATEGORY,
+      category: opts?.category ?? DEFAULT_CATEGORY,
       currentChapterIndex: 0,
       scrollOffset: 0,
       isFinished: 0,

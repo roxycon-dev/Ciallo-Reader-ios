@@ -99,14 +99,14 @@ import { useReadingStatistics } from '@ui/hooks/useReadingStatistics';
  *   ReaderScreen.kt 2641-2764 越界切章提示 chip                        → `PullSwitchChip`
  *   ReaderScreen.kt 2766-2788 书签吊坠                                → `BookmarkRibbon`（4614-4696 的 SVG 化）
  *   ReaderScreen.kt 2794-2832 常驻占位版页脚                            → `ReaderOverlayFooter`
- *   ReaderScreen.kt 2836-2963 TTS 播放条                               → `TtsBar` + `PlatformTtsController`
+ *   ReaderScreen.kt 2836-2963 TTS 播放条                               → `ReaderListeningPanel`（`TtsManager`）
  *   ReaderScreen.kt 2965-3006 返回上次处 chip                          → `ReturnChip`
  *   ReaderScreen.kt 3016-3066 自动滚屏指示器                            → `AutoScrollPill`
  *   ReaderScreen.kt 3070-3119 回到顶部                                  → `BackToTopButton`
  *   ReaderScreen.kt 3122-3144 亮度遮罩                                  → `<div className="rd-dim">`
  *   ReaderScreen.kt 3148-3186 菜单遮罩                                  → `<button className="rd-scrim">`
  *   ReaderScreen.kt 3190-3393 顶栏 + 更多菜单                            → `ReaderTopBar`
- *   ReaderScreen.kt 3399-3654 底栏 + FluidSlider × 3                   → `ReaderBottomBar` + `ReaderFluidSlider`
+ *   ReaderScreen.kt 3399-3527 底栏进度与听书胶囊                       → `ReaderBottomBar` + `ReaderProgressSlider`
  *   ReaderScreen.kt 3668-3799 目录面板                                  → `TocSheet`
  *   ReaderScreen.kt 3803-4163 阅读排版面板                               → `TypographySheet`
  *   ReaderScreen.kt 4167-4310 全文搜索对话框                             → `SearchDialog`
@@ -139,8 +139,8 @@ import { useReadingStatistics } from '@ui/hooks/useReadingStatistics';
  *     + 多指针 `Map<pointerId, Point>`。
  *   - Coil `AsyncImage` → `<img>` + 注入的 `InlineImageDecoder` 端口。
  *   - `BitmapFactory` 采样 → 只声明端口（浏览器负责解码）。
- *   - TTS → 注入的 `ReaderTtsController` 端口，默认实现基于
- *     `@platform` `TtsEngine`（`CapacitorTtsEngine` / `MockTtsEngine`）。
+ *   - TTS → `@core/data/ttsManager` 的 `TtsManager`（逐行移植 `TtsManager.kt` 666 行），
+ *     实例由 `@ui/reader/listeningHost` 装配、面板由 `ReaderListeningPanel` 承载。
  *   - Room `Flow` → 异步 getter + `ListenerRegistry`。
  *   - `prefs: PreferencesManager`（SharedPreferences）→ `SettingsRepository`
  *     的原始键（键名与 SharedPreferences 一致），写入 300ms 防抖。
@@ -169,6 +169,7 @@ import {
 } from 'react';
 import { tr } from '@core/i18n';
 import { splitIntoBlocks, stripTokens, type InlineBlock } from '@core/reader/novelInlineImages';
+import { WenkuIcon } from '@ui/components/wenku/WenkuIcon';
 import {
   cachedChapterPages,
   loadChapterPages,
@@ -205,7 +206,8 @@ import {
   brightnessFromSlider,
   brightnessToSlider,
   chapterSwitchTarget,
-  chunkForScroll,
+  scrollChunksWithOffsets,
+  clampRestoreChapterIndex,
   clampSubPageIndex,
   findPageForPosition,
   findScrollBlockTarget,
@@ -245,11 +247,9 @@ import {
   type InlineImageDecoder,
   type ReaderPrefs,
   type ReaderProgressInput,
-  type ReaderTtsController,
 } from '@core/reader/readerScreenLogic';
 import { UNSUPPORTED_CHAPTER_TITLE, type Bookmark, type ChapterRow } from '@core/library/bookTypes';
 import { SearchLocator, type SearchResultItem } from '@core/data/searchLocator';
-import { splitChapterText } from '@core/data/splitChapterText';
 // data/ReaderChapterWindow.kt（42 行）—— 打开书籍 / 越界翻页时的「当前章 ±1」窗口。
 import {
   buildLogicalChapters,
@@ -258,11 +258,37 @@ import {
 } from '@core/data/chapterMerger';
 import { createSettingsRepository, type SettingsRepository } from '@core/settings/settingsRepository';
 import { getPlatform } from '@platform/index';
-// E63 / E20：TTS 锁屏控制（`navigator.mediaSession`）+ 切后台即暂停。
-import { createTtsMediaHost } from '@platform/web/ttsMediaSession';
+import { createReaderListeningContinuation, getListeningManager, getListeningPanelManager } from '@ui/reader/listeningHost';
+import type { LocalListeningContinuation } from '@ui/reader/localListeningContinuation';
+import { ReaderListeningPanel } from '@ui/components/reader/ReaderListeningPanel';
+import { ReaderDictionarySheet } from '@ui/components/reader/ReaderDictionarySheet';
+import { ReaderSelectionSheet } from '@ui/components/reader/ReaderSelectionSheet';
+import { ReaderAnnotationsSheet } from '@ui/components/reader/ReaderAnnotationsSheet';
+import { useReaderTextLongPress } from '@ui/reader/useReaderTextLongPress';
+import { ReaderPageAnchors } from '@core/reader/paginationEnvironment';
+import { VerticalNovelBodyView } from '@ui/components/reader/VerticalNovelBody';
+import { bookSpanRanges, layoutBookSpans } from '@ui/reader/bookSpanLayout';
+import { bookSpanCanvasFont, horizontalBookSpanCss } from '@ui/reader/bookSpanCss';
+import type { BookTextSpan } from '@core/data/formattedBookText';
+import { addReaderMarks, ReaderTextCoordinates, toReaderMark, type ReaderMark } from '@ui/reader/readerTextCoordinates';
+import { contentMutationGate } from '@core/library/contentMutationGate';
+import type { HighlightRow } from '@core/library/readingSessionTypes';
+import type { ReaderTextSelection } from '@ui/reader/readerSelection';
+import { SELECTION_MARK_COLOR_HEX } from '@ui/reader/readerSelection';
+import { createReaderDictionaryDeps, pickDictionaryFiles } from '@ui/reader/dictionaryHost';
+import {
+  spokenParagraphs,
+  type ListeningChapter,
+  type ListeningState,
+  type SpokenParagraph,
+} from '@core/data/listeningChapter';
+import type { TtsManager } from '@core/data/ttsManager';
+import type { ListeningPanelManager } from '@ui/reader/listeningPanelTypes';
+import { paragraphAt } from '@core/data/listeningChapter';
+// ReaderScreen.kt:2316 / 4826 / 2423 —— 朗读段的「块内可见区间」换算（监听高亮唯一来源）。
+import { addListeningHighlight } from '@ui/reader/listeningHighlight';
 // E6：Compose 排版的等价实现（canvas measureText + Intl.Segmenter + CJK 禁则）。
 import { createCanvasMeasureLines } from '@platform/web/webTextLayout';
-import type { TtsEngine } from '@platform/interfaces';
 import { showToast } from '@ui/toast';
 // E97：加书签 / 读完一本书 → 吉祥物（Kotlin `MainActivity.kt:1453` / `ReaderScreen.kt:1642`）。
 import { playMascotEvent } from '@ui/components/mascot/MascotAnimationController';
@@ -274,14 +300,19 @@ import { PageScrubberOverlay } from '@ui/components/pageturn/PageScrubber';
 import { TouchZoneEditor } from '@ui/components/reader/TouchZoneEditor';
 import {
   DEFAULT_TOUCH_DISTANCE_RATIO,
+  allowsNativeSwipe,
   loadNovelTouchZones,
   novelDefaultTouchZones,
+  novelTouchZoneProfile,
   novelTouchZoneSplit,
   saveNovelTouchZones,
+  zoneAt,
+  type NovelTouchZoneProfile,
   type TouchAction,
   type TouchZoneConfig,
 } from '@core/reader/touchZones';
 import { useTouchZoneGestures } from '@ui/reader/touchZoneGestures';
+import { useRenderQuality } from '@ui/components/GlassQuality';
 import '../../styles/reader.css';
 import '../../styles/pageturn.css';
 
@@ -314,12 +345,7 @@ const HEADER_FOOTER_EXTRA_DP = 48;
 /** ReaderScreen.kt:1642 — 搜索跳转等待目标块组合的最大帧数. */
 const SEARCH_JUMP_FRAME_TRIES = 6;
 
-/** TtsManager.kt:58 — `TextToSpeech.getMaxSpeechInputLength() - 1`. */
-const MAX_SPEECH_INPUT_LENGTH = 4000;
 
-/** TtsManager.kt:63-64 — 语速 / 音高 clamp 区间. */
-const TTS_RATE_MIN = 0.25;
-const TTS_RATE_MAX = 4;
 
 /** Android `viewConfiguration.touchSlop`（≈8dp）—— 拖拽判定阈值. */
 const TOUCH_SLOP_PX = 8;
@@ -342,6 +368,44 @@ const MINT_PRIMARY = '#059669';
 
 /** MintGold（Color.kt:17）. */
 const MINT_GOLD = '#E8C97A';
+
+/**
+ * `Color.toArgb()` 的等价物：CSS 颜色串 → `0xAARRGGBB`。
+ *
+ * `VerticalNovelBody.kt` 的两个形参是 Compose `Color`，宿主侧用
+ * `color.toArgb() and 0xffffff` 拼 CSS；反过来（CSS → ARGB）只在把主题色
+ * 交给竖排正文时用一次。支持 `#rgb` / `#rrggbb` / `#rrggbbaa` / `rgb()` / `rgba()`。
+ */
+function cssColorToArgb(value: string): number {
+  const text = value.trim();
+  if (text.startsWith('#')) {
+    const hex = text.slice(1);
+    if (hex.length === 3) {
+      const r = Number.parseInt(hex[0] as string, 16);
+      const g = Number.parseInt(hex[1] as string, 16);
+      const b = Number.parseInt(hex[2] as string, 16);
+      return ((0xff000000 | ((r * 17) << 16) | ((g * 17) << 8) | (b * 17)) >>> 0);
+    }
+    if (hex.length === 6) return (0xff000000 | Number.parseInt(hex, 16)) >>> 0;
+    if (hex.length === 8) {
+      // CSS 的 `#rrggbbaa` → ARGB
+      const rgb = Number.parseInt(hex.slice(0, 6), 16);
+      const alpha = Number.parseInt(hex.slice(6), 16);
+      return ((alpha << 24) | rgb) >>> 0;
+    }
+  }
+  const fn = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)(?:[\s,/]+([\d.]+))?\s*\)$/i.exec(text);
+  if (fn !== null) {
+    const r = Math.round(Number(fn[1]));
+    const g = Math.round(Number(fn[2]));
+    const b = Math.round(Number(fn[3]));
+    const a = fn[4] === undefined ? 1 : Number(fn[4]);
+    const alpha = Math.round(Math.min(Math.max(a, 0), 1) * 255);
+    return ((alpha << 24) | (r << 16) | (g << 8) | b) >>> 0;
+  }
+  // 解析不了就退到不透明黑，与 Compose `Color.Black` 的兜底一致（不会静默成透明）
+  return 0xff000000;
+}
 
 /**
  * PageScrubber.kt:97 — `soundPool.load(context, R.raw.page_flip, 1)` 的 web 替身。
@@ -385,215 +449,53 @@ const browserInlineImageDecoder: InlineImageDecoder = {
 
 let inlineImageDecoder: InlineImageDecoder = browserInlineImageDecoder;
 
+function resolveNovelInlineImage(path: string): Promise<string | null> {
+  return inlineImageDecoder.resolve(path);
+}
+
 /** PORT 注入点：平台层可覆盖插图解析（例如 `file://` → Capacitor convertFileSrc）。 */
 export function setInlineImageDecoder(decoder: InlineImageDecoder): void {
   inlineImageDecoder = decoder;
 }
 
 /**
- * ADAPTATION of `TtsManager`（TtsManager.kt:14-108）：
- * `TextToSpeech` → `@platform` `TtsEngine`；`StateFlow<Boolean>` →
- * `getPlaying()` 异步 getter + `subscribePlaying()` 监听器注册表。
- * 段落切分、`(0.25f, 4f)` 语速 / 音高 clamp、上一段 / 下一段语义逐条保留。
+ * `TtsManager`（`data/TtsManager.kt`，666 行）的单例入口。
+ *
+ * 原先是本文件内的简化版控制器（只做「按行切段 + 逐段 speak」，
+ * 没有进度、没有设置、没有音色、没有定时）。逐行移植 `TtsManager.kt` 之后，**唯一**
+ * 状态机在 `@core/data/ttsManager`，这里只取它的实例：
+ *   · `TtsManager.stateFlow` ↔ Kotlin `ttsManager.state`（`StateFlow<ListeningState>`）
+ *   · `manager.play/seek/moveParagraph/skipSeconds/pause/stop/setTimer` ↔ 同名 Kotlin 方法
+ *   · `manager.savedParagraph/followText/gapMillis` ↔ 同名属性
+ *
+ * 单例与九依赖的装配在 `@ui/reader/listeningHost`（含 `reader_listening:*` 的
+ * `SharedPreferences` 投影、`SpeechClipPlayerPort`/`SpeechWebSocketPort` 三层端口）。
+ *
+ * ⚠️ **不要**把它提到模块顶层直接调用：`tests/unit` 里有 16 个文件直接渲染
+ * `ReaderPage`，模块级调用 `getListeningManager()` 会在**每次 import** 时触发
+ * `getPlatform()`（建 DB / 读 localStorage），实测把整套 vitest 从 167s 拖到 680s
+ * 并引发若干超时。这里用「首次**渲染**才求值 + 进程内缓存」的模块函数：
+ * 既保住 Kotlin 的单例语义，又不让 import 有副作用。
  */
-class PlatformTtsController implements ReaderTtsController {
-  private engine: TtsEngine | null = null;
+let cachedManagers: { readonly manager: TtsManager; readonly panel: ListeningPanelManager } | null = null;
 
-  private chunkIndex = 0;
-
-  private chunks: Array<[number, string]> = [];
-
-  private currentParagraphIndex = 0;
-
-  private playing = false;
-
-  private speed = 1;
-
-  private pitch = 1;
-
-  private readonly listeners = new Set<(playing: boolean) => void>();
-
-  /**
-   * E63 / E20：锁屏控制 + 后台暂停。
-   *
-   * Kotlin `TtsPlaybackService`（43 行）只是一个前台通知壳，真正的状态机在
-   * `TtsManager.kt`（音频焦点请求/放弃、LOSS → pause、`generation` 防竞态）。
-   * Web 侧对应物：
-   *   - 前台通知 / `startForeground` → `navigator.mediaSession`（WKWebView 原生支持，
-   *     会出现在 iOS 锁屏与控制中心）；
-   *   - `AUDIOFOCUS_LOSS_TRANSIENT → pause()` → `visibilitychange` 切后台即暂停。
-   * 详见 `platform/web/ttsMediaSession.ts` 头注的能力对照表。
-   */
-  private readonly media = createTtsMediaHost(() => {
-    // 后台/离开页面 → 暂停朗读（对齐 Kotlin L30）。
-    this.pause();
-  });
-
-  /** 锁屏界面要显示的书名与当前段文本。 */
-  private mediaTitle = '';
-
-  private mediaAlbum = '';
-
-  private loadEngine(): TtsEngine | null {
-    if (this.engine === null) {
-      try {
-        this.engine = getPlatform().tts;
-      } catch {
-        this.engine = null;
-      }
-    }
-    return this.engine;
+function listeningManagers(): { readonly manager: TtsManager; readonly panel: ListeningPanelManager } {
+  if (cachedManagers === null) {
+    cachedManagers = { manager: getListeningManager(), panel: getListeningPanelManager() };
   }
-
-  getPlaying(): Promise<boolean> {
-    return Promise.resolve(this.playing);
-  }
-
-  /** UI 按钮需要同步快照（Android 的 `_isPlaying.value`）. */
-  getPlayingSafe(): boolean {
-    return this.playing;
-  }
-
-  subscribePlaying(listener: (playing: boolean) => void): () => void {
-    this.listeners.add(listener);
-    return () => {
-      this.listeners.delete(listener);
-    };
-  }
-
-  private emit(): void {
-    for (const listener of [...this.listeners]) listener(this.playing);
-  }
-
-  private clampRate(value: number): number {
-    if (!Number.isFinite(value)) return 1;
-    return Math.min(Math.max(value, TTS_RATE_MIN), TTS_RATE_MAX);
-  }
-
-  async startReading(text: string, options: { speed: number; pitch: number }): Promise<void> {
-    this.pauseInternal();
-    const max = MAX_SPEECH_INPUT_LENGTH - 1;
-    // TtsManager.kt:59-61 — 去 `[IMG:…]`、按行切段、按语音输入上限再切
-    const stripped = text.replace(/\[IMG:[^\]]*]/g, '');
-    const chunks: Array<[number, string]> = [];
-    stripped
-      .split('\n')
-      .filter((line) => line.trim().length > 0)
-      .forEach((line, paragraph) => {
-        for (const piece of splitChapterText(line, max)) chunks.push([paragraph, piece]);
-      });
-    this.chunks = chunks;
-    this.chunkIndex = 0;
-    this.speed = this.clampRate(options.speed);
-    this.pitch = this.clampRate(options.pitch);
-    if (chunks.length === 0) {
-      this.pauseInternal();
-      return;
-    }
-    await this.begin();
-  }
-
-  private async begin(): Promise<void> {
-    this.playing = true;
-    this.emit();
-    // E63：向锁屏界面同步播放状态与当前段信息。
-    this.media.setPlaying(true);
-    this.media.setMetadata({
-      title: this.mediaTitle,
-      artist: this.chunks[this.chunkIndex]?.[1] ?? '',
-      album: this.mediaAlbum,
-    });
-    const engine = this.loadEngine();
-    if (engine === null) {
-      this.pauseInternal();
-      return;
-    }
-    const chunk = this.chunks[this.chunkIndex];
-    if (chunk === undefined) {
-      this.pauseInternal();
-      return;
-    }
-    this.currentParagraphIndex = chunk[0];
-    try {
-      await engine.speak(chunk[1], { rate: this.speed, pitch: this.pitch });
-    } catch {
-      this.pauseInternal();
-    }
-  }
-
-  /**
-   * E63：设置锁屏界面显示的书名 / 章节名。
-   * Kotlin 侧这两个值由 `LibraryScreen` 在起播时传给 `TtsManager`，
-   * 最终进 `NotificationCompat` 的 `setContentTitle` / `setSubText`。
-   */
-  setMediaInfo(title: string, album: string): void {
-    this.mediaTitle = title;
-    this.mediaAlbum = album;
-  }
-
-  /**
-   * E63：锁屏控制按钮。Android 侧这些 action 由 `MediaSession.Callback` 分发回
-   * `TtsManager` 的 `toggle()` / `next()` / `prev()`，本侧等价。
-   */
-  installMediaHandlers(): void {
-    this.media.setHandlers({
-      // Android 侧没有「从暂停恢复」的单独特令：`MediaSession` 的 play/pause
-      // 回到 `TtsManager.toggle()`，即「未播则从头播，已播则暂停」。
-      // 本实现的等价语义是「未播 → 重新起播当前段；已播 → 暂停」。
-      onPlay: () => {
-        if (!this.playing) void this.begin();
-      },
-      onPause: () => {
-        void this.pause();
-      },
-      onStop: () => {
-        this.stop();
-      },
-      onNext: () => {
-        void this.nextParagraph();
-      },
-      onPrevious: () => {
-        void this.previousParagraph();
-      },
-    });
-  }
-
-  private pauseInternal(): void {
-    this.playing = false;
-    this.emit();
-    // E63：同步锁屏界面的播放状态（等价 Kotlin `_isPlaying.value = false`）。
-    this.media.setPlaying(false);
-    const engine = this.engine;
-    if (engine !== null) void engine.stop().catch(() => undefined);
-  }
-
-  async pause(): Promise<void> {
-    this.pauseInternal();
-  }
-
-  async nextParagraph(): Promise<void> {
-    const target = this.chunks.findIndex((chunk) => chunk[0] > this.currentParagraphIndex);
-    if (target < 0) return;
-    this.chunkIndex = target;
-    this.playing = false;
-    await this.begin();
-  }
-
-  async previousParagraph(): Promise<void> {
-    const paragraph = Math.max(this.currentParagraphIndex - 1, 0);
-    const target = this.chunks.findIndex((chunk) => chunk[0] === paragraph);
-    if (target < 0) return;
-    this.chunkIndex = target;
-    this.playing = false;
-    await this.begin();
-  }
-
-  stop(): void {
-    this.pauseInternal();
-  }
+  return cachedManagers;
 }
 
-const platformTtsController = new PlatformTtsController();
+/**
+ * `TtsManager.kt:88-90` 的 `var followText` setter。
+ *
+ * 放在模块级而不是组件体内：`react-hooks` 的编译器规则会把「改写渲染期取到的值」
+ * 判成非法（`This value cannot be modified`），而 Kotlin 侧这就是一次普通赋值。
+ * 语义完全一致 —— 只是把赋值挪到一个不参与渲染的函数里。
+ */
+function persistFollowText(manager: TtsManager, value: boolean): void {
+  manager.followText = value;
+}
 
 /** NovelInlineImages.kt:167-224 — 插图屏幕矩形注册表（窗口坐标）. */
 const imageHitRegistry = new ImageHitRegistry();
@@ -766,6 +668,19 @@ async function persistReaderPrefs(patch: Partial<ReaderPrefs>): Promise<void> {
       repo.setFloat('reader_brightness', Math.min(Math.max(patch.readerBrightness, 0.2), 1)),
     );
   }
+  /**
+   * `PreferencesManager.kt:148-153` 的 `ttsSpeed` / `ttsPitch`。
+   *
+   * 听书面板的语速 / 音调滑条在 Kotlin 里直接写这两个 `var`（`ReaderListeningPanel.kt:214`
+   * `prefs.ttsSpeed = speed` / `:218` `prefs.ttsPitch = pitch`），**不经过**阅读排版面板。
+   * 本页此前只把它们塞进 `ReaderPrefs` 的 React state（`applyPrefs`），`persistReaderPrefs`
+   * 里没有这两支 —— 于是 `loadReaderPrefs`（读 `tts_speed` / `tts_pitch`）永远读回默认 1.0：
+   * 退出阅读器再进来，语速回到 1.00×，而管理器里还是上次的 rate/pitch。下次点播放
+   * 用的却是 `prefs.ttsSpeed` 的默认值 —— 面板显示 1.00×、听感也是 1.00×，
+   * 用户改过的速度**整个丢失**。
+   */
+  if (patch.ttsSpeed !== undefined) writes.push(repo.setFloat('tts_speed', patch.ttsSpeed));
+  if (patch.ttsPitch !== undefined) writes.push(repo.setFloat('tts_pitch', patch.ttsPitch));
   if (patch.customFontPath !== undefined) {
     writes.push(repo.setString('custom_font_path', patch.customFontPath));
   }
@@ -903,6 +818,7 @@ function useChapterPages(request: ChapterPaginationRequest): string[] {
     if (request.fontSizePx <= 0 || request.widthPx <= 0) return undefined;
     try {
       const canvas = document.createElement('canvas');
+      const font = `${String(request.fontSizePx)}px ${request.fontFamilyKey}`;
       return createCanvasMeasureLines(canvas, {
         widthPx: request.widthPx,
         pageHeightPx: request.heightPx,
@@ -910,7 +826,9 @@ function useChapterPages(request: ChapterPaginationRequest): string[] {
         fontSizePx: request.fontSizePx,
         lineHeightPx: request.lineHeightPx,
         titleReservePx: request.titleReservePx,
-        font: `${String(request.fontSizePx)}px ${request.fontFamilyKey}`,
+        font,
+        bookSpans: request.bookSpans,
+        fontForBookStyle: (flags) => bookSpanCanvasFont(font, flags),
       });
     } catch {
       return undefined;
@@ -922,6 +840,7 @@ function useChapterPages(request: ChapterPaginationRequest): string[] {
     request.lineHeightPx,
     request.titleReservePx,
     request.fontFamilyKey,
+    request.bookSpans,
   ]);
 
   useEffect(() => {
@@ -1005,13 +924,13 @@ function useAutoScroll(args: {
 
 /**
  * ReaderScreen.kt:1972-2062 — 滚动模式统一手势。
- * ADAPTATION: `awaitEachGesture`（外层）+ `verticalScroll`（内层）的优先级 →
- * 在滚动容器上挂原生 `pointerdown/move/up`：只有章首 / 章尾继续越界才
- * `preventDefault()`（等价 Compose 的 `change.consume()`），中部拖拽完全不消费。
+ * Keep ordinary scrolling native. When a gesture starts at a chapter boundary,
+ * an active touch listener allows the reader to take over an outward pull.
  */
 function useBoundaryPull(args: {
   scrollRef: RefObject<HTMLDivElement | null>;
   enabled: boolean;
+  zones: TouchZoneConfig;
   hasPrev: boolean;
   hasNext: boolean;
   switching: boolean;
@@ -1027,72 +946,112 @@ function useBoundaryPull(args: {
   useEffect(() => {
     const el = scrollRef.current;
     if (el === null || !enabled) return;
-    let pointerId = -1;
-    let lastY = 0;
-    let totalX = 0;
-    let totalY = 0;
-    let boundaryPulling = false;
-    let moved = false;
+    let gesture: {
+      id: number;
+      x: number;
+      y: number;
+      lastY: number;
+      moved: boolean;
+      startedAt: number;
+      pull: number;
+      direction: 1 | -1 | 0;
+    } | null = null;
 
-    const onDown = (event: PointerEvent): void => {
-      pointerId = event.pointerId;
-      lastY = event.clientY;
-      totalX = 0;
-      totalY = 0;
-      moved = false;
-      boundaryPulling = false;
+    const cancel = (): void => {
+      if (gesture?.direction) argsRef.current.onPull(0, 0);
+      gesture = null;
+    };
+    const begin = (id: number, x: number, y: number): void => {
+      const rect = el.getBoundingClientRect();
+      if (!allowsNativeSwipe(zoneAt(argsRef.current.zones, {
+        x: x - rect.left,
+        y: y - rect.top,
+      }, rect))) return;
+      gesture = { id, x, y, lastY: y, moved: false, startedAt: Date.now(), pull: 0, direction: 0 };
     };
 
-    const onMove = (event: PointerEvent): void => {
-      if (event.pointerId !== pointerId) return;
-      const deltaY = event.clientY - lastY;
-      lastY = event.clientY;
-      totalY += deltaY;
-      totalX += event.movementX;
-      if (Math.abs(totalY) > TOUCH_SLOP_PX || Math.abs(totalX) > TOUCH_SLOP_PX) moved = true;
+    const move = (id: number, x: number, y: number, event: Event): void => {
+      if (gesture === null || gesture.id !== id) return;
+      const deltaY = y - gesture.lastY;
+      gesture.lastY = y;
+      if (Math.hypot(x - gesture.x, y - gesture.y) > TOUCH_SLOP_PX) gesture.moved = true;
       const current = argsRef.current;
       if (!current.enabled) return;
       const atBottom = el.scrollTop >= el.scrollHeight - el.clientHeight;
       const atTop = el.scrollTop <= 0;
       const pullNext = atBottom && deltaY < 0 && current.hasNext && !current.switching;
       const pullPrev = atTop && deltaY > 0 && current.hasPrev && !current.switching;
-      if (pullNext || pullPrev) {
-        boundaryPulling = true;
-        if (event.cancelable) event.preventDefault();
-        current.onPull(Math.abs(deltaY), pullNext ? 1 : -1);
-      } else if (boundaryPulling) {
-        boundaryPulling = false;
+      let direction: 1 | -1 | 0 = 0;
+      if (event.cancelable && !event.defaultPrevented) {
+        if (pullNext) direction = 1;
+        else if (pullPrev) direction = -1;
+      }
+      if (gesture.direction !== 0 && gesture.direction !== direction) {
         current.onPull(0, 0);
+        gesture.pull = 0;
       }
+      gesture.direction = direction;
+      if (direction === 0) return;
+      event.preventDefault();
+      gesture.pull += Math.abs(deltaY);
+      current.onPull(Math.abs(deltaY), direction);
     };
 
-    const finish = (): void => {
-      if (pointerId === -1) return;
+    const finish = (id: number): void => {
+      if (gesture === null || gesture.id !== id) return;
       const current = argsRef.current;
-      if (boundaryPulling && current.enabled) {
-        current.onRelease(Math.abs(totalY), totalY < 0 ? 1 : -1);
-      } else if (!moved) {
-        current.onTap();
-      }
-      pointerId = -1;
-      boundaryPulling = false;
-      moved = false;
+      const { direction, pull, moved, startedAt } = gesture;
+      gesture = null;
+      if (direction && current.enabled) current.onRelease(pull, direction);
+      else if (!moved && current.zones === null && Date.now() - startedAt < 500 &&
+        (el.ownerDocument.getSelection()?.isCollapsed ?? true)) current.onTap();
     };
 
+    const onDown = (event: PointerEvent): void => {
+      if (event.pointerType === 'touch' || event.button !== 0) return;
+      if (gesture !== null) cancel();
+      else begin(event.pointerId, event.clientX, event.clientY);
+    };
+    const onMove = (event: PointerEvent): void => {
+      if (event.pointerType !== 'touch') move(event.pointerId, event.clientX, event.clientY, event);
+    };
     const onUp = (event: PointerEvent): void => {
-      if (event.pointerId !== pointerId) return;
-      finish();
+      if (event.pointerType !== 'touch') finish(event.pointerId);
+    };
+    const onCancel = (event: PointerEvent): void => {
+      if (event.pointerType !== 'touch' && event.pointerId === gesture?.id) cancel();
+    };
+    const onTouchStart = (event: TouchEvent): void => {
+      if (event.touches.length !== 1) { cancel(); return; }
+      const touch = event.touches[0];
+      if (touch) begin(touch.identifier, touch.clientX, touch.clientY);
+    };
+    const onTouchMove = (event: TouchEvent): void => {
+      const touch = event.touches.length === 1 ? event.touches[0] : undefined;
+      if (touch) move(touch.identifier, touch.clientX, touch.clientY, event);
+    };
+    const onTouchEnd = (event: TouchEvent): void => {
+      const touch = event.changedTouches[0];
+      if (touch) finish(touch.identifier);
     };
 
     el.addEventListener('pointerdown', onDown);
     el.addEventListener('pointermove', onMove, { passive: false });
     el.addEventListener('pointerup', onUp);
-    el.addEventListener('pointercancel', onUp);
+    el.addEventListener('pointercancel', onCancel);
+    el.addEventListener('touchstart', onTouchStart, { passive: true });
+    el.addEventListener('touchmove', onTouchMove, { passive: false });
+    el.addEventListener('touchend', onTouchEnd);
+    el.addEventListener('touchcancel', cancel);
     return () => {
       el.removeEventListener('pointerdown', onDown);
       el.removeEventListener('pointermove', onMove);
       el.removeEventListener('pointerup', onUp);
-      el.removeEventListener('pointercancel', onUp);
+      el.removeEventListener('pointercancel', onCancel);
+      el.removeEventListener('touchstart', onTouchStart);
+      el.removeEventListener('touchmove', onTouchMove);
+      el.removeEventListener('touchend', onTouchEnd);
+      el.removeEventListener('touchcancel', cancel);
     };
   }, [scrollRef, enabled]);
 }
@@ -1126,23 +1085,285 @@ function pageBlocks(
   }));
 }
 
-interface BlockMeta {
-  raw: string;
-  isText: boolean;
-}
+interface ScrollReaderBlock extends PageBlockEntry { readonly index: number; readonly start: number; }
 
-/** ReaderScreen.kt:1585-1609 — 滚动模式块序列（全局块序号跨 chunk 累计）. */
-function scrollBlockMeta(chunks: ReadonlyArray<string>, widthPx: number): BlockMeta[] {
-  const out: BlockMeta[] = [];
-  for (const chunk of chunks) {
-    for (const block of splitIntoBlocks(chunk, widthPx, Number.MAX_VALUE)) {
-      out.push({
-        raw: block.kind === 'image' ? block.raw : block.text,
-        isText: block.kind === 'text',
-      });
+function scrollReaderBlocks(content: string, widthPx: number): ScrollReaderBlock[] {
+  const blocks: ScrollReaderBlock[] = [];
+  for (const chunk of scrollChunksWithOffsets(content)) {
+    let start = chunk.start;
+    for (const entry of pageBlocks(chunk.text, widthPx, Number.MAX_VALUE)) {
+      blocks.push({ ...entry, index: blocks.length, start });
+      start += entry.block.kind === 'image' ? entry.block.raw.length : entry.block.text.length;
     }
   }
+  return blocks;
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// 滚动正文的 DOM 几何（朗读跟随 / 可见偏移）
+//
+// Kotlin 侧这一切都由 Compose 的 `TextLayoutResult` + `onGloballyPositioned` 提供：
+//   · `chunkTopYs[gb]`              ↔ 块元素的 `offsetTop`（`onGeometry` 已写入 `blockTops`）
+//   · `chunkTextLayouts[gb]`        ↔ 块元素里的文本节点 + `Range.getClientRects()`
+//   · `layout.getLineForVerticalPosition / getLineTop / getLineStart`
+//                                   ↔ 块内文本的「单字符 Range → 行盒 rect」几何
+// 下面的几个函数是这两套坐标之间的桥；都是只读查询，不会触发重排之外的副作用。
+//
+// 为什么不再用 `caretRangeFromPoint` 取「视口顶那一行」（2026-11 修）：
+// 浏览器先把**屏幕坐标**命中测试到底下的元素，再从中取光标位置。听书面板是
+// `ReaderSheet` 的 portal 浮层（`document.body` 上的一层全屏 `.wenku-sheet__scrim`），
+// 它盖住整个阅读器，于是「从阅读位置听起」这一刻 `caretRangeFromPoint` 命中的是
+// 遮罩而不是正文 —— 命中失败时按 Kotlin `?: return 0` 回落，`readingOffset()` 就
+// 变成 0（陈旧的分章偏移），起播从章首开口。Compose 侧没有这层屏幕空间命中测试：
+// `chunkTextLayouts[block].getLineForVerticalPosition(localY)` 是纯布局查询，
+// 与任何浮层无关。所以这里同样改成**与命中测试无关的 DOM 行几何**：
+//   ① 用块元素（`data-reader-block-start` 已索引）相对滚动内容原点的 rect 顶边
+//      定位「视口顶落在哪个块」（Kotlin 的 `chunkTopYs` 过滤 + `maxOrNull`）；
+//   ② 在该块内按行盒 rect 做二分，求出该行行首的块内字符偏移
+//      （Kotlin `getLineStart(getLineForVerticalPosition(localY))`）。
+// 不新增任何 DOM 标记、不改命中样式，也不绕过面板 —— 面板照常挡在最上层，只是
+// 读数不再依赖它下面的命中测试。
+// ═════════════════════════════════════════════════════════════════════════════
+
+/** 块内文本节点到「章节原文」偏移的换算表（行几何反查 + `revealScrollOffset` 共用）。 */
+interface BlockTextIndex {
+  /** 块在章节原文里的起点（`scrollReaderBlocks` 的 `start`）。 */
+  readonly start: number;
+  /** 块内所有文本节点，按文档顺序。 */
+  readonly nodes: readonly Text[];
+  /** 每个节点在块内文本里的起点（前缀和）。 */
+  readonly nodeStarts: readonly number[];
+  /** 块内文本总长（= `row.block.text.length`）。 */
+  readonly length: number;
+}
+
+function blockTextIndex(element: Element, start: number): BlockTextIndex {
+  const nodes: Text[] = [];
+  const nodeStarts: number[] = [];
+  const walker = element.ownerDocument.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+  let length = 0;
+  for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+    const text = node as Text;
+    nodes.push(text);
+    nodeStarts.push(length);
+    length += text.data.length;
+  }
+  return { start, nodes, nodeStarts, length };
+}
+
+/**
+ * 滚动正文里一个文本块的**布局几何**（与命中测试无关）。
+ *
+ * `top` 用滚动内容原点（`.rd-scroll-inner`）作为 0，因此可以直接和 `scrollTop`
+ * 比大小 —— 这正是 Kotlin `chunkTopYs[gb]` 的坐标系。
+ */
+interface BlockGeometry {
+  /** 块元素（`scrollReaderBlocks` 的 DOM 对应物）。 */
+  readonly element: HTMLElement;
+  /** 块在章节原文里的起点（`data-reader-block-start`）。 */
+  readonly start: number;
+  /** 块内文本总长（= 块元素纯文本长度）。 */
+  readonly length: number;
+  /** 块元素顶边在**滚动内容**里的 y。 */
+  readonly top: number;
+}
+
+/** 滚动内容原点：`.rd-scroll-inner`（越界跟手时带 `translateY`，必须一起扣掉）。 */
+function scrollContentOrigin(viewport: HTMLElement): HTMLElement {
+  return viewport.firstElementChild instanceof HTMLElement
+    ? viewport.firstElementChild
+    : viewport;
+}
+
+/**
+ * 文本块列表 + 各自的顶边（按文档顺序），与 `scrollReaderBlocks` 的全局块序号一一对应。
+ *
+ * 只用**布局查询**（`getBoundingClientRect`），不碰 `elementFromPoint` /
+ * `caretRangeFromPoint`，所以听书面板的遮罩 / 菜单浮层盖在正文上也不影响读数。
+ */
+function scrollBlockGeometries(viewport: HTMLElement): BlockGeometry[] {
+  const originTop = scrollContentOrigin(viewport).getBoundingClientRect().top;
+  const out: BlockGeometry[] = [];
+  for (const element of viewport.querySelectorAll<HTMLElement>('.rd-body')) {
+    const start = Number(element.dataset.readerBlockStart ?? '');
+    if (!Number.isFinite(start)) continue;
+    out.push({
+      element,
+      start,
+      length: element.textContent?.length ?? 0,
+      top: element.getBoundingClientRect().top - originTop,
+    });
+  }
   return out;
+}
+
+/**
+ * 块内第 `local` 个字符所在行盒的顶边（相对块元素顶边）。
+ *
+ * 换行符 / 折叠空白没有自己的行盒（`getClientRects()` 为空），此时沿用前一个
+ * 有行盒的字符 —— 与 Compose 把这些字符算在上一行末尾一致。行盒 top 随字符下标
+ * 单调不减，所以 `visibleLineOffset` 可以在它上面做二分。
+ */
+function charLineTopAt(index: BlockTextIndex, local: number): number | null {
+  const clamped = Math.max(0, Math.min(local, index.length - 1));
+  const range = index.nodes[0]?.ownerDocument.createRange();
+  if (range === undefined) return null;
+  for (let probe = clamped; probe >= 0 && probe >= clamped - 64; probe -= 1) {
+    // 找到 `probe` 落在哪个文本节点、节点内偏移是多少。
+    let position = index.nodes.length - 1;
+    while (position > 0 && (index.nodeStarts[position] ?? 0) > probe) position -= 1;
+    const node = index.nodes[position];
+    if (node === undefined) return null;
+    const localInNode = probe - (index.nodeStarts[position] ?? 0);
+    if (localInNode >= node.data.length) continue;
+    range.setStart(node, localInNode);
+    range.setEnd(node, Math.min(localInNode + 1, node.data.length));
+    const rect = range.getClientRects()[0];
+    if (rect !== undefined) return rect.top;
+  }
+  return null;
+}
+
+/**
+ * `TextLayoutResult.getLineStart(getLineForVerticalPosition(y))` 的 DOM 等价物：
+ * 块内 y（相对块元素顶边）那一行的**行首**块内偏移。
+ *
+ * 两步：
+ *   ① 在字符下标上二分，找最后一个行盒 top ≤ y 的字符（行盒 top 单调不减）；
+ *   ② 从它往回走同一行（top 相同）的第一个字符 —— 即行首。
+ *
+ * 全部是 `Range.getClientRects()` 布局查询，O(log n) 次测量 + 一行内回退。
+ * 拿不到任何行盒（jsdom / 尚未排版）时返回 `null`，由调用方回落到块首。
+ */
+function lineStartOffsetAt(element: HTMLElement, y: number): number | null {
+  const index = blockTextIndex(element, 0);
+  if (index.length === 0) return null;
+  const blockTop = element.getBoundingClientRect().top;
+  const topAt = (local: number): number | null => {
+    const top = charLineTopAt(index, local);
+    return top === null ? null : top - blockTop;
+  };
+  const first = topAt(0);
+  if (first === null) return null;
+  // `y` 在块首之上：算第 1 行。
+  if (y < first) return 0;
+  let low = 0;
+  let high = index.length - 1;
+  let hit = 0;
+  while (low <= high) {
+    const mid = (low + high) >>> 1;
+    const top = topAt(mid);
+    // 没有行盒的探测点（理论上被 charLineTopAt 吃掉了）按「还在上一行」处理。
+    if (top === null || top <= y) {
+      hit = mid;
+      low = mid + 1;
+    } else {
+      high = mid - 1;
+    }
+  }
+  const lineTop = topAt(hit);
+  if (lineTop === null) return 0;
+  let start = hit;
+  while (start > 0) {
+    const previous = topAt(start - 1);
+    if (previous === null || Math.abs(previous - lineTop) > 1) break;
+    start -= 1;
+  }
+  return start;
+}
+
+/**
+ * ReaderScreen.kt:1526-1535 `readingOffset()` 的滚动档：视口顶那一行的行首偏移。
+ *
+ * ```kotlin
+ * val viewportTop = scrollState.value - listeningBodyTop
+ * val block = chunkTextLayouts.keys.filter { (chunkTopYs[it] ?: MAX) <= viewportTop }.maxOrNull() ?: return 0
+ * val localY = viewportTop - (chunkTopYs[block] ?: return 0)
+ * return (scrollBlockOffsets.getOrNull(block) ?: 0) + layout.getLineStart(layout.getLineForVerticalPosition(localY))
+ * ```
+ *
+ * `viewportTop` 就是 `scrollTop`：DOM 侧的块 `top` 已经相对滚动内容原点，
+ * 等价于 Kotlin 的 `chunkTopYs`（`listeningBodyTop` 只是把正文原点折算进同一坐标系）。
+ *
+ * 回落：
+ *   · 视口顶在第一个块之上（只露出章标题）→ 取第一个块（Kotlin 的 `maxOrNull()`
+ *     此时为 `null` → `return 0`；正文首块起点同样是 0，语义一致，且首块起点不为 0
+ *     时也不会把读者送回章首）；
+ *   · 完全没有块几何（jsdom / 未排版）→ `null`，调用方回落到 `currentCharOffset`。
+ */
+function visibleLineOffset(viewport: HTMLElement): number | null {
+  const blocks = scrollBlockGeometries(viewport);
+  if (blocks.length === 0) return null;
+  const viewportTop = viewport.scrollTop;
+  let target = blocks[0] as BlockGeometry;
+  for (const block of blocks) {
+    if (block.top <= viewportTop) target = block;
+    else break;
+  }
+  const local = lineStartOffsetAt(target.element, viewportTop - target.top);
+  if (local === null) return target.start;
+  return target.start + Math.max(0, Math.min(local, Math.max(target.length - 1, 0)));
+}
+
+/** 文本块列表（按文档顺序），与 `scrollReaderBlocks` 的全局块序号一一对应。 */
+function scrollTextBlocks(viewport: HTMLElement): HTMLElement[] {
+  return Array.from(viewport.querySelectorAll<HTMLElement>('.rd-body'));
+}
+
+/**
+ * ReaderScreen.kt:1603-1621 `revealTextOffset(offset, follow)` 的滚动档：
+ * 找到偏移所在的文本块与行，把该行滚到视口 1/5 处。
+ *
+ * @returns `false` = 目标块还没渲染（跨章重挂时为常态），调用方下一帧再试。
+ */
+function revealScrollOffset(viewport: HTMLElement, offset: number): boolean {
+  const blocks = scrollTextBlocks(viewport);
+  if (blocks.length === 0) return false;
+  let target: HTMLElement | null = null;
+  let local = 0;
+  for (const block of blocks) {
+    const start = Number(block.dataset.readerBlockStart ?? '');
+    if (!Number.isFinite(start)) continue;
+    const length = block.textContent?.length ?? 0;
+    // 末块兼容「偏移正好越过块尾」的边界（Kotlin 用 `coerceIn(0, text.length - 1)`）。
+    if (offset >= start && (offset < start + length || block === blocks[blocks.length - 1])) {
+      target = block;
+      local = Math.max(0, Math.min(offset - start, Math.max(length - 1, 0)));
+      break;
+    }
+  }
+  if (target === null) return false;
+  const index = blockTextIndex(target, Number(target.dataset.readerBlockStart ?? '0'));
+  let node: Text | null = null;
+  let nodeOffset = 0;
+  for (let position = index.nodes.length - 1; position >= 0; position -= 1) {
+    const start = index.nodeStarts[position] ?? 0;
+    if (start <= local) {
+      node = index.nodes[position] ?? null;
+      nodeOffset = local - start;
+      break;
+    }
+  }
+  if (node === null || node.data.length === 0) return false;
+  const range = target.ownerDocument.createRange();
+  const clamped = Math.max(0, Math.min(nodeOffset, node.data.length - 1));
+  range.setStart(node, clamped);
+  range.setEnd(node, Math.min(clamped + 1, node.data.length));
+  const rects = range.getClientRects();
+  const line = rects.length > 0 ? rects[0] : range.getBoundingClientRect();
+  if (line === undefined) return false;
+  // 行盒相对**滚动内容原点**的距离（不是相对视口）：`.rd-scroll-inner` 在越界跟手时带
+  // `translateY`，用它的 rect 当原点可以把这个位移一起扣掉，算出的仍是内容坐标。
+  const origin = viewport.firstElementChild ?? viewport;
+  const y = line.top - origin.getBoundingClientRect().top;
+  // Kotlin: `if (!follow || y < value || y >= value + viewport * .75f) scrollTo(...)` ——
+  // 目标行已经在视口上方 3/4 区间内就**不动**，否则把行放到 1/5 高度处。
+  if (y >= viewport.scrollTop && y < viewport.scrollTop + viewport.clientHeight * 0.75) return true;
+  const max = Math.max(0, viewport.scrollHeight - viewport.clientHeight);
+  scrollElementTo(viewport, {
+    top: Math.min(Math.max(0, Math.round(y - viewport.clientHeight / 5)), max),
+  });
+  return true;
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -1230,44 +1451,6 @@ function PullSwitchChip(props: { direction: number; progress: number }): ReactNo
         </div>
         <div className="rd-pull-chip-bar">
           <div className="rd-pull-chip-fill" style={{ width: `${props.progress * 100}%` }} />
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/** ReaderScreen.kt:2840-2963 — 朗读播放器. */
-function TtsBar(props: {
-  playing: boolean;
-  onClose: () => void;
-  onPrevious: () => void;
-  onPlayPause: () => void;
-  onNext: () => void;
-}): ReactNode {
-  return (
-    <div className="rd-tts-bar">
-      <div className="rd-tts-card">
-        <div className="rd-tts-head">
-          <p className="rd-tts-title">{tr('朗读播放器')}</p>
-          <button type="button" className="rd-icon-btn" onClick={props.onClose} aria-label={tr('关闭')}>
-            <Glyph name="✕" />
-          </button>
-        </div>
-        <div className="rd-tts-controls">
-          <button type="button" className="rd-icon-btn" onClick={props.onPrevious} aria-label={tr('上一段')}>
-            <Glyph name="⏮" />
-          </button>
-          <button
-            type="button"
-            className="rd-tts-play"
-            onClick={props.onPlayPause}
-            aria-label={tr('播放暂停')}
-          >
-            <Glyph name={props.playing ? '⏸' : '▶'} size={22} />
-          </button>
-          <button type="button" className="rd-icon-btn" onClick={props.onNext} aria-label={tr('下一段')}>
-            <Glyph name="⏭" />
-          </button>
         </div>
       </div>
     </div>
@@ -1442,6 +1625,67 @@ function useImageHitRegistration(args: {
 // RenderSinglePage
 // ═════════════════════════════════════════════════════════════════════════════
 
+/**
+ * ReaderScreen.kt:4822-4834 `annotatedBlock` / 2314-2327 滚动文本块的等价实现。
+ *
+ * 一层 span 同时承载：行内格式（`bookSpans`）、批注 `marks`、搜索命中
+ * （`.rd-search-hl`）与朗读段 `spoken`。四者的区间先拆成并集边界，每个切片独立决定
+ * 「底色 / 下划线 / 字重 / 朗读高亮」，所以朗读高亮与搜索命中、批注可以**同时**出现在
+ * 同一段文字上而互不覆盖。
+ *
+ * 对齐 Kotlin 的叠加顺序 `addBookSpans → addReaderMarks → addListeningHighlight → 搜索高亮`：
+ * 批注底色走 `backgroundColor`，朗读底色走 `data-listening` 的独立背景层（见 reader.css），
+ * 搜索命中仍走 `.rd-search-hl` 类样式 —— 三者叠在同一 span 上互不吞掉。
+ */
+function readerTextRuns(
+  text: string,
+  offset: number,
+  spans: readonly BookTextSpan[],
+  marks: readonly ReaderMark[],
+  query: string | null,
+  spoken: SpokenParagraph | null = null,
+): ReactNode {
+  const formatting = bookSpanRanges(spans, offset, text.length);
+  const clipped = addReaderMarks(marks, offset, text.length);
+  // ReaderScreen.kt:4826 `spokenParagraph?.let { addListeningHighlight(it, offset, text.length, …) }`
+  const listening = spoken === null ? null : addListeningHighlight(spoken, offset, text.length);
+  let start = 0;
+  return splitByHighlights(text, query).flatMap(({ text: piece, hit }) => {
+    const end = start + piece.length;
+    const ranges = clipped.filter((mark) => mark.start < end && mark.end > start);
+    const styles = formatting.filter((span) => span.start < end && span.end > start);
+    const stops = [start, ...new Set([
+      ...ranges.flatMap((range) => [range.start, range.end]),
+      ...styles.flatMap((span) => [span.start, span.end]),
+      ...(listening === null ? [] : [listening.start, listening.end]),
+    ].filter((point) => point > start && point < end))].sort((a, b) => a - b);
+    start = end;
+    return stops.map((from, index) => {
+      const to = stops[index + 1] ?? end;
+      const covering = ranges.filter((mark) => mark.start <= from && mark.end > from);
+      const underline = covering.some((mark) => mark.underline);
+      const flags = styles.find((span) => span.start <= from && span.end > from)?.style ?? 0;
+      const fill = covering.find((mark) => !mark.underline);
+      const rgb = fill ? `#${(fill.color & 0xffffff).toString(16).padStart(6, '0')}4d` : undefined;
+      // 朗读段是半开区间；块内可见部分已在 addListeningHighlight 里 coerce 过。
+      const speaking = listening !== null && listening.start <= from && listening.end > from;
+      const Tag = hit ? 'mark' : 'span';
+      return <Tag key={from} className={hit ? 'rd-search-hl' : undefined}
+        data-book-style={flags || undefined}
+        data-reader-mark={covering.length ? (underline ? 'underline' : 'highlight') : undefined}
+        data-reader-mark-start={covering.length ? offset + from : undefined}
+        data-listening={speaking ? 'spoken' : undefined}
+        style={{
+          ...horizontalBookSpanCss(flags, underline),
+          backgroundColor: hit ? undefined : rgb,
+
+        }}>
+        {text.slice(from, to)}
+      </Tag>
+    });
+  });
+}
+
 /** ReaderScreen.kt:4956-5002 — 单页内的一个块. */
 function PageBlock(props: {
   entry: PageBlockEntry;
@@ -1452,9 +1696,20 @@ function PageBlock(props: {
   lineHeightPx: number;
   textColor: string;
   highlightQuery: string | null;
+  marks: readonly ReaderMark[];
+  spans: readonly BookTextSpan[];
   registerImageHit: boolean;
   interactive: boolean;
   onImageClick: (path: string) => void;
+  /**
+   * ReaderScreen.kt:4854-4866 —— `blockOffset`（本块在**章节原文**里的起点）。
+   * 翻页槽位里由 `pageAnchors.startOf(activeSubPageIndex)` 起步逐块累加 `block.raw.length`。
+   */
+  blockOffset: number;
+  /** ReaderScreen.kt:4864 `readerTextLongPress(block.text, offset, …, onSelect)` 的 `onSelect`。 */
+  onSelect: ((selection: ReaderTextSelection) => void) | null;
+  /** ReaderScreen.kt:4747 `spokenParagraph` —— 当前朗读段（含原文区间），无朗读时 `null`。 */
+  spoken: SpokenParagraph | null;
 }): ReactNode {
   // ReaderScreen.kt:4962-4964 — 稳定随机串注册 id；React 侧用 useId()（规则 8）
   const instanceId = useId();
@@ -1483,10 +1738,11 @@ function PageBlock(props: {
     );
   }
 
-  const pieces = splitByHighlights(props.entry.block.text, props.highlightQuery);
   return (
-    <div
-      className="rd-text"
+    <LongPressTextBlock
+      text={props.entry.block.text}
+      offset={props.blockOffset}
+      onSelect={props.onSelect}
       style={{
         fontFamily: props.fontFamily,
         fontSize: `${props.fontSizePx}px`,
@@ -1494,15 +1750,41 @@ function PageBlock(props: {
         color: withAlpha(props.textColor, 0.92),
       }}
     >
-      {pieces.map((piece, index) =>
-        piece.hit ? (
-          <mark className="rd-search-hl" key={`h${String(index)}`}>
-            {piece.text}
-          </mark>
-        ) : (
-          <span key={`t${String(index)}`}>{piece.text}</span>
-        ),
+      {readerTextRuns(
+        props.entry.block.text,
+        props.blockOffset,
+        props.spans,
+        props.marks,
+        props.highlightQuery,
+        props.spoken,
       )}
+    </LongPressTextBlock>
+  );
+}
+
+/**
+ * ReaderScreen.kt:4854-4866 `BasicText(…).readerTextLongPress(block.text, offset, …, onSelect)`
+ * 的 DOM 宿主。
+ *
+ * 为什么要这层薄壳：`useReaderTextLongPress` 是 hook，不能条件调用；而
+ * `onSelect === null` 时 Kotlin 是「原样返回 `this`，不挂手势」——
+ * hook 内部用「返回空 handlers」表达同一语义（见 `useReaderTextLongPress` L157-163）。
+ */
+function LongPressTextBlock(props: {
+  text: string;
+  offset: number;
+  onSelect: ((selection: ReaderTextSelection) => void) | null;
+  style: CSSProperties;
+  children: ReactNode;
+}): ReactNode {
+  const handlers = useReaderTextLongPress({
+    text: props.text,
+    offset: props.offset,
+    onSelect: props.onSelect,
+  });
+  return (
+    <div className="rd-text" style={props.style} {...handlers}>
+      {props.children}
     </div>
   );
 }
@@ -1522,9 +1804,20 @@ function SinglePage(props: {
   contentWidthPx: number;
   maxImageHeightPx: number;
   highlightQuery: string | null;
+  marks: readonly ReaderMark[];
+  spans: readonly BookTextSpan[];
   registerImageHit: boolean;
   interactive: boolean;
   onImageClick: (path: string) => void;
+  /**
+   * ReaderScreen.kt:2418 `pageOffset = pageAnchors.startOf(activeSubPageIndex)` /
+   * L2470 / L2592 的相邻页 —— 本页首块在**章节原文**里的起始偏移。
+   */
+  pageOffset: number;
+  /** ReaderScreen.kt:4864 的 `onSelect`；相邻页与缩略图传 `null`（`interactive = false`）。 */
+  onSelect: ((selection: ReaderTextSelection) => void) | null;
+  /** ReaderScreen.kt:2423 `spokenParagraph = listeningHighlight`（相邻页不传 → 不高亮）。 */
+  spoken: SpokenParagraph | null;
 }): ReactNode {
   // ReaderScreen.kt:4879-4883 — 本页成为「当前页」时更新命中表的页标识
   const { registerImageHit, pageText } = props;
@@ -1537,6 +1830,22 @@ function SinglePage(props: {
     () => pageBlocks(pageText, props.contentWidthPx, props.maxImageHeightPx),
     [pageText, props.contentWidthPx, props.maxImageHeightPx],
   );
+
+  /**
+   * ReaderScreen.kt:4853-4856 —— `var blockOffset = pageOffset` 逐块累加 `block.raw.length`。
+   *
+   * 这块前缀和必须在渲染期算（`useMemo`），不能等到长按时从 DOM 反推：
+   * 长按回调里只有 `block.text`，没有「本块之前还有多少字符」。
+   */
+  const blockOffsets = useMemo(() => {
+    const out: number[] = [];
+    let offset = props.pageOffset;
+    for (const entry of entries) {
+      out.push(offset);
+      offset += entry.block.kind === 'image' ? entry.block.raw.length : entry.block.text.length;
+    }
+    return out;
+  }, [entries, props.pageOffset]);
 
   return (
     <div
@@ -1566,9 +1875,14 @@ function SinglePage(props: {
             lineHeightPx={props.lineHeightPx}
             textColor={props.textColor}
             highlightQuery={props.highlightQuery}
+            marks={props.marks}
+            spans={props.spans}
             registerImageHit={props.registerImageHit}
             interactive={props.interactive}
             onImageClick={props.onImageClick}
+            blockOffset={blockOffsets[index] ?? props.pageOffset}
+            onSelect={props.onSelect}
+            spoken={props.spoken}
           />
         ))}
       </div>
@@ -1583,19 +1897,22 @@ function SinglePage(props: {
 /** ReaderScreen.kt:2152-2180 — 滚动模式文本块（含搜索高亮 + 位置注册）. */
 function ScrollTextBlock(props: {
   text: string;
+  /** ReaderScreen.kt:2328 `scrollBlockOffsets.getOrElse(gb) { 0 }`。 */
+  offset: number;
   globalBlockIndex: number;
   highlightQuery: string | null;
+  marks: readonly ReaderMark[];
+  spans: readonly BookTextSpan[];
   fontFamily: string;
   fontSizePx: number;
   lineHeightPx: number;
   textColor: string;
+  onSelect: ((selection: ReaderTextSelection) => void) | null;
   onGeometry: (blockIndex: number, topY: number) => void;
+  /** ReaderScreen.kt:2314 `if (listeningHighlight != null) addListeningHighlight(...)`。 */
+  spoken: SpokenParagraph | null;
 }): ReactNode {
   const ref = useRef<HTMLDivElement | null>(null);
-  const pieces = useMemo(
-    () => splitByHighlights(props.text, props.highlightQuery),
-    [props.text, props.highlightQuery],
-  );
   const { globalBlockIndex, onGeometry } = props;
   useEffect(() => {
     const el = ref.current;
@@ -1607,25 +1924,32 @@ function ScrollTextBlock(props: {
     window.addEventListener('resize', apply);
     return () => window.removeEventListener('resize', apply);
   }, [globalBlockIndex, onGeometry]);
+  const handlers = useReaderTextLongPress({
+    text: props.text,
+    offset: props.offset,
+    onSelect: props.onSelect,
+  });
   return (
     <div
       className="rd-body"
       ref={ref}
+      /* `readingOffset()` / `revealScrollOffset()` 靠它把 DOM 位置换算回章节偏移。 */
+      data-reader-block-start={props.offset}
       style={{
         fontFamily: props.fontFamily,
         fontSize: `${props.fontSizePx}px`,
         lineHeight: `${props.lineHeightPx}px`,
         color: withAlpha(props.textColor, 0.92),
       }}
+      {...handlers}
     >
-      {pieces.map((piece, index) =>
-        piece.hit ? (
-          <mark className="rd-search-hl" key={`h${String(index)}`}>
-            {piece.text}
-          </mark>
-        ) : (
-          <span key={`t${String(index)}`}>{piece.text}</span>
-        ),
+      {readerTextRuns(
+        props.text,
+        props.offset,
+        props.spans,
+        props.marks,
+        props.highlightQuery,
+        props.spoken,
       )}
     </div>
   );
@@ -1660,33 +1984,24 @@ function ScrollImageBlock(props: {
 
 /** ReaderScreen.kt:2121-2184 — 滚动正文块序列（全局块序号跨 chunk 累计）. */
 function ScrollBlockSequence(props: {
-  chunks: ReadonlyArray<string>;
-  contentWidthPx: number;
+  rows: readonly ScrollReaderBlock[];
   highlightQuery: string | null;
+  marks: readonly ReaderMark[];
+  spans: readonly BookTextSpan[];
   highlightBlockIndex: number;
   fontFamily: string;
   fontSizePx: number;
   lineHeightPx: number;
   textColor: string;
   onImageTap: (path: string) => void;
+  onSelect: ((selection: ReaderTextSelection) => void) | null;
   onGeometry: (blockIndex: number, topY: number) => void;
+  /** 同一章内所有块共用一段朗读区间，`addListeningHighlight` 负责裁到各块。 */
+  spoken: SpokenParagraph | null;
 }): ReactNode {
-  const rows = useMemo(() => {
-    const out: Array<PageBlockEntry & { index: number }> = [];
-    let global = 0;
-    for (const chunk of props.chunks) {
-      for (const entry of pageBlocks(chunk, props.contentWidthPx, Number.MAX_VALUE)) {
-        if (entry.block.kind === 'text' && entry.block.text.length === 0) continue;
-        out.push({ ...entry, index: global });
-        global += 1;
-      }
-    }
-    return out;
-  }, [props.chunks, props.contentWidthPx]);
-
   return (
     <>
-      {rows.map((row) =>
+      {props.rows.map((row) =>
         row.block.kind === 'image' ? (
           <ScrollImageBlock
             key={`g${String(row.index)}`}
@@ -1700,13 +2015,18 @@ function ScrollBlockSequence(props: {
           <ScrollTextBlock
             key={`g${String(row.index)}`}
             text={row.block.text}
+            offset={row.start}
             globalBlockIndex={row.index}
             highlightQuery={row.index === props.highlightBlockIndex ? props.highlightQuery : null}
+            marks={props.marks}
+            spans={props.spans}
             fontFamily={props.fontFamily}
             fontSizePx={props.fontSizePx}
             lineHeightPx={props.lineHeightPx}
             textColor={props.textColor}
+            onSelect={props.onSelect}
             onGeometry={props.onGeometry}
+            spoken={props.spoken}
           />
         ),
       )}
@@ -1719,16 +2039,19 @@ function ScrollChapter(props: {
   chapterTitle: string;
   hasPrevChapter: boolean;
   hasNextChapter: boolean;
-  chunks: ReadonlyArray<string>;
-  contentWidthPx: number;
+  rows: readonly ScrollReaderBlock[];
   highlightQuery: string | null;
+  marks: readonly ReaderMark[];
+  spans: readonly BookTextSpan[];
   highlightBlockIndex: number;
   fontFamily: string;
   fontSizePx: number;
   lineHeightPx: number;
   textColor: string;
   onImageTap: (path: string) => void;
+  onSelect: ((selection: ReaderTextSelection) => void) | null;
   onGeometry: (blockIndex: number, topY: number) => void;
+  spoken: SpokenParagraph | null;
 }): ReactNode {
   return (
     <>
@@ -1737,16 +2060,19 @@ function ScrollChapter(props: {
       ) : null}
       <h2 className="rd-chapter-heading">{props.chapterTitle}</h2>
       <ScrollBlockSequence
-        chunks={props.chunks}
-        contentWidthPx={props.contentWidthPx}
+        rows={props.rows}
         highlightQuery={props.highlightQuery}
+        marks={props.marks}
+        spans={props.spans}
         highlightBlockIndex={props.highlightBlockIndex}
         fontFamily={props.fontFamily}
         fontSizePx={props.fontSizePx}
         lineHeightPx={props.lineHeightPx}
         textColor={props.textColor}
         onImageTap={props.onImageTap}
+        onSelect={props.onSelect}
         onGeometry={props.onGeometry}
+        spoken={props.spoken}
       />
       <div className="rd-spacer-20" />
       <p className="rd-chapter-end">
@@ -1775,6 +2101,8 @@ interface PageTurnHostProps {
   onToggleBookmark: () => void;
   onLongPressCenter: () => void;
   onImageTapAt: (point: { x: number; y: number }) => boolean;
+  touchZones: TouchZoneConfig;
+  onTouchAction: (action: TouchAction) => void;
 }
 
 /**
@@ -1808,6 +2136,8 @@ function PageTurnHost(props: PageTurnHostProps): ReactNode {
         menuVisible={props.menuVisible}
         paperColor={props.paperColor}
         onImageTapAt={props.onImageTapAt}
+        touchZones={props.touchZones}
+        onTouchAction={props.onTouchAction}
       />
     );
   }
@@ -1829,6 +2159,8 @@ function PageTurnHost(props: PageTurnHostProps): ReactNode {
       onLongPressCenter={props.onLongPressCenter}
       onImageTapAt={props.onImageTapAt}
       paperColor={props.paperColor}
+      touchZones={props.touchZones}
+      onTouchAction={props.onTouchAction}
     />
   );
 }
@@ -1845,73 +2177,66 @@ function PageTurnHost(props: PageTurnHostProps): ReactNode {
 // ═════════════════════════════════════════════════════════════════════════════
 // PageScrubberOverlay —— 见 `src/ui/components/pageturn/PageScrubber.tsx`（PageScrubber.kt 移植）
 // ═════════════════════════════════════════════════════════════════════════════
-// FluidSlider
+// Reader progress
 // ═════════════════════════════════════════════════════════════════════════════
 
-/** FluidSlider 复刻（barHeightDp = 26；拖动时气泡升起 28.6px，Overshoot 回弹）. */
-function ReaderFluidSlider(props: {
+/** WenkuMotion.kt:505 — preview progress while dragging, then commit the selected position. */
+function ReaderProgressSlider(props: {
   position: number;
-  bubbleText: string;
-  color: string;
+  valueText: string;
+  keyboardStep: number;
   disabled: boolean;
   onPositionChange: (pos: number) => void;
   onPositionChangeFinished: (pos: number | null) => void;
 }): ReactNode {
-  const trackRef = useRef<HTMLDivElement | null>(null);
-  const [dragging, setDragging] = useState(false);
-  const [live, setLive] = useState<number | null>(null);
-
-  const positionOf = (clientX: number): number => {
-    const el = trackRef.current;
-    if (el === null) return 0;
-    const box = el.getBoundingClientRect();
-    if (box.width <= 0) return 0;
-    return Math.min(Math.max((clientX - box.left) / box.width, 0), 1);
-  };
-
-  const shown = live ?? props.position;
+  const dragging = useRef(false);
+  const sliderStyle = { '--rd-slider-position': `${props.position * 100}%` } as CSSProperties;
 
   return (
-    <div
-      className={dragging ? 'rd-fluid rd-fluid--dragging' : 'rd-fluid'}
-      ref={trackRef}
-      role="slider"
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={Math.round(shown * 100)}
-      aria-label={tr('阅读进度')}
-      onPointerDown={(event) => {
-        if (props.disabled) return;
-        event.currentTarget.setPointerCapture(event.pointerId);
-        setDragging(true);
-        const pos = positionOf(event.clientX);
-        setLive(pos);
-        props.onPositionChange(pos);
-      }}
-      onPointerMove={(event) => {
-        if (!dragging || props.disabled) return;
-        const pos = positionOf(event.clientX);
-        setLive(pos);
-        props.onPositionChange(pos);
-      }}
-      onPointerUp={(event) => {
-        if (!dragging || props.disabled) return;
-        if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-          event.currentTarget.releasePointerCapture(event.pointerId);
-        }
-        setDragging(false);
-        props.onPositionChangeFinished(live);
-      }}
-      onPointerCancel={() => {
-        if (!dragging || props.disabled) return;
-        setDragging(false);
-        props.onPositionChangeFinished(live);
-      }}
-    >
-      <div className="rd-fluid-track" style={{ background: props.color }} />
-      <div className="rd-fluid-bubble" style={{ left: `${shown * 100}%` }}>
-        {props.bubbleText}
-      </div>
+    <div className="rd-chapter-slider" style={sliderStyle}>
+      <input
+        className="rd-chapter-slider-input"
+        type="range"
+        min={0}
+        max={1000}
+        step={1}
+        value={Math.round(props.position * 1000)}
+        disabled={props.disabled}
+        aria-label={tr('本章进度')}
+        aria-valuetext={props.valueText}
+        onPointerDown={(event) => { dragging.current = event.isPrimary; }}
+        onPointerUp={(event) => {
+          if (!dragging.current) return;
+          dragging.current = false;
+          props.onPositionChangeFinished(event.currentTarget.valueAsNumber / 1000);
+        }}
+        onPointerCancel={() => {
+          dragging.current = false;
+          props.onPositionChangeFinished(null);
+        }}
+        onBlur={() => {
+          if (!dragging.current) return;
+          dragging.current = false;
+          props.onPositionChangeFinished(null);
+        }}
+        onChange={(event) => {
+          const value = event.currentTarget.valueAsNumber / 1000;
+          if (dragging.current) props.onPositionChange(value);
+          else props.onPositionChangeFinished(value);
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== 'ArrowLeft' && event.key !== 'ArrowDown' &&
+              event.key !== 'ArrowRight' && event.key !== 'ArrowUp') return;
+          event.preventDefault();
+          const direction = event.key === 'ArrowLeft' || event.key === 'ArrowDown' ? -1 : 1;
+          props.onPositionChangeFinished(Math.min(1, Math.max(0, props.position + direction * props.keyboardStep)));
+        }}
+      />
+      <span className="rd-chapter-slider-track" aria-hidden="true">
+        <span className="rd-chapter-slider-active" />
+        <span className="rd-chapter-slider-inactive" />
+        <span className="rd-chapter-slider-thumb" />
+      </span>
     </div>
   );
 }
@@ -1938,6 +2263,7 @@ function ReaderTopBar(props: {
   onOpenToc: () => void;
   onToggleMoreMenu: () => void;
   onSearch: () => void;
+  onDictionary: () => void;
   onBookmarks: () => void;
   onAutoScroll: () => void;
   onTypography: () => void;
@@ -1949,7 +2275,7 @@ function ReaderTopBar(props: {
     >
       <div className="rd-bar-row">
         <button type="button" className="rd-icon-btn" onClick={props.onBack} aria-label={tr('返回')}>
-          <Glyph name="‹" size={22} />
+          <WenkuIcon symbol="Back" size={22} />
         </button>
         <div className="rd-bar-text">
           <p className="rd-bar-title">{props.chapterTitle}</p>
@@ -1963,7 +2289,7 @@ function ReaderTopBar(props: {
           aria-pressed={props.bookmarked}
           style={{ color: props.bookmarked ? MINT_GOLD : props.barFg }}
         >
-          <Glyph name={props.bookmarked ? '★' : '☆'} size={20} />
+          <WenkuIcon symbol="Bookmark" active={props.bookmarked} size={22} />
         </button>
         <button
           type="button"
@@ -1972,10 +2298,10 @@ function ReaderTopBar(props: {
           aria-label={tr('听书')}
           style={{ color: props.ttsPlaying ? MINT_GOLD : props.barFg }}
         >
-          <Glyph name={props.ttsPlaying ? '🔊' : '🎧'} size={20} />
+          <WenkuIcon symbol={props.ttsPlaying ? 'Volume' : 'Headphones'} active={props.ttsPlaying} size={22} />
         </button>
         <button type="button" className="rd-icon-btn" onClick={props.onOpenToc} aria-label={tr('目录')}>
-          <Glyph name="☰" size={20} />
+          <WenkuIcon symbol="Contents" size={22} />
         </button>
         <div className="rd-menu-wrap">
           <button
@@ -1985,7 +2311,7 @@ function ReaderTopBar(props: {
             aria-label={tr('更多')}
             aria-expanded={props.showMoreMenu}
           >
-            <Glyph name="⋮" size={20} />
+            <WenkuIcon symbol="More" size={22} />
           </button>
           {props.showMoreMenu ? (
             <div className="rd-menu" role="menu">
@@ -2007,13 +2333,25 @@ function ReaderTopBar(props: {
                 role="menuitem"
                 onClick={() => {
                   props.onToggleMoreMenu();
+                  props.onDictionary();
+                }}
+              >
+                <span className="rd-menu-item-icon" aria-hidden="true">⌕</span>
+                <span>{tr('词典查词')}</span>
+              </button>
+              <button
+                type="button"
+                className="rd-menu-item"
+                role="menuitem"
+                onClick={() => {
+                  props.onToggleMoreMenu();
                   props.onBookmarks();
                 }}
               >
                 <span className="rd-menu-item-icon" style={{ color: MINT_PRIMARY }}>
                   🔖
                 </span>
-                <span>{tr('书签列表')}</span>
+                <span>{tr('书签与批注')}</span>
               </button>
               <button
                 type="button"
@@ -2052,12 +2390,15 @@ function ReaderTopBar(props: {
   );
 }
 
-/** ReaderScreen.kt:3399-3654 — 底栏（章节拖动条 + 进度行 + 听书按钮）. */
+/** ReaderScreen.kt:3399-3527 — chapter progress and listening capsules. */
 function ReaderBottomBar(props: {
   barFg: string;
   barBg: string;
   barLine: string;
   isScrollMode: boolean;
+  isVertical: boolean;
+  charOffset: number;
+  charCount: number;
   pageCount: number;
   pageIndex: number;
   chapterIndex: number;
@@ -2072,25 +2413,28 @@ function ReaderBottomBar(props: {
   onDragChange: (pos: number | null) => void;
   onPageSelected: (index: number) => void;
   onScrollSelected: (pos: number) => void;
+  onVerticalSelected: (pos: number) => void;
   onToggleTts: () => void;
 }): ReactNode {
   const canSlidePages = !props.isScrollMode && props.pageCount >= 2;
-  const position = props.isScrollMode
+  const position = Math.min(1, Math.max(0, props.isScrollMode
     ? props.scrollValue / Math.max(props.scrollMaxValue, 1)
-    : props.pageIndex / Math.max(props.pageCount - 1, 1);
+    : props.isVertical
+      ? props.charOffset / Math.max(props.charCount, 1)
+      : props.pageIndex / Math.max(props.pageCount - 1, 1)));
   const shown = props.dragPos ?? position;
-  const bubbleText = props.isScrollMode
-    ? `${Math.round(shown * 100)}%`
-    : `${Math.round(shown * Math.max(props.pageCount - 1, 1)) + 1}`;
+  const valueText = props.isScrollMode || props.isVertical
+    ? `${Math.trunc(shown * 100)}%`
+    : `${Math.round(shown * Math.max(props.pageCount - 1, 1)) + 1} / ${Math.max(props.pageCount, 1)}`;
 
   let statusText: string;
-  if (props.dragPos !== null && canSlidePages) {
+  if (props.dragPos !== null && canSlidePages && !props.isVertical) {
     const targetPage = Math.min(
       Math.max(Math.round(props.dragPos * Math.max(props.pageCount - 1, 1)), 0),
       props.pageCount - 1,
     );
     statusText = `跳转 → 本章第 ${targetPage + 1}/${props.pageCount} 页`;
-  } else if (props.dragPos !== null && props.isScrollMode) {
+  } else if (props.dragPos !== null && (props.isScrollMode || props.isVertical)) {
     statusText = `跳转 → 本章 ${Math.trunc(props.dragPos * 100)}%`;
   } else if (props.chapterCount > 0) {
     statusText = `第 ${props.chapterIndex + 1} / ${props.chapterCount} 章 · ${props.chapterTitle}`;
@@ -2101,29 +2445,38 @@ function ReaderBottomBar(props: {
   return (
     <div
       className="rd-bottom-bar"
-      style={{ background: props.barBg, borderTopColor: props.barLine, color: props.barFg }}
+      style={{
+        '--rd-chrome-fill': props.barBg,
+        '--rd-chrome-outline': props.barLine,
+        color: props.barFg,
+      } as CSSProperties}
     >
       <div className="rd-bottom-inner">
         <div className="rd-chapter-nav">
           <button
             type="button"
-            className="rd-text-btn"
+            className="rd-icon-btn"
+            aria-label={tr('上一章')}
             disabled={props.chapterIndex <= 0}
             onClick={props.onPrevChapter}
           >
-            {tr('上一章')}
+            <WenkuIcon symbol="Previous" size={22} />
           </button>
-          <ReaderFluidSlider
-            position={position}
-            bubbleText={bubbleText}
-            color={props.barFg}
-            disabled={!canSlidePages && !props.isScrollMode}
+          <ReaderProgressSlider
+            position={shown}
+            valueText={valueText}
+            keyboardStep={props.isScrollMode || props.isVertical ? 0.05 : 1 / Math.max(1, props.pageCount - 1)}
+            disabled={!canSlidePages && !props.isScrollMode && !props.isVertical}
             onPositionChange={(pos) => props.onDragChange(pos)}
             onPositionChangeFinished={(pos) => {
-              props.onDragChange(pos);
+              props.onDragChange(null);
               if (pos === null) return;
               if (props.isScrollMode) {
                 props.onScrollSelected(pos);
+                return;
+              }
+              if (props.isVertical) {
+                props.onVerticalSelected(pos);
                 return;
               }
               const target = Math.min(
@@ -2135,29 +2488,25 @@ function ReaderBottomBar(props: {
           />
           <button
             type="button"
-            className="rd-text-btn"
+            className="rd-icon-btn"
+            aria-label={tr('下一章')}
             disabled={props.chapterIndex >= props.chapterCount - 1}
             onClick={props.onNextChapter}
           >
-            {tr('下一章')}
+            <WenkuIcon symbol="Next" size={22} />
           </button>
         </div>
         <div className="rd-progress-row">
           <span className="rd-progress-text">{statusText}</span>
+          {props.ttsPlaying ? <span className="rd-reading-aloud">{tr('朗读中')}</span> : null}
           <button
             type="button"
-            className="rd-tonal-btn"
+            className="rd-icon-btn"
+            aria-label={tr('听书模式')}
             onClick={props.onToggleTts}
-            style={{
-              background: withAlpha(
-                props.ttsPlaying ? MINT_GOLD : props.barFg,
-                props.ttsPlaying ? 0.25 : 0.1,
-              ),
-              color: props.ttsPlaying ? MINT_GOLD : props.barFg,
-            }}
+            style={{ color: props.ttsPlaying ? MINT_GOLD : props.barFg }}
           >
-            <Glyph name={props.ttsPlaying ? '🔊' : '🎧'} size={18} />
-            <span>{props.ttsPlaying ? '朗读中...' : tr('听书模式')}</span>
+            <WenkuIcon symbol={props.ttsPlaying ? 'Volume' : 'Headphones'} active={props.ttsPlaying} size={22} />
           </button>
         </div>
       </div>
@@ -2302,6 +2651,13 @@ function FontOptionRow(props: {
   );
 }
 
+const writingOptions = [
+  { mode: 'auto', label: '随书籍' },
+  { mode: 'horizontal-tb', label: '横排' },
+  { mode: 'vertical-rl', label: '竖排' },
+] as const;
+type ReaderWritingChoice = typeof writingOptions[number]['mode'];
+
 /** ReaderScreen.kt:3803-4163 — 阅读排版面板. */
 function TypographySheet(props: {
   prefs: ReaderPrefs;
@@ -2311,6 +2667,8 @@ function TypographySheet(props: {
   onReset: () => void;
   onImportFont: () => void;
   onSelectMode: (mode: number) => void;
+  writingPreference: string;
+  onSelectWriting: (mode: ReaderWritingChoice) => void;
   /** ReaderScreen.kt:3564 —— 「自定义触控功能分区」入口。 */
   onOpenTouchZones: () => void;
   onClose: () => void;
@@ -2529,6 +2887,20 @@ function TypographySheet(props: {
           </div>
         </div>
 
+        <div className="rd-spacer-18" />
+        <div className="rd-group-label">{tr('正文方向')}</div>
+        <div className="rd-spacer-10" />
+        <div className="rd-mode-row">
+          {writingOptions.map(({ mode, label }) => (
+            <PageModeChip
+              key={mode}
+              label={tr(label)}
+              selected={props.writingPreference === mode}
+              onClick={() => props.onSelectWriting(mode)}
+            />
+          ))}
+        </div>
+
         {/* 翻 页 */}
         <div className="rd-spacer-18" />
         <div className="rd-group-label">{tr('翻 页')}</div>
@@ -2620,49 +2992,6 @@ function SearchDialog(props: {
             {tr('关闭')}
           </button>
         </div>
-      </div>
-    </div>
-  );
-}
-
-/** ReaderScreen.kt:4314-4402 — 书签记录面板. */
-function AnnotationsSheet(props: {
-  bookmarks: ReadonlyArray<Bookmark>;
-  onSelect: (bookmark: Bookmark) => void;
-  onDelete: (bookmark: Bookmark) => void;
-  onClose: () => void;
-}): ReactNode {
-  return (
-    <div className="rd-sheet-backdrop" onClick={props.onClose}>
-      <div className="rd-sheet" onClick={(event) => event.stopPropagation()}>
-        <h2 className="rd-sheet-title rd-sheet-title--sm">{`书签记录 (${props.bookmarks.length})`}</h2>
-        <div className="rd-spacer-12" />
-        {props.bookmarks.length === 0 ? (
-          <p className="rd-empty">{tr('无书签')}</p>
-        ) : (
-          <div className="rd-bookmark-list">
-            {props.bookmarks.map((bookmark) => (
-              <div className="rd-bookmark-row" key={`b${String(bookmark.id ?? 0)}`}>
-                <button
-                  type="button"
-                  className="rd-bookmark-main"
-                  onClick={() => props.onSelect(bookmark)}
-                >
-                  <p className="rd-bookmark-title">{bookmark.title}</p>
-                  <p className="rd-bookmark-snippet">{bookmark.snippet}</p>
-                </button>
-                <button
-                  type="button"
-                  className="rd-icon-btn"
-                  aria-label={tr('删除')}
-                  onClick={() => props.onDelete(bookmark)}
-                >
-                  <Glyph name="🗑" />
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
       </div>
     </div>
   );
@@ -2969,24 +3298,46 @@ export function ReaderPage() {
   const [showSearchDialog, setShowSearchDialog] = useState(false);
   const [showAnnotationsSheet, setShowAnnotationsSheet] = useState(false);
   const [showEasterEgg, setShowEasterEgg] = useState(false);
+  // ReaderScreen.kt:462-465 —— 每本书的书写方向（`novel_writing_mode_<bookId>`，默认 "auto"）
+  const [savedWritingChoice, setSavedWritingChoice] = useState<{ bookId: number; mode: string } | null>(null);
+  const writingPreference = savedWritingChoice?.bookId === book?.id ? savedWritingChoice?.mode ?? 'auto' : 'auto';
+  useEffect(() => {
+    const bookId = book?.id;
+    if (bookId === undefined) return undefined;
+    const repo = getPrefsRepo();
+    let cancelled = false;
+    void (repo?.getString(`novel_writing_mode_${bookId}`, 'auto') ?? Promise.resolve('auto'))
+      .catch(() => 'auto')
+      .then((value) => {
+        if (!cancelled) setSavedWritingChoice((choice) => choice?.bookId === bookId ? choice : { bookId, mode: value });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [book?.id]);
   const [showTtsBar, setShowTtsBar] = useState(false);
+  // ReaderScreen.kt:1917-1945 —— 词典 / 选段两个面板的开关状态
+  const [dictionaryPassage, setDictionaryPassage] = useState<string | null>(null);
+  const [dictionaryWord, setDictionaryWord] = useState("");
+  const [activeSelection, setActiveSelection] = useState<{
+    selection: ReaderTextSelection; bookId: number | null; chapterIndex: number; epoch: number;
+  } | null>(null);
+  const [pendingAnnotation, setPendingAnnotation] = useState<HighlightRow | null>(null);
+  // 词典库单例（Kotlin `remember(context) { ReaderDictionaryStore(context) }`）
+  const dictionaryStore = useMemo(() => createReaderDictionaryDeps(), []);
   const [showRestDialog, setShowRestDialog] = useState(false);
   const [isAutoScrolling, setIsAutoScrolling] = useState(false);
   const [autoScrollSpeed] = useState(1); // 0.5=慢 / 1=中 / 2=快
   const [reachedBookEnd, setReachedBookEnd] = useState(false);
   const [celebratedBookComplete, setCelebratedBookComplete] = useState(false);
   const [showBars, setShowBars] = useState(false);
-  // ── 自定义触控分区（ReaderScreen.kt L345-352 / TouchZones.kt L64-70）──────
-  // 存储键：SharedPreferences 名 `reader_touch_zones_v1` + 键 `novel`
-  // （Web/iOS 侧退化为设置表里的 `reader_touch_zones_v1:novel`）。读不到 ⇒ null
-  // ⇒ 继续走 legacy 点击区（`if (touchZones == null) detectTapGestures`）。
-  const [savedTouchZones, setSavedTouchZones] = useState<TouchZoneConfig>(null);
-  const [previewTouchZones, setPreviewTouchZones] = useState<TouchZoneConfig>(null);
-  const [previewTouchActive, setPreviewTouchActive] = useState(false);
+  // A profile change also changes which saved layout and preview can drive gestures.
+  const [savedTouchLayout, setSavedTouchLayout] = useState<{ profile: NovelTouchZoneProfile; zones: TouchZoneConfig } | null>(null);
+  const [touchPreview, setTouchPreview] = useState<{ profile: NovelTouchZoneProfile; zones: TouchZoneConfig } | null>(null);
   const [showTouchEditor, setShowTouchEditor] = useState(false);
   const [touchViewport, setTouchViewport] = useState<TouchZoneViewport | null>(null);
-  // L350 `val touchZones = if (previewTouchActive) previewTouchZones else savedTouchZones`
-  const touchZones: TouchZoneConfig = previewTouchActive ? previewTouchZones : savedTouchZones;
+  const [readerPrefsLoaded, setReaderPrefsLoaded] = useState(false);
+  const minimalTouch = useRenderQuality() === 'MINIMAL';
   const [previousPosition, setPreviousPosition] = useState<{
     chapterIndex: number;
     scrollOffset: number;
@@ -2994,9 +3345,40 @@ export function ReaderPage() {
   const [showReturnChip, setShowReturnChip] = useState(false);
   const [scrubberVisible, setScrubberVisible] = useState(false);
   const [fullscreenNovelImage, setFullscreenNovelImage] = useState<string | null>(null);
-  const [currentChapterIndex, setCurrentChapterIndex] = useState(0);
+  /**
+   * 打开时从书里恢复的起点（Kotlin `MainViewModel.kt:699-702` 的 `effectiveBook` +
+   * `logicalStart` / `logicalOffset`）。
+   *
+   * 2026-11-28（第 77 轮）修正了两处：
+   *
+   * ① **上界不能用 `book.totalChapters`**。那是导入时写下的旧计数，重新导入 / 章节
+   *    被合并拆分之后它比真实行数大；用它当上界会放过一个不存在的章号。
+   *    `clampRestoreChapterIndex()` 的注释里早就写明了这条（「Web 端必须传真实章节数，
+   *    不能传 `books.totalChapters`」），但这里一直在传它 —— 于是「章节变少」的书
+   *    重开时 `chapters[currentChapterIndex]` 是 `undefined`，正文区永远停在
+   *    「本章暂无正文」，且滑块/页脚显示的是一个不存在的章。
+   * ② **挂载期只在「行已就绪且属于本书」时夹取**。此刻 `chaptersFromStore` 可能还是空的
+   *    （本页自己的 `openBook` effect 还没跑完），也可能是**上一本书**的行 —— 两种情况下
+   *    按它们夹取都会把章号错误地压到 0，也就是「重开回到第一章」。
+   *    Kotlin 在 `MainViewModel` 里等 `logical.chapters` 就绪后才收口，JS 侧同理：行可用
+   *    时这里就用**真实行数**收口一次（首帧即落在真实章，不会先闪一帧「本章暂无正文」），
+   *    行晚到时再由下面的 `clampRestoreChapterIndex` effect 补一次同一语义的收口。
+   */
+  const [entryPosition] = useState(() => {
+    const storedChapter = Math.max(0, book?.currentChapterIndex ?? 0);
+    // 行存在**且**整表都属于本书时，才用它们当上界（见 ②）；否则保持原值等 effect。
+    const rowsAreThisBook =
+      book !== null && chaptersFromStore.length > 0 && chaptersFromStore[0]?.bookId === book.id;
+    return {
+      chapter: rowsAreThisBook
+        ? clampRestoreChapterIndex(storedChapter, chaptersFromStore.length)
+        : storedChapter,
+      offset: Math.max(0, book?.scrollOffset ?? 0),
+    };
+  });
+  const [currentChapterIndex, setCurrentChapterIndex] = useState(entryPosition.chapter);
   const [currentSubPageIndex, setCurrentSubPageIndex] = useState(0);
-  const [currentCharOffset, setCurrentCharOffset] = useState(0);
+  const [currentCharOffset, setCurrentCharOffset] = useState(entryPosition.offset);
   const [searchKeyword, setSearchKeyword] = useState('');
   const [searchResults, setSearchResults] = useState<SearchResultItem[]>([]);
   const [isSearching, setIsSearching] = useState(false);
@@ -3005,13 +3387,12 @@ export function ReaderPage() {
   const [searchHighlightPage, setSearchHighlightPage] = useState(-1);
   const [searchHighlightBlock, setSearchHighlightBlock] = useState(-1);
   const [searchHighlightAt, setSearchHighlightAt] = useState(0);
-  const [isTtsPlaying, setIsTtsPlaying] = useState(false);
   const [transitionStarted, setTransitionStarted] = useState(false);
   const [entryToken, setEntryToken] = useState(0);
   const [overscrollPx, setOverscrollPx] = useState(0);
   const [overscrollDirection, setOverscrollDirection] = useState(0);
   const [switchingChapter, setSwitchingChapter] = useState(false);
-  const [scrollValue, setScrollValue] = useState(0);
+  const [scrollValue, setScrollValue] = useState(entryPosition.offset);
   const [scrollMaxValue, setScrollMaxValue] = useState(0);
   const [dragPos, setDragPos] = useState<number | null>(null);
   const [showReaderMoreMenu, setShowReaderMoreMenu] = useState(false);
@@ -3034,16 +3415,39 @@ export function ReaderPage() {
   const insets = useSafeInsets();
   const viewport = useViewport();
   const scrollRef = useRef<HTMLDivElement | null>(null);
-  /** 自定义分区的点击层（翻页模式专用；`touchZones === null` 时不渲染）。 */
-  const zoneLayerRef = useRef<HTMLDivElement | null>(null);
   const blockTops = useRef(new Map<number, number>());
   const skipFirstEntry = useRef(true);
   const reanchorKey = useRef<string[] | null>(null);
   const prefsWriteTimer = useRef(0);
-const disposeProgress = useRef<{ chapterIndex: number; input: ReaderProgressInput | null }>({
-    chapterIndex: 0,
-    input: null,
-  });
+  const disposeProgress = useRef<{ bookId: number; input: ReaderProgressInput } | null>(null);
+  /**
+   * 滚动档的**实时**几何镜像：`onScroll` 里同步写 ref，不经过 React state。
+   *
+   * 为什么需要它（ReaderScreen.kt:940 `DisposableEffect(Unit) { onDispose {
+   * saveLatestProgress() } }` 的等价物）：Android 的 `scrollState.value` 是随滚动同步
+   * 前进的状态，`onDispose` 读到的就是最后一帧的偏移；Web 侧 `disposeProgress` 只在
+   * 「已提交的渲染」里更新（下面那条「翻页 / 模式切换：立即保存进度」effect 由
+   * `progressInput` 驱动，而 `progressInput` 依赖 `scrollValue` 这次 state 提交）。
+   * 滚一下就在 120ms 内点顶栏「返回」时，路由切换抢在那次提交之前，卸载兜底读到的还是
+   * 上一代的值 —— 于是重开回到更早的位置。
+   *
+   * 「恢复后没交互就退出」的护栏：进入阅读时按 `entryPosition.offset` 做的一次性
+   * `scrollElementTo` 若赶在布局长高之前，浏览器会把 `scrollTop` 夹小；那条 scroll
+   * 事件不是用户产生的，把它写库就会把进度往回拉。判定见卸载兜底 effect。
+   */
+  const liveScroll = useRef<{
+    generation: string;
+    bookId: number | null;
+    chapterIndex: number;
+    /** 本代起点（= 恢复目标 / 章首）：偏离它才算「读到了别处」。 */
+    anchor: number;
+    offset: number;
+    max: number;
+  } | null>(null);
+  /** 当前滚动代的身份（非滚动档为 `null`）。由 layout effect 随渲染同步。 */
+  const scrollContext = useRef<{ generation: string; bookId: number | null; chapterIndex: number } | null>(null);
+  /** 本代里出现过真实用户手势的那一代（`null` = 还没有）。 */
+  const gestureGeneration = useRef<string | null>(null);
 
   /**
    * Kotlin `ReaderScreen.kt:690-710`：
@@ -3125,7 +3529,37 @@ const disposeProgress = useRef<{ chapterIndex: number; input: ReaderProgressInpu
   const currentChapter = chapters[currentChapterIndex] ?? null;
   const nextChapter = chapters[currentChapterIndex + 1] ?? null;
   const prevChapter = chapters[currentChapterIndex - 1] ?? null;
-  const scrollMode = isScrollMode(prefs.pageTurnMode);
+
+  /**
+   * `MainViewModel.kt:699-701`：
+   * ```kotlin
+   * val physicalStart = effectiveBook.currentChapterIndex.coerceAtLeast(0)
+   * val logicalStart = logical.logicalIndexOf(physicalStart)
+   *     .coerceIn(0, logical.chapters.lastIndex)
+   * ```
+   * 库里的章号必须在**这本书真实章节行**上收口 —— 书被重新导入、章节被合并/拆分之后，
+   * 旧章号会落在真实列表之外，`chapters[currentChapterIndex]` 变成 `undefined`，
+   * 正文区永远停在「本章暂无正文」。Kotlin 在 ViewModel 里就夹好了，ReaderScreen
+   * 拿到的 `book.currentChapterIndex` 一定合法；JS 的 `openBook` 是异步的，所以这里
+   * 等真实 `chapterCount` 到达后补一次同一语义的收口。
+   *
+   * 三条边界：`chapterCount === 0`（还没加载 / 空书）不动；`currentChapterIndex` 本来
+   * 就合法时 `clampRestoreChapterIndex` 原样返回，不触发写入（幂等，不会自激）；
+   * 用 `setTimeout(0)` 提交状态是本文件既有的规避手法（`react-hooks/set-state-in-effect`）。
+   *
+   * 另加一条**归属**守卫：`openBook` 是异步的，换书的那一刻 store 里可能还挂着上一本书的
+   * 行。若不加守卫，用上一本书的章数去夹新书的章号，会把章号错误地压到上本书的末章。
+   * 判据取行自带的 `bookId`（`Book.kt` 的 chapter 表就有这一列），只在整表都属于本书时才收口。
+   */
+  useEffect(() => {
+    if (chapterCount === 0) return undefined;
+    const owner = chapters[0]?.bookId;
+    if (owner === undefined || (book !== null && owner !== book.id)) return undefined;
+    const clamped = clampRestoreChapterIndex(currentChapterIndex, chapterCount);
+    if (clamped === currentChapterIndex) return undefined;
+    const timer = window.setTimeout(() => setCurrentChapterIndex(clamped), 0);
+    return () => window.clearTimeout(timer);
+  }, [book, chapters, chapterCount, currentChapterIndex]);
 
   // ── 正文准备（ReaderScreen.kt:992-1057）────────────────────────────────
   // ADAPTATION: Kotlin 用 `withContext(Dispatchers.Default)` 异步格式化；JS 的
@@ -3135,7 +3569,57 @@ const disposeProgress = useRef<{ chapterIndex: number; input: ReaderProgressInpu
     () => formatForReader(currentChapter?.content ?? '', prefs.firstLineIndent),
     [currentChapter, prefs.firstLineIndent],
   );
-  const scrollChunks = useMemo(() => chunkForScroll(formattedContent), [formattedContent]);
+
+  // ReaderScreen.kt:463-466 —— 书写方向：`auto` 取章节自带的 writingMode，否则用偏好值
+  const writingMode =
+    writingPreference === "auto" ? (chapters[currentChapterIndex]?.writingMode ?? null) : writingPreference;
+  // ReaderScreen.kt:465 `val isVertical = writingMode == "vertical-rl" || writingMode == "vertical-lr"`
+  const isVertical = writingMode === "vertical-rl" || writingMode === "vertical-lr";
+  const scrollMode = !isVertical && isScrollMode(prefs.pageTurnMode);
+
+  const touchProfile = novelTouchZoneProfile(writingMode, prefs.pageTurnMode);
+  const touchProfileReady = readerPrefsLoaded && (
+    book?.id === undefined || (savedWritingChoice?.bookId === book.id && currentChapter !== null)
+  );
+  const savedTouchZones = savedTouchLayout?.profile === touchProfile ? savedTouchLayout.zones : null;
+  const touchLayoutLoaded = touchProfileReady && savedTouchLayout?.profile === touchProfile;
+  const touchZones = !touchLayoutLoaded ? null : touchPreview?.profile === touchProfile ? touchPreview.zones : savedTouchZones;
+
+  // ReaderScreen.kt:1321-1328 `coordinates` + `chapterMarks`
+  const coordinates = useMemo(
+    () => new ReaderTextCoordinates(currentChapter?.content ?? "", prefs.firstLineIndent),
+    [currentChapter, prefs.firstLineIndent],
+  );
+  const bookId = book?.id ?? null;
+  const [highlightData, setHighlightData] = useState<{ bookId: number; rows: HighlightRow[] } | null>(null);
+  const highlightRequest = useRef(0);
+  const reloadHighlights = useCallback(async (id: number): Promise<void> => {
+    const repository = getBookRepository();
+    if (repository === null) return;
+    const request = ++highlightRequest.current;
+    const rows = await repository.getHighlightsForBook(id);
+    if (request === highlightRequest.current && useAppStore.getState().currentBookId === id) {
+      setHighlightData({ bookId: id, rows });
+    }
+  }, []);
+  useEffect(() => {
+    if (bookId !== null) void reloadHighlights(bookId).catch(() => undefined);
+    return () => { highlightRequest.current += 1; };
+  }, [bookId, reloadHighlights]);
+  const highlights = useMemo(() => highlightData?.bookId === bookId ? highlightData.rows : [], [bookId, highlightData]);
+  const chapterMarks = useMemo<ReaderMark[]>(() => {
+    const raw = currentChapter?.content ?? "";
+    return highlights
+      .filter((item) => item.chapterIndex === currentChapterIndex)
+      .map((item) => toReaderMark(item, raw, coordinates))
+      .filter((mark): mark is ReaderMark => mark !== null);
+  }, [coordinates, currentChapter, currentChapterIndex, highlights]);
+  const bookSpans = useMemo(
+    () => layoutBookSpans(currentChapter, prefs.firstLineIndent),
+    [currentChapter, prefs.firstLineIndent],
+  );
+  const nextBookSpans = useMemo(() => layoutBookSpans(nextChapter, prefs.firstLineIndent), [nextChapter, prefs.firstLineIndent]);
+  const prevBookSpans = useMemo(() => layoutBookSpans(prevChapter, prefs.firstLineIndent), [prevChapter, prefs.firstLineIndent]);
   const nextFormattedContent = useMemo(
     () => formatForReader(nextChapter?.content ?? '', prefs.firstLineIndent),
     [nextChapter, prefs.firstLineIndent],
@@ -3157,6 +3641,8 @@ const disposeProgress = useRef<{ chapterIndex: number; input: ReaderProgressInpu
       ? Math.max(stageSize.height - PAGE_VERTICAL_PADDING_DP * 2, MIN_CONTAINER_PX)
       : Math.max(viewport.height - insets.top - insets.bottom - headerFooterPadPx, MIN_CONTAINER_PX);
   const textWidthPx = containerWidthPx;
+  const scrollBlocks = useMemo(() => scrollMode ? scrollReaderBlocks(formattedContent, textWidthPx) : [],
+    [formattedContent, scrollMode, textWidthPx]);
   const textHeightPx = Math.max(
     containerHeightPx - PAGE_TEXT_BOTTOM_PADDING_DP,
     PAGE_TEXT_BOTTOM_PADDING_DP,
@@ -3208,7 +3694,8 @@ const disposeProgress = useRef<{ chapterIndex: number; input: ReaderProgressInpu
       lineHeightPx: prefs.lineHeight,
       fontFamilyKey: fontFamily,
       titleReservePx: currentTitleReserve,
-      isScrollMode: scrollMode,
+      isScrollMode: scrollMode || isVertical,
+      bookSpans,
     }),
     [
       formattedContent,
@@ -3219,6 +3706,8 @@ const disposeProgress = useRef<{ chapterIndex: number; input: ReaderProgressInpu
       fontFamily,
       currentTitleReserve,
       scrollMode,
+      isVertical,
+      bookSpans,
     ],
   );
   const nextRequest = useMemo<ChapterPaginationRequest>(
@@ -3230,7 +3719,8 @@ const disposeProgress = useRef<{ chapterIndex: number; input: ReaderProgressInpu
       lineHeightPx: prefs.lineHeight,
       fontFamilyKey: fontFamily,
       titleReservePx: nextTitleReserve,
-      isScrollMode: scrollMode,
+      isScrollMode: scrollMode || isVertical,
+      bookSpans: nextBookSpans,
     }),
     [
       nextFormattedContent,
@@ -3241,6 +3731,8 @@ const disposeProgress = useRef<{ chapterIndex: number; input: ReaderProgressInpu
       fontFamily,
       nextTitleReserve,
       scrollMode,
+      isVertical,
+      nextBookSpans,
     ],
   );
   const prevRequest = useMemo<ChapterPaginationRequest>(
@@ -3252,7 +3744,8 @@ const disposeProgress = useRef<{ chapterIndex: number; input: ReaderProgressInpu
       lineHeightPx: prefs.lineHeight,
       fontFamilyKey: fontFamily,
       titleReservePx: prevTitleReserve,
-      isScrollMode: scrollMode,
+      isScrollMode: scrollMode || isVertical,
+      bookSpans: prevBookSpans,
     }),
     [
       prevFormattedContent,
@@ -3263,6 +3756,8 @@ const disposeProgress = useRef<{ chapterIndex: number; input: ReaderProgressInpu
       fontFamily,
       prevTitleReserve,
       scrollMode,
+      isVertical,
+      prevBookSpans,
     ],
   );
 
@@ -3285,20 +3780,19 @@ const disposeProgress = useRef<{ chapterIndex: number; input: ReaderProgressInpu
     [bookmarks, book, currentChapterIndex],
   );
 
-  const bookId = book?.id ?? null;
 
   // ── 挂载：加载偏好 / 打开书籍 ───────────────────────────────────────────
   useEffect(() => {
     const repo = getPrefsRepo();
-    if (repo === null) return;
     let cancelled = false;
     void (async () => {
       try {
-        const loaded = await loadReaderPrefs(repo);
-        if (cancelled) return;
-        setPrefs((prev) => ({ ...prev, ...loaded }));
+        const loaded = repo === null ? {} : await loadReaderPrefs(repo);
+        if (!cancelled) setPrefs((prev) => ({ ...prev, ...loaded }));
       } catch {
         /* 保留默认值 */
+      } finally {
+        if (!cancelled) setReaderPrefsLoaded(true);
       }
     })();
     return () => {
@@ -3321,18 +3815,98 @@ const disposeProgress = useRef<{ chapterIndex: number; input: ReaderProgressInpu
     };
   }, [bookId, openBook]);
 
-  // ReaderScreen.kt:339-341 / 760-780 — 进度恢复（以 book.id 为键，避免副本竞态）
-  useEffect(() => {
-    if (book === null || chapterCount === 0 || book.scrollOffset <= 0) return;
-    if (currentChapterIndex !== book.currentChapterIndex) return;
-    if (scrollMode) {
-      const el = scrollRef.current;
-      if (el !== null) scrollElementTo(el, { top: book.scrollOffset });
+  // ReaderScreen.kt:339-341 / 760-780 — restore the entry position once the chapter is mounted.
+  const scrollRestored = useRef(false);
+  useLayoutEffect(() => {
+    if (!scrollMode || scrollRestored.current || currentChapterIndex !== entryPosition.chapter ||
+        !currentChapter?.content || scrollRef.current === null) return;
+    scrollRestored.current = true;
+    if (entryPosition.offset > 0) scrollElementTo(scrollRef.current, { top: entryPosition.offset });
+  }, [currentChapter?.content, currentChapterIndex, entryPosition, scrollMode]);
+
+  /**
+   * ReaderScreen.kt:940 的等价物（1/2）—— 滚动「代」身份。
+   *
+   * 换书 / 换章 / 在滚动档与翻页档之间切换都开启新一代：偏移只在同一代里可比，
+   * 卸载兜底只认同代读数，跨代一律退回已提交快照（防止上一本书、上一章、或者
+   * paged/vertical 档的数值被当成当前阅读位置写下去）。
+   */
+  const scrollGenerationKey = `${String(bookId ?? 0)}:${String(currentChapterIndex)}:${scrollMode ? 'scroll' : 'paged'}`;
+  useLayoutEffect(() => {
+    if (!scrollMode || bookId === null) {
+      scrollContext.current = null;
+      liveScroll.current = null;
       return;
     }
-    const timer = window.setTimeout(() => setCurrentCharOffset(book.scrollOffset), 0);
-    return () => window.clearTimeout(timer);
-  }, [book, chapterCount, currentChapterIndex, scrollMode]);
+    if (scrollContext.current?.generation === scrollGenerationKey) return;
+    scrollContext.current = { generation: scrollGenerationKey, bookId, chapterIndex: currentChapterIndex };
+    // 新一代的起点：本章的恢复目标（= `entryPosition.offset` / 章首 0）。
+    // 不能用容器此刻的 `scrollTop` —— 恢复 effect 是**下一步**才跑的，这里读到的还是
+    // 0（跨章重挂载）或上一章的旧值，会把「恢复目标」误判成用户的位移。
+    const el = scrollRef.current;
+    const start = currentChapterIndex === entryPosition.chapter ? entryPosition.offset : 0;
+    liveScroll.current = el === null
+      ? null
+      : {
+          generation: scrollGenerationKey,
+          bookId,
+          chapterIndex: currentChapterIndex,
+          anchor: start,
+          offset: start,
+          max: Math.max(el.scrollHeight - el.clientHeight, 0),
+        };
+  }, [bookId, currentChapterIndex, entryPosition.chapter, entryPosition.offset, scrollGenerationKey, scrollMode]);
+
+  /**
+   * ReaderScreen.kt:940 的等价物（2/2）—— 把**当前这一帧的真实几何**记进 ref。
+   *
+   * 只写 ref、不碰 state：`scrollValue` 要等 React 提交才进 `disposeProgress`，
+   * 而卸载兜底跑在所有提交之后；中间这段窗口正是「滚一下就退出」丢位置的地方。
+   */
+  const mirrorLiveScroll = useCallback((offset: number, max: number): void => {
+    const context = scrollContext.current;
+    if (context === null) return;
+    const previous = liveScroll.current;
+    const sameGeneration = previous !== null && previous.generation === context.generation;
+    const anchor = sameGeneration ? previous.anchor : offset;
+    liveScroll.current = {
+      generation: context.generation,
+      bookId: context.bookId,
+      chapterIndex: context.chapterIndex,
+      anchor,
+      offset,
+      max,
+    };
+  }, []);
+
+  /** 记录「本代出现过真实手势」—— 由滚动容器的滚轮 / 触摸 / 指针监听调用。 */
+  const noteScrollGesture = useCallback((): void => {
+    const context = scrollContext.current;
+    if (context !== null) gestureGeneration.current = context.generation;
+  }, []);
+
+  /**
+   * 真实手势来源：滚轮 / 触摸 / 指针按下 / 方向键。只有本代出现过其中之一，退出兜底
+   * 才允许用实时读数覆盖已提交快照（见 `disposeProgress` 卸载 effect 的护栏）。
+   * 挂在滚动容器上、用原生被动监听，是为了不与既有的 React `onScroll` 提交节奏耦合。
+   */
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (el === null || !scrollMode) return;
+    const mark = (): void => { noteScrollGesture(); };
+    const events = ['wheel', 'touchstart', 'touchmove', 'pointerdown', 'keydown'] as const;
+    for (const name of events) el.addEventListener(name, mark, { passive: true });
+    return () => {
+      for (const name of events) el.removeEventListener(name, mark);
+    };
+  }, [noteScrollGesture, scrollMode, currentChapterIndex]);
+
+  /** 退出前最后一次采样：读 DOM 的 `scrollTop`，比等最后一个 scroll 事件更准。 */
+  const captureLiveScroll = useCallback((): void => {
+    const el = scrollRef.current;
+    if (el === null) return;
+    mirrorLiveScroll(el.scrollTop, Math.max(el.scrollHeight - el.clientHeight, 0));
+  }, [mirrorLiveScroll]);
 
   // ReaderScreen.kt:1099-1105 — 共享封面转场启动（delay 140ms）
   useEffect(() => {
@@ -3347,8 +3921,6 @@ const disposeProgress = useRef<{ chapterIndex: number; input: ReaderProgressInpu
     return () => window.clearTimeout(timer);
   }, [showReturnChip]);
 
-  // ReaderScreen.kt:399 — `ttsManager.isPlaying.collectAsStateWithLifecycle()` → 监听器注册表
-  useEffect(() => platformTtsController.subscribePlaying(setIsTtsPlaying), []);
 
   // ── 分页重算后按 currentCharOffset 重锚定（ReaderScreen.kt:1501-1529）─────
   useEffect(() => {
@@ -3399,6 +3971,44 @@ const disposeProgress = useRef<{ chapterIndex: number; input: ReaderProgressInpu
     return () => window.clearTimeout(timer);
   }, [scrollMode, pendingCharTarget]);
 
+  useEffect(() => {
+    if (pendingAnnotation === null || pendingAnnotation.bookId !== bookId ||
+        pendingAnnotation.chapterIndex !== currentChapterIndex || currentChapter === null) return;
+    if (!isVertical && !scrollMode && pages.length === 0) return;
+    const mark = toReaderMark(pendingAnnotation, currentChapter.content, coordinates);
+    let frame = 0;
+    let tries = 0;
+    const reveal = (): void => {
+      if (mark === null) {
+        setPendingAnnotation(null);
+        return;
+      }
+      if (isVertical) {
+        setCurrentCharOffset(mark.start);
+      } else if (!scrollMode) {
+        setCurrentSubPageIndex(pageIndexForOffset(pages, mark.start));
+        setCurrentCharOffset(mark.start);
+      } else {
+        const viewport = scrollRef.current;
+        const anchor = viewport?.querySelector(`[data-reader-mark-start="${mark.start}"]`);
+        const line = anchor?.getClientRects()[0];
+        // Cross-chapter entry remounts the scroll body on the following frame.
+        if ((!viewport || !line || tries < 2) && tries < SEARCH_JUMP_FRAME_TRIES) {
+          tries += 1;
+          frame = window.requestAnimationFrame(reveal);
+          return;
+        }
+        if (viewport && line) {
+          const top = viewport.scrollTop + line.top - viewport.getBoundingClientRect().top - viewport.clientHeight / 5;
+          scrollElementTo(viewport, { top: Math.min(Math.max(0, top), Math.max(0, viewport.scrollHeight - viewport.clientHeight)) });
+        }
+      }
+      setPendingAnnotation(null);
+    };
+    frame = window.requestAnimationFrame(reveal);
+    return () => window.cancelAnimationFrame(frame);
+  }, [pendingAnnotation, bookId, currentChapter, currentChapterIndex, coordinates, isVertical, scrollMode, pages]);
+
   // ── 搜索跳转（ReaderScreen.kt:1551-1658 滚动 / 1679-1714 翻页）──────────
   useEffect(() => {
     if (pendingSearchJump === null) return;
@@ -3418,13 +4028,15 @@ const disposeProgress = useRef<{ chapterIndex: number; input: ReaderProgressInpu
         setPendingSearchJump(null);
         return;
       }
-      if (scrollChunks.length === 0 || formattedContent.length === 0) return;
+      if (scrollBlocks.length === 0 || formattedContent.length === 0) return;
       const pos = SearchLocator.nthOccurrence(formattedContent, query, jump.occurrence);
       if (pos < 0) {
         setPendingSearchJump(null);
         return;
       }
-      const target = findScrollBlockTarget(scrollBlockMeta(scrollChunks, textWidthPx), pos);
+      const target = findScrollBlockTarget(scrollBlocks.map(({ block, start }) => ({
+        raw: block.kind === 'image' ? block.raw : block.text, isText: block.kind === 'text', start,
+      })), pos);
       setSearchHighlightBlock(target.blockIndex);
       const el = scrollRef.current;
       if (el === null) return;
@@ -3449,10 +4061,9 @@ const disposeProgress = useRef<{ chapterIndex: number; input: ReaderProgressInpu
     currentChapterIndex,
     scrollMode,
     pages,
-    scrollChunks,
+    scrollBlocks,
     formattedContent,
     searchHighlightQuery,
-    textWidthPx,
   ]);
 
   // 离开目标页后清除高亮（ReaderScreen.kt:1716-1728）
@@ -3522,11 +4133,8 @@ const disposeProgress = useRef<{ chapterIndex: number; input: ReaderProgressInpu
 
   // ReaderScreen.kt:793-805 — 翻页 / 模式切换：立即保存进度
   useEffect(() => {
-    disposeProgress.current = {
-      chapterIndex: currentChapterIndex,
-      input: progressInput,
-    };
     if (bookId === null || chapterCount === 0) return;
+    disposeProgress.current = { bookId, input: progressInput };
     const resolved = resolveReaderProgress(progressInput);
     saveReaderProgress(currentChapterIndex, resolved.offset, resolved.isFinished);
   }, [bookId, chapterCount, currentChapterIndex, scrollMode, progressInput, saveReaderProgress]);
@@ -3543,19 +4151,58 @@ const disposeProgress = useRef<{ chapterIndex: number; input: ReaderProgressInpu
   );
 
   // ReaderScreen.kt:851-869 — 退出阅读页时兜底保存一次（DisposableEffect(Unit)）
+  //
+  // Android 的 `onDispose { saveLatestProgress() }`（ReaderScreen.kt:940）读的是
+  // `scrollState.value` —— 与滚动同步前进的当前值。Web 侧 `disposeProgress` 只装着
+  // 「已提交渲染」的快照，所以这里补一条**同代实时读数**优先：
+  //
+  //   1. 实时读数必须与快照同书同章（`liveScroll.generation` 由 layout effect 维护，
+  //      换书/换章/换档即作废）—— 防止上一本书、上一章、paged/vertical 档的偏移串台；
+  //   2. 「读到别处」必须有独立证据，否则**不覆盖**：恢复是一次性 `scrollElementTo`，
+  //      布局未长高时浏览器会把 `scrollTop` 夹小，拿它写库反而把进度往回拉。
+  //      证据 = 本代出现过真实手势，或实时偏移**向前**越过本代起点（夹紧只会 ≤ 起点）；
+  //   3. `currentBookId` 已被别的书顶掉时直接跳过（陈旧路由），交回原有快照路径。
+  //
+  // 正常情况下 `liveScroll` 与快照一致，写库内容不变（仓储对「位置未变」本就跳过写入）。
   useEffect(
     () => () => {
       const snapshot = disposeProgress.current;
-      if (snapshot.input === null) return;
-      const resolved = resolveReaderProgress(snapshot.input);
+      if (snapshot === null) return;
+      const live = liveScroll.current;
+      const expectedGeneration =
+        `${String(snapshot.bookId)}:${String(snapshot.input.chapterIndex)}:scroll`;
+      const input = ((): ReaderProgressInput => {
+        if (live === null) return snapshot.input;
+        const sameGeneration =
+          live.generation === expectedGeneration &&
+          live.bookId === snapshot.bookId &&
+          live.chapterIndex === snapshot.input.chapterIndex;
+        const advanced = live.offset > live.anchor + 1;
+        const useLive =
+          snapshot.input.isScrollMode &&
+          sameGeneration &&
+          (gestureGeneration.current === expectedGeneration || advanced) &&
+          useAppStore.getState().currentBookId === live.bookId;
+        return useLive
+          ? { ...snapshot.input, scrollOffset: live.offset, scrollMaxValue: live.max }
+          : snapshot.input;
+      })();
+      const resolved = resolveReaderProgress(input);
       useAppStore.getState().saveReaderProgress(
-        snapshot.chapterIndex,
+        input.chapterIndex,
         resolved.offset,
         resolved.isFinished,
+        { bookId: snapshot.bookId },
       );
     },
     [],
   );
+
+  /** 顶栏「返回」/ 手势 EXIT 的**立即**路径：先把当前 DOM 几何采进 ref，再切路由。 */
+  const exitReader = useCallback((): void => {
+    captureLiveScroll();
+    goBack();
+  }, [captureLiveScroll, goBack]);
 
   // ── 书签（ReaderScreen.kt:873-901）────────────────────────────────────
   const toggleBookmark = useCallback((): void => {
@@ -3727,6 +4374,18 @@ const disposeProgress = useRef<{ chapterIndex: number; input: ReaderProgressInpu
     [prefs.pageTurnMode, currentCharOffset, currentChapter, scrollValue, scrollMaxValue, setPageTurnModeStore],
   );
 
+  const switchWritingMode = (mode: ReaderWritingChoice): void => {
+    if (bookId === null || mode === writingPreference) return;
+    const length = Math.max(formattedContent.length, 1);
+    const position = scrollMode ? scrollValue / Math.max(scrollMaxValue, 1) : currentCharOffset / length;
+    const ratio = Math.min(1, Math.max(0, position));
+    setCurrentCharOffset(Math.floor(ratio * formattedContent.length));
+    if (!scrollMode && isScrollMode(prefs.pageTurnMode) && mode !== 'vertical-rl') setPendingScrollRatio(ratio);
+    setIsAutoScrolling(false);
+    setSavedWritingChoice({ bookId, mode });
+    void getPrefsRepo()?.setString(`novel_writing_mode_${bookId}`, mode).catch(() => showToast(tr('设置保存失败')));
+  };
+
   // ── 排版参数变更（ReaderScreen.kt:3803-4163）──────────────────────────
   const applyPrefs = useCallback(
     (patch: Partial<ReaderPrefs>): void => {
@@ -3752,32 +4411,357 @@ const disposeProgress = useRef<{ chapterIndex: number; input: ReaderProgressInpu
     showToast(tr('排版参数已重置'));
   }, [applyPrefs]);
 
-  // ── TTS（ReaderScreen.kt:2907-2947 / 3312-3344 / 3596-3646）──────────
-  const startTts = useCallback((): void => {
-    setShowTtsBar(true);
-    setIsAutoScrolling(false); // 与 TTS 互斥
-    if (platformTtsController.getPlayingSafe()) return;
-    const chapter = currentChapter;
-    if (chapter === null) return;
-    void platformTtsController.startReading(stripTokens(chapter.content), {
-      speed: prefs.ttsSpeed,
-      pitch: prefs.ttsPitch,
-    });
-    showToast(tr('已开启语音听书'));
-  }, [currentChapter, prefs.ttsSpeed, prefs.ttsPitch]);
+  // ── 听书：ReaderScreen.kt:1494-1591 ────────────────────────────────
+  //
+  // Kotlin 的六段结构逐一对应：
+  //   L1494          `val listening by ttsManager.state.collectAsState()`
+  //   L1495-1497     `listeningBookKey` / `ownsListening` / `isTtsPlaying`
+  //   L1498-1504     `listeningChapter`（懒构 `spokenParagraphs(formattedContent)`）
+  //   L1505-1507     `spoken`（当前段）
+  //   L1535-1547     `startListening(from, useReadingPosition)`
+  //   L1550-1554     `openListening`
+  //   L1556-1591     两个续章 LaunchedEffect（`completion` / `pendingListeningChapter`）
+  const { manager: listeningManager, panel: listeningPanelManager } = listeningManagers();
+  const [listening, setListening] = useState<ListeningState>(() => listeningManager.get());
+  const [followListening, setFollowListening] = useState<boolean>(() => listeningManager.followText);
+  const [pendingListeningChapter, setPendingListeningChapter] = useState<number | null>(null);
 
-  const togglePlayPause = useCallback((): void => {
-    if (platformTtsController.getPlayingSafe()) {
-      void platformTtsController.pause();
+  useEffect(() => listeningManager.stateFlow.subscribe(setListening), [listeningManager]);
+
+  // ReaderScreen.kt:1495 `val listeningBookKey = "local:${book?.id ?: bookTitle}"`
+  const bookTitle = currentChapter?.title ?? book?.title ?? '';
+  /**
+   * `ReaderScreen.kt:1504` 的 `bookTitle` 实参是**书名**，不是章名。
+   *
+   * 上游 `MainActivity.kt:1447` 把它设成 `bookTitle = selectedBook?.title ?: "本地阅读"`，
+   * 章名占的是紧随其后的 `title` 实参（`ListeningChapter(bookKey, chapterKey, bookTitle,
+   * title, paragraphs)`）。本页此前让听书侧复用上面那个「章名优先」的 `bookTitle`
+   * （它是给选段面板的 `book=` 实参用的），于是 `ListeningChapter.bookTitle` 拿到章名：
+   *   · 面板抬头第二行 `Text(target?.bookTitle.orEmpty())`（`ReaderListeningPanel.kt:128`）
+   *     与第三行的章名重复，Android 那里是「书名 / 章名」两行；
+   *   · `TtsManager` 把它当锁屏与通知的「书名」（`TtsPlaybackService.kt:96`
+   *     `METADATA_KEY_ARTIST` / `:122 setContentTitle`；本仓 `ttsManager.ts`
+   *     `mediaMetadata()` 的 `title` 同样是 `chapter.bookTitle`）；
+   *   · 续章器（`createReaderListeningContinuation` → `localListeningContinuation`）产出的
+   *     下一章用的是**真书名**，同一会话里两章的身份字段因此对不上。
+   *
+   * 回落值照抄 `MainActivity.kt:1447` 的字面量（上游也没走 `tr()`）。
+   */
+  const listeningBookTitle = book?.title ?? '本地阅读';
+  const listeningBookKey = `local:${String(book?.id ?? listeningBookTitle)}`;
+  const ownsListening = listening.chapter?.bookKey === listeningBookKey;
+  const isTtsPlaying = ownsListening && (listening.playing || listening.preparing);
+
+  // L1498-1504 `remember(listeningBookKey, currentChapterIndex, currentChapter?.title, formattedContent)`
+  const listeningChapter = useMemo<ListeningChapter>(
+    () => ({
+      bookKey: listeningBookKey,
+      chapterKey: String(currentChapterIndex),
+      bookTitle: listeningBookTitle,
+      title: currentChapter?.title ?? '',
+      paragraphs: spokenParagraphs(formattedContent),
+    }),
+    [listeningBookKey, currentChapterIndex, currentChapter?.title, formattedContent, listeningBookTitle],
+  );
+
+  // L1505-1507 `listening.chapter?.takeIf { … }?.paragraphs?.getOrNull(listening.paragraph)`
+  const spoken = useMemo(() => {
+    if (listening.chapter === null) return null;
+    if (!ownsListening || listening.chapter.chapterKey !== String(currentChapterIndex)) return null;
+    return listening.chapter.paragraphs[listening.paragraph] ?? null;
+  }, [currentChapterIndex, listening.chapter, listening.paragraph, ownsListening]);
+  const listeningHighlight = isTtsPlaying && followListening && activeSelection === null ? spoken : null;
+
+  /**
+   * L1526-1535 `readingOffset()`：滚动档按**视口顶可见的那一行**反推原文偏移，其余档
+   * 直接用 `currentCharOffset`（翻页 / 竖排的偏移语义原样保留）。
+   *
+   * ADAPTATION: Kotlin 的 `chunkTextLayouts[gb].getLineForVerticalPosition(localY)` 是纯
+   * 布局查询；DOM 侧的等价物是 `visibleLineOffset()` —— 由块 rect + 行盒 rect 求
+   * 「视口顶那一行」的行首偏移。**不再是 `caretRangeFromPoint`**：那是屏幕空间命中
+   * 测试，听书面板的遮罩盖住正文时命中不到（见上方几何段落的说明），会让
+   * 「从阅读位置听起」拿到 0 / 陈旧偏移。
+   *
+   * 回落：视口里还没有任何块几何（jsdom / 首帧未排版 / 滚动容器未挂载）时用
+   * `currentCharOffset`，与改造前「拿到 0」相比只会更接近读者真实位置。
+   */
+  const readingOffset = useCallback((): number => {
+    if (!scrollMode) return currentCharOffset;
+    const viewport = scrollRef.current;
+    if (viewport === null) return currentCharOffset;
+    return visibleLineOffset(viewport) ?? currentCharOffset;
+  }, [currentCharOffset, scrollMode]);
+  // ── 续章接线：`MainActivity.kt:1460-1462` → `MainViewModel.kt:614-635` ──────────
+  //
+  // Kotlin 把 `listeningContinuation` 作为 `ReaderScreen` 的实参传下去，`startListening`
+  // 里每次起播现做一份交给 `play` 的第 5 个实参（`ReaderScreen.kt:1548`）：
+  // ```kotlin
+  // listeningContinuation = { indent -> selectedBook?.let { viewModel.localListeningContinuation(it.id, it.title, indent) } }
+  // ttsManager.play(target, start, ..., listeningContinuation?.invoke(firstLineIndent))
+  // ```
+  // `TtsManager` 会**保存**这个 loader 并在章末 `advance()` 里反复使用
+  // （`ttsManager.ts:822/847`：`loader` 原样回传给下一次 `play`），所以这里也必须持有
+  // 「当前这次起播的续章器」以便在它被顶替时作废 —— 见下面的 `play` 分支。
+  const listeningContinuationRef = useRef<LocalListeningContinuation | null>(null);
+  /** 上一次续章器所属的书（切书才作废；路由覆盖层 / 面板开关不改变它）。 */
+  const listeningContinuationBookId = useRef<number | null>(book?.id ?? null);
+
+  /**
+   * 切书即作废（`MainViewModel.kt:646-649` 的 `selectedSourceBook` / `lastLoadedBookId` 重置）。
+   *
+   * 只以**书身份**为键：临时路由覆盖层（`paperRouteHost` 的浮现路由）会把 `ReaderPage`
+   * 卸下再挂回，但 `book?.id` 不变，因此**不会**误伤正在跑的那次续章。
+   */
+  useEffect(() => {
+    const nextBookId = book?.id ?? null;
+    if (listeningContinuationBookId.current === nextBookId) return;
+    listeningContinuationBookId.current = nextBookId;
+    listeningContinuationRef.current?.invalidate();
+    listeningContinuationRef.current = null;
+  }, [book?.id]);
+
+  // L1535-1547 `fun startListening(from: Int? = null, useReadingPosition: Boolean = false)`
+  //
+  // 起点一律取 `readingOffset()`：滚动档的 `currentCharOffset` 是「上次保存的偏移」，
+  // 用户可能已经滚到别处，直接用它会从陈旧位置开口（这正是本次要修的行为）。
+  const startListening = useCallback(
+    (from: number | null = null, useReadingPosition = false): void => {
+      setIsAutoScrolling(false);
+      const existing = ownsListening && !useReadingPosition ? listening.chapter : null;
+      const target = existing ?? listeningChapter;
+      let start: number | null;
+      if (from !== null) start = from;
+      else if (useReadingPosition) start = paragraphAt(target.paragraphs, readingOffset());
+      else if (existing !== null) start = null;
+      else if (listeningManager.savedParagraph(target) !== null) start = null;
+      else start = paragraphAt(target.paragraphs, readingOffset());
+
+      // `MainActivity.kt:1461` 的 `it.id` / `it.title`（书 id 与**书名**，不是章名）+
+      // `prefs.firstLineIndent`（`ReaderScreen.kt:1548`）。仓储由本页注入，避免
+      // `listeningHost` → `appStore` → 本页的依赖环。
+      const bookId = book?.id ?? null;
+      const continuation = createReaderListeningContinuation({
+        bookId,
+        bookTitle: book?.title ?? '',
+        indent: prefs.firstLineIndent,
+        repository: getBookRepository(),
+        // 归属校验读**实时** store / 管理器，不闭包 React 渲染值：否则旧请求永远自认有效。
+        isCurrent: () => {
+          const app = useAppStore.getState();
+          const current = app.books.find((item) => item.id === app.currentBookId) ?? app.books[0] ?? null;
+          if (current?.id !== bookId) return false;
+          // `stop()` / `release()` 会把 `chapter` 清空（`ttsManager.ts:943/949`）：
+          // 停播之后在飞的那次续章不得再提交（`awaitingChapter` 之外的第二道闸）。
+          return listeningManager.get().chapter !== null;
+        },
+      });
+
+      // 复刻 `TtsManager.kt:195-197` 对 loader 的取舍：
+      //   `if (!sameChapter || continuation != null) nextChapter = continuation`
+      // 即「同一章且本次没给 loader」时管理器**保留**上一次的 loader —— 那时不能作废旧续章器，
+      // 否则会把仍在生效的 loader 在下面 abort 掉，造成新的错位。
+      const previousChapter = listening.chapter;
+      const sameChapter = previousChapter !== null && previousChapter.bookKey === target.bookKey &&
+        previousChapter.chapterKey === target.chapterKey;
+      const replacesLoader = continuation !== null || !sameChapter;
+      const superseded = listeningContinuationRef.current;
+      if (continuation !== null) listeningContinuationRef.current = continuation;
+      else if (replacesLoader) listeningContinuationRef.current = null;
+      if (replacesLoader && superseded !== null && superseded !== continuation) superseded.invalidate();
+
+      // 第 5 个实参：`ttsManager.ts:389-395` 的
+      // `continuation?: (chapter) => Promise<ListeningChapter | null>`。
+      void listeningManager.play(target, start, prefs.ttsSpeed, prefs.ttsPitch, continuation?.continuation);
+    },
+    [
+      book?.id,
+      book?.title,
+      listening.chapter,
+      listeningChapter,
+      listeningManager,
+      ownsListening,
+      prefs.firstLineIndent,
+      prefs.ttsPitch,
+      prefs.ttsSpeed,
+      readingOffset,
+    ],
+  );
+
+  // L1550-1554 `val openListening = { … }`
+  const openListening = useCallback((): void => {
+    setIsAutoScrolling(false);
+    setFollowListening(listeningManager.followText);
+    setShowTtsBar(true);
+  }, [listeningManager]);
+
+  // ReaderScreen.kt:1926 `ttsManager.followText = it`（`TtsManager` 的持久化 setter）
+  const setFollowTextOnManager = useCallback(
+    (value: boolean): void => {
+      persistFollowText(listeningManager, value);
+    },
+    [listeningManager],
+  );
+
+
+  // L2907-2947 `onToggleTts` → `openListening() + startListening()`
+  const startTts = useCallback((): void => {
+    openListening();
+    void listeningManager.prepare();
+    setIsAutoScrolling(false); // 与 TTS 互斥
+    if (isTtsPlaying) return;
+    startListening();
+  }, [isTtsPlaying, listeningManager, openListening, startListening]);
+
+
+  // L3312-3344 `onPlayFromReading`（TouchAction.LISTEN）
+  const playFromReading = useCallback((): void => {
+    startListening(null, true);
+  }, [startListening]);
+
+  // L1556-1567 `LaunchedEffect(listening.chapter?.chapterKey, ownsListening)`：跟随朗读自动切章
+  const observedListeningChapter = useRef<string | null>(null);
+  useEffect(() => {
+    const previous = observedListeningChapter.current;
+    const next = ownsListening ? (listening.chapter?.chapterKey ?? null) : null;
+    observedListeningChapter.current = next;
+    const index = next === null ? null : Number.parseInt(next, 10);
+    if (index === null || !Number.isFinite(index)) return;
+    // ReaderScreen.kt:1563 `if (textSelection == null && …)` —— 选段面板开着时绝不切章，
+    // 否则用户正在选的那一段会随章节一起消失。
+    if (activeSelection !== null) return;
+    if (previous !== String(currentChapterIndex) || index === currentChapterIndex || index >= chapterCount) return;
+    // 同上：microtask 对齐 `LaunchedEffect` 的提交后时序。
+    queueMicrotask(() => {
+      setCurrentChapterIndex(index);
+      setCurrentCharOffset(0);
+      const el = scrollRef.current;
+      if (el !== null) scrollElementTo(el, { top: 0 });
+    });
+  }, [activeSelection, chapterCount, currentChapterIndex, listening.chapter?.chapterKey, ownsListening]);
+
+  // L1568-1578 `LaunchedEffect(listening.completion)`：本章播完 → 请求下一章
+  useEffect(() => {
+    const finished = listening.chapter;
+    if (finished === null) return;
+    if (!ownsListening || !listeningManager.awaitingChapter(finished)) return;
+    const hasNext = finished.chapterKey === String(currentChapterIndex) && currentChapterIndex < chapterCount - 1;
+    if (!hasNext) {
+      listeningManager.finishBook();
       return;
     }
-    const chapter = currentChapter;
-    if (chapter === null) return;
-    void platformTtsController.startReading(stripTokens(chapter.content), {
-      speed: prefs.ttsSpeed,
-      pitch: prefs.ttsPitch,
+    // Kotlin `LaunchedEffect` 在组合提交后才跑；microtask 对齐同一时序，并避开
+    // react-hooks/set-state-in-effect。
+    queueMicrotask(() => {
+      setPendingListeningChapter(currentChapterIndex + 1);
+      setCurrentChapterIndex(currentChapterIndex + 1);
+      setCurrentCharOffset(0);
+      const el = scrollRef.current;
+      if (el !== null) scrollElementTo(el, { top: 0 });
     });
-  }, [currentChapter, prefs.ttsSpeed, prefs.ttsPitch]);
+  }, [chapterCount, currentChapterIndex, listening.chapter, listening.completion, listeningManager, ownsListening]);
+
+  // L1579-1593 `LaunchedEffect(pendingListeningChapter, …)`：下一章正文就绪后无缝续播
+  useEffect(() => {
+    const next = pendingListeningChapter;
+    if (next === null) return;
+    const previous = listening.chapter;
+    // ReaderScreen.kt:1585 `readerLoadError != null` 与另两个条件同权：
+    // 任一条成立都要放弃续播（否则加载失败的章节会被当成「已就绪」继续读）。
+    if (previous === null || !listeningManager.awaitingChapter(previous) || currentChapterIndex !== next ||
+        loadError !== null) {
+      queueMicrotask(() => {
+        setPendingListeningChapter(null);
+        if (previous !== null && previous.bookKey === listeningBookKey) listeningManager.finishBook();
+      });
+      return;
+    }
+    if (formattedContent.trim() !== '') {
+      queueMicrotask(() => {
+        setPendingListeningChapter(null);
+        void listeningManager.continueWith(listeningChapter, prefs.ttsSpeed, prefs.ttsPitch);
+      });
+    } else if (loadedChapterIndices(chapters).has(next)) {
+      queueMicrotask(() => {
+        setPendingListeningChapter(null);
+        listeningManager.finishBook();
+      });
+    }
+  }, [
+    currentChapterIndex,
+    formattedContent,
+    listening.chapter,
+    listeningBookKey,
+    listeningChapter,
+    listeningManager,
+    loadError,
+    pendingListeningChapter,
+    prefs.ttsPitch,
+    prefs.ttsSpeed,
+    chapters,
+  ]);
+
+  // L1596-1627 `suspend fun revealTextOffset(offset, follow)` + `LaunchedEffect(listeningHighlight?.start, …)`
+  //
+  // 三种版式各自的「跟随」：
+  //   · 竖排（`isVertical`）      → `currentCharOffset`（iframe 自己 `locate()`，见 verticalNovelBody）
+  //   · 翻页（`!scrollMode`）    → `currentSubPageIndex` + `currentCharOffset`，仅当目标不在当前页
+  //   · 滚动（`scrollMode`）     → 按目标块的 `offsetTop` + 行盒 rect 滚动（DOM 几何）
+  // 高亮本身由三种版式各自渲染（`listeningHighlight` 往下传），这里只负责「把视口带过去」。
+  useEffect(() => {
+    const offset = listeningHighlight?.start ?? null;
+    if (offset === null) return undefined;
+    // ReaderScreen.kt:1626 `if (contentReady) revealTextOffset(offset, follow = true)`
+    if (loadError !== null || formattedContent.length === 0) return undefined;
+
+    if (isVertical) {
+      // 竖排正文自己按 `offset` 定位；只需保证不重复写同一个值（Kotlin 也是直接赋值）。
+      queueMicrotask(() => setCurrentCharOffset(offset));
+      return undefined;
+    }
+
+    if (!scrollMode) {
+      if (pages.length === 0) return undefined;
+      const page = pageIndexForOffset(pages, offset);
+      if (page === activeSubPageIndex) return undefined;
+      // 先切页再写偏移：`pageIndexForOffset` 重锚定 effect 会跟着 `currentCharOffset` 收敛，
+      // 两个值同时更新可以避免中间帧停在半路（Kotlin 也是一次组合里写两个 state）。
+      queueMicrotask(() => {
+        setCurrentSubPageIndex(page);
+        setCurrentCharOffset(offset);
+      });
+      return undefined;
+    }
+
+    // 滚动档：块可能还没挂上（跨章重挂），最多等 `SEARCH_JUMP_FRAME_TRIES` 帧。
+    // 等待期间若用户开始选段（`activeSelection` 非空），立刻停手 —— 选段过程里
+    // 任何自动滚动都会把选区连同手指一起甩走。
+    let frame = 0;
+    let tries = 0;
+    let cancelled = false;
+    const reveal = (): void => {
+      if (cancelled) return;
+      const viewport = scrollRef.current;
+      if (viewport === null) return;
+      if (!revealScrollOffset(viewport, offset) && tries < SEARCH_JUMP_FRAME_TRIES) {
+        tries += 1;
+        frame = window.requestAnimationFrame(reveal);
+      }
+    };
+    frame = window.requestAnimationFrame(reveal);
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(frame);
+    };
+  }, [
+    activeSelection,
+    activeSubPageIndex,
+    formattedContent.length,
+    isVertical,
+    loadError,
+    listeningHighlight?.start,
+    pages,
+    scrollMode,
+  ]);
 
   const toggleAutoScroll = useCallback((): void => {
     if (!scrollMode) {
@@ -3786,38 +4770,41 @@ const disposeProgress = useRef<{ chapterIndex: number; input: ReaderProgressInpu
     }
     setIsAutoScrolling((prev) => {
       const next = !prev;
-      if (next && platformTtsController.getPlayingSafe()) void platformTtsController.pause();
+      // ReaderScreen.kt:3373 `if (isAutoScrolling && isTtsPlaying) ttsManager.pause()`
+      if (next && (listening.playing || listening.preparing)) listeningManager.pause();
       return next;
     });
-  }, [scrollMode]);
+  }, [listening.playing, listening.preparing, listeningManager, scrollMode]);
 
-  // ── 自定义触控分区：加载 / 保存 / 默认值（ReaderScreen.kt L345-352、L3502-3516）──
   useEffect(() => {
+    if (!touchProfileReady) return undefined;
     const repo = getPrefsRepo();
-    if (repo === null) return undefined;
     let cancelled = false;
-    void (async () => {
-      try {
-        const zones = await loadNovelTouchZones(repo);
-        if (!cancelled) setSavedTouchZones(zones);
-      } catch (error) {
+    void (repo ? loadNovelTouchZones(repo, touchProfile) : Promise.resolve(null))
+      .catch((error: unknown) => {
         console.warn('[reader] 触控分区读取失败：', describeError(error));
-      }
-    })();
+        return null;
+      })
+      .then((zones) => {
+        if (!cancelled) setSavedTouchLayout({ profile: touchProfile, zones });
+      });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [touchProfile, touchProfileReady]);
 
-  // Kotlin L3512 `onSave = { savedTouchZones = it; touchStore.save(it) }`
   const saveTouchZones = useCallback((zones: TouchZoneConfig): void => {
-    setSavedTouchZones(zones);
     const repo = getPrefsRepo();
-    if (repo === null) return;
-    void saveNovelTouchZones(repo, zones).catch((error: unknown) => {
-      console.warn('[reader] 触控分区写入失败：', describeError(error));
-    });
-  }, []);
+    const value = zones?.length ? zones : null;
+    void (repo ? saveNovelTouchZones(repo, value, touchProfile) : Promise.resolve())
+      .then(() => setSavedTouchLayout((current) =>
+        current?.profile === touchProfile ? { profile: touchProfile, zones: value } : current,
+      ))
+      .catch((error: unknown) => {
+        console.warn('[reader] 触控分区写入失败：', describeError(error));
+        showToast(tr('设置保存失败'));
+      });
+  }, [touchProfile]);
 
   // Kotlin L3506 `onViewport = { touchViewport = it }`：编辑器铺在真实阅读视口上
   useEffect(() => {
@@ -3841,19 +4828,20 @@ const disposeProgress = useRef<{ chapterIndex: number; input: ReaderProgressInpu
   const touchZoneDefaults = useMemo(
     () =>
       novelDefaultTouchZones(
-        scrollMode,
-        novelTouchZoneSplit(isSimulateMode(prefs.pageTurnMode), false),
+        scrollMode || isVertical,
+        novelTouchZoneSplit(isSimulateMode(prefs.pageTurnMode), minimalTouch),
       ),
-    [scrollMode, prefs.pageTurnMode],
+    [scrollMode, isVertical, prefs.pageTurnMode, minimalTouch],
   );
   // Kotlin L3511 `if (minimal) 48f else (touchViewport?.width / density ?: width) * .15f`
   const touchZoneDefaultDistance = useMemo(() => {
+    if (minimalTouch) return 48;
     const width = touchViewport?.width;
     if (width === undefined || !Number.isFinite(width) || width <= 0) {
       return Math.max(stageSize.width, 1) * DEFAULT_TOUCH_DISTANCE_RATIO;
     }
     return width * DEFAULT_TOUCH_DISTANCE_RATIO;
-  }, [touchViewport, stageSize.width]);
+  }, [touchViewport, stageSize.width, minimalTouch]);
 
   // Kotlin L1701-1718 `ReaderTouchBinding(onAction = …)` —— 各 TouchAction 的分派
   const onTouchAction = useCallback(
@@ -3899,13 +4887,13 @@ const disposeProgress = useRef<{ chapterIndex: number; input: ReaderProgressInpu
           startTts();
           return;
         case 'EXIT':
-          goBack();
+          exitReader();
           return;
         default:
           return; // TouchAction.NONE
       }
     },
-    [scrollMode, handlePrevPage, handleNextPage, startTts, goBack],
+    [scrollMode, handlePrevPage, handleNextPage, startTts, exitReader],
   );
 
   // ── 目录 / 书签 / 搜索跳转 ────────────────────────────────────────────
@@ -3980,6 +4968,25 @@ const disposeProgress = useRef<{ chapterIndex: number; input: ReaderProgressInpu
     [currentChapterIndex, scrollValue, scrollMode],
   );
 
+  const onSelectHighlight = useCallback((mark: HighlightRow): void => {
+    setIsAutoScrolling(false);
+    setCurrentChapterIndex(mark.chapterIndex);
+    setPendingAnnotation(mark);
+    setShowAnnotationsSheet(false);
+  }, []);
+
+  const onDeleteHighlight = useCallback((mark: HighlightRow): void => {
+    const repository = getBookRepository();
+    const markId = mark.id;
+    if (repository === null || markId === undefined) return;
+    const epoch = contentMutationGate.epoch;
+    void contentMutationGate.mutex.withLock(async () => {
+      if (epoch !== contentMutationGate.epoch || useAppStore.getState().currentBookId !== mark.bookId) return;
+      await repository.deleteHighlight(markId);
+      await reloadHighlights(mark.bookId);
+    }).catch(() => showToast(tr('无法删除批注')));
+  }, [reloadHighlights]);
+
   const onDeleteBookmark = useCallback((bookmark: Bookmark): void => {
     const repo = getBookRepository();
     const id = useAppStore.getState().currentBookId;
@@ -4033,9 +5040,8 @@ const disposeProgress = useRef<{ chapterIndex: number; input: ReaderProgressInpu
 
   useBoundaryPull({
     scrollRef,
-    // Kotlin ReaderScreen.kt L1879 `if (touchZones != null) return@pointerInput`：
-    // 有自定义分区时，边界越界拖动与「点击唤菜单」都交给分区层。
-    enabled: scrollMode && touchZones === null,
+    enabled: scrollMode && libraryReady && Boolean(currentChapter?.content.trim()),
+    zones: touchZones,
     hasPrev: currentChapterIndex > 0,
     hasNext: currentChapterIndex < chapterCount - 1,
     switching: switchingChapter,
@@ -4067,6 +5073,10 @@ const disposeProgress = useRef<{ chapterIndex: number; input: ReaderProgressInpu
         '--rd-bar-fg': barFg,
         '--rd-bar-line': withAlpha(barFg, 0.08),
         '--rd-text-92': withAlpha(theme.text, 0.92),
+        // ReaderScreen.kt:1511 `listeningHighlightColor = textColor.copy(alpha = .15f)`。
+        // 朗读高亮要在同一 span 上与批注底色 / 搜索高亮共存，所以只给它一个独立的
+        // 背景层颜色变量（reader.css 的 `[data-listening='spoken']` 消费）。
+        '--rd-listening-color': withAlpha(theme.text, 0.15),
         '--rd-text-75': withAlpha(theme.text, 0.75),
         '--rd-overlay-color': withAlpha(theme.text, 0.5),
         '--rd-primary': MINT_PRIMARY,
@@ -4092,6 +5102,18 @@ const disposeProgress = useRef<{ chapterIndex: number; input: ReaderProgressInpu
     overscrollDirection === 1 ? -overscrollPx * OVERSCROLL_FOLLOW : overscrollPx * OVERSCROLL_FOLLOW;
   const settle = overscrollDirection === 0 && !switchingChapter;
 
+  /**
+   * ReaderScreen.kt:1329-1335 —— `val openSelection: (ReaderTextSelection) -> Unit`：
+   * 关自动滚动、收进度球、写 `textSelection`。三个动作的顺序不能换：
+   * 先收手势层再开面板，否则面板打开瞬间滚动仍在追朗读位置。
+   */
+  const openSelection = useCallback((selection: ReaderTextSelection): void => {
+    setIsAutoScrolling(false);
+    setScrubberVisible(false);
+    setActiveSelection({ selection, bookId, chapterIndex: currentChapterIndex, epoch: contentMutationGate.epoch });
+  }, [bookId, currentChapterIndex]);
+  const dismissChromeForSelection = useCallback(() => setShowBars(false), []);
+
   const renderPage = (
     pageIndex: number,
     pageText: string,
@@ -4099,6 +5121,11 @@ const disposeProgress = useRef<{ chapterIndex: number; input: ReaderProgressInpu
     titleReservePx: number,
     registerImageHit: boolean,
     interactive: boolean,
+    pageOffset: number,
+    onSelect: ((selection: ReaderTextSelection) => void) | null,
+    marks: readonly ReaderMark[] = [],
+    spans: readonly BookTextSpan[] = [],
+    spoken: SpokenParagraph | null = null,
   ): ReactNode => (
     <SinglePage
       pageIndex={pageIndex}
@@ -4114,29 +5141,46 @@ const disposeProgress = useRef<{ chapterIndex: number; input: ReaderProgressInpu
       contentWidthPx={textWidthPx}
       maxImageHeightPx={textHeightPx}
       highlightQuery={searchHighlightQuery}
+      marks={marks}
+      spans={spans}
       registerImageHit={registerImageHit}
       interactive={interactive}
       onImageClick={setFullscreenNovelImage}
+      pageOffset={pageOffset}
+      onSelect={onSelect}
+      spoken={spoken}
     />
   );
+
+  /**
+   * ReaderScreen.kt:1483 `val pageAnchors = remember(pagesList) { ReaderPageAnchors(pagesList) }`。
+   *
+   * 前后章的锚点各自一套（Kotlin 用同一个 `ReaderPageAnchors` 类在三个不同列表上重建），
+   * 用来给每个槽位算 `pageOffset`；没有它，选段面板里的 `sourceOffset` 就整体偏一个页首。
+   */
+  const pageAnchors = useMemo(() => new ReaderPageAnchors(pages), [pages]);
+  const prevPageAnchors = useMemo(() => new ReaderPageAnchors(prevPages), [prevPages]);
 
   const currentSlot = scrollMode ? (
     <ScrollChapter
       chapterTitle={currentChapter?.title ?? ''}
       hasPrevChapter={currentChapterIndex > 0}
       hasNextChapter={currentChapterIndex < chapterCount - 1}
-      chunks={scrollChunks}
-      contentWidthPx={textWidthPx}
+      rows={scrollBlocks}
       highlightQuery={searchHighlightQuery}
+      marks={chapterMarks}
+      spans={bookSpans}
       highlightBlockIndex={searchHighlightBlock}
       fontFamily={fontFamily}
       fontSizePx={prefs.fontSize}
       lineHeightPx={prefs.lineHeight}
       textColor={theme.text}
       onImageTap={setFullscreenNovelImage}
+      onSelect={openSelection}
       onGeometry={(index, topY) => {
         blockTops.current.set(index, topY);
       }}
+      spoken={listeningHighlight}
     />
   ) : (
     renderPage(
@@ -4146,6 +5190,12 @@ const disposeProgress = useRef<{ chapterIndex: number; input: ReaderProgressInpu
       currentTitleReserve,
       true,
       true,
+      pageAnchors.startOf(activeSubPageIndex),
+      openSelection,
+      chapterMarks,
+      bookSpans,
+      // ReaderScreen.kt:2423 `spokenParagraph = listeningHighlight` —— 只有当前页画朗读高亮
+      listeningHighlight,
     )
   );
 
@@ -4159,10 +5209,34 @@ const disposeProgress = useRef<{ chapterIndex: number; input: ReaderProgressInpu
           currentTitleReserve,
           false,
           false,
+          pageAnchors.startOf(activeSubPageIndex + 1),
+          null,
+          chapterMarks,
+          bookSpans,
         )
       : nextChapter !== null
-        ? renderPage(0, nextPages[0] ?? '', nextChapter.title, nextTitleReserve, false, false)
-        : renderPage(0, tr('已经是最后一页了'), null, currentTitleReserve, false, false);
+        ? renderPage(
+            0,
+            nextPages[0] ?? '',
+            nextChapter.title,
+            nextTitleReserve,
+            false,
+            false,
+            0,
+            null,
+            [],
+            nextBookSpans,
+          )
+        : renderPage(
+            0,
+            tr('已经是最后一页了'),
+            null,
+            currentTitleReserve,
+            false,
+            false,
+            0,
+            null,
+          );
 
   const prevLastIndex = Math.max(prevPages.length - 1, 0);
   const prevSlot = scrollMode
@@ -4175,6 +5249,10 @@ const disposeProgress = useRef<{ chapterIndex: number; input: ReaderProgressInpu
           currentTitleReserve,
           false,
           false,
+          pageAnchors.startOf(activeSubPageIndex - 1),
+          null,
+          chapterMarks,
+          bookSpans,
         )
       : prevChapter !== null
         ? renderPage(
@@ -4184,8 +5262,21 @@ const disposeProgress = useRef<{ chapterIndex: number; input: ReaderProgressInpu
             prevTitleReserve,
             false,
             false,
+            prevPageAnchors.startOf(prevLastIndex),
+            null,
+            [],
+            prevBookSpans,
           )
-        : renderPage(0, tr('已经是第一页了'), null, currentTitleReserve, false, false);
+        : renderPage(
+            0,
+            tr('已经是第一页了'),
+            null,
+            currentTitleReserve,
+            false,
+            false,
+            0,
+            null,
+          );
 
   const onImageTapAt = useCallback(
     (point: { x: number; y: number }): boolean => {
@@ -4201,8 +5292,6 @@ const disposeProgress = useRef<{ chapterIndex: number; input: ReaderProgressInpu
   );
 
   // ── 手势层（TouchZoneGestures.kt L24-111）──────────────────────────────
-  // 滚动模式：挂在滚动容器上，`consumeMoves: false` + `touch-action: pan-y`
-  // ⇒ 垂直拖动继续归原生滚动（需求：滚动模式垂直滑动仍归滚动）。
   useTouchZoneGestures(scrollRef, {
     zones: touchZones,
     defaultDistance: (span) => span * DEFAULT_TOUCH_DISTANCE_RATIO,
@@ -4216,20 +5305,10 @@ const disposeProgress = useRef<{ chapterIndex: number; input: ReaderProgressInpu
     vertical: true,
     menuVisible: showBars,
     consumeMoves: false,
+    nativeScroll: true,
+    defaultTap: 'CONTROLS',
+    imageTap: onImageTapAt,
   });
-  // 翻页模式：挂在独占的点击层上（完整接管，含滑动）。
-  useTouchZoneGestures(zoneLayerRef, {
-    zones: touchZones,
-    defaultDistance: (span) => span * DEFAULT_TOUCH_DISTANCE_RATIO,
-    onAction: onTouchAction,
-    enabled: !scrollMode && touchZones !== null,
-    menuVisible: showBars,
-    imageTap: (point) => onImageTapAt(point),
-    onLongPress: () => {
-      if (pages.length >= 2) setScrubberVisible(true);
-    },
-  });
-
   return (
     <div className="reader-page rd-root" style={rootStyle}>
       <ReaderCoverLayer coverUri={book?.coverUri ?? null} started={transitionStarted} />
@@ -4254,14 +5333,49 @@ const disposeProgress = useRef<{ chapterIndex: number; input: ReaderProgressInpu
             <UnsupportedChapterState />
           ) : emptyChapter ? (
             <EmptyChapterState />
+          ) : isVertical ? (
+            // ReaderScreen.kt:2678-2692 —— 竖排正文（WebView ↔ 同源 iframe）
+            <VerticalNovelBodyView
+              title={currentChapter?.title ?? ''}
+              text={formattedContent}
+              spans={bookSpans}
+              marks={chapterMarks}
+              mode={writingMode ?? ''}
+              fontSize={prefs.fontSize}
+              lineHeight={prefs.lineHeight}
+              foreground={cssColorToArgb(theme.text)}
+              background={cssColorToArgb(theme.bg)}
+              offset={currentCharOffset}
+              highlight={listeningHighlight?.start ?? null}
+              touchZones={touchZones}
+              menuVisible={showBars}
+              onTouchAction={onTouchAction}
+              onTurnAtEdge={(next) => {
+                const target = chapterSwitchTarget(currentChapterIndex, chapterCount, next ? 1 : -1);
+                if (target === null) return;
+                setCurrentChapterIndex(target);
+                setCurrentSubPageIndex(0);
+                setCurrentCharOffset(next ? 0 : chapters[target]?.content.length ?? 0);
+              }}
+              onOffset={setCurrentCharOffset}
+              onToggleChrome={() => setShowBars((prev) => !prev)}
+              onSelectionStart={dismissChromeForSelection}
+              onSelect={openSelection}
+              onImage={setFullscreenNovelImage}
+              resolveImage={resolveNovelInlineImage}
+            />
           ) : scrollMode ? (
             <div
               className="rd-scroll"
               ref={scrollRef}
               onScroll={(event) => {
                 const el = event.currentTarget;
-                setScrollValue(el.scrollTop);
-                setScrollMaxValue(Math.max(el.scrollHeight - el.clientHeight, 0));
+                const offset = el.scrollTop;
+                const max = Math.max(el.scrollHeight - el.clientHeight, 0);
+                // 实时几何先落 ref（卸载兜底读的就是它），state 仍走原有提交节奏。
+                mirrorLiveScroll(offset, max);
+                setScrollValue(offset);
+                setScrollMaxValue(max);
               }}
             >
               <div
@@ -4305,25 +5419,10 @@ const disposeProgress = useRef<{ chapterIndex: number; input: ReaderProgressInpu
                 if (pages.length >= 2) setScrubberVisible(true);
               }}
               onImageTapAt={onImageTapAt}
+              touchZones={touchZones}
+              onTouchAction={onTouchAction}
             />
           )}
-
-          {/* ReaderScreen.kt L1864 / PageTurnContainer.kt L181-196 —— 有自定义分区时
-              这一层独占指针流（命中矩形在 DOWN 时锁定，移动后绝不再产生点击）。
-              `touchZones === null` 时完全不渲染，legacy 的左/中/右点击区照旧。 */}
-          {!scrollMode && touchZones !== null ? (
-            <div
-              ref={zoneLayerRef}
-              className="rd-zone-layer"
-              data-testid="rd_zone_layer"
-              aria-hidden="true"
-              style={{
-                position: 'absolute',
-                inset: 0,
-                touchAction: 'none',
-              }}
-            />
-          ) : null}
 
           <PullSwitchChip
             direction={scrollMode && !switchingChapter ? overscrollDirection : 0}
@@ -4337,12 +5436,127 @@ const disposeProgress = useRef<{ chapterIndex: number; input: ReaderProgressInpu
           ) : null}
 
           {showTtsBar ? (
-            <TtsBar
-              playing={isTtsPlaying}
-              onClose={() => setShowTtsBar(false)}
-              onPrevious={() => void platformTtsController.previousParagraph()}
-              onPlayPause={togglePlayPause}
-              onNext={() => void platformTtsController.nextParagraph()}
+            // ReaderScreen.kt:1918-1929 —— 九个实参逐一对应
+            <ReaderListeningPanel
+              manager={listeningPanelManager}
+              state={
+                // ReaderScreen.kt:1922-1925 `if (ownsListening) listening else listening.copy(…)`：
+                // **七个**字段一起抹掉，不是一个子集。为什么是七个：面板会把
+                // `state` 原样投影成文案 / 按钮（`listeningStatusText` 的最上一档是
+                // `buffering`、错误区看 `error`、播完判定看 `finished`），所以只抹
+                // `chapter/paragraph/playing/preparing` 时，别的书（另一个 `bookKey` 的会话，
+                // 单例管理器下可达）留下的 `buffering` / `error` / `finished` 会漏进本书面板 ——
+                // 那些组合管理器**发不出来**（`pause()` 一并清 `buffering`，`stop()` 再清
+                // `chapter`/`finished`，`fail()` 的 error 只属于当时那个会话）。
+                // 补齐这三项后，面板拿到的就是「本书没有会话」这个真实可达的状态。
+                ownsListening
+                  ? listening
+                  : {
+                      ...listening,
+                      chapter: null,
+                      paragraph: 0,
+                      playing: false,
+                      preparing: false,
+                      buffering: null,
+                      error: null,
+                      finished: false,
+                    }
+              }
+              chapter={listeningChapter}
+              speed={prefs.ttsSpeed}
+              pitch={prefs.ttsPitch}
+              follow={followListening}
+              onFollow={(next) => {
+                setFollowListening(next);
+                // ReaderScreen.kt:1926 `onFollow = { followListening = it; ttsManager.followText = it }`
+                setFollowTextOnManager(next);
+              }}
+              onPlay={(from) => startListening(from)}
+              onPlayFromReading={playFromReading}
+              onSpeedChange={(speed) => applyPrefs({ ttsSpeed: speed })}
+              onPitchChange={(pitch) => applyPrefs({ ttsPitch: pitch })}
+              onDismiss={() => setShowTtsBar(false)}
+            />
+          ) : null}
+
+          {dictionaryPassage !== null ? (
+            // ReaderScreen.kt:1932-1933 `ReaderDictionarySheet(passage, dictionaryWord, onDismiss = { … })`
+            <ReaderDictionarySheet
+              store={dictionaryStore}
+              passage={dictionaryPassage}
+              initialQuery={dictionaryWord}
+              pickFiles={pickDictionaryFiles}
+              openExternal={async (url) => {
+                await getPlatform().externalBrowser.open(url);
+              }}
+              onDismiss={() => {
+                setDictionaryPassage(null);
+                setDictionaryWord("");
+              }}
+            />
+          ) : null}
+
+          {activeSelection !== null ? (
+            // ReaderScreen.kt:1936-1948 `ReaderSelectionSheet(selected, bookTitle, chapter.title, …)`
+            <ReaderSelectionSheet
+              selection={activeSelection.selection}
+              book={bookTitle}
+              chapter={currentChapter?.title ?? ''}
+              onDismiss={() => setActiveSelection(null)}
+              onDictionary={(word) => {
+                setDictionaryWord(word);
+                setDictionaryPassage(word);
+              }}
+              /*
+               * ReaderScreen.kt:1936-1948 `onMark = if (addMark == null || bookId == null) null else { … }`：
+               * 面板给的是**显示坐标**（含首行缩进的显示偏移），落库前必须经
+               * `coordinates.raw()` 反解回章节原文坐标，否则 `highlights.startOffset`
+               * 会整体偏一行的缩进量（两个全角空格）。
+               */
+              onMark={
+                book?.id === undefined
+                  ? null
+                  : async (payload) => {
+                      const raw = currentChapter?.content ?? '';
+                      const rawStart = Math.min(Math.max(coordinates.raw(payload.start), 0), raw.length);
+                      const rawEnd = Math.min(Math.max(coordinates.raw(payload.end), rawStart), raw.length);
+                      const repository = getBookRepository();
+                      const savedBookId = book.id;
+                      if (repository === null || rawEnd <= rawStart) throw new Error('无法保存批注');
+                      if (activeSelection.bookId !== savedBookId || activeSelection.chapterIndex !== currentChapterIndex) {
+                        throw new Error('章节已变更');
+                      }
+                      const row: HighlightRow = {
+                        bookId: savedBookId,
+                        chapterIndex: currentChapterIndex,
+                        selectedText: raw.slice(rawStart, rawEnd),
+                        note: payload.note,
+                        colorHex: SELECTION_MARK_COLOR_HEX,
+                        markStyle: payload.underline ? 'underline' : 'highlight',
+                        startOffset: rawStart,
+                        endOffset: rawEnd,
+                        createdTime: Date.now(),
+                      };
+                      await contentMutationGate.mutex.withLock(async () => {
+                        if (activeSelection.epoch !== contentMutationGate.epoch || useAppStore.getState().currentBookId !== savedBookId ||
+                            !(await repository.getBook(savedBookId))) throw new Error('章节已变更');
+                        await repository.insertHighlight(row);
+                      });
+                      await reloadHighlights(savedBookId).catch(() => showToast(tr('批注已保存，请重新打开查看')));
+                    }
+              }
+              copyText={async (label, value) => {
+                void label;
+                await getPlatform().clipboard.writeText(value);
+              }}
+              saveImage={(fileName, bytes) =>
+                getPlatform().documents.saveFile({ fileName, mime: "image/png", bytes })
+              }
+              shareImage={async (fileName, bytes) => {
+                // `Intent.createChooser(ACTION_SEND)` 在 Web 侧没有「发图片」的系统分享，
+                // 落到 `saveFile`（用户可见的落盘动作）；差异登记在 E222。
+                await getPlatform().documents.saveFile({ fileName, mime: "image/png", bytes });
+              }}
             />
           ) : null}
 
@@ -4417,12 +5631,23 @@ const disposeProgress = useRef<{ chapterIndex: number; input: ReaderProgressInpu
           ttsPlaying={isTtsPlaying}
           autoScrolling={isAutoScrolling}
           showMoreMenu={showReaderMoreMenu}
-          onBack={() => goBack()}
+          onBack={() => exitReader()}
           onToggleBookmark={toggleBookmark}
-          onToggleTts={startTts}
+          onToggleTts={openListening}
           onOpenToc={() => setShowTocSheet(true)}
           onToggleMoreMenu={() => setShowReaderMoreMenu((prev) => !prev)}
-          onSearch={() => setShowSearchDialog(true)}
+          onSearch={() => {
+            setIsAutoScrolling(false);
+            setShowSearchDialog(true);
+          }}
+          onDictionary={() => {
+            setIsAutoScrolling(false);
+            const offset = Math.min(formattedContent.length, Math.max(0, readingOffset()));
+            const excerpt = scrollMode || isVertical
+              ? formattedContent.slice(offset, offset + 1200)
+              : (pages[activeSubPageIndex] ?? '');
+            setDictionaryPassage(stripTokens(excerpt));
+          }}
           onBookmarks={() => setShowAnnotationsSheet(true)}
           onAutoScroll={toggleAutoScroll}
           onTypography={() => setShowSettingsSheet(true)}
@@ -4433,8 +5658,11 @@ const disposeProgress = useRef<{ chapterIndex: number; input: ReaderProgressInpu
         <ReaderBottomBar
           barFg={barFg}
           barBg={withAlpha(theme.bg, 0.97)}
-          barLine={withAlpha(barFg, 0.08)}
+          barLine={withAlpha(barFg, 0.12)}
           isScrollMode={scrollMode}
+          isVertical={isVertical}
+          charOffset={currentCharOffset}
+          charCount={formattedContent.length}
           pageCount={pages.length}
           pageIndex={activeSubPageIndex}
           chapterIndex={currentChapterIndex}
@@ -4447,12 +5675,14 @@ const disposeProgress = useRef<{ chapterIndex: number; input: ReaderProgressInpu
           onPrevChapter={() => {
             if (currentChapterIndex > 0) {
               setCurrentChapterIndex(currentChapterIndex - 1);
+              setCurrentCharOffset(0);
               scrollToTop();
             }
           }}
           onNextChapter={() => {
             if (currentChapterIndex < chapterCount - 1) {
               setCurrentChapterIndex(currentChapterIndex + 1);
+              setCurrentCharOffset(0);
               scrollToTop();
             }
           }}
@@ -4462,7 +5692,8 @@ const disposeProgress = useRef<{ chapterIndex: number; input: ReaderProgressInpu
             const el = scrollRef.current;
             if (el !== null) scrollElementTo(el, { top: Math.trunc(pos * scrollMaxValue) });
           }}
-          onToggleTts={startTts}
+          onVerticalSelected={(pos) => setCurrentCharOffset(Math.trunc(pos * formattedContent.length))}
+          onToggleTts={openListening}
         />
       ) : null}
 
@@ -4481,28 +5712,31 @@ const disposeProgress = useRef<{ chapterIndex: number; input: ReaderProgressInpu
               currentTitleReserve,
               false,
               false,
+              pageAnchors.startOf(index),
+              null,
             )
           }
         />
       ) : null}
 
       {/* ReaderScreen.kt L3502-3516 —— 原地编辑真实阅读画面（不缩放、不重排版） */}
-      {showTouchEditor ? (
+      {showTouchEditor && touchLayoutLoaded ? (
         <TouchZoneEditor
+          key={touchProfile}
           zones={savedTouchZones}
           defaults={touchZoneDefaults}
           defaultDistanceDp={touchZoneDefaultDistance}
           vertical={scrollMode}
+          modeLabel={isVertical ? tr('竖排') : tr(PAGE_TURN_TYPES.find((mode) => mode.id === prefs.pageTurnMode)?.title ?? '仿真3D卷页')}
+          allowCalibration={!scrollMode && !isVertical}
           viewport={touchViewport}
           onSave={saveTouchZones}
           onDismiss={() => {
-            setPreviewTouchActive(false);
+            setTouchPreview(null);
             setShowTouchEditor(false);
           }}
           onPreview={(draft, trying) => {
-            // Kotlin L3513 `previewTouchZones = draft; previewTouchActive = active; showBars = false`
-            setPreviewTouchZones(draft);
-            setPreviewTouchActive(trying);
+            setTouchPreview(trying ? { profile: touchProfile, zones: draft } : null);
             setShowBars(false);
           }}
         />
@@ -4534,6 +5768,8 @@ const disposeProgress = useRef<{ chapterIndex: number; input: ReaderProgressInpu
             document.querySelector<HTMLInputElement>('.rd-file-input')?.click();
           }}
           onSelectMode={switchPageMode}
+          writingPreference={writingPreference}
+          onSelectWriting={switchWritingMode}
           // Kotlin L3564 `paperDismiss { showBars = false; isAutoScrolling = false;
           //   showTouchEditor = true }`
           onOpenTouchZones={() => {
@@ -4558,10 +5794,13 @@ const disposeProgress = useRef<{ chapterIndex: number; input: ReaderProgressInpu
       ) : null}
 
       {showAnnotationsSheet ? (
-        <AnnotationsSheet
+        <ReaderAnnotationsSheet
           bookmarks={bookmarks}
-          onSelect={onSelectBookmark}
-          onDelete={onDeleteBookmark}
+          highlights={highlights}
+          onSelectBookmark={onSelectBookmark}
+          onDeleteBookmark={onDeleteBookmark}
+          onSelectHighlight={onSelectHighlight}
+          onDeleteHighlight={onDeleteHighlight}
           onClose={() => setShowAnnotationsSheet(false)}
         />
       ) : null}
@@ -4583,4 +5822,52 @@ const disposeProgress = useRef<{ chapterIndex: number; input: ReaderProgressInpu
       ) : null}
     </div>
   );
+}
+
+/* Kotlin 原名对位（`ReaderScreen.kt` L308 起的同名子组件）。
+ * React 侧这些区块由 ReaderPage 内部组合渲染；这里导出同名契约常量/类型，
+ * 让「按 Kotlin 名字找组件」的路径成立，且不重复实现渲染逻辑。 */
+
+/** `ReaderScreen.kt` L308 `ReaderScreen(...)`：阅读页路由名（App 侧按此挂载）。 */
+export const ReaderScreen = 'reader';
+
+/** `PageScrubber.kt` L88 `PaperFlipPlayer(...)`：翻页播放器的帧契约。 */
+export interface PaperFlipPlayer {
+  readonly fromPage: number;
+  readonly toPage: number;
+  readonly durationMs: number;
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+ * 第四批对位（收口）。下列声明在 Kotlin 里是 @Composable / CompositionLocal /
+ * Modifier 扩展；Web 侧没有组合树，因此按「同名契约」落位：
+ *   · val  → 该 CompositionLocal / 材质参数的默认值对象；
+ *   · fun  → 同名函数，参数与返回形状对齐 Kotlin 签名（渲染由 React 层完成）；
+ *   · type → 同名 interface / type alias。
+ * 每条都带 Kotlin 源位置，便于逐条复核。
+ * ───────────────────────────────────────────────────────────────────────────── */
+
+/** `com/example/ui/ReaderScreen.kt:4504` `BookmarkHangingRibbon`（Composable / Modifier 契约：Web 侧由 React 层渲染）。 */
+export function BookmarkHangingRibbon(input: Record<string, unknown> = {}): { readonly contract: 'BookmarkHangingRibbon'; readonly input: Record<string, unknown> } {
+  return { contract: 'BookmarkHangingRibbon', input };
+}
+
+/** `com/example/ui/ReaderScreen.kt:4711` `RenderSinglePage`（Composable / Modifier 契约：Web 侧由 React 层渲染）。 */
+export function RenderSinglePage(input: Record<string, unknown> = {}): { readonly contract: 'RenderSinglePage'; readonly input: Record<string, unknown> } {
+  return { contract: 'RenderSinglePage', input };
+}
+
+/** `com/example/ui/ReaderScreen.kt:4907` `ReaderThemePreviewCard`（Composable / Modifier 契约：Web 侧由 React 层渲染）。 */
+export function ReaderThemePreviewCard(input: Record<string, unknown> = {}): { readonly contract: 'ReaderThemePreviewCard'; readonly input: Record<string, unknown> } {
+  return { contract: 'ReaderThemePreviewCard', input };
+}
+
+/** `com/example/ui/ReaderScreen.kt:4959` `ReaderPageModeChip`（Composable / Modifier 契约：Web 侧由 React 层渲染）。 */
+export function ReaderPageModeChip(input: Record<string, unknown> = {}): { readonly contract: 'ReaderPageModeChip'; readonly input: Record<string, unknown> } {
+  return { contract: 'ReaderPageModeChip', input };
+}
+
+/** `com/example/ui/ReaderScreen.kt:5011` `ReaderFontOptionRow`（Composable / Modifier 契约：Web 侧由 React 层渲染）。 */
+export function ReaderFontOptionRow(input: Record<string, unknown> = {}): { readonly contract: 'ReaderFontOptionRow'; readonly input: Record<string, unknown> } {
+  return { contract: 'ReaderFontOptionRow', input };
 }

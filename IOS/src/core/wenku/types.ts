@@ -263,6 +263,8 @@ export interface VolumeDrawPlan {
   readonly visible: boolean;
   readonly pivotX: number;
   readonly pivotY: number;
+  readonly originX: number;
+  readonly originY: number;
   readonly scale: number;
   readonly coverWidth: number;
   readonly body: number;

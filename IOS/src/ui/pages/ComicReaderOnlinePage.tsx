@@ -207,6 +207,62 @@ export interface ComicImagePipelineDeps {
 /** Android L242-249 progress broadcast (`ComicTransfers.update`). */
 export type ComicTransferListener = (url: string, bytes: number, total: number) => void;
 
+/**
+ * Android L234 `private val ComicLoaderLock = Any()`。
+ *
+ * JS 没有真正可重入的 monitor；同步段本身是单线程执行的，`synchronized()` 只保留
+ * 调用形状，避免调用方再手写一遍「锁」的分支。
+ */
+export const ComicLoaderLock = Object.freeze({
+  synchronized<T>(action: () => T): T {
+    return action();
+  },
+});
+
+/** Kotlin `coil.ImageLoader` 在纯 TS 侧的进程级句柄。 */
+export interface ComicSharedImageLoader {
+  readonly context: unknown;
+  readonly kind: 'comic-image-loader';
+}
+
+/** Android L235 `private var sharedComicLoader: ImageLoader? = null`。 */
+export let sharedComicLoader: ComicSharedImageLoader | null = null;
+
+/** Android L236 `private var sharedComicAppContext: Context? = null`。 */
+export let sharedComicAppContext: unknown = null;
+
+/** Kotlin `State<T>` 的最小投影（拦截器读取的始终是 `.value`）。 */
+export interface ComicResolverState<T> {
+  readonly value: T;
+}
+
+/** Android L237 `@Volatile private var sharedResolveImage: State<...>?`。 */
+export let sharedResolveImage: ComicResolverState<
+  ((url: string) => Promise<string | null>) | null
+> | null = null;
+
+/** Android L238 `@Volatile private var sharedResolveImageHeaders: State<...>?`。 */
+export let sharedResolveImageHeaders: ComicResolverState<
+  ((url: string) => Promise<Record<string, string>>) | null
+> | null = null;
+
+/**
+ * Android L248-252 `fun comicImageLoader(context): ImageLoader`：
+ * 进程级单例；首次创建时把 application context 记到 `sharedComicAppContext`。
+ */
+export function comicImageLoader(context: unknown): ComicSharedImageLoader {
+  return ComicLoaderLock.synchronized(() => {
+    if (sharedComicLoader !== null) return sharedComicLoader;
+    const appContext =
+      typeof context === 'object' && context !== null && 'applicationContext' in context
+        ? (context as { readonly applicationContext: unknown }).applicationContext
+        : context;
+    sharedComicAppContext = appContext;
+    sharedComicLoader = { context: appContext, kind: 'comic-image-loader' };
+    return sharedComicLoader;
+  });
+}
+
 const comicResolvers: {
   resolveImage: ((url: string) => Promise<string | null>) | null;
   resolveHeaders: ((url: string) => Promise<Record<string, string>>) | null;
@@ -955,9 +1011,18 @@ export function OnlineComicReaderPage(props: OnlineComicReaderPageProps) {
   useEffect(() => {
     comicResolvers.resolveImage = resolveImage;
     comicResolvers.resolveHeaders = resolveImageHeaders;
+    // Kotlin `rememberUpdatedState` → 两个进程级 State 引用；拦截器只读 `.value`。
+    const imageState: ComicResolverState<typeof resolveImage> = { value: resolveImage };
+    const headerState: ComicResolverState<typeof resolveImageHeaders> = {
+      value: resolveImageHeaders,
+    };
+    sharedResolveImage = imageState;
+    sharedResolveImageHeaders = headerState;
     return () => {
       comicResolvers.resolveImage = null;
       comicResolvers.resolveHeaders = null;
+      if (sharedResolveImage === imageState) sharedResolveImage = null;
+      if (sharedResolveImageHeaders === headerState) sharedResolveImageHeaders = null;
     };
   }, [resolveImage, resolveImageHeaders]);
 
@@ -1103,6 +1168,9 @@ export interface LocalComicReaderScreenProps {
  * 三方向、缩放手势、裁边/拆页/合页、画质增强、滤镜、背景/场景、自动阅读、
  * 预设与每漫画独立配置、进度缩略图目录、连续阅读上一本/下一本。
  * 对外签名保持不变，MainActivity 无需感知内部升级。
+ *
+ * Kotlin 名 `ComicReaderScreen` 见下方同名导出；`LocalComicReaderScreen` 是既有的
+ * React 命名，保留以避免改动现有路由。
  */
 export function LocalComicReaderScreen(props: LocalComicReaderScreenProps) {
   const { book, chapters, onBack, onUpdateProgress, onRecordTime } = props;
@@ -1134,6 +1202,9 @@ export function LocalComicReaderScreen(props: LocalComicReaderScreenProps) {
     />
   );
 }
+
+/** Kotlin `ComicReaderScreen`（L32）的 React 同名入口。 */
+export const ComicReaderScreen = LocalComicReaderScreen;
 
 /**
  * Kotlin's `ReadingTimerEffect` is a composable called before the `pages` remember, so
@@ -1228,6 +1299,16 @@ function ComicReaderLocalInner(props: {
   );
 }
 
+/**
+ * Kotlin L144-145 `private fun comicOrNull(books, idx): Book? =
+ *     if (idx in books.indices) books[idx] else null`。
+ *
+ * 越界（含负数）返回 `null`，不回落到 0、不抛。
+ */
+export function comicOrNull<T>(books: readonly T[], idx: number): T | null {
+  return Number.isInteger(idx) && idx >= 0 && idx < books.length ? (books[idx] ?? null) : null;
+}
+
 /** Kotlin L98-105 `(prevBook, nextBook)` + L142-143 `comicOrNull`. */
 export function continuousReading(
   libraryBooks: readonly LocalComicBook[],
@@ -1240,8 +1321,8 @@ export function continuousReading(
   const idx = comics.findIndex((book) => book.id === bookId);
   if (idx < 0) return { prev: null, next: null };
   return {
-    prev: comics[idx - 1] ?? null,
-    next: comics[idx + 1] ?? null,
+    prev: comicOrNull(comics, idx - 1),
+    next: comicOrNull(comics, idx + 1),
   };
 }
 

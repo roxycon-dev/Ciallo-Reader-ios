@@ -45,6 +45,7 @@ import {
   loadNovelTouchZones,
   novelDefaultTouchZones,
   novelTouchZonePrefsKey,
+  novelTouchZoneProfile,
   novelTouchZoneSplit,
   pageSwipeAction,
   resolveComicZoneTapAction,
@@ -62,6 +63,7 @@ import {
   comicReaderConfigToJson,
   comicReaderConfigToJsonString,
   createComicReaderConfig,
+  touchProfileKey,
   touchZonesOf,
   withComicTouchZones,
 } from '@core/comic/comicReaderConfig';
@@ -195,10 +197,11 @@ describe('TouchZone 模型（TouchZones.kt L23-61）', () => {
     expect(decoded).toHaveLength(2);
     expect(decoded?.[1]).toMatchObject({ id: 'b', distanceDp: 90, tap: 'NEXT' });
 
-    // 未知枚举回落 NONE（不是丢弃整条）
+    // 未知枚举回落：tap ⇒ NONE，swipe ⇒ PAGE
+    // （1.6.9 `TouchZones.kt:56` 把 swipe 的回退值从 `NONE` 改成 `PAGE`）
     expect(
       decodeZones('[{"id":"x","l":0,"t":0,"r":1,"b":1,"tap":"?","swipe":"?"}]')?.[0],
-    ).toMatchObject({ tap: 'NONE', swipe: 'NONE' });
+    ).toMatchObject({ tap: 'NONE', swipe: 'PAGE' });
 
     // 同 id 只保留第一条
     const dup = decodeZones(
@@ -335,7 +338,8 @@ function fakeSettingsDb(initial: Readonly<Record<string, FakeRow>> = {}): {
       return;
     }
     if (sql.startsWith('DELETE FROM "app_settings"')) {
-      rows.clear();
+      if (params === undefined) rows.clear();
+      else rows.delete(String(params[0]));
       return;
     }
     // CREATE TABLE / BEGIN / COMMIT / ROLLBACK 不改变数据
@@ -403,7 +407,7 @@ describe('小说阅读器 store（TouchZones.kt L64-70 + SettingsRepository 适�
   it('默认分区：滚动模式整屏一块，翻页模式左/中/右三段（ReaderScreen.kt L3505-3509）', () => {
     const scroll = novelDefaultTouchZones(true, 0.35);
     expect(scroll).toHaveLength(1);
-    expect(scroll[0]).toMatchObject({ id: 'scroll', left: 0, top: 0, right: 1, bottom: 1, swipe: 'NONE' });
+    expect(scroll[0]).toMatchObject({ id: 'scroll', left: 0, top: 0, right: 1, bottom: 1, swipe: 'PAGE' });
 
     const paged = novelDefaultTouchZones(false, 1 / 3);
     expect(paged.map((zone) => zone.id)).toEqual(['left', 'center', 'right']);
@@ -412,10 +416,42 @@ describe('小说阅读器 store（TouchZones.kt L64-70 + SettingsRepository 适�
     expect(paged[1]?.right).toBeCloseTo(2 / 3, 9);
     expect(paged[1]?.swipe).toBe('PAGE');
 
-    // SIMULATE / minimal ⇒ 1/3，其余 0.35
+    // SIMULATE / minimal ⇒ 1/3，其余 0.28
     expect(novelTouchZoneSplit(true, false)).toBeCloseTo(1 / 3, 6);
     expect(novelTouchZoneSplit(false, true)).toBeCloseTo(1 / 3, 6);
-    expect(novelTouchZoneSplit(false, false)).toBeCloseTo(0.35, 6);
+    expect(novelTouchZoneSplit(false, false)).toBeCloseTo(0.28, 6);
+  });
+
+  it('migrates one legacy layout into the first loaded profile even when readers switch quickly', async () => {
+    const scroll = novelTouchZoneProfile(null, 4);
+    const vertical = novelTouchZoneProfile('vertical-rl', 4);
+    const legacy = novelTouchZonePrefsKey();
+    const { db, rows } = fakeSettingsDb({
+      [legacy]: { type: 'string', value: JSON.stringify(encodeZones([
+        createTouchZone('scroll', { swipe: 'NONE' }),
+        createTouchZone('right', { swipe: 'NONE' }),
+      ])) },
+    });
+    const repo = new SettingsRepository(db);
+    const [first, second] = await Promise.all([loadNovelTouchZones(repo, scroll), loadNovelTouchZones(repo, vertical)]);
+    expect(first?.map(({ id, swipe }) => [id, swipe])).toEqual([['scroll', 'PAGE'], ['right', 'NONE']]);
+    expect(second).toBeNull();
+    expect(rows.has(legacy)).toBe(false);
+    expect(rows.has(novelTouchZonePrefsKey(scroll))).toBe(true);
+    await saveNovelTouchZones(repo, ZONES, vertical);
+    await saveNovelTouchZones(repo, [], scroll);
+    expect(await loadNovelTouchZones(repo, scroll)).toBeNull();
+    expect((await loadNovelTouchZones(repo, vertical))?.map(({ id }) => id)).toEqual(['left', 'right']);
+  });
+
+  it('keeps an existing profile when a legacy setting is still present', async () => {
+    const profile = novelTouchZoneProfile('vertical-lr', 0);
+    const { db, rows } = fakeSettingsDb();
+    const repo = new SettingsRepository(db);
+    await saveNovelTouchZones(repo, ZONES, profile);
+    await saveNovelTouchZones(repo, [createTouchZone('legacy')]);
+    expect((await loadNovelTouchZones(repo, profile))?.map(({ id }) => id)).toEqual(['left', 'right']);
+    expect(rows.has(novelTouchZonePrefsKey())).toBe(false);
   });
 });
 
@@ -527,6 +563,45 @@ describe('触控分区手势层（ReaderPage 的 onAction 接线）', () => {
     expect(actions).toEqual(['PREVIOUS']);
   });
 
+  it('reserves explicit scroll zones while PAGE and uncovered gaps keep native panning', () => {
+    detach();
+    const binding = bindTouchZoneGestures(host, {
+      zones: [
+        createTouchZone('settings', { left: 0, top: 0, right: 0.3, bottom: 1, swipe: 'SETTINGS' }),
+        createTouchZone('scroll', { left: 0.3, top: 0, right: 0.6, bottom: 1, swipe: 'PAGE' }),
+      ],
+      defaultDistance: () => 50,
+      onAction: (action) => { actions.push(action); },
+      nativeScroll: true,
+      defaultTap: 'CONTROLS',
+      consumeMoves: false,
+      vertical: true,
+    });
+    detach = () => binding.detach();
+
+    const checkSwipe = (x: number, expectBlocked: boolean): void => {
+      const emitTouch = (type: string, y: number): Event => {
+        const event = new Event(type, { bubbles: true, cancelable: true });
+        Object.defineProperty(event, 'touches', { value: [{ identifier: 1, clientX: x, clientY: y }] });
+        host.dispatchEvent(event);
+        return event;
+      };
+      host.dispatchEvent(pointerEvent('pointerdown', x, 100));
+      emitTouch('touchstart', 100);
+      expect(emitTouch('touchmove', 185).defaultPrevented).toBe(expectBlocked);
+      host.dispatchEvent(pointerEvent('pointermove', x, 185));
+      host.dispatchEvent(pointerEvent('pointerup', x, 185));
+      emitTouch('touchend', 185);
+    };
+    checkSwipe(50, true);
+    checkSwipe(150, false);
+    checkSwipe(275, false);
+    expect(actions).toEqual(['SETTINGS']);
+    host.dispatchEvent(pointerEvent('pointerdown', 275, 100));
+    host.dispatchEvent(pointerEvent('pointerup', 275, 100));
+    expect(actions).toEqual(['SETTINGS', 'CONTROLS']);
+  });
+
   it('多指取消：第二根手指落下后整次手势不产生动作，全部抬起后恢复', () => {
     host.dispatchEvent(pointerEvent('pointerdown', 250, 300, 1));
     host.dispatchEvent(pointerEvent('pointerdown', 50, 300, 2));
@@ -560,7 +635,7 @@ const COMIC_ZONES: readonly TouchZone[] = [
   createTouchZone('default2', { left: 2 / 3, top: 0, right: 1, bottom: 1, tap: 'NEXT' }),
 ];
 
-describe('ComicReaderConfig.touchZones（ComicReaderConfig.kt L86/L124/L191/L272）', () => {
+describe('ComicReaderConfig touch zone profiles', () => {
   it('默认 null（= 完整 legacy 手势）', () => {
     expect(DEFAULT_COMIC_READER_CONFIG.touchZones).toBeNull();
     expect(touchZonesOf(DEFAULT_COMIC_READER_CONFIG)).toBeNull();
@@ -570,16 +645,18 @@ describe('ComicReaderConfig.touchZones（ComicReaderConfig.kt L86/L124/L191/L272
     const withZones = createComicReaderConfig({ touchZones: COMIC_ZONES });
     const json = comicReaderConfigToJson(withZones);
     const keys = Object.keys(json);
-    expect(keys.indexOf('touchZones')).toBe(keys.indexOf('autoScrollSpeedDp') + 1);
-    expect(keys.indexOf('gestureTapLeft')).toBe(keys.indexOf('touchZones') + 1);
-    expect(json['touchZones']).toEqual([
-      { id: 'default0', l: 0, t: 0, r: 1 / 3, b: 1, tap: 'PREVIOUS', swipe: 'PAGE' },
-      { id: 'default1', l: 1 / 3, t: 0, r: 2 / 3, b: 1, tap: 'CONTROLS', swipe: 'PAGE' },
-      { id: 'default2', l: 2 / 3, t: 0, r: 1, b: 1, tap: 'NEXT', swipe: 'PAGE' },
-    ]);
+    expect(keys.indexOf('touchZoneProfiles')).toBe(keys.indexOf('autoScrollSpeedDp') + 1);
+    expect(keys.indexOf('gestureTapLeft')).toBe(keys.indexOf('touchZoneProfiles') + 1);
+    expect(json['touchZoneProfiles']).toEqual({
+      SINGLE_RTL_SLIDE: [
+        { id: 'default0', l: 0, t: 0, r: 1 / 3, b: 1, tap: 'PREVIOUS', swipe: 'PAGE' },
+        { id: 'default1', l: 1 / 3, t: 0, r: 2 / 3, b: 1, tap: 'CONTROLS', swipe: 'PAGE' },
+        { id: 'default2', l: 2 / 3, t: 0, r: 1, b: 1, tap: 'NEXT', swipe: 'PAGE' },
+      ],
+    });
 
     const withoutZones = comicReaderConfigToJson(DEFAULT_COMIC_READER_CONFIG);
-    expect(Object.keys(withoutZones)).not.toContain('touchZones');
+    expect(Object.keys(withoutZones)).not.toContain('touchZoneProfiles');
   });
 
   it('JSON 往返：stringify → fromJson 保序保值；distance 只在非 null 时出现', () => {
@@ -590,15 +667,16 @@ describe('ComicReaderConfig.touchZones（ComicReaderConfig.kt L86/L124/L191/L272
       createComicReaderConfig({ touchZones: withDistance }),
     );
     const restored = comicReaderConfigFromJson(JSON.parse(raw) as Record<string, unknown>);
-    expect(restored.touchZones).toHaveLength(3);
-    expect(restored.touchZones?.map((zone) => zone.id)).toEqual([
+    const restoredZones = touchZonesOf(restored);
+    expect(restoredZones).toHaveLength(3);
+    expect(restoredZones?.map((zone) => zone.id)).toEqual([
       'default0',
       'default1',
       'default2',
     ]);
-    expect(restored.touchZones?.[1]?.distanceDp).toBe(72);
-    expect(restored.touchZones?.[0]?.distanceDp).toBeNull();
-    expect(restored.touchZones?.[0]?.tap).toBe('PREVIOUS');
+    expect(restoredZones?.[1]?.distanceDp).toBe(72);
+    expect(restoredZones?.[0]?.distanceDp).toBeNull();
+    expect(restoredZones?.[0]?.tap).toBe('PREVIOUS');
   });
 
   it('fromJson：65 条 → decode 失败 ⇒ null（Kotlin require(<= 64)）', () => {
@@ -612,7 +690,7 @@ describe('ComicReaderConfig.touchZones（ComicReaderConfig.kt L86/L124/L191/L272
       r: 1,
       b: 1,
     }));
-    expect(comicReaderConfigFromJson(json).touchZones).toBeNull();
+    expect(touchZonesOf(comicReaderConfigFromJson(json))).toBeNull();
 
     // 64 条可以解出来
     json['touchZones'] = Array.from({ length: 64 }, (_v, i) => ({
@@ -622,7 +700,7 @@ describe('ComicReaderConfig.touchZones（ComicReaderConfig.kt L86/L124/L191/L272
       r: 1,
       b: 1,
     }));
-    expect(comicReaderConfigFromJson(json).touchZones).toHaveLength(64);
+    expect(touchZonesOf(comicReaderConfigFromJson(json))).toHaveLength(64);
   });
 
   it('withComicTouchZones 归一化 + 按 id 去重（Kotlin normalized() L124）', () => {
@@ -631,11 +709,12 @@ describe('ComicReaderConfig.touchZones（ComicReaderConfig.kt L86/L124/L191/L272
       createTouchZone('a', { left: 0.5 }),
       createTouchZone('b'),
     ]);
-    expect(merged.touchZones?.map((zone) => zone.id)).toEqual(['a', 'b']);
-    expect(merged.touchZones?.[0]).toMatchObject({ left: 0, top: 0.92, right: 1, bottom: 1 });
+    expect(touchZonesOf(merged)?.map((zone) => zone.id)).toEqual(['a', 'b']);
+    expect(touchZonesOf(merged)?.[0]).toMatchObject({ left: 0, top: 0.92, right: 1, bottom: 1 });
+    expect(touchZonesOf({ ...merged, pageAnim: 'CURL' })).toBeNull();
   });
 
-  it('resolveTapAction 优先自定义区：命中取 tap，未命中 ⇒ NONE（不回落三分区）', () => {
+  it('resolves explicit tap actions and lets uncovered areas use the reader defaults', () => {
     expect(resolveComicZoneTapAction(null, 0.9, 0.5)).toBeNull();
     expect(resolveComicZoneTapAction(COMIC_ZONES, 0.9, 0.5)).toBe('NEXT');
     expect(resolveComicZoneTapAction(COMIC_ZONES, 0.1, 0.5)).toBe('PREV');
@@ -647,6 +726,7 @@ describe('ComicReaderConfig.touchZones（ComicReaderConfig.kt L86/L124/L191/L272
     ];
     expect(resolveComicZoneTapAction(blocking, 0.9, 0.9)).toBe('NONE');
     expect(resolveComicZoneTapAction(blocking, 0.3, 0.3)).toBe('SETTINGS');
+    expect(resolveComicZoneTapAction(blocking.slice(1), 0.9, 0.9)).toBeNull();
   });
 
   it('默认三分区：竖屏上下三块，横屏左右三块，RTL 反向（ComicReaderCore.kt L930-937）', () => {
@@ -779,7 +859,7 @@ describe('漫画阅读器：设置入口 + 编辑器（ComicReaderSheets.kt L147
     await unmount(m);
   });
 
-  it('点入口打开编辑器（comic=true 隐藏听书），保存后 touchZones 写入配置 JSON', async () => {
+  it('saves the current comic profile from the actual editor', async () => {
     const kv = createMemoryComicStore();
     const store = new ComicSettingsStore(kv);
     const m = await mount(
@@ -794,7 +874,7 @@ describe('漫画阅读器：设置入口 + 编辑器（ComicReaderSheets.kt L147
     expect(m.host.querySelector('[data-testid="tze_layer"]')).not.toBeNull();
 
     // 展开工具 → 点击行为里没有「听书」（comic 分支过滤掉 LISTEN）
-    await clickByText(m, 'button', '设置功能');
+    await clickByText(m, 'button', '分区动作');
     const chips = [...m.host.querySelectorAll('.tze__choices button')].map(
       (el) => el.textContent ?? '',
     );
@@ -807,13 +887,12 @@ describe('漫画阅读器：设置入口 + 编辑器（ComicReaderSheets.kt L147
     await clickByText(m, 'button', '保存');
 
     const saved = store.loadGlobalConfig();
-    expect(saved.touchZones).toHaveLength(4);
-    expect(saved.touchZones?.[3]?.tap).toBe('CONTROLS');
-    // 配置文件里真的出现了 touchZones（不是只留在内存）
+    expect(touchZonesOf(saved)).toHaveLength(4);
+    expect(touchZonesOf(saved)?.[3]?.tap).toBe('CONTROLS');
     // 注：内存仓库直接存 `KEY_GLOBAL_CONFIG`（`comicPrefsKey()` 前缀是平台适配层用的）。
     const raw = kv.getString(KEY_GLOBAL_CONFIG) ?? '{}';
-    const rawJson = JSON.parse(raw) as { touchZones?: unknown };
-    expect(Array.isArray(rawJson.touchZones)).toBe(true);
+    const rawJson = JSON.parse(raw) as { touchZoneProfiles?: Record<string, unknown> };
+    expect(Array.isArray(rawJson.touchZoneProfiles?.[touchProfileKey(saved)])).toBe(true);
     await unmount(m);
   });
 });
@@ -833,15 +912,15 @@ describe('ReaderPage 接线点（源码级）', () => {
     'utf8',
   );
 
-  it('从 reader_touch_zones_v1 / novel 读取并保存（SettingsRepository 端口）', () => {
-    expect(source).toContain('loadNovelTouchZones(repo)');
-    expect(source).toContain('saveNovelTouchZones(repo, zones)');
+  it('按读者当前方向和翻页方式读取并保存', () => {
+    expect(source).toContain('loadNovelTouchZones(repo, touchProfile)');
+    expect(source).toContain('saveNovelTouchZones(repo, value, touchProfile)');
     expect(source).toContain('const saveTouchZones = useCallback(');
   });
 
-  it('无自定义分区时保留旧点击区行为（Kotlin `if (touchZones == null)`）', () => {
-    expect(source).toContain('enabled: scrollMode && touchZones === null');
-    expect(source).toContain('{!scrollMode && touchZones !== null ? (');
+  it('未覆盖的滚动区保留原生滚动与章边界拖拽', () => {
+    expect(source).toContain('allowsNativeSwipe(zoneAt(');
+    expect(source).toContain('defaultTap: \'CONTROLS\'');
   });
 
   it('点击/滑动分区接到 NEXT/PREVIOUS/CONTROLS/SETTINGS/CONTENTS/LISTEN/EXIT', () => {
@@ -871,16 +950,8 @@ describe('ReaderPage 接线点（源码级）', () => {
   });
 });
 
-/* 保持 `CORE_DEFAULT_COMIC_READER_CONFIG` 的引用（证明两份 ComicReaderConfig 的
-   默认值仍然一致；`touchZones` 字段只加在 config 模块那一份上，读取走
-   `touchZonesOf()`）。 */
-describe('两份 ComicReaderConfig 的默认值仍一致', () => {
-  it('除 touchZones 外逐字段相同', () => {
-    const core = CORE_DEFAULT_COMIC_READER_CONFIG as unknown as Record<string, unknown>;
-    const config = DEFAULT_COMIC_READER_CONFIG as unknown as Record<string, unknown>;
-    for (const key of Object.keys(config)) {
-      if (key === 'touchZones') continue;
-      expect(core[key]).toEqual(config[key]);
-    }
+describe('comic reader defaults', () => {
+  it('uses the same defaults in the renderer and settings store', () => {
+    expect(CORE_DEFAULT_COMIC_READER_CONFIG).toBe(DEFAULT_COMIC_READER_CONFIG);
   });
 });

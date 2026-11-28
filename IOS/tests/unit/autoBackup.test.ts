@@ -79,11 +79,13 @@ async function openEnv(): Promise<Env> {
   for (const table of TABLES) {
     await db.execute(createTableSql(table));
   }
-  const fs = new MemoryFileSystem();
+  // The clock must exist before the FS: writes stamp the same instant the store
+  // observes, so mtime-based ordering is deterministic (no wall-clock races).
+  const clock = { value: T0 };
+  const fs = new MemoryFileSystem(() => clock.value);
   const settings = new SettingsRepository(db);
   const store = new AutoBackupStore(fs, settings);
   const archive = new FakeArchive(fs);
-  const clock = { value: T0 };
   let nano = 0;
   const auto = new AutoBackup(db, fs, archive, store, {
     now: () => clock.value,
@@ -167,7 +169,8 @@ describe('AutoBackup.runIfDue（AutoBackup.kt L42-50）', () => {
     expect(await env.fs.list(TEMP)).toEqual([]);
     expect(await env.auto.latest()).toEqual({
       name: 'ciallo-auto-20260115-083000.zip',
-      modifiedAt: Date.UTC(2026, 0, 15, 8, 30, 0),
+      // 真实 mtime（写入时注入的时钟值），不是文件名反解的 `Date.UTC`。
+      modifiedAt: T0,
     });
   });
 

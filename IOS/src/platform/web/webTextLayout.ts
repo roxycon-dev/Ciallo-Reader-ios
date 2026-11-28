@@ -27,6 +27,7 @@
  */
 
 import type { MeasureLines, PaginationParams } from '@core/reader/pagination';
+import { spansIn, type BookTextSpan } from '@core/data/formattedBookText';
 
 /**
  * 行首禁则字符 —— Kotlin `Paragraph` 的 `LineBreakConfig` 默认值。
@@ -69,6 +70,8 @@ export interface TextMeasureContext {
 export interface CanvasMeasureOptions extends PaginationParams {
   /** CSS font 简写（`${fontSizePx}px ${fontFamily}`）。 */
   readonly font: string;
+  readonly bookSpans?: readonly BookTextSpan[] | undefined;
+  readonly fontForBookStyle?: ((style: number) => string) | undefined;
 }
 
 /**
@@ -90,55 +93,74 @@ export function createCanvasMeasureLines(
   const fontSizePx = Math.max(8, params.fontSizePx);
   const lineHeightPx = Math.max(params.lineHeightPx, fontSizePx * 1.2);
   const maxWidth = Math.max(1, params.widthPx);
+  const styles = params.bookSpans ?? [];
+  const fontOf = params.fontForBookStyle;
+  const measureAt = (text: string, start: number): number => {
+    let offset = start;
+    let width = 0;
+    const measure = (end: number, font: string): void => {
+      if (end <= offset) return;
+      if (ctx.font !== font) ctx.font = font;
+      width += ctx.measureText(text.slice(offset - start, end - start)).width;
+      offset = end;
+    };
+    if (fontOf) for (const style of spansIn(styles, start, start + text.length)) {
+      measure(style.start, params.font);
+      measure(Math.min(style.end, start + text.length), fontOf(style.style));
+    }
+    measure(start + text.length, params.font);
+    return width;
+  };
+  const graphemes = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null;
+  const splitGlyphs = (text: string): string[] => graphemes
+    ? Array.from(graphemes.segment(text), ({ segment }) => segment) : Array.from(text);
 
   /** 把一段（无换行）文本按 maxWidth 断成若干行，遵守禁则。 */
-  const wrapParagraph = (text: string): string[] => {
+  const wrapParagraph = (text: string, start: number): string[] => {
     if (text.length === 0) return [];
-    const units = segments(text);
     const lines: string[] = [];
     let line = '';
     let lineWidth = 0;
-
-    for (let i = 0; i < units.length; i += 1) {
-      const unit = units[i] as string;
-      const unitWidth = ctx.measureText(unit).width;
-      // 行首禁则：当前行非空、且新单元以禁则字符开头 → 先把该字符留在上一行。
-      //   （Kotlin 的 LineBreakConfig 会把它「挤」到上一行，即使那行会略微超宽。）
-      if (line.length > 0 && NO_LINE_START.has(unit.charAt(0))) {
-        lines.push(line);
-        line = unit;
-        lineWidth = unitWidth;
-        continue;
-      }
-      if (lineWidth + unitWidth <= maxWidth) {
+    let offset = start;
+    const add = (unit: string, unitWidth: number): void => {
+      if (line.length === 0 || lineWidth + unitWidth <= maxWidth || NO_LINE_START.has(unit.charAt(0))) {
         line += unit;
         lineWidth += unitWidth;
-        continue;
+      } else {
+        const carry = NO_LINE_END.has(line.charAt(line.length - 1)) ? line.slice(-1) : '';
+        if (line.length > carry.length) lines.push(line.slice(0, line.length - carry.length));
+        line = carry + unit;
+        lineWidth = carry ? measureAt(line, offset - carry.length) : unitWidth;
       }
-      // 超宽：断行。但若行尾是行尾禁则字符（如开引号「），把它挪到下一行。
-      let carry = '';
-      if (line.length > 0 && NO_LINE_END.has(line.charAt(line.length - 1))) {
-        carry = line.charAt(line.length - 1);
-        line = line.slice(0, -1);
-      }
-      lines.push(line);
-      line = carry + unit;
-      lineWidth = ctx.measureText(line).width;
+      offset += unit.length;
+    };
+    for (const unit of segments(text)) {
+      const width = measureAt(unit, offset);
+      if (width <= maxWidth || unit.length <= 1) add(unit, width);
+      else for (const glyph of splitGlyphs(unit)) add(glyph, measureAt(glyph, offset));
     }
     if (line.length > 0) lines.push(line);
     return lines;
   };
 
-  return (text: string): { lines: string[]; lineHeightPx: number } => {
+  return (text: string, chapterOffset = 0) => {
     const lines: string[] = [];
+    const lineHeightsPx: number[] = [];
+    let offset = chapterOffset;
     for (const part of text.split('\n')) {
-      if (part.length === 0) {
-        lines.push('');
-        continue;
+      for (const line of part ? wrapParagraph(part, offset) : ['']) {
+        let height = lineHeightPx;
+        if (fontOf) for (const style of spansIn(styles, offset, offset + line.length)) {
+          const size = Number(/([\d.]+)px\b/.exec(fontOf(style.style))?.[1] ?? fontSizePx);
+          height = Math.max(height, size * 1.2);
+        }
+        lines.push(line);
+        lineHeightsPx.push(height);
+        offset += line.length;
       }
-      lines.push(...wrapParagraph(part));
+      offset += 1;
     }
-    return { lines, lineHeightPx };
+    return styles.length ? { lines, lineHeightPx, lineHeightsPx } : { lines, lineHeightPx };
   };
 }
 

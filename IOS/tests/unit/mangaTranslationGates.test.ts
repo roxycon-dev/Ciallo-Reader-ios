@@ -5,14 +5,13 @@ import { PageMemoryBudget } from '@core/mangatranslate/pageMemoryBudget';
 import { TRANSMART_ENDPOINT } from '@core/mangatranslate/scriptDetector';
 import {
   TRANSLATION_CONFIG,
-  TRANSLATION_EMPTY,
+  TRANSLATION_FREE_TIMEOUT,
+  TRANSLATION_FREE_UNAVAILABLE,
   TRANSLATION_MEMORY,
   TRANSLATION_MODELS,
   TRANSLATION_OCR,
   TRANSLATION_PRIVACY,
-  TRANSLATION_TIMEOUT,
   TranslationException,
-  translationFailureForHttpStatus,
 } from '@core/mangatranslate/translationFailure';
 import type { PageTranslation, TranslatedRegion } from '@core/mangatranslate/translationCore';
 import type { PlatformBundle } from '@platform/index';
@@ -218,7 +217,9 @@ describe('页内存预算闸门（MangaTranslationCore.kt:773 / :821-830，PageM
     const h = harness();
     await translate(h.runtime);
     const requestsAfterFirst = h.http.requests.length;
-    expect(requestsAfterFirst).toBe(1);
+    // Android 1.6.9 `OnlineFallbackTranslator`：MyMemory 主源 + 腾讯 transmart 补源
+    // （假响应只有腾讯那一种形状，主源解析失败 → 补源兜底 = 2 次请求）。
+    expect(requestsAfterFirst).toBe(2);
     await translate(h.runtime);
     expect(h.counters.fingerprints).toBe(2);
     expect(h.ocrCalls).toHaveLength(1);
@@ -235,7 +236,7 @@ describe('页内存预算闸门（MangaTranslationCore.kt:773 / :821-830，PageM
     await translate(second.runtime);
     expect(first.ocrCalls).toHaveLength(1);
     expect(second.ocrCalls).toHaveLength(1);
-    expect(second.http.requests).toHaveLength(1);
+    expect(second.http.requests).toHaveLength(2);
   });
 });
 
@@ -258,29 +259,36 @@ describe('失败分类（MangaTranslationCore.kt:876-884，TranslationFailure.kt
     expect(h.http.requests).toHaveLength(0);
   });
 
+  /**
+   * 免 Key 一档的失败归因走的是**自己的**常量（`TextTranslator.kt:232..236 freeHttpFailure`
+   * + `:124..127`），不是 `TranslationFailure.http(status)` —— 后者是 AI 档的
+   * `LlmBubbleTranslator.requestOnce`（:200）用的。`MangaTranslationCore.kt:759-760`
+   * 把这一批的结构化失败原样抛给协调器，UI 于是看到「免 Key 翻译服务…」而不是
+   * 「请检查 API Key」（免 Key 档根本没有 Key 可查）。
+   */
   const httpCases = [
-    { status: 401, code: 'auth', message: '服务拒绝访问（401），请检查 API Key 或切换引擎' },
-    { status: 429, code: 'limited', message: '翻译服务繁忙或限流，请稍后重试' },
-    { status: 500, code: 'service', message: '翻译服务暂时不可用（500），请稍后重试' },
+    { status: 401, code: 'auth', message: '免 Key 翻译服务拒绝了请求，请稍后重试' },
+    { status: 429, code: 'limited', message: '免 Key 翻译达到服务限额，请稍后重试' },
+    { status: 500, code: 'service', message: '免 Key 翻译服务暂时不可用，请稍后重试' },
   ] as const;
 
   for (const item of httpCases) {
-    it(`HTTP ${item.status} → ${item.code}（不是 internal）`, async () => {
+    it(`HTTP ${item.status} → ${item.code}（免 Key 档归因，不是 internal）`, async () => {
       const h = harness({ reply: () => jsonResponse({}, item.status) });
       const failure = await failureOf(translate(h.runtime));
-      expect(failure.failure).toEqual(translationFailureForHttpStatus(item.status));
       expect(failure.failure.code).toBe(item.code);
+      expect(failure.failure.retryable).toBe(true);
       expect(failure.message).toBe(item.message);
       // OCR 在翻译之前跑完：状态码分类不能把识别阶段一起吞掉。
       expect(h.ocrCalls).toHaveLength(1);
     });
   }
 
-  it('请求超时 → TRANSLATION_TIMEOUT（即使在线兜底把错误吞成了「未获取到可用译文」）', async () => {
+  it('请求超时 → TRANSLATION_FREE_TIMEOUT（Kotlin TextTranslator.kt:125 失败归因）', async () => {
     const h = harness({ reply: () => { throw new DOMException('The operation timed out.', 'TimeoutError'); } });
     const failure = await failureOf(translate(h.runtime));
-    expect(failure.failure).toEqual(TRANSLATION_TIMEOUT);
-    expect(failure.message).toBe('翻译请求超时，请检查网络或换用更快的模型');
+    expect(failure.failure).toEqual(TRANSLATION_FREE_TIMEOUT);
+    expect(failure.message).toBe('免 Key 翻译请求超时，请检查网络后重试');
   });
 
   it('OCR 引擎失败 → TRANSLATION_OCR（Kotlin :548-549）', async () => {
@@ -290,11 +298,25 @@ describe('失败分类（MangaTranslationCore.kt:876-884，TranslationFailure.kt
     expect(failure.failure.retryable).toBe(true);
   });
 
-  it('服务返回空译文 → TRANSLATION_EMPTY（Kotlin :731）', async () => {
+  it('两个免 Key 源都返回不成形的响应 → TRANSLATION_FREE_UNAVAILABLE（Kotlin TextTranslator.kt:232-236）', async () => {
+    // 假响应同时喂给 MyMemory 与腾讯：MyMemory 侧缺 `responseStatus` → `!= 200` →
+    // `freeHttpFailure(0)` = FreeUnavailable；腾讯侧 `ret_code != "succ"` → FreeFormat。
+    // `requestBatch`（:370-375）取 `primary.failure` —— 'service'，不是笼统的 'empty'。
     const h = harness({ reply: () => jsonResponse({ header: { ret_code: 'fail' } }) });
     const failure = await failureOf(translate(h.runtime));
-    expect(failure.failure).toEqual(TRANSLATION_EMPTY);
-    expect(failure.message).toBe('未获得有效译文，请检查原文语言或切换翻译引擎');
+    expect(failure.failure).toEqual(TRANSLATION_FREE_UNAVAILABLE);
+    expect(failure.message).toBe('免 Key 翻译服务暂时不可用，请稍后重试');
+  });
+
+  it('免 Key 档完全没有可发的批次 → FreeEmpty（Kotlin :126 `?: TranslationFailure.FreeEmpty`）', async () => {
+    // >6000 字符的单句在 `batches()`（TextTranslator.kt:142-145）里被丢弃：不产生任何批次，
+    // 于是 `failures` 为空 → 归因落到 `FreeEmpty`（不是 timeout/limited）。
+    const long = 'あ'.repeat(6_001);
+    const h = harness({ ocr: async () => [{ ...REGION, original: long }] });
+    const failure = await failureOf(translate(h.runtime));
+    expect(failure.failure.code).toBe('empty');
+    expect(failure.failure.retryable).toBe(true);
+    expect(failure.message).toBe('未获得有效译文，请检查原文语言后重试');
   });
 
   it('测试连接缺配置 → TRANSLATION_CONFIG（不是 internal，也不发请求）', async () => {

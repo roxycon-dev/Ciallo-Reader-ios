@@ -43,6 +43,7 @@ import {
   bookmarkSnippet,
   chapterSwitchTarget,
   chunkForScroll,
+  scrollChunksWithOffsets,
   clampSubPageIndex,
   displaySize,
   findPageForPosition,
@@ -222,6 +223,15 @@ describe('chunkForScroll (ReaderScreen.kt:4724-4762)', () => {
     const right = 'b'.repeat(80);
     const chunks = chunkForScroll(`${left}\n${right}`, 150);
     expect(chunks[0]).toBe(left);
+  });
+
+  it('retains the chapter offsets of later blocks across omitted newlines', () => {
+    const left = 'a'.repeat(100);
+    const second = 'b'.repeat(100);
+    const chunks = scrollChunksWithOffsets(`${left}\n${second}\nrepeat${'c'.repeat(70)}`, 120);
+    expect(chunks.map(({ start }) => start)).toEqual([0, 101, 202]);
+    const blocks = chunks.map(({ text: raw, start }) => ({ raw, start, isText: true }));
+    expect(findScrollBlockTarget(blocks, 202)).toEqual({ blockIndex: 2, isText: true, localInBlock: 0 });
   });
 });
 
@@ -734,21 +744,46 @@ describe('image prewarm order (ReaderScreen.kt:1666-1673)', () => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// NovelInlineImages.kt 276-287 —— displaySize
+// NovelInlineImages.kt 320-339 —— displaySize
+//
+// 2026-11-28（第 77 轮）：Kotlin L330-331 是
+//   `val naturalWidthPx = iw * densityScale.coerceIn(0.5f, 4f)`
+//   `var dw = contentWidthPx.coerceAtMost(naturalWidthPx).coerceAtLeast(1f)`
+// 端口此前漏了 `coerceAtMost(naturalWidthPx)`，小图会被拉满整栏。下面每条期望值
+// 都按这三行逐值手算（`densityScale` 默认 1f ⇒ `naturalWidthPx == iw`）。
 // ─────────────────────────────────────────────────────────────────────────────
 
-describe('displaySize (NovelInlineImages.kt:276-287)', () => {
+describe('displaySize (NovelInlineImages.kt:320-339)', () => {
   it('fits the content width when the aspect ratio is wide', () => {
+    // iw=800 ≥ 内容宽 400 ⇒ dw=400, dh=400*400/800=200
     expect(displaySize(800, 400, 400, 600)).toEqual({ width: 400, height: 200 });
   });
 
   it('shrinks tall images to the page height and keeps the ratio', () => {
+    // dw=min(400,400)=400 → dh=400*1600/400=1600 > 600 ⇒ dh=600, dw=600*400/1600=150
     expect(displaySize(400, 1600, 400, 600)).toEqual({ width: 150, height: 600 });
   });
 
-  it('treats zero/negative dimensions as 1', () => {
-    expect(displaySize(0, 0, 400, 600)).toEqual({ width: 400, height: 400 });
-    expect(displaySize(-5, -5, 400, 600)).toEqual({ width: 400, height: 400 });
+  it('treats zero/negative dimensions as 1 (coerceAtLeast(1) ⇒ 1×1 source)', () => {
+    // iw=ih=1 ⇒ naturalWidth=1 ⇒ dw=max(min(400,1),1)=1 ⇒ dh=1*1/1=1（不超页高）
+    expect(displaySize(0, 0, 400, 600)).toEqual({ width: 1, height: 1 });
+    expect(displaySize(-5, -5, 400, 600)).toEqual({ width: 1, height: 1 });
+  });
+
+  it('never upscales a small illustration past its intrinsic width', () => {
+    // 20×20 装饰图在 400px 栏里：dw=max(min(400,20),1)=20 ⇒ dh=20
+    expect(displaySize(20, 20, 400, 600)).toEqual({ width: 20, height: 20 });
+    // 100×200 在 400px 栏里：dw=100 ⇒ dh=200
+    expect(displaySize(100, 200, 400, 800)).toEqual({ width: 100, height: 200 });
+  });
+
+  it('densityScale is clamped to 0.5..4 (Kotlin `coerceIn(0.5f, 4f)`)', () => {
+    // ds=10 → 4：naturalWidth = 20*4 = 80 ⇒ dw = min(400, 80) = 80
+    expect(displaySize(20, 20, 400, 600, 10)).toEqual({ width: 80, height: 80 });
+    // ds=0.1 → 0.5：naturalWidth = 20*0.5 = 10 ⇒ dw = 10
+    expect(displaySize(20, 20, 400, 600, 0.1)).toEqual({ width: 10, height: 10 });
+    // ds=2：naturalWidth = 20*2 = 40 ⇒ dw = 40
+    expect(displaySize(20, 20, 400, 600, 2)).toEqual({ width: 40, height: 40 });
   });
 });
 

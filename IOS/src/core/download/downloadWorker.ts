@@ -52,6 +52,13 @@ import { validateDownloadFile, validateFileIntegrity } from '../data/downloadFil
 import { validateTail, validator as transferValidator } from '../data/downloadTransferPolicy';
 import { isWholeBookNovelSource, WHOLE_BOOK_NOVEL_SOURCE_IDS, type SearchBook } from './downloadRequest';
 import { originalBookId } from './downloadManager';
+import {
+  DOWNLOADED_COVER_REQUEST_TIMEOUT_MS,
+  findBetterDownloadedCover,
+  type DownloadedCoverRequestOptions,
+} from '@core/library/downloadedCover';
+import { GENERIC_COVER_USER_AGENT } from '@core/library/genericCoverLoader';
+import { probeImageSize } from '@core/parser/imageBytes';
 
 /**
  * Kotlin `DownloadWorker.doWork(): Result` 的三种终态 + `Result.retry()`。
@@ -85,6 +92,44 @@ export interface NovelBookImporter {
     sourceId: string,
     bookId: string,
   ): Promise<void>;
+}
+
+/**
+ * Android `DownloadWorker.kt:332-345` 的「下载时顺手取更好的封面」落点。
+ *
+ * Kotlin 在 `repository.importDownloadedNovel(...)` / `importBookFromUri(...)` 之后拿到
+ * `imported: Book`，再用：
+ *   · `imported.coverUri`（非 http）当「本地已有封面」的宽度基准；
+ *   · `novel?.book?.cover ?: latest.coverUrl` 当远程封面；
+ *   · `db.bookDao().updateDownloadedCover(imported.id, imported.filePath, cover.absolutePath) == 1`
+ *     把新封面写回书架（**条件更新**：id 与 filePath 都匹配才生效）。
+ *
+ * 这里只声明这三件事的最小形状 —— 仓储与 SQL 仍由宿主（`libraryAssembly`）持有，
+ * `src/core` 不碰平台数据库 API。
+ */
+export interface DownloadedCoverBook {
+  /** Android `Book.id`。 */
+  id: number;
+  /** Android `Book.filePath` —— 条件更新的第二个键。 */
+  filePath: string;
+  /** Android `Book.coverUri`；http(s) / data URL 表示「没有本地封面文件」。 */
+  coverUri: string | null;
+}
+
+export interface DownloadedCoverApi {
+  /**
+   * 刚入库的那本书（Android `repository.importDownloadedNovel(...)` 的返回值）。
+   * 宿主按 `(sourceId, comicId=bookId)` 查书架行 —— 与 `BookshelfApi` 同一条索引。
+   */
+  importedBook(
+    sourceId: string,
+    bookId: string,
+  ): Promise<DownloadedCoverBook | null>;
+  /**
+   * `@Query("UPDATE books SET coverUri = :cover WHERE id = :id AND filePath = :filePath")`
+   * —— 返回受影响行数；只有恰好 1 行才算写回成功。
+   */
+  updateDownloadedCover(id: number, filePath: string, coverPath: string): Promise<number>;
 }
 
 export interface BackgroundBookDownload {
@@ -133,6 +178,14 @@ export interface DownloadWorkerDeps {
    * 缺省 undefined（无 jar 的宿主）时跳过；Kotlin 的 `as?` 在 jar 不是加密实现时同样是 no-op。
    */
   cookieJar?: { syncFromRawCookieString(raw: string, domain: string): Promise<void> };
+  /**
+   * Android `db.bookDao()` 的那两半（`DownloadWorker.kt:332-345`）。
+   *
+   * 可选窄端口：缺省 `undefined` 时**跳过**「换更好的封面」这一步，下载主流程、
+   * 导入与 `COMPLETED` 记账完全不变 —— 没有这个端口的宿主（web preview / 单测 /
+   * 任何不接书库的 importer）行为与接入前完全一致，不会静默丢书或丢封面引用。
+   */
+  covers?: DownloadedCoverApi;
 }
 
 /* ------------------------------------------------------------------ */
@@ -359,22 +412,124 @@ export function failureMessageForText(message: string): string {
   if (message.toLowerCase().includes('enospc')) return STORAGE_FULL_FAILURE;
   const firstLine = message.split(/\r\n|\r|\n/)[0] ?? '';
   const capped = firstLine.slice(0, FAILURE_MESSAGE_MAX_CHARS);
-  return capped.trim() !== '' ? capped : DOWNLOAD_FAILED_FALLBACK;
+  return kotlinIsBlank(capped) ? DOWNLOAD_FAILED_FALLBACK : capped;
+}
+
+/**
+ * Kotlin `String.isBlank()`（逐个字符走 `Char.isWhitespace()` → `java.lang.Character.isWhitespace`）的替身，
+ * 服务 `L52` 那个 `?.ifBlank { null } ?: "下载失败，请重试"`。
+ *
+ * 为什么不能用 JS 的 `trim()`：两个空白集**不等价**，而且差在用户真会看到的地方。
+ *   · `trim()` 会剥掉 U+00A0（NBSP）/ U+2007 / U+202F —— `Character.isWhitespace` 对这**三个是 false**
+ *     （它们是非断行空格）。于是 `failureMessage("\u00A0")`：Kotlin 判「非空白」→ 原样把一个 NBSP
+ *     交回 `Text(...)`；端口若用 `trim()` 就误判成空白 → 写死成「下载失败，请重试」，
+ *     用户既看不到原因，也丢掉了原生桥原样带回来的那一条 `localizedDescription`。
+ *   · `trim()` 还会剥掉 U+FEFF（BOM，Java 里是 Cf 不是空白）—— 前后缀一个 BOM 会让整条 message 变成兜底串。
+ *   · 反过来 U+2028 / U+2029（Zl/Zp）与 U+3000（全角空格）两边都算空白，这部分是一致的。
+ *
+ * 集合口径照 `Character.isWhitespace`：Zs（去掉 00A0 / 2007 / 202F）+ Zl + Zp + `\t \n \u000B \f \r \u001C-\u001F`。
+ *
+ * 下面这组字符直接写成转义（`\u000B` 等）而**不用** `\v` / 字面控制符：前者在正则里是
+ * 「显式指定码位」，`no-control-regex` 规则认；写成 `\v` 或裸控制字符会被 lint 判为
+ * 「正则里混进了不可见的控制字符」，那正是这条规则要防的东西。
+ */
+// eslint-disable-next-line no-control-regex -- 这一行**就是**在描述 Kotlin 的空白集，控制字符是刻意的
+const KOTLIN_BLANK_PATTERN = /^[\t\n\u000B\f\r\u001C-\u001F \u1680\u2000-\u2006\u2008-\u200A\u2028\u2029\u205F\u3000]*$/;
+
+/** `String.isBlank()`；空串同样是 blank（`Character` 逐字符判定对空串恒真）。 */
+export function kotlinIsBlank(text: string): boolean {
+  return KOTLIN_BLANK_PATTERN.test(text);
 }
 
 /**
  * `error is java.io.IOException` 的判据（平台差异，见 E214）。
  *
- * JS 没有 `IOException` 类型，所以退化成「错误自报 `name === 'IOException'`，或带
- * `ioError: true` 标记」。所有**会**在链路上抛网络中断的端口都该给错误打这个标记；
- * 不打标记的错误会落到 `failureMessage(error.message)` 那条分支（首行原文），
- * 而不是「连接中断，请重试」。
+ * JS 没有 `IOException` 类型，所以判据是三条**显式**路径，缺一条就会把一整族传输层
+ * 失败从「连接中断，请重试」错判成「把底层英文原文怼到界面上」：
+ *
+ *   1. `name === 'IOException'` 或 `ioError: true` —— 端口自己打的标记（{@link ioError}）；
+ *   2. {@link PLATFORM_IO_ERROR_NAMES} —— 平台传输层抛出的**具名**错误。iOS 的
+ *      `URLSession` 超时在 JS 侧是 `DOMException`/`Error` 且 `name === 'TimeoutError'`
+ *      （`AbortSignal.timeout` 与我们的原生桥一致），连接失败是 `fetch` 的 `TypeError`；
+ *      书源层把 Kotlin 的 `IOException` 统一成 `SourceNetworkError`（`sourceHttp.ts:56-67`）；
+ *   3. {@link isTimeoutFailure} / {@link isTransportFailure} 的文案判据 —— 原生桥把
+ *      `URLError` 的 `localizedDescription` 原样 reject 上来（`ReaderHttpPlugin.swift`
+ *      里全是 `call.reject(error.localizedDescription)`），既没有 name 也没有标记。
+ *
+ * 为什么 2、3 必须算进 `IOException`：Kotlin 侧 `java.net.SocketTimeoutException`、
+ * `ConnectException`、`UnknownHostException`、`InterruptedIOException`、`EOFException`
+ * **全都是** `java.io.IOException` 的子类，于是 `failureMessage(Throwable)` 的第二支、
+ * `shouldRetryPublicNovel` 的第一支、以及 `L364-372` 的「非 zlibrary 且 attempt < 5」
+ * 一支在 Android 上是同一个判据。漏了它们，一次 `read timed out` 就会：
+ *   · 界面显示 `The request timed out.`（英文原文）而不是「连接中断，请重试」；
+ *   · 直接写 `FAILED` 而不是退避重试 —— Android 会重试到 5 次。
  */
 export function isIoFailure(error: unknown): boolean {
   if (error === null || typeof error !== 'object') return false;
   if (simpleNameOf(error) === 'IOException') return true;
-  return (error as { ioError?: unknown }).ioError === true;
+  if ((error as { ioError?: unknown }).ioError === true) return true;
+  if (isTimeoutFailure(error)) return true;
+  return isTransportFailure(error);
 }
+
+/**
+ * `java.net.SocketTimeoutException` / `java.io.InterruptedIOException` 的替身。
+ *
+ * 两条判据都是**收敛**的具名/固定文案，不做「含 timeout 就当超时」的通配 ——
+ * 服务端返回的正文里出现该词不该被当成连接失败。
+ */
+export function isTimeoutFailure(error: unknown): boolean {
+  if (error === null || typeof error !== 'object') return false;
+  const name = simpleNameOf(error);
+  if (TIMEOUT_ERROR_NAMES.has(name)) return true;
+  return TIMEOUT_ERROR_PATTERN.test(messageOf(error));
+}
+
+/**
+ * `java.net.{Connect,Socket,UnknownHost,SSL}Exception` / `EOFException` 的替身 ——
+ * 传输层「连不上 / 断了 / 握手失败」这一族，同样是 `IOException` 的子类。
+ */
+export function isTransportFailure(error: unknown): boolean {
+  if (error === null || typeof error !== 'object') return false;
+  if (TRANSPORT_ERROR_NAMES.has(simpleNameOf(error))) return true;
+  return TRANSPORT_ERROR_PATTERN.test(messageOf(error));
+}
+
+/** `DOMException`/`Error` 里表示「超时」的 name（`AbortSignal.timeout` 用第一个）。 */
+export const TIMEOUT_ERROR_NAMES: ReadonlySet<string> = new Set([
+  'TimeoutError',
+  'SocketTimeoutException',
+  'InterruptedIOException',
+  'TimeoutException',
+]);
+
+/**
+ * 原生桥 / fetch 的超时文案。
+ *
+ * `HTTP 请求超时（1200000ms）` 是端口自己的定时器（`nativeByteHttpTransport.ts:57`、
+ * `capacitorHttpClient.ts:409`）；`The request timed out.` 是 `URLError.timedOut` 的
+ * `localizedDescription`（iOS 英文机）；`ETIMEDOUT` 是 fetch 的网络栈。
+ */
+const TIMEOUT_ERROR_PATTERN = /请求超时|timed out|etimedout|timeoutexception/i;
+
+/** 传输层具名错误 —— 逐条都是 Java 里 `java.io.IOException` 的子类。 */
+export const TRANSPORT_ERROR_NAMES: ReadonlySet<string> = new Set([
+  'ConnectException',
+  'SocketException',
+  'UnknownHostException',
+  'SSLException',
+  'EOFException',
+  'FileNotFoundException',
+  /** 端口对 `IOException` 的显式替身（`sourceHttp.ts:62-67`）。 */
+  'SourceNetworkError',
+]);
+
+/**
+ * `URLError` 的英文 `localizedDescription` —— 原生桥直接 reject 这些句子，
+ * 到了 JS 侧只剩 message。逐条对应 Android 的 `IOException` 子类，所以都算 IO。
+ */
+const TRANSPORT_ERROR_PATTERN =
+  /internet connection appears to be offline|network connection was lost|could not connect to the server|hostname could not be found|secure connection|could not establish a secure|connection reset|broken pipe|failed to fetch|load failed|连接已取消|无法连接到服务器/i;
 
 /**
  * `java.io.IOException` 的构造替身（`name` + `ioError` 双标记，见 `isIoFailure`）。
@@ -1157,6 +1312,24 @@ export async function performDownloadTask(
         );
       }
 
+      /*
+       * Kotlin L332-345：导入成功后、`COMPLETED` 之前换一张更好的封面。
+       *
+       * `remoteCover = novel?.book?.cover ?: latest.coverUrl`；`currentCover` 是
+       * `imported.coverUri`（非 http）指向的本地文件。整段在 `NonCancellable` 里，
+       * 所以这里**不传** `deps.signal`（暂停边界也要做完，预算仍由 helper 的 5 秒封顶）。
+       * 只有真的跑过导入（`importer != null`）才有 `imported` 这本书。
+       */
+      if (importer != null) {
+        await applyBetterDownloadedCover(
+          deps,
+          task,
+          latest,
+          originalBookId(task.id, task.sourceId),
+          novel?.book.cover ?? latest.coverUrl,
+        );
+      }
+
       // Once import commits, finish bookkeeping even if pause arrives at that
       // boundary (Android withContext(NonCancellable) — no ensureActive here).
       if (novel != null) {
@@ -1309,6 +1482,167 @@ function novelInfoRev(info: NonNullable<SearchBook['novelInfo']>): string {
     info.chapterCount != null ? String(info.chapterCount) : '',
     info.volumeCount != null ? String(info.volumeCount) : '',
   ].join('|');
+}
+
+/* ------------------------------------------------------------------ */
+/* Downloaded-cover refresh (DownloadWorker.kt:332-345)               */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Android `File(context.filesDir, "download_covers")` —— `downloads` 的**兄弟**目录。
+ *
+ * `downloadsDir` 就是 `filesDir/downloads`，所以剥掉最后一段即 `filesDir`；
+ * 该段为空（web-mock 的宿主根）时用相对的 `download_covers`，与 Capacitor
+ * `Directory.Data` 的根一致。
+ */
+export function downloadedCoversDir(downloadsDir: string): string {
+  const norm = downloadsDir.replace(/\\/g, '/').replace(/\/+$/, '');
+  const slash = norm.lastIndexOf('/');
+  return slash >= 0 ? `${norm.slice(0, slash)}/download_covers` : 'download_covers';
+}
+
+/** 带 scheme 的不是本地封面文件（Android `startsWith("http")` 的推广）。 */
+const NON_LOCAL_COVER_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
+
+/**
+ * Android `imported.coverUri?.takeUnless { it.startsWith("http") }?.let { File(...) }`
+ * 与 `DownloadedCover.width(file)`：读本地已有封面的字节，作为「更宽才换」的基准。
+ *
+ * 返回 `undefined` = 没有可用的本地封面（Kotlin `local == null || !isFile` → `width = 0`）。
+ * 三条拒绝：空串；带 scheme 的（`http(s)` / `data:` / `blob:`）—— 远程 URL 当本地路径读
+ * 是无效路径；含 `..` 段的相对路径 —— 不允许读到应用目录之外。
+ */
+async function readLocalCoverBytes(
+  fs: FileSystemApi,
+  coverUri: string | null,
+): Promise<Uint8Array | undefined> {
+  if (coverUri === null) return undefined;
+  const path = coverUri.startsWith('file://') ? coverUri.slice('file://'.length) : coverUri;
+  if (path.trim() === '' || NON_LOCAL_COVER_SCHEME.test(path)) return undefined;
+  if (path.replace(/\\/g, '/').split('/').includes('..')) return undefined;
+  try {
+    if (!(await fs.exists(path))) return undefined;
+    const bytes = await fs.readFile(path);
+    return bytes.length > 0 ? bytes : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * {@link findBetterDownloadedCover} 注入的请求器 —— 走**既有**的 `HttpClient` 端口。
+ *
+ * 与 Android `GenericCoverLoader.client(context)` 的语义对齐：
+ *   · 只带 `User-Agent`（+ 站点防盗链 `Referer`，由 helper 决定），**绝不**携带下载任务的
+ *     `Cookie` / `Authorization` 等私有凭据（Android 这条链上也没有 cookie jar 注入）；
+ *   · `readImportBytes(12 MiB)` → `maxResponseBytes`；非 2xx / 空正文 / 超限一律 `null`
+ *     （该候选被丢弃，不抛错）；
+ *   · `timeout(4, SECONDS)` → `timeoutMs`，`signal` 原样透传给平台传输层（可取消）。
+ */
+async function requestDownloadedCover(
+  http: HttpClient,
+  url: string,
+  options: DownloadedCoverRequestOptions,
+): Promise<Uint8Array | null> {
+  try {
+    const response = await http.request({
+      url,
+      method: 'GET',
+      headers: { 'User-Agent': GENERIC_COVER_USER_AGENT, ...options.headers },
+      signal: options.signal,
+      maxResponseBytes: options.maxBytes,
+      timeoutMs: DOWNLOADED_COVER_REQUEST_TIMEOUT_MS,
+    });
+    if (response.status < 200 || response.status >= 300) return null;
+    if (response.body.length === 0 || response.body.length > options.maxBytes) return null;
+    return response.body;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Android `DownloadWorker.kt:332-345` —— 导入之后、`COMPLETED` 之前换一张更好的封面。
+ *
+ * ```kotlin
+ * val currentCover = imported.coverUri?.takeUnless { it.startsWith("http") }?.let { File(...) }
+ * val remoteCover = novel?.book?.cover ?: latest.coverUrl
+ * withContext(NonCancellable) {
+ *     val betterCover = DownloadedCover.betterImage(context, remoteCover, currentCover, latest.sourceId)
+ *     if (betterCover != null) {
+ *         val folder = File(context.filesDir, "download_covers").apply { mkdirs() }
+ *         val cover = File(folder, "${UUID.randomUUID()}.img")
+ *         runCatching {
+ *             cover.writeBytes(betterCover)
+ *             check(db.bookDao().updateDownloadedCover(imported.id, imported.filePath, cover.absolutePath) == 1)
+ *         }.onFailure { cover.delete() }
+ *     }
+ * }
+ * ```
+ *
+ * 五条硬约束（逐条对齐 Kotlin）：
+ *   1. **取不到更好的封面绝不打断下载** —— 整个步骤的所有异常都被吞掉；
+ *   2. 先写 `.tmp` 再改名，**绝不**留下半个 `.img`；写盘失败/条件更新失败都删掉成品，
+ *      失败时**保留** `imported.coverUri` 指向的当前本地封面；
+ *   3. 条件更新（`id` + `filePath`）必须恰好命中 1 行，否则导入已被替换/删除 ——
+ *      删除刚写的封面（Android `check(... == 1)`）；
+ *   4. 任务行已消失（用户取消删了行）时不再落任何封面 —— 避免「过期完成」写回已删的书；
+ *   5. 不碰 `src/core/library/**`、不改书库其它字段：封面字节与仓储都只经注入端口，
+ *      也不上传/外发任何内容（`findBetterDownloadedCover` 只做一次 GET）。
+ */
+async function applyBetterDownloadedCover(
+  deps: DownloadWorkerDeps,
+  task: DownloadTaskRecord,
+  latest: DownloadTaskRecord,
+  resourceId: string,
+  remoteCover: string | null,
+): Promise<void> {
+  const api = deps.covers;
+  if (api === undefined || remoteCover === null || remoteCover.trim() === '') return;
+  const fs = deps.fs;
+  let coverPath: string | null = null;
+  let tempPath: string | null = null;
+  try {
+    // 4) 取消删行之后不再写封面，也不重建行。
+    const current = await deps.dao.getTask(task.id);
+    if (current === null || current.status === 'CANCELLED') return;
+
+    const imported = await api.importedBook(task.sourceId, resourceId);
+    if (imported === null || !(imported.id > 0) || imported.filePath.trim() === '') return;
+
+    const currentBytes = await readLocalCoverBytes(fs, imported.coverUri);
+    const better = await findBetterDownloadedCover({
+      coverUrl: remoteCover,
+      ...(currentBytes !== undefined ? { currentBytes } : {}),
+      request: (url, options) => requestDownloadedCover(deps.http, url, options),
+      imageSize: probeImageSize,
+      sourceId: latest.sourceId,
+    });
+    if (better === null || better.length === 0) return;
+
+    // 请求期间用户取消会删掉任务行 —— 再确认一次，避免为已取消的任务落封面。
+    const afterFetch = await deps.dao.getTask(task.id);
+    if (afterFetch === null || afterFetch.status === 'CANCELLED') return;
+
+    const dir = downloadedCoversDir(deps.downloadsDir);
+    coverPath = `${dir}/${crypto.randomUUID()}.img`;
+    tempPath = `${coverPath}.tmp`;
+    // 2) 先写 `.tmp` 再改名：中断只会留下可清理的临时文件。
+    await fs.writeFile(tempPath, better);
+    await renameFile(fs, tempPath, coverPath);
+    tempPath = null;
+
+    // 3) `UPDATE books SET coverUri = ? WHERE id = ? AND filePath = ?` 必须命中 1 行。
+    const updated = await api
+      .updateDownloadedCover(imported.id, imported.filePath, coverPath)
+      .catch(() => 0);
+    if (updated === 1) coverPath = null; // 已归属书架行，不再清理
+  } catch {
+    // 1) 取不到更好的封面 / 写盘失败 / 仓储拒绝 —— 都不能打断下载。
+  } finally {
+    if (tempPath !== null) await deleteQuietly(fs, tempPath);
+    if (coverPath !== null) await deleteQuietly(fs, coverPath);
+  }
 }
 
 async function checkFileIntegrity(fs: FileSystemApi, path: string, format: string) {

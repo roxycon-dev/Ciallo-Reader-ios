@@ -69,6 +69,8 @@ import {
   ZERO_SIZE,
 } from './comicPortTypes'
 import { clamp } from './comicPixOps'
+// `ComicZoomGesture.kt:751` 的 `zones: List<TouchZone>? = null`（1.6.9）
+import { type TouchZone, allowsNativeSwipe, zoneAt } from '@core/reader/touchZones'
 
 /* ══════════════ injected platform seams ══════════════ */
 
@@ -1050,24 +1052,37 @@ export class ComicZoomGestureMachine {
 /**
  * 侧边滑动快速关闭：从屏幕左/右边缘向内滑动。挂在阅读器根部（Initial pass 抢先消费）。
  * `zoomed` 为放大状态信号——放大平移时从屏幕边缘起手不应退出阅读器（手势归属缩放）。
+ *
+ * **1.6.9 新增 `zones`**（`ComicZoomGesture.kt:751-752`）：自定义触控区可以接管边缘，
+ * 判据是 `zones.zoneAt(down.position, size).allowsNativeSwipe()` ——
+ * 只有「没有自定义区」或「该区 swipe == PAGE」才允许边缘关闭；
+ * `NONE` / `CONTROLS` / `SETTINGS` 的区把边缘手势收归自己，不触发退出。
  */
 export class ComicEdgeSwipeMachine {
   private zoomed: () => boolean
   private onTrigger: () => void
+  private zones: readonly TouchZone[] | null
 
   constructor(
     private readonly enabled: boolean,
     zoomed: () => boolean,
     onTrigger: () => void,
     private readonly env: ComicZoomEnv,
+    zones: readonly TouchZone[] | null = null,
   ) {
     this.zoomed = zoomed
     this.onTrigger = onTrigger
+    this.zones = zones
   }
 
-  update(zoomed: () => boolean, onTrigger: () => void): void {
+  update(
+    zoomed: () => boolean,
+    onTrigger: () => void,
+    zones: readonly TouchZone[] | null = null,
+  ): void {
     this.zoomed = zoomed
     this.onTrigger = onTrigger
+    this.zones = zones
   }
 
   /** One gesture. Returns immediately when disabled (mirrors `if (!enabled) this`). */
@@ -1078,6 +1093,8 @@ export class ComicEdgeSwipeMachine {
     const slop = env.source.touchSlop
     const down = await env.source.down('Initial')
     if (this.zoomed() || down.isConsumed) return
+    // `ComicZoomGesture.kt:759` —— 自定义触控区优先，拦下不属于自己的边缘滑动
+    if (!allowsNativeSwipe(zoneAt(this.zones, down.position, env.size()))) return
     if (down.position.x > edge && down.position.x < env.size().width - edge) return
     const fromLeft = down.position.x <= edge
     let dx = 0

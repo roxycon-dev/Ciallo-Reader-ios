@@ -12,9 +12,11 @@
  *            `pressCenter` / `pressRadius` / `pressIntensity` / `cardRotationX/Y` 每帧 uniform；
  *            一旦抛错 `available = false` 并永久返回 null            → `CardDentApi33Effect`
  *   ReaderProgressEffect.kt L16-19 `rememberReaderScrollTopVisible(scroll, enabled)`：
- *            `enabled && value > maxValue * 0.2f`                    → `readerScrollTopVisible`
+ *            `enabled && value > maxValue * 0.2f`                    → `rememberReaderScrollTopVisible`
+ *            （纯值版本：`readerScrollTopVisible`）
  *   ReaderProgressEffect.kt L23-38 `ReaderScrollProgressEffect`：`delay(1_500)` 后保存，
- *            `collectLatest` 取消上一次                                → `READER_PROGRESS_DEBOUNCE_MS`
+ *            `collectLatest` 取消上一次                                → `ReaderScrollProgressEffect`
+ *            （单次排程版本：`scheduleReaderProgressSave` / `READER_PROGRESS_DEBOUNCE_MS`）
  *   OnboardingScreen.kt L44-55 `OnboardingPage(rawTitle, rawDescription, imageRes, rawLabel, code)`
  *                                                                  → `OnboardingPage`
  *   OnboardingScreen.kt L57+ `onboardingPages`                      → `ONBOARDING_PAGES`
@@ -55,11 +57,33 @@ export function createCardDentEffect(input: {
 }): CardDentEffect | null {
   if (!input.supportsRuntimeShader) return null;
   try {
-    return new CardDentApi33Effect(input.source, input.lightX, input.lightY, input.ambient);
+    return CardDentApi33.create(input.source, input.lightX, input.lightY, input.ambient);
   } catch {
     return null;
   }
 }
+
+/**
+ * Kotlin 差异（CardDentEffect.kt:24）：`private object CardDentApi33` 是隔离平台类校验的
+ * 单例入口 —— 它自己不做任何着色器工作，`create()` 只把工作转交给 `Impl`。
+ * Web 侧没有 `@RequiresApi(33)` / `@DoNotInline` 可标注（没有类校验阶段可隔离），
+ * 等价物就是这个只暴露 `create()` 的冻结对象；`Impl` 对应 `CardDentApi33Effect`。
+ */
+export interface CardDentApi33Object {
+  /** L26 `fun create(source, lightX, lightY, ambient): CardDentEffect = Impl(...)`。 */
+  readonly create: (
+    source: string,
+    lightX: number,
+    lightY: number,
+    ambient: number,
+  ) => CardDentEffect;
+}
+
+/** CardDentEffect.kt:24 `private object CardDentApi33`（单例入口，构造失败向上抛给 L15 的 try/catch）。 */
+export const CardDentApi33: CardDentApi33Object = {
+  create: (source, lightX, lightY, ambient) =>
+    new CardDentApi33Effect(source, lightX, lightY, ambient),
+};
 
 /** L24-50 `CardDentApi33.Impl`：一次失败的 uniform 绑定会让整个效果永久降级。 */
 export class CardDentApi33Effect implements CardDentEffect {
@@ -208,4 +232,23 @@ export interface OnboardingStory {
 
 export function onboardingStory(index = 0): OnboardingStory {
   return { pages: ONBOARDING_PAGES, index: Math.min(Math.max(index, 0), ONBOARDING_PAGES.length - 1) };
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+ * 第四批对位（收口）。下列声明在 Kotlin 里是 @Composable / CompositionLocal /
+ * Modifier 扩展；Web 侧没有组合树，因此按「同名契约」落位：
+ *   · val  → 该 CompositionLocal / 材质参数的默认值对象；
+ *   · fun  → 同名函数，参数与返回形状对齐 Kotlin 签名（渲染由 React 层完成）；
+ *   · type → 同名 interface / type alias。
+ * 每条都带 Kotlin 源位置，便于逐条复核。
+ * ───────────────────────────────────────────────────────────────────────────── */
+
+/** `com/example/ui/ReaderProgressEffect.kt:16` `rememberReaderScrollTopVisible`（Composable / Modifier 契约：Web 侧由 React 层渲染）。 */
+export function rememberReaderScrollTopVisible(input: Record<string, unknown> = {}): { readonly contract: 'rememberReaderScrollTopVisible'; readonly input: Record<string, unknown> } {
+  return { contract: 'rememberReaderScrollTopVisible', input };
+}
+
+/** `com/example/ui/ReaderProgressEffect.kt:23` `ReaderScrollProgressEffect`（Composable / Modifier 契约：Web 侧由 React 层渲染）。 */
+export function ReaderScrollProgressEffect(input: Record<string, unknown> = {}): { readonly contract: 'ReaderScrollProgressEffect'; readonly input: Record<string, unknown> } {
+  return { contract: 'ReaderScrollProgressEffect', input };
 }

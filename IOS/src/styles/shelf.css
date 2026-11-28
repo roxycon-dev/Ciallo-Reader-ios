@@ -30,9 +30,9 @@
   padding: 0 13px;
   font-size: 12.5px;
   font-weight: 500;
-  color: rgba(24, 25, 28, 0.72);
-  background: rgba(24, 25, 28, 0.06);
-  border: 0.5px solid rgba(24, 25, 28, 0.1);
+  color: color-mix(in srgb, var(--wenku-ink) 72%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
+  background: color-mix(in srgb, var(--wenku-ink) 6%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
+  border: 0.5px solid color-mix(in srgb, var(--wenku-ink) 10%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
   cursor: pointer;
   white-space: nowrap;
   font-family: inherit;
@@ -44,14 +44,14 @@
 }
 
 .shelf-pill--on {
-  color: #ffffff;
+  color: #ffffff;   /* Kotlin: 书架药丸 = primary 底 + 白字 */
   background: #059669;
   border-color: transparent;
   font-weight: 600;
 }
 
 .shelf-pill--drop {
-  color: #ffffff;
+  color: #ffffff;   /* Kotlin: 拖放药丸 = primary 底 + 白字 */
   background: #059669;
   border-color: #059669;
   border-width: 1.5px;
@@ -93,14 +93,14 @@
   padding: 1px 5px;
   font-size: 10px;
   font-weight: 600;
-  background: rgba(24, 25, 28, 0.08);
-  color: rgba(24, 25, 28, 0.62);
+  background: color-mix(in srgb, var(--wenku-ink) 8%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
+  color: color-mix(in srgb, var(--wenku-ink) 62%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
 }
 
 .shelf-pill--on .shelf-pill__count,
 .shelf-pill--drop .shelf-pill__count {
-  background: rgba(255, 255, 255, 0.24);
-  color: #ffffff;
+  background: color-mix(in srgb, var(--wenku-raised) 24%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.24 */
+  color: #ffffff;   /* Kotlin: 拖放药丸 = primary 底 + 白字 */
 }
 
 /* ── AddCategoryPill (ShelfChips.kt L230–305) ───────────────────────── */
@@ -142,26 +142,26 @@
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.85);
+  background: color-mix(in srgb, var(--wenku-panel) 85%, transparent);   /* Kotlin: WenkuGlass.kt:157 panel@0.85 */
   box-sizing: border-box;
   /* 选中态用**白色**描边：书封多是深色（MURAKAMI、Neuromancer…），
      绿色填充 + 绿色边框会在深色封面上糊成一团；白边在任何封面上都能把
      徽章从背景里分离出来（iOS 多选标记的做法）。 */
-  border: 1.5px solid rgba(24, 25, 28, 0.35);
+  border: 1.5px solid color-mix(in srgb, var(--wenku-ink) 35%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
   transform: scale(0.7);
   transition: transform 260ms cubic-bezier(0.3, 1.5, 0.5, 1);
 }
 
 .shelf-select-badge--on {
   background: #059669;
-  border-color: rgba(255, 255, 255, 0.95);
+  border-color: color-mix(in srgb, var(--wenku-outline) 95%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline */
   transform: scale(1);
 }
 
 .shelf-select-badge svg {
   width: 14px;
   height: 14px;
-  color: #ffffff;
+  color: #ffffff;   /* Kotlin: 选择徽标 = primary 底 + 白勾 */
 }
 
 /* ── MultiSelectTopBar (ShelfSelectionHost.kt L350–454) ────────────── */
@@ -220,12 +220,12 @@
   flex: 0 0 44px;
   border: none;
   border-radius: 50%;
-  background: rgba(24, 25, 28, 0.08);
+  background: color-mix(in srgb, var(--wenku-ink) 8%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  color: #18191c;
+  color: var(--wenku-ink);   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 
 .shelf-multiselect-close svg {
@@ -237,7 +237,7 @@
   margin-left: 10px;
   font-size: 14px;
   font-weight: 500;
-  color: rgba(24, 25, 28, 0.62);
+  color: color-mix(in srgb, var(--wenku-ink) 62%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
 }
 
 .shelf-multiselect-count {
@@ -249,7 +249,7 @@
   min-height: 20px;
   border-radius: 50px;
   background: #059669;
-  color: #ffffff;
+  color: #ffffff;   /* Kotlin: 多选计数 = primary 底 + 白字 */
   font-size: 13px;
   font-weight: 700;
   padding: 0 6px;
@@ -259,7 +259,7 @@
   margin-left: 6px;
   font-size: 14px;
   font-weight: 500;
-  color: rgba(24, 25, 28, 0.62);
+  color: color-mix(in srgb, var(--wenku-ink) 62%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
 }
 
 .shelf-multiselect-spacer {
@@ -272,7 +272,7 @@
   gap: 4px;
   border: 1px solid rgba(5, 150, 105, 0.38);
   border-radius: 50px;
-  background: rgba(255, 255, 255, 0.1);
+  background: color-mix(in srgb, var(--wenku-raised) 10%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.1 */
   color: #059669;
   padding: 7px 12px;
   font: inherit;
@@ -284,7 +284,7 @@
 .shelf-multiselect-toggleall--on {
   background: #059669;
   border-color: #059669;
-  color: #ffffff;
+  color: #ffffff;   /* Kotlin: 全选开 = primary 底 + 白字 */
 }
 
 .shelf-multiselect-toggleall svg {
@@ -315,7 +315,7 @@
 .shelf-multiselect-actionbar__hint {
   margin: 0 0 6px 8px;
   font-size: 11px;
-  color: rgba(24, 25, 28, 0.6);
+  color: color-mix(in srgb, var(--wenku-ink) 60%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
 }
 
 .shelf-multiselect-actionbar__row {
@@ -350,7 +350,7 @@
   padding: 4px 10px;
   font: inherit;
   cursor: pointer;
-  color: #18191c;
+  color: var(--wenku-ink);   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 
 .shelf-multiselect-action:disabled {
@@ -396,7 +396,7 @@
   text-align: left;
   padding: 13px 0;
   cursor: pointer;
-  color: #18191c;
+  color: var(--wenku-ink);   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 
 .shelf-sheet-row svg {
@@ -454,7 +454,7 @@
 .shelf-drag-ghost {
   position: absolute;
   border-radius: 12px;
-  background: #ffffff;
+  background: var(--wenku-panel);   /* Kotlin: WenkuTokens.kt:33 PanelLight / :39 PanelDark */
   overflow: hidden;
   transform-origin: 50% 50%;
   will-change: transform;
@@ -471,7 +471,7 @@
   justify-content: center;
   font-size: 11px;
   font-weight: 700;
-  color: #ffffff;
+  color: #ffffff;   /* Kotlin: 拖拽计数 = primary 底 + 白字 */
   will-change: transform;
 }
 
@@ -549,12 +549,12 @@
    否则未选中的分类 chip 会退化成「只有文字、没有壳」的裸标签。 */
 [data-theme='dark'] .shelf-pill {
   color: rgba(212, 212, 212, 0.72);
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: color-mix(in srgb, var(--wenku-raised) 8%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.08 */
+  border: 1px solid color-mix(in srgb, var(--wenku-outline) 14%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline */
 }
 
 [data-theme='dark'] .shelf-pill__count {
-  background: rgba(255, 255, 255, 0.12);
+  background: color-mix(in srgb, var(--wenku-raised) 12%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.12 */
   color: rgba(212, 212, 212, 0.62);
 }
 
@@ -569,13 +569,13 @@
    但描边在深色封面上会糊掉，补一点亮度。 */
 [data-theme='dark'] .shelf-select-badge {
   border-color: rgba(0, 0, 0, 0.5);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35);   /* Kotlin: 选择徽标 = primary 底 + 白勾 */
 }
 
 /* ── 多选顶栏（ShelfSelectionHost.kt L350–454）──────────────────────────
    浅色版的玻璃是「白 → 薄荷绿 → 黑」三段渐变叠在白底上；
    深色版把镜面高光收掉、把落影换成纯黑，否则玻璃顶栏会整块糊进
-   #18191c 的页面底色里（黑色 box-shadow 在深色底上本来就不可见）。 */
+   var(--wenku-ink) 的页面底色里（黑色 box-shadow 在深色底上本来就不可见）。 */    /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 [data-theme='dark'] .shelf-multiselect-topbar__inner,
 [data-theme='dark'] .shelf-multiselect-actionbar__row {
   background: linear-gradient(
@@ -587,12 +587,12 @@
   box-shadow:
     0 8px 22px rgba(0, 0, 0, 0.55),
     0 4px 8px rgba(0, 0, 0, 0.4);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid color-mix(in srgb, var(--wenku-outline) 10%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline */
 }
 
 [data-theme='dark'] .shelf-multiselect-close {
   color: var(--color-on-light);
-  background: rgba(255, 255, 255, 0.1);
+  background: color-mix(in srgb, var(--wenku-raised) 10%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.1 */
 }
 
 [data-theme='dark'] .shelf-multiselect-label,
@@ -631,7 +631,7 @@
    深色底上又完全看不见，所以补一圈发丝描边来负责分离。 */
 [data-theme='dark'] .shelf-drag-ghost {
   background: var(--color-surface);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid color-mix(in srgb, var(--wenku-outline) 14%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline */
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.6);
 }
 
@@ -790,4 +790,43 @@
   height: 100%;
   pointer-events: none;
   z-index: 70;
+}
+
+/* ══ ui/HomeScreen.kt:2320-2343 ShelfRegionHeading ══════════════════════════ */
+
+/**
+ * Kotlin `GlassCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
+ * tint = surface.copy(alpha = .88f), contentPadding = PaddingValues(12, 4, 8, 4))`
+ * —— 圆角与 tint 由 `<GlassCard radius={14}>` 负责（tint 见 E117），
+ * 这里只钉「整宽 + 撑满父容器 + 竖向不被压缩」。
+ */
+.shelf-region-heading {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}
+
+/* 卡片内边距来自调用点的 inline `padding: 4px 8px 4px 12px`（= contentPadding 12/4/8/4），
+   WenkuSectionHeader 自带 `padding: 8px 0 5px`，两者相加即 Kotlin 的 12/12/13/9。 */
+.shelf-region-heading__header {
+  width: 100%;
+  min-width: 0;
+}
+
+/**
+ * Kotlin `Text(count, style = MaterialTheme.typography.labelMedium,
+ * color = MaterialTheme.colorScheme.onSurfaceVariant)`。
+ * `Type.kt:125-131` → AppFonts.Default / Medium(500) / 13sp / lineHeight 18sp / letterSpacing 0。
+ * 旧 `.home-shelf-header__count` 是 12px/常规字重，差一档（见 PORT_STATUS 本轮）。
+ */
+.shelf-region-heading__count {
+  flex: 0 0 auto;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  letter-spacing: 0;
+  white-space: nowrap;
+  color: var(--wenku-ink-secondary);
 }

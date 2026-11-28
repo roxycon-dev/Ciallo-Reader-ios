@@ -5,7 +5,12 @@ import { base64ToBytes } from './capacitorHttpClient';
 import { nonThenablePlugin } from './pluginProxy';
 
 type Ready = { state: 'ready'; status: number; headers: Record<string, string>; url: string; size: number };
-type Status = Ready | { state: 'missing' } | { state: 'failed'; error: string } | { state: 'running'; written: number; total: number };
+type Status =
+  | Ready
+  | { state: 'missing' }
+  | { state: 'running'; written: number; total: number }
+  /** `resume` is true only when URLSession parked recoverable resume data for this request. */
+  | { state: 'failed'; error: string; resume?: boolean };
 interface BackgroundNative {
   start(input: { key: string; url: string; headers: Record<string, string> }): Promise<void>;
   status(input: { key: string }): Promise<Status>;
@@ -21,6 +26,17 @@ const available = (request: HttpRequest, sourceId: string) => {
 };
 const abortError = () => new DOMException('下载已暂停', 'AbortError');
 const check = (signal?: AbortSignal) => { if (signal?.aborted) throw abortError(); };
+
+/**
+ * Android DownloadWorker keeps `.tmp` + `.resume` on interruption and retries the
+ * same request (`runAttemptCount`); iOS uses the equivalent native checkpoint, but
+ * a URLSession resume blob is only valid for the exact request that produced it
+ * (fingerprint-stamped `.fingerprint` + `.resume` files). So a recoverable native
+ * failure is retried in place instead of being thrown away, and only a bounded
+ * number of times before falling back to the normal (Range) HTTP path.
+ */
+const MAX_NATIVE_RECOVERIES = 2;
+
 async function keyOf(id: string) {
   const data = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(id)));
   return Array.from(data, (byte) => byte.toString(16).padStart(2, '0')).join('');
@@ -37,7 +53,9 @@ export class NativeBackgroundDownloads implements BackgroundBookDownload {
 
   async restorable(id: string): Promise<boolean> {
     const status = await this.native.status({ key: await keyOf(id) });
-    return status.state === 'ready' || status.state === 'running';
+    // A parked checkpoint means the next attempt of this request continues, exactly
+    // like Android's `.resume` file surviving an interrupted worker.
+    return status.state === 'ready' || status.state === 'running' || (status.state === 'failed' && status.resume === true);
   }
   async discard(id: string): Promise<void> { await this.native.stop({ key: await keyOf(id), keep: false }); }
 
@@ -46,25 +64,43 @@ export class NativeBackgroundDownloads implements BackgroundBookDownload {
     if (!available(request, sourceId)) return null;
     const key = await keyOf(id), signal = request.signal, native = this.native;
     check(signal);
+    const deadline = Date.now() + (request.timeoutMs ?? 3_600_000);
     let ready: Ready | undefined;
-    try {
-      await native.start({ key, url: request.url, headers: request.headers ?? {} });
-      const deadline = Date.now() + (request.timeoutMs ?? 3_600_000);
-      do {
-        check(signal);
-        const status = await native.status({ key });
-        if (status.state === 'ready') { ready = status; break; }
-        if (status.state !== 'running') break;
-        progress(Math.max(0, status.written), Math.max(0, status.total));
-        await pause(signal);
-      } while (Date.now() < deadline);
-    } catch {
-      if (signal?.aborted) { await native.stop({ key, keep: true }); throw abortError(); }
+    for (let attempt = 0; ; attempt += 1) {
+      let recoverable = false;
+      try {
+        await native.start({ key, url: request.url, headers: request.headers ?? {} });
+        while (Date.now() < deadline) {
+          check(signal);
+          const status = await native.status({ key });
+          if (status.state === 'ready') { ready = status; break; }
+          if (status.state !== 'running') {
+            // The native attempt ended; a parked checkpoint resumes the same request.
+            recoverable = status.state === 'failed' && status.resume === true;
+            break;
+          }
+          progress(Math.max(0, status.written), Math.max(0, status.total));
+          await pause(signal);
+        }
+      } catch {
+        // Abort is explicit pause intent: keep the parked checkpoint and never retry.
+        if (signal?.aborted) { await native.stop({ key, keep: true }).catch(() => {}); throw abortError(); }
+        // A bridge failure ends the attempt, not the checkpoint: park it (keep: true)
+        // so a later run of the same request can still resume, then fall back.
+        await native.stop({ key, keep: true }).catch(() => {});
+        return null;
+      }
+      if (ready) break;
+      check(signal);
+      if (recoverable && attempt < MAX_NATIVE_RECOVERIES) continue;
+      // Recovery unavailable (or exhausted) — discard the native slot and use the
+      // ordinary HTTP path, which keeps its own Range/validator boundaries.
       await native.stop({ key, keep: false }).catch(() => {});
       return null;
     }
-    if (signal?.aborted) { await native.stop({ key, keep: true }); throw abortError(); }
-    if (!ready || ready.status === 401 || ready.status === 403) {
+    if (signal?.aborted) { await native.stop({ key, keep: true }).catch(() => {}); throw abortError(); }
+    if (!ready) { await native.stop({ key, keep: false }).catch(() => {}); return null; }
+    if (ready.status === 401 || ready.status === 403) {
       // A source can require a shared browser cookie even without explicit
       // credentials. Use its original redirect and cookie policy in that case.
       await native.stop({ key, keep: false }).catch(() => {});

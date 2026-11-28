@@ -1,0 +1,76 @@
+﻿
+C:\Users\GuanXingRen\Downloads\novel-reader (1)\IOS\src\core\ui\parityMisc.ts
+  15:10  error  'PullOutConfig' is defined but never used. Allowed unused vars must match /^_/u                 @typescript-eslint/no-unused-vars
+  17:3   error  'HARD_WIDE_ASPECT' is defined but never used. Allowed unused vars must match /^_/u              @typescript-eslint/no-unused-vars
+  18:3   error  'WIDE_ASPECT' is defined but never used. Allowed unused vars must match /^_/u                   @typescript-eslint/no-unused-vars
+  19:3   error  'buildComicLayout' is defined but never used. Allowed unused vars must match /^_/u              @typescript-eslint/no-unused-vars
+  20:3   error  'isWidePage' is defined but never used. Allowed unused vars must match /^_/u                    @typescript-eslint/no-unused-vars
+  21:8   error  'ComicLayout' is defined but never used. Allowed unused vars must match /^_/u                   @typescript-eslint/no-unused-vars
+  22:8   error  'ComicSlot' is defined but never used. Allowed unused vars must match /^_/u                     @typescript-eslint/no-unused-vars
+  25:3   error  'frozenGlassBackgroundColor' is defined but never used. Allowed unused vars must match /^_/u    @typescript-eslint/no-unused-vars
+  26:3   error  'frozenGlassSlots' is defined but never used. Allowed unused vars must match /^_/u              @typescript-eslint/no-unused-vars
+  27:3   error  'orderedSlotsForDirection' is defined but never used. Allowed unused vars must match /^_/u      @typescript-eslint/no-unused-vars
+  28:3   error  'paperPlacement' is defined but never used. Allowed unused vars must match /^_/u                @typescript-eslint/no-unused-vars
+  29:8   error  'FrozenGlassSlotPlacement' is defined but never used. Allowed unused vars must match /^_/u      @typescript-eslint/no-unused-vars
+  30:8   error  'PaperPlacement' is defined but never used. Allowed unused vars must match /^_/u                @typescript-eslint/no-unused-vars
+  32:10  error  'buildCurlFlatUnits' is defined but never used. Allowed unused vars must match /^_/u            @typescript-eslint/no-unused-vars
+  32:30  error  'twoPageModeOf' is defined but never used. Allowed unused vars must match /^_/u                 @typescript-eslint/no-unused-vars
+  34:3   error  'PANEL_CARD_BG' is defined but never used. Allowed unused vars must match /^_/u                 @typescript-eslint/no-unused-vars
+  35:3   error  'PANEL_CARD_STROKE' is defined but never used. Allowed unused vars must match /^_/u             @typescript-eslint/no-unused-vars
+  36:3   error  'comicPanelWithAlpha' is defined but never used. Allowed unused vars must match /^_/u           @typescript-eslint/no-unused-vars
+  38:15  error  'ComicConfigSubset' is defined but never used. Allowed unused vars must match /^_/u             @typescript-eslint/no-unused-vars
+  39:15  error  'ComicGestureCallbacks' is defined but never used. Allowed unused vars must match /^_/u         @typescript-eslint/no-unused-vars
+  40:10  error  'crystalPrismColors' is defined but never used. Allowed unused vars must match /^_/u            @typescript-eslint/no-unused-vars
+  40:30  error  'iridescentColors' is defined but never used. Allowed unused vars must match /^_/u              @typescript-eslint/no-unused-vars
+  41:10  error  'GLASS_FALLBACK_ALPHA_BOOST' is defined but never used. Allowed unused vars must match /^_/u    @typescript-eslint/no-unused-vars
+  41:38  error  'javaRandom' is defined but never used. Allowed unused vars must match /^_/u                    @typescript-eslint/no-unused-vars
+  41:50  error  'supportsRealtimeBlur' is defined but never used. Allowed unused vars must match /^_/u          @typescript-eslint/no-unused-vars
+  43:10  error  'allowsNativeSwipe' is defined but never used. Allowed unused vars must match /^_/u             @typescript-eslint/no-unused-vars
+  43:29  error  'zoneAt' is defined but never used. Allowed unused vars must match /^_/u                        @typescript-eslint/no-unused-vars
+  43:42  error  'TouchZone' is defined but never used. Allowed unused vars must match /^_/u                     @typescript-eslint/no-unused-vars
+  45:3   error  'ACTIVATE_UNDO_PAYLOAD' is defined but never used. Allowed unused vars must match /^_/u         @typescript-eslint/no-unused-vars
+  46:3   error  'IMPORT_JOURNAL_DIRECTORY' is defined but never used. Allowed unused vars must match /^_/u      @typescript-eslint/no-unused-vars
+  47:3   error  'IMPORT_UNDO_DIRECTORY' is defined but never used. Allowed unused vars must match /^_/u         @typescript-eslint/no-unused-vars
+  48:3   error  'activateUndoProblem' is defined but never used. Allowed unused vars must match /^_/u           @typescript-eslint/no-unused-vars
+  49:3   error  'finalizeJournalPlan' is defined but never used. Allowed unused vars must match /^_/u           @typescript-eslint/no-unused-vars
+  50:3   error  'hasUndoSnapshot' is defined but never used. Allowed unused vars must match /^_/u               @typescript-eslint/no-unused-vars
+  51:3   error  'journalPendingPayload' is defined but never used. Allowed unused vars must match /^_/u         @typescript-eslint/no-unused-vars
+  52:3   error  'journalPrepareProblem' is defined but never used. Allowed unused vars must match /^_/u         @typescript-eslint/no-unused-vars
+  53:3   error  'journalRecoveryPlan' is defined but never used. Allowed unused vars must match /^_/u           @typescript-eslint/no-unused-vars
+  54:8   error  'JournalFinalizePlan' is defined but never used. Allowed unused vars must match /^_/u           @typescript-eslint/no-unused-vars
+  55:8   error  'JournalPendingPayload' is defined but never used. Allowed unused vars must match /^_/u         @typescript-eslint/no-unused-vars
+  56:8   error  'JournalRecoveryPlan' is defined but never used. Allowed unused vars must match /^_/u           @typescript-eslint/no-unused-vars
+  59:3   error  'GYRO_OFFSET_ZERO' is defined but never used. Allowed unused vars must match /^_/u              @typescript-eslint/no-unused-vars
+  60:3   error  'gyroParallaxOffset' is defined but never used. Allowed unused vars must match /^_/u            @typescript-eslint/no-unused-vars
+  61:3   error  'gyroSensitivityPx' is defined but never used. Allowed unused vars must match /^_/u             @typescript-eslint/no-unused-vars
+  62:8   error  'GyroOffset' is defined but never used. Allowed unused vars must match /^_/u                    @typescript-eslint/no-unused-vars
+  64:15  error  'LiquidGlassBackend' is defined but never used. Allowed unused vars must match /^_/u            @typescript-eslint/no-unused-vars
+  64:35  error  'LiquidGlassOwner' is defined but never used. Allowed unused vars must match /^_/u              @typescript-eslint/no-unused-vars
+  66:3   error  'HEADER_COLLAPSE_THRESHOLD_DP' is defined but never used. Allowed unused vars must match /^_/u  @typescript-eslint/no-unused-vars
+  67:3   error  'createHeaderCollapsedSource' is defined but never used. Allowed unused vars must match /^_/u   @typescript-eslint/no-unused-vars
+  68:3   error  'headerCollapsed' is defined but never used. Allowed unused vars must match /^_/u               @typescript-eslint/no-unused-vars
+
+C:\Users\GuanXingRen\Downloads\novel-reader (1)\IOS\src\ui\components\glasskit\GlassKit.tsx
+  266:20  error  Error: Cannot access refs during render
+
+React refs are values that are not needed for rendering. Refs should only be accessed outside of render, such as in event handlers or effects. Accessing a ref value (the `current` property) during render can cause your component not to update as expected (https://react.dev/reference/react/useRef).
+
+C:\Users\GuanXingRen\Downloads\novel-reader (1)\IOS\src\ui\components\glasskit\GlassKit.tsx:266:20
+  264 |   const layerRef = useRef<HTMLDivElement | null>(null);
+  265 |   // Stable context value whose getter always resolves to the current host layer.
+> 266 |   const backdrop = useRef<GlassKitBackdrop>({
+      |                    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+> 267 |     get layer() {
+      | ^^^^^^^^^^^^^^^^^
+> 268 |       return layerRef.current;
+      | ^^^^^^^^^^^^^^^^^
+> 269 |     },
+      | ^^^^^^^^^^^^^^^^^
+> 270 |   }).current;
+      | ^^^^^^^^^^^^^ Cannot access ref value during render
+  271 |
+  272 |   return (
+  273 |     <LocalGlassKitBackdrop.Provider value={backdrop}>  react-hooks/refs
+
+✖ 50 problems (50 errors, 0 warnings)
+

@@ -70,6 +70,8 @@
  */
 
 import { SourceLog } from '../sourceLog';
+import { isZLibraryPage } from '../sourceText';
+import { isAutomaticCandidate } from '../../library/zLibraryNodeManager';
 import {
   createEndpointHealthResult,
   type EndpointHealthChecker,
@@ -79,6 +81,7 @@ import type { ZLibraryHttpTransport } from './network/zLibraryHttpClient';
 import { type RemoteEndpointProvider } from './remoteEndpointProvider';
 import type { ZLibraryCredentialStorage } from './zLibraryCredentialStorage';
 import {
+  peekBody,
   type ZLibraryNodeConfigPort,
   type ZLibraryNodeManagerPort,
   type ZLibraryPrefsStore,
@@ -103,6 +106,21 @@ const PROBE_TIMEOUT_S = 4; // 单次探测 4s 超时，不拖慢主链路
 const PROBE_TIMEOUT_MS = PROBE_TIMEOUT_S * 1000;
 /** Kotlin `private val probeSlots = Semaphore(3)` (L69). */
 const PROBE_CONCURRENCY = 3;
+/** Kotlin `it.peekBody(256 * 1024)` in `isNodeReachable` (L78). */
+const PROBE_BODY_BYTES = 256 * 1024;
+/** Kotlin `excluded.forEach { failedUntil[it] = System.currentTimeMillis() + 5 * 60_000 }` (L138). */
+const FAILED_COOLDOWN_MS = 5 * 60_000;
+
+/**
+ * Kotlin `private val failedUntil = ConcurrentHashMap<String, Long>()`（companion，L38）。
+ *
+ * 进程级冷却表：`nextEndpoint(excluded)` 把排除的域写 5 分钟，`isNodeReachable` 与
+ * `scanForLiveNode` 都先查它，`adoptLiveNode` 把复活的那个摘掉。
+ * 端口此前**完全没建模**（只在 `nextEndpoint` 的 KDoc 里登记了差异），于是「刚判死」的
+ * 域在下一轮扫描里立刻又被全量健康检查一遍 —— Kotlin 那 25s 预算不会被这些必然失败的
+ * 探测吃掉。放在模块级与 Kotlin 的 companion 语义一致（所有 provider 实例共享）。
+ */
+const failedUntil = new Map<string, number>();
 
 /** Kotlin `withTimeoutOrNull(4_000) { remoteProvider.fetchLatestEndpoints() }` (L112). */
 const REMOTE_DISCOVERY_TIMEOUT_MS = 4_000;
@@ -170,9 +188,38 @@ export class ZLibraryEndpointProvider {
     private readonly remoteProvider: RemoteEndpointProvider,
     private readonly transport: ZLibraryHttpTransport,
     private readonly credentialStorage: ZLibraryCredentialStorage,
+    /**
+     * Kotlin L95 `EndpointHealthChecker(context, direct = true)` —— `confirmAlive` 的第二条腿。
+     * Web 侧没有「绕过代理直连」的第二条通道，因此可选：`null` 时只跑代理那一腿。
+     */
+    private readonly directHealthChecker: EndpointHealthChecker | null = null,
   ) {}
 
-  /** Kotlin `private suspend fun isNodeReachable(domain)` (L90-102). */
+  /**
+   * Kotlin `private suspend fun isNodeReachable(domain)` (L68-88).
+   *
+   * ```kotlin
+   * if ((failedUntil[domain] ?: 0L) > now) return false
+   * val request = Request.Builder().url("https://$domain/").get().build()
+   * val ok = client.newCall(request).executeCancellable().use {
+   *     it.isSuccessful && isZLibraryPage(it.peekBody(256 * 1024).string())
+   * }
+   * if (ok) ZLibraryNodeConfig.rememberRoute(domain, direct)
+   * // 先直连，失败再走系统代理
+   * val ok = probe(directClient, true) || probe(proxyCheckClient, false)
+   * lastProbe = Triple(domain, ok, now)
+   * ```
+   *
+   * ⚠️ 端口此前是 **HEAD + `code > 0`**：任何 HTTP 响应（404、停放页 200、仿冒站）
+   * 都算「活着」，于是死域/停放域永远不会触发容灾换节点；同时 403/503/513 挑战码
+   * 也被算成活着（Kotlin 的 `isSuccessful` 把它们判为不可达，交给 `confirmAlive`
+   * 二次确认）。现在按原文改成 **GET + 4 个 zlib 页面标记**（`isZLibraryPage`），
+   * 并补上 `failedUntil` 冷却表（`nextEndpoint` 写入，`adoptLiveNode` 清除）。
+   *
+   * ADAPTATION：Kotlin 的「直连 / 系统代理」双路探测在这里由注入的 transport 决定
+   * （平台层是 OkHttp 的两个 client，Web 侧只有一条 fetch 通道），因此本函数只探测一次；
+   * `confirmAlive` 会用全量健康检查兜住「挑战页被快速体检误判为死亡」的场景。
+   */
   async isNodeReachable(domain: string): Promise<boolean> {
     if (domain.trim() === '') return false;
     const now = Date.now();
@@ -180,22 +227,58 @@ export class ZLibraryEndpointProvider {
       const { domain: d, ok, at } = this.lastProbe;
       if (d === domain && now - at < PROBE_TTL_MS) return ok;
     }
+    // Kotlin L74 `if ((failedUntil[domain] ?: 0L) > now) return false`
+    if ((failedUntil.get(domain) ?? 0) > now) return false;
     let ok = false;
     try {
       const response = await this.transport.send({
-        method: 'HEAD',
+        method: 'GET',
         url: `https://${domain}/`,
         referer: null,
         extraHeaders: {},
         formFields: null,
         callTimeoutMs: PROBE_TIMEOUT_MS,
       });
-      ok = response.code > 0;
+      // Kotlin `it.isSuccessful && isZLibraryPage(it.peekBody(256 * 1024).string())`
+      ok = response.isSuccessful && isZLibraryPage(peekBody(response.body, PROBE_BODY_BYTES));
     } catch {
       ok = false;
     }
     this.lastProbe = { domain, ok, at: now };
     return ok;
+  }
+
+  /**
+   * Kotlin `private suspend fun confirmAlive(domain)` (L90-97):
+   *
+   * ```kotlin
+   * val proxyHealth = runCatching { healthChecker.checkHealth(domain) }.getOrNull()
+   * if (proxyHealth != null && proxyHealth.isAvailable && proxyHealth.isRealZlib) return true
+   * val directHealth = runCatching { EndpointHealthChecker(context, direct = true).checkHealth(domain) }.getOrNull()
+   * return directHealth != null && directHealth.isAvailable && directHealth.isRealZlib
+   * ```
+   *
+   * 「快速体检失败 ≠ 节点死亡」：DiamWall/Cloudflare 挑战页会让 HEAD/首页探测误判，
+   * 全量健康检查（带 PoW 解算 + 搜索探针）更可靠。缺了这一步的症状：挑战页一次抖动
+   * 就把用户手里能用的节点换掉。
+   *
+   * ADAPTATION：Kotlin 的第二条腿要一个 `direct = true` 的 checker（NO_PROXY）；Web 侧
+   * 没有第二条网络路径，未注入 `directHealthChecker` 时只跑代理那一腿（已在构造参数注释里说明）。
+   */
+  async confirmAlive(domain: string): Promise<boolean> {
+    try {
+      const proxyHealth = await this.healthChecker.checkHealth(domain);
+      if (proxyHealth.isAvailable && proxyHealth.isRealZlib) return true;
+    } catch {
+      // Kotlin `runCatching { … }.getOrNull()`
+    }
+    if (this.directHealthChecker === null) return false;
+    try {
+      const directHealth = await this.directHealthChecker.checkHealth(domain);
+      return directHealth.isAvailable && directHealth.isRealZlib;
+    } catch {
+      return false;
+    }
   }
 
   /**
@@ -232,7 +315,21 @@ export class ZLibraryEndpointProvider {
       if (!candidates.has(it)) candidates.set(it, true);
     }
     for (const it of PRESET_DOMAINS) if (!candidates.has(it)) candidates.set(it, false);
-    const candidateList = Array.from(candidates.keys()).filter((domain) => !excluded.has(domain.toLowerCase())).slice(0, MAX_SCAN_CANDIDATES);
+    // Kotlin L110-113 —— 三道筛子，缺一不可：
+    //   `isAutomaticCandidate(it)`（退役表，`ZLibraryNodeManager.kt:51`）
+    //   `it !in excluded`
+    //   `(failedUntil[it] ?: 0L) <= System.currentTimeMillis()`（`nextEndpoint` 写的 5 分钟冷却）
+    // 端口此前只做了 `!excluded`：已退役的死域（z-lib.is / zlib.bz / zh.101z.by…）与刚被
+    // 判死的节点每轮都会被重新探测一遍，25s 预算常被这些必然失败的探测吃掉。
+    const scanNow = Date.now();
+    const candidateList = Array.from(candidates.keys())
+      .filter(
+        (domain) =>
+          isAutomaticCandidate(domain) &&
+          !excluded.has(domain.toLowerCase()) &&
+          (failedUntil.get(domain) ?? 0) <= scanNow,
+      )
+      .slice(0, MAX_SCAN_CANDIDATES);
     if (candidateList.length === 0) return null;
 
     // Kotlin L129-146: `Channel<Pair<String, EndpointHealthResult>>(UNLIMITED)` fed by
@@ -263,7 +360,10 @@ export class ZLibraryEndpointProvider {
             if (item === null) break;
             const candidate = item[0];
             const health = item[1];
-            if (health.isAvailable && health.searchAvailable) return candidate;
+            // Kotlin L117 `health.isAvailable && health.isRealZlib && health.searchAvailable`
+            if (health.isAvailable && health.isRealZlib && health.searchAvailable) {
+              return candidate;
+            }
             if (health.isAvailable && reachable === null) reachable = candidate;
           }
           return reachable;
@@ -285,6 +385,8 @@ export class ZLibraryEndpointProvider {
    *  重启 App 即回到用户手选节点。
    */
   private adoptLiveNode(domain: string): void {
+    // Kotlin L144 `failedUntil.remove(domain)` —— 复活的域解除 5 分钟冷却。
+    failedUntil.delete(domain);
     void this.saveCache(domain);
     try {
       this.nodeConfig.setNodeDomain(domain);
@@ -309,6 +411,9 @@ export class ZLibraryEndpointProvider {
    * 语义等价于「本次跳过这些」，但不跨调用记忆。已在 E172 登记。
    */
   async nextEndpoint(excluded: ReadonlySet<string>): Promise<string | null> {
+    // Kotlin L138 `excluded.forEach { failedUntil[it] = System.currentTimeMillis() + 5 * 60_000 }`
+    const until = Date.now() + FAILED_COOLDOWN_MS;
+    for (const domain of excluded) failedUntil.set(domain, until);
     const winner = await this.scanForLiveNode(undefined, excluded);
     if (winner !== null) this.adoptLiveNode(winner);
     return winner;
@@ -348,8 +453,36 @@ export class ZLibraryEndpointProvider {
       .replace(/^https:\/\//, '')
       .replace(/^http:\/\//, '')
       .replace(/\/+$/, '');
+    // Kotlin L173-178 `runCatching { ZLibraryNodeManager.getPinnedNode(context) }`：
+    // 用户手动「使用」过的节点。读失败就当作没有固化选择（`runCatching` 的语义）。
+    const pinnedNodeRaw = ((): string | null => {
+      try {
+        return this.nodeManager.getPinnedNode();
+      } catch {
+        return null;
+      }
+    })();
+    const pinnedNode = (pinnedNodeRaw ?? '')
+      .trim()
+      .replace(/^https:\/\//, '')
+      .replace(/^http:\/\//, '')
+      .replace(/\/+$/, '');
     if (selectedNode !== '' && !forceRefresh) {
+      // Kotlin L179-186：运行时停在容灾临时节点上 → 复探用户固化节点，活了立即切回。
+      // 少这一步的症状：用户手动选了能用的节点，一次波动被换走后永远回不去，
+      // 「节点管理」里显示的仍是他的选择，但实际流量一直走临时节点。
+      if (pinnedNode !== '' && pinnedNode !== selectedNode && (await this.isNodeReachable(pinnedNode))) {
+        this.nodeConfig.setNodeDomain(pinnedNode);
+        await this.saveCache(pinnedNode);
+        this.lastProbe = { domain: pinnedNode, ok: true, at: Date.now() };
+        return pinnedNode;
+      }
       if (await this.isNodeReachable(selectedNode)) {
+        return selectedNode;
+      }
+      // 快速体检失败 ≠ 节点死亡：全量健康检查二次确认，仍活就继续用，绝不轻易换走。
+      if (await this.confirmAlive(selectedNode)) {
+        this.lastProbe = { domain: selectedNode, ok: true, at: Date.now() };
         return selectedNode;
       }
       const failedOver = await this.failoverFrom(selectedNode);

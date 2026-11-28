@@ -28,17 +28,17 @@
      （GL SurfaceView 叠层下避免更低透明度——透底鬼影会被损伤混叠放大） */
   --comic-panel-bg: rgba(26, 26, 30, 0.85);
   --comic-panel-bg-glass: rgba(26, 26, 30, 0.8);
-  --comic-panel-chip-bg: rgba(255, 255, 255, 0.086);
-  --comic-panel-chip-active-bg: rgba(255, 255, 255, 0.188);
-  --comic-stroke: rgba(255, 255, 255, 0.122);
+  --comic-panel-chip-bg: color-mix(in srgb, var(--wenku-raised) 8.6%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised */
+  --comic-panel-chip-active-bg: color-mix(in srgb, var(--wenku-raised) 18.8%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised */
+  --comic-stroke: color-mix(in srgb, var(--wenku-raised) 12.2%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised */
   --comic-text-primary: #f2f2f4;
   /* 0xB3 alpha ≈ 70% 白，对 PanelBg 对比度 ≈ 5.9:1（旧 0x99 仅 ~4:1，12sp 标签低于 WCAG AA） */
-  --comic-text-secondary: rgba(255, 255, 255, 0.7);
+  --comic-text-secondary: var(--wenku-ink);   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
   --comic-bar-bg: rgba(16, 16, 18, 0.85);
   --comic-scrim: rgba(0, 0, 0, 0.4);
   --comic-menu-bg: #232327;
-  --comic-disabled-fill: rgba(255, 255, 255, 0.063);
-  --comic-disabled-text: rgba(255, 255, 255, 0.333);
+  --comic-disabled-fill: color-mix(in srgb, var(--wenku-raised) 6.3%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised */
+  --comic-disabled-text: var(--wenku-ink);   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
   --comic-icon-tint: rgba(242, 242, 244, 0.92);
   /* GodGold.DarkStart = Color(0xFFE0CB96) */
   --comic-god-gold: #e0cb96;
@@ -222,7 +222,7 @@
   font-size: 14px;
 }
 .comic-menu__item:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: color-mix(in srgb, var(--wenku-raised) 8%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.08 */
 }
 .comic-menu__leading {
   display: flex;
@@ -384,7 +384,7 @@
   height: 128px;
   border-radius: 8px;
   overflow: hidden;
-  background: rgba(255, 255, 255, 0.133);
+  background: color-mix(in srgb, var(--wenku-raised) 13.3%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.133 */
   display: flex;
   align-items: center;
   justify-content: center;
@@ -488,7 +488,7 @@
   width: 40px;
   height: 4px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.18);
+  background: color-mix(in srgb, var(--wenku-raised) 18%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.18 */
   flex: 0 0 auto;
 }
 .comic-sheet__title {
@@ -560,7 +560,7 @@
   padding: 8px 10px;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
-  color: rgba(255, 255, 255, 0.667);
+  color: color-mix(in srgb, var(--wenku-ink) 66.7%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@0.667 */
   font-size: 12px;
   font-weight: 400;
   white-space: nowrap;
@@ -681,7 +681,7 @@
   align-items: center;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
-  color: rgba(255, 255, 255, 0.667);
+  color: color-mix(in srgb, var(--wenku-ink) 66.7%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@0.667 */
 }
 .comic-panel-tabs__tab--active {
   background: var(--comic-tab-active-bg, transparent);
@@ -751,7 +751,7 @@
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: #ffffff;
+  background: var(--wenku-panel);   /* Kotlin: WenkuTokens.kt:33 PanelLight / :39 PanelDark */
   transform: translate(3px, -50%);
   /* animateFloatAsState(spring(DampingRatioLowBouncy, stiffness = 1400f))（L292-L296） */
   transition: transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1);

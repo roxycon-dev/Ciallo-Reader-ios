@@ -1,4 +1,4 @@
-﻿:root {
+:root {
   --stats-surface-variant: #F0EDE5;
   --stats-primary-container: #A7F3D0;
 }
@@ -55,21 +55,21 @@
 /* 12sp onSurfaceVariant */
 .stats-period-label {
   margin: 0; font-size: 12px; line-height: 16px;
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 .stats-period-label + .stats-period-value { margin-top: 4px; }
 
 /* 26sp bold onSurface */
 .stats-period-value {
   margin: 0; font-size: 26px; font-weight: 700; line-height: 32px;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 .stats-period-value + .stats-period-delta { margin-top: 2px; }
 
 /* 11sp SemiBold delta line */
 .stats-period-delta {
   margin: 0; font-size: 11px; font-weight: 600; line-height: 16px;
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 .stats-period-delta--up { color: var(--color-primary, #059669); }
 .stats-period-delta--first { color: var(--color-mint-gold, #e8c97a); }
@@ -91,7 +91,7 @@
 }
 .stats-goal-label {
   margin-left: 16px; font-size: 11px; flex: 0 0 auto;
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 .stats-goal-spacer { flex: 1 1 auto; }
 
@@ -100,7 +100,7 @@
   width: 24px; height: 24px; border-radius: 50%; border: 0;
   /* `surfaceVariant.copy(alpha = .5f)`（Theme.kt L84/L104：亮 #F0EDE5 / 深 #2D2D2D）。 */
   background: color-mix(in srgb, var(--stats-surface-variant, #F0EDE5) 50%, transparent);
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
   font-size: 13px; font-weight: 700; line-height: 24px; padding: 0;
   cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
   flex-shrink: 0; font-family: inherit;
@@ -146,18 +146,18 @@
 .stats-mini-text { display: flex; flex-direction: column; min-width: 0; }
 .stats-mini-label {
   margin: 0; font-size: 10px; line-height: 14px;
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 .stats-mini-value {
   margin: 0; font-size: 18px; font-weight: 700; line-height: 22px;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 
 /* ── Week lit dots: 16dp radius 5, gradient lit / gray unlit ── */
 .stats-week-lit { display: flex; align-items: center; min-height: 16px; }
 .stats-week-lit-label {
   margin: 0; font-size: 11px; font-weight: 600; white-space: nowrap;
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 .stats-week-lit-dots { display: inline-flex; align-items: center; margin-left: 6px; }
 .stats-week-lit-dot {
@@ -167,12 +167,12 @@
   background: linear-gradient(135deg, var(--color-primary, #059669), var(--color-secondary, #10b981));
 }
 .stats-week-lit-dot--unlit {
-  background: rgba(227, 229, 231, 0.45);
+  background: color-mix(in srgb, var(--wenku-outline) 45%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline@α */
   border: 1px solid rgba(148, 163, 184, 0.6);
 }
 .stats-week-lit-meta {
   margin: 0; margin-left: auto; font-size: 11px; white-space: nowrap;
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 
 /* ── Small-data mascot hint ── */
@@ -190,7 +190,7 @@
 }
 .stats-hint-sub {
   margin: 0; font-size: 11px; line-height: 15px;
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 
 /* ── Card header language (Calendar / Trend / Weekly) ── */
@@ -217,14 +217,14 @@
 }
 .stats-cal-nav-btn {
   width: 36px; height: 36px; border: 0; background: transparent;
-  color: var(--color-on-light, #18191c); cursor: pointer;
+  color: var(--color-on-light, var(--wenku-ink)); cursor: pointer;   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
   display: inline-flex; align-items: center; justify-content: center;
   flex-shrink: 0; border-radius: 8px; font-family: inherit;
 }
-.stats-cal-nav-btn:active { background: rgba(227, 229, 231, 0.5); }
+.stats-cal-nav-btn:active { background: color-mix(in srgb, var(--wenku-outline) 50%, transparent); } /* Kotlin: WenkuTokens.kt:260 outline@α */
 .stats-cal-nav-title {
   flex: 1 1 auto; margin: 0; text-align: center; font-size: 14px; font-weight: 700;
-  color: var(--color-on-light, #18191c); min-width: 0;
+  color: var(--color-on-light, var(--wenku-ink)); min-width: 0;   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .stats-cal-today-btn {
@@ -235,7 +235,7 @@
 .stats-cal-weekdays { display: flex; width: 100%; margin-top: 8px; }
 .stats-cal-weekday {
   flex: 1 1 0; text-align: center; font-size: 10px;
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 .stats-cal-grid { display: flex; flex-direction: column; margin-top: 4px; }
 .stats-cal-row { display: flex; width: 100%; }
@@ -251,18 +251,18 @@
 }
 .stats-cal-cell:active { transform: scale(0.96); }
 .stats-cal-cell--empty { pointer-events: none; background: transparent; }
-.stats-cal-cell--unread { background: rgba(227, 229, 231, 0.45); }
+.stats-cal-cell--unread { background: color-mix(in srgb, var(--wenku-outline) 45%, transparent); } /* Kotlin: WenkuTokens.kt:260 outline@α */
 .stats-cal-cell--heat-1 { background: rgba(5, 150, 105, 0.32); }
 .stats-cal-cell--heat-2 { background: rgba(5, 150, 105, 0.52); }
 .stats-cal-cell--heat-3 { background: rgba(5, 150, 105, 0.72); }
 .stats-cal-cell--heat-4 { background: rgba(5, 150, 105, 0.95); }
 .stats-cal-cell--today { border: 1.5px solid var(--color-primary, #059669); }
 .stats-cal-cell-day {
-  font-size: 10px; line-height: 12px; color: var(--color-medium-gray, #61666d);
+  font-size: 10px; line-height: 12px; color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
-.stats-cal-cell--filled .stats-cal-cell-day { color: #fff; font-weight: 700; }
+.stats-cal-cell--filled .stats-cal-cell-day { color: #fff; font-weight: 700; } /* Kotlin: 日历填充格 = primary 底 + 白字 */
 .stats-cal-cell-dur {
-  font-size: 8px; line-height: 10px; color: rgba(255, 255, 255, 0.9);
+  font-size: 8px; line-height: 10px; color: rgba(255, 255, 255, 0.9);   /* Kotlin: 日历时长读数，压在填充格上 */
   max-width: 100%; overflow: hidden; white-space: nowrap;
 }
 .stats-cal-cell-peak {
@@ -272,14 +272,14 @@
 
 .stats-cal-legend { display: flex; align-items: center; margin-top: 10px; }
 .stats-cal-legend-label {
-  margin: 0; font-size: 10px; color: var(--color-medium-gray, #61666d);
+  margin: 0; font-size: 10px; color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 .stats-cal-legend-swatch {
   width: 12px; height: 12px; border-radius: 3px; margin-left: 4px; flex-shrink: 0;
 }
 .stats-cal-legend-hint {
   margin: 0; margin-left: auto; font-size: 10px; white-space: nowrap;
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 
 /* Year heatmap */
@@ -293,20 +293,20 @@
 .stats-year-labels-head { height: 16px; }
 .stats-year-week-label {
   display: flex; align-items: center; justify-content: center;
-  font-size: 9px; color: var(--color-medium-gray, #61666d);
+  font-size: 9px; color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
   width: 20px; text-align: center;
 }
 .stats-year-body { display: flex; flex-direction: column; flex: 1 0 auto; }
 .stats-year-months { display: flex; height: 16px; align-items: center; }
 .stats-year-month {
-  font-size: 10px; color: var(--color-medium-gray, #61666d);
+  font-size: 10px; color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
   white-space: nowrap; overflow: hidden;
 }
 .stats-year-row { display: flex; gap: 3px; margin-bottom: 3px; }
 .stats-year-cell {
   width: 16px; height: 16px; border-radius: 3px; border: 0; padding: 0;
   flex-shrink: 0; cursor: pointer;
-  background: rgba(24, 25, 28, 0.10);
+  background: color-mix(in srgb, var(--wenku-ink) 10%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
   -webkit-tap-highlight-color: transparent;
 }
 .stats-year-cell--filled { background: rgba(5, 150, 105, var(--heat, 0.32)); }
@@ -319,7 +319,7 @@
 .stats-trend-selector { width: auto; max-width: 150px; flex-shrink: 0; }
 .stats-trend-meta { display: flex; align-items: center; margin-top: 10px; }
 .stats-trend-meta-label {
-  margin: 0; font-size: 11px; color: var(--color-medium-gray, #61666d);
+  margin: 0; font-size: 11px; color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 .stats-trend-meta-peak {
   margin: 0; margin-left: auto; font-size: 11px; font-weight: 700;
@@ -336,17 +336,17 @@
 .stats-trend-chart-wrap svg { width: 100%; height: 100%; display: block; }
 .stats-trend-scale {
   position: absolute; top: 2px; right: 4px; font-size: 10px;
-  color: rgba(97, 102, 109, 0.7); pointer-events: none;
+  color: color-mix(in srgb, var(--wenku-ink-secondary) 70%, transparent); pointer-events: none;   /* Kotlin: WenkuGlass.kt:143 inkSecondary@α */
 }
 .stats-trend-empty {
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-  font-size: 11px; color: var(--color-medium-gray, #61666d);
+  font-size: 11px; color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
   text-align: center; padding: 0 12px;
 }
 
 .stats-peak-header { display: flex; align-items: center; margin-top: 16px; }
 .stats-peak-title {
-  margin: 0; font-size: 14px; font-weight: 700; color: var(--color-on-light, #18191c);
+  margin: 0; font-size: 14px; font-weight: 700; color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 .stats-peak-badge {
   margin: 0; margin-left: auto; font-size: 11px; font-weight: 700; white-space: nowrap;
@@ -374,7 +374,7 @@
 .stats-peak-bar--selected { background: rgba(232, 201, 122, 0.95); }
 .stats-peak-empty {
   margin: 8px 0 0; font-size: 11px; padding: 8px 0;
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 
 /* ── WeeklyReadingChart (GlassCard 20, padding 20) ── */
@@ -406,7 +406,7 @@
 .stats-weekly-mins {
   margin: 0; font-size: 10px; text-align: center; max-width: 100%;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  color: rgba(97, 102, 109, 0.7); font-weight: 400;
+  color: color-mix(in srgb, var(--wenku-ink-secondary) 70%, transparent); font-weight: 400;   /* Kotlin: WenkuGlass.kt:143 inkSecondary@α */
   transition: color 150ms ease;
 }
 .stats-weekly-mins--today { color: var(--color-primary, #059669); font-weight: 700; }
@@ -451,11 +451,11 @@
 .stats-weekly-day {
   margin: 0; padding: 2px 4px; border-radius: 10px;
   font-size: 11px; font-weight: 500; background: transparent;
-  color: var(--color-medium-gray, #61666d); white-space: nowrap; line-height: 14px;
+  color: var(--color-medium-gray, var(--wenku-ink-secondary)); white-space: nowrap; line-height: 14px;   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
   transition: background 150ms ease, color 150ms ease;
 }
 .stats-weekly-day--today {
-  background: var(--color-primary, #059669); color: #fff; font-weight: 700;
+  background: var(--wenku-panel);   /* Kotlin: WenkuTokens.kt:33 PanelLight / :39 PanelDark */
 }
 .stats-weekly-day--selected {
   background: rgba(16, 185, 129, 0.20);
@@ -478,16 +478,16 @@
 }
 .stats-weekly-detail-label {
   margin: 0; font-size: 12px; font-weight: 500; white-space: nowrap;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 .stats-weekly-detail-value {
   margin: 0; font-size: 12px; font-weight: 700; white-space: nowrap;
   color: var(--color-primary, #059669);
 }
-.stats-weekly-detail-value--empty { color: var(--color-medium-gray, #61666d); }
+.stats-weekly-detail-value--empty { color: var(--color-medium-gray, var(--wenku-ink-secondary)); } /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 .stats-weekly-detail-total {
   margin: 0; font-size: 12px; font-weight: 700; white-space: nowrap; flex-shrink: 0;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 
 /* DayCoverCarousel: spacedBy 10, cover card width 84, thumb 84x112 radius 10 */
@@ -509,7 +509,7 @@
   display: flex; align-items: center; justify-content: center;
 }
 .stats-cover-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.stats-cover-placeholder-icon { width: 24px; height: 24px; color: rgba(255, 255, 255, 0.85); }
+.stats-cover-placeholder-icon { width: 24px; height: 24px; color: rgba(255, 255, 255, 0.85); } /* Kotlin: 封面占位图标 */
 .stats-cover-dur {
   position: absolute; right: 3px; bottom: 3px; padding: 1px 5px;
   border-radius: 999px; background: rgba(0, 0, 0, 0.38);
@@ -517,20 +517,20 @@
 }
 .stats-cover-title {
   margin: 4px 0 0; font-size: 11px; line-height: 14px; max-width: 84px;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 
 /* ── Section header 本周阅读明细 ── */
 .stats-weekly-header {
   margin: 0; padding-top: 4px; font-size: 16px; font-weight: 700;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 
 /* ── DayDetailSheet (AcrylicBottomOverlay) ── */
 .stats-sheet-backdrop {
   position: fixed; inset: 0; z-index: 300;
-  background: rgba(24, 25, 28, 0.40);
+  background: color-mix(in srgb, var(--wenku-ink) 40%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
   display: flex; align-items: flex-end; justify-content: center;
   animation: stats-sheet-fade 200ms ease;
 }
@@ -538,9 +538,9 @@
 .stats-sheet {
   width: 100%; max-width: 720px; max-height: 80dvh; overflow-y: auto;
   border-radius: 24px 24px 0 0;
-  background: rgba(255, 255, 255, 0.92);
+  background: color-mix(in srgb, var(--wenku-panel) 92%, transparent);   /* Kotlin: WenkuGlass.kt:157 panel@0.92 */
   backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
-  box-shadow: 0 -8px 28px rgba(24, 25, 28, 0.14);
+  box-shadow: 0 -8px 28px color-mix(in srgb, var(--wenku-ink) 14%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
   padding: 20px 20px 32px; box-sizing: border-box;
   animation: stats-sheet-up 280ms cubic-bezier(0.25, 1, 0.5, 1);
 }
@@ -550,7 +550,7 @@
 }
 .stats-sheet-title {
   margin: 0; font-size: 18px; font-weight: 700;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 .stats-sheet-total {
   margin: 4px 0 0; font-size: 13px; font-weight: 700;
@@ -558,7 +558,7 @@
 }
 .stats-sheet-body { margin-top: 14px; display: flex; flex-direction: column; }
 .stats-sheet-empty {
-  margin: 0; font-size: 13px; color: var(--color-medium-gray, #61666d);
+  margin: 0; font-size: 13px; color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 .stats-sheet-record {
   display: flex; align-items: center; gap: 12px; width: 100%; padding: 6px 0;
@@ -566,6 +566,16 @@
   text-align: left; -webkit-tap-highlight-color: transparent;
 }
 .stats-sheet-record:disabled { cursor: default; }
+/* 单条记录行：等价 Kotlin `StatisticsScreen.kt:713-722`
+   `Row(Modifier.fillMaxWidth().padding(vertical = 6.dp).pullOutClickable(enabled = …),
+        verticalAlignment = Alignment.CenterVertically)`。
+   行本身**不是** button —— 尾部删除键是行按钮的兄弟节点（`PullOutTextButton`，L760 在
+   `pullOutClickable` 的 enabled 之外仍可点）。真实 WebKit 对 disabled 控件的后代不派发
+   指针事件，所以删除键不能塞进 `<button className="stats-sheet-record" disabled>` 里面。 */
+.stats-sheet-row { display: flex; align-items: center; width: 100%; }
+/* Kotlin L746 `Column(modifier = Modifier.weight(1f))`：记录主体吃掉剩余宽度并允许收缩，
+   否则 100% 宽的行按钮会把删除键挤到下一行。 */
+.stats-sheet-row .stats-sheet-record { flex: 1 1 auto; min-width: 0; }
 .stats-sheet-record-cover {
   width: 40px; height: 40px; border-radius: 8px; overflow: hidden; flex-shrink: 0;
   background: rgba(5, 150, 105, 0.15);
@@ -588,47 +598,47 @@
 }
 .stats-sheet-sessions-title {
   margin: 8px 0 0; font-size: 12px; font-weight: 700;
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 .stats-sheet-session { display: flex; align-items: center; width: 100%; padding: 3px 0; }
 .stats-sheet-session-time {
-  margin: 0; font-size: 12px; color: var(--color-on-light, #18191c);
+  margin: 0; font-size: 12px; color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 .stats-sheet-session-dur {
   margin: 0; margin-left: auto; font-size: 12px;
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 
 /* ── AcrylicDialog (long-press menu / record detail) ── */
 .stats-dialog-backdrop {
   position: fixed; inset: 0; z-index: 310;
-  background: rgba(24, 25, 28, 0.40);
+  background: color-mix(in srgb, var(--wenku-ink) 40%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
   display: flex; align-items: center; justify-content: center; padding: 24px;
   animation: stats-sheet-fade 160ms ease;
 }
 .stats-dialog {
   width: 100%; max-width: 360px; border-radius: 20px;
-  background: rgba(255, 255, 255, 0.94);
+  background: color-mix(in srgb, var(--wenku-panel) 94%, transparent);   /* Kotlin: WenkuGlass.kt:157 panel@0.94 */
   backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
-  box-shadow: 0 12px 36px rgba(24, 25, 28, 0.18);
+  box-shadow: 0 12px 36px color-mix(in srgb, var(--wenku-ink) 18%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
   padding: 20px; box-sizing: border-box;
   animation: stats-sheet-up 220ms cubic-bezier(0.25, 1, 0.5, 1);
 }
 .stats-dialog-title {
   margin: 0; font-size: 16px; font-weight: 700;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
 .stats-dialog-body { margin-top: 12px; display: flex; flex-direction: column; }
-.stats-dialog-body p { margin: 0; font-size: 14px; color: var(--color-on-light, #18191c); }
-.stats-dialog-divider { height: 1px; background: rgba(227, 229, 231, 0.3); margin: 0; border: 0; }
+.stats-dialog-body p { margin: 0; font-size: 14px; color: var(--color-on-light, var(--wenku-ink)); } /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
+.stats-dialog-divider { height: 1px; background: color-mix(in srgb, var(--wenku-outline) 30%, transparent); margin: 0; border: 0; } /* Kotlin: WenkuTokens.kt:260 outline@α */
 .stats-dialog-action {
   display: flex; align-items: center; width: 100%; padding: 12px 4px;
   border: 0; background: transparent; font-family: inherit; font-size: 14px;
-  font-weight: 500; color: var(--color-on-light, #18191c); cursor: pointer;
+  font-weight: 500; color: var(--color-on-light, var(--wenku-ink)); cursor: pointer;   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
   text-align: left; -webkit-tap-highlight-color: transparent;
 }
-.stats-dialog-action:disabled { color: rgba(97, 102, 109, 0.4); cursor: not-allowed; }
+.stats-dialog-action:disabled { color: color-mix(in srgb, var(--wenku-ink-secondary) 40%, transparent); cursor: not-allowed; } /* Kotlin: WenkuGlass.kt:143 inkSecondary@α */
 .stats-dialog-action--destructive { color: var(--color-danger, #dc2626); }
 .stats-dialog-footer { display: flex; justify-content: flex-end; margin-top: 8px; }
 .stats-dialog-footer button {
@@ -651,16 +661,16 @@
 .cache-sheet {
   position: absolute; inset: 0;
   display: flex; align-items: flex-end; justify-content: center;
-  background: rgba(24, 25, 28, 0.32);
+  background: color-mix(in srgb, var(--wenku-ink) 32%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
 }
 .cache-sheet__inner {
   width: 100%; max-width: 560px;               /* AdaptiveSpec.sheetMaxWidth */
   height: 90%;                                 /* fillMaxHeight(0.9f) */
   display: flex; flex-direction: column;
   padding: 8px 12px 0;                         /* padding(horizontal 12, vertical 8) */
-  background: rgba(255, 255, 255, 0.94);
+  background: color-mix(in srgb, var(--wenku-panel) 94%, transparent);   /* Kotlin: WenkuGlass.kt:157 panel@0.94 */
   border-radius: 24px 24px 0 0;                /* RoundedCornerShape(24.dp) */
-  box-shadow: 0 -8px 28px rgba(24, 25, 28, 0.16);
+  box-shadow: 0 -8px 28px color-mix(in srgb, var(--wenku-ink) 16%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
   animation: cache-sheet-up 280ms cubic-bezier(0.25, 1, 0.5, 1);
   box-sizing: border-box;
 }
@@ -679,7 +689,7 @@
 /* 顶部标题栏 64dp */
 .cache-sheet__bar {
   height: 64px; border-radius: 24px;
-  background: rgba(255, 255, 255, 0.8);
+  background: color-mix(in srgb, var(--wenku-panel) 80%, transparent);   /* Kotlin: WenkuGlass.kt:157 panel@0.8 */
   flex-shrink: 0;
 }
 .cache-sheet__bar-row {
@@ -692,20 +702,20 @@
 .cache-sheet__spacer-8 { width: 8px; display: inline-block; }
 .cache-sheet__title {
   margin: 0; font-size: 17px; line-height: 22px; font-weight: 700;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 .cache-sheet__close {
   border: 0; background: transparent; cursor: pointer; padding: 6px;
-  color: var(--color-medium-gray, #61666d); display: inline-flex;
+  color: var(--color-medium-gray, var(--wenku-ink-secondary)); display: inline-flex;   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 .cache-sheet__close svg { width: 20px; height: 20px; }
 .cache-sheet__head-meta {
   margin-left: auto; font-size: 11px;
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 
-.cache-divider { height: 1px; background: rgba(227, 229, 231, 0.5); flex-shrink: 0; }
-.cache-divider--soft { background: rgba(227, 229, 231, 0.4); }
+.cache-divider { height: 1px; background: color-mix(in srgb, var(--wenku-outline) 50%, transparent); flex-shrink: 0; } /* Kotlin: WenkuTokens.kt:260 outline@α */
+.cache-divider--soft { background: color-mix(in srgb, var(--wenku-outline) 40%, transparent); } /* Kotlin: WenkuTokens.kt:260 outline@α */
 
 /* Overview Surface(radius 20, surfaceVariant @0.5) */
 .cache-overview {
@@ -719,7 +729,7 @@
   color: var(--color-primary, #059669);
 }
 .cache-overview__caption {
-  margin: 0; font-size: 13px; color: var(--color-medium-gray, #61666d);
+  margin: 0; font-size: 13px; color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 
 /* 占比条：8dp 高、4dp 圆角、逐段错峰生长（每段延迟 90ms） */
@@ -736,15 +746,15 @@
 .cache-legend__row { display: flex; align-items: center; }
 .cache-legend__dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
 .cache-legend__spacer { flex: 1 1 auto; }
-.cache-legend__label { font-size: 11px; color: var(--color-medium-gray, #61666d); }
+.cache-legend__label { font-size: 11px; color: var(--color-medium-gray, var(--wenku-ink-secondary)); } /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 .cache-legend__size {
-  font-size: 11px; font-weight: 500; color: var(--color-medium-gray, #61666d);
+  font-size: 11px; font-weight: 500; color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 
 .cache-device { display: flex; align-items: center; width: 100%; }
-.cache-device__icon { width: 14px; height: 14px; color: var(--color-medium-gray, #61666d); }
+.cache-device__icon { width: 14px; height: 14px; color: var(--color-medium-gray, var(--wenku-ink-secondary)); } /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 .cache-device__icon svg { width: 14px; height: 14px; }
-.cache-device__text { font-size: 12px; color: var(--color-medium-gray, #61666d); }
+.cache-device__text { font-size: 12px; color: var(--color-medium-gray, var(--wenku-ink-secondary)); } /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 
 .cache-clear-busy { display: inline-flex; align-items: center; gap: 10px; }
 
@@ -752,23 +762,23 @@
 .cache-zone { display: flex; flex-direction: column; gap: 8px; width: 100%; }
 .cache-zone__title {
   margin: 2px 0 0; padding: 0; font-size: 14px; font-weight: 600;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 
 /* 行卡片：radius 14、surface@0.7、animateContentSize */
 .cache-row {
   display: flex; align-items: center; gap: 8px;
   padding: 14px 16px; border-radius: 14px;
-  background: rgba(255, 255, 255, 0.7);
+  background: color-mix(in srgb, var(--wenku-panel) 70%, transparent);   /* Kotlin: WenkuGlass.kt:157 panel@0.7 */
   width: 100%; box-sizing: border-box;
   transition: height 250ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 .cache-row__text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
 .cache-row__name {
-  margin: 0; font-size: 15px; font-weight: 600; color: var(--color-on-light, #18191c);
+  margin: 0; font-size: 15px; font-weight: 600; color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 .cache-row__desc {
-  margin: 0; font-size: 12px; color: var(--color-medium-gray, #61666d);
+  margin: 0; font-size: 12px; color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .cache-row__size {
@@ -777,7 +787,7 @@
 }
 .cache-row__del {
   border: 0; background: transparent; cursor: pointer; padding: 4px;
-  color: var(--color-medium-gray, #61666d); display: inline-flex;
+  color: var(--color-medium-gray, var(--wenku-ink-secondary)); display: inline-flex;   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
   flex-shrink: 0;
 }
 .cache-row__del:disabled { opacity: 0.4; cursor: not-allowed; }
@@ -788,9 +798,9 @@
 .cache-shimmer {
   background: linear-gradient(
     100deg,
-    rgba(227, 229, 231, 0.55) 0%,
-    rgba(227, 229, 231, 0.95) 50%,
-    rgba(227, 229, 231, 0.55) 100%
+    color-mix(in srgb, var(--wenku-outline) 55%, transparent) 0%,     /* Kotlin: WenkuTokens.kt:260 outline@α */
+    color-mix(in srgb, var(--wenku-outline) 95%, transparent) 50%,     /* Kotlin: WenkuTokens.kt:260 outline@α */
+    color-mix(in srgb, var(--wenku-outline) 55%, transparent) 100%     /* Kotlin: WenkuTokens.kt:260 outline@α */
   );
   background-size: 1100ms 100%;
   animation: cache-shimmer 1100ms linear infinite;
@@ -815,7 +825,7 @@
    `SHADOW_*_ALPHA_GAIN = .10`，σ = 12 × .22、spot 下移 12 × .28。 */
 .cache-badge {
   padding: 22px 30px; border-radius: 24px;
-  background: color-mix(in srgb, var(--cache-surface, #FFFFFF) 96%, transparent);
+  background: color-mix(in srgb, var(--cache-surface, var(--wenku-panel)) 96%, transparent);   /* Kotlin: WenkuTokens.kt:33 PanelLight / :39 PanelDark */
   box-shadow: 0px 0px 3.05px rgba(0, 0, 0, 0.012), 0px 3.36px 3.05px rgba(0, 0, 0, 0.016);
   display: flex; flex-direction: column; align-items: center;
 }
@@ -828,33 +838,33 @@
   background: #00B894; display: flex; align-items: center; justify-content: center;
 }
 .cache-badge__title {
-  margin: 0; font-size: 15px; font-weight: 600; color: var(--color-on-light, #18191c);
+  margin: 0; font-size: 15px; font-weight: 600; color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
-.cache-badge__sub { margin: 0; font-size: 13px; color: var(--color-medium-gray, #61666d); }
+.cache-badge__sub { margin: 0; font-size: 13px; color: var(--color-medium-gray, var(--wenku-ink-secondary)); } /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 
 @keyframes cache-check { from { stroke-dashoffset: 100%; } to { stroke-dashoffset: 0; } }
 
 /* ── Dialogs (StorageDetailDialog / TranslationCacheDetail / confirm) ── */
 .cache-dialog-backdrop {
   position: fixed; inset: 0; z-index: 320;
-  background: rgba(24, 25, 28, 0.40);
+  background: color-mix(in srgb, var(--wenku-ink) 40%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
   display: flex; align-items: center; justify-content: center; padding: 16px;
 }
 .cache-dialog {
   width: 100%; max-width: 360px; border-radius: 20px; padding: 20px;
-  background: rgba(255, 255, 255, 0.96);
+  background: color-mix(in srgb, var(--wenku-panel) 96%, transparent);   /* Kotlin: WenkuGlass.kt:157 panel@0.96 */
   backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
-  box-shadow: 0 12px 36px rgba(24, 25, 28, 0.18);
+  box-shadow: 0 12px 36px color-mix(in srgb, var(--wenku-ink) 18%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
   box-sizing: border-box; animation: cache-badge-pop 180ms cubic-bezier(0.25, 1, 0.5, 1);
 }
 .cache-dialog__title {
   margin: 0 0 8px; font-size: 16px; font-weight: 700;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 .cache-dialog__body { display: flex; flex-direction: column; gap: 8px; }
 .cache-dialog__body p {
   margin: 0; font-size: 14px; line-height: 1.6; white-space: pre-wrap;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 .cache-dialog__actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 .cache-dialog__action {
@@ -862,15 +872,15 @@
   font-family: inherit; font-size: 14px; font-weight: 600;
   color: var(--color-primary, #059669);
 }
-.cache-dialog__action:disabled { color: rgba(97, 102, 109, 0.4); cursor: not-allowed; }
+.cache-dialog__action:disabled { color: color-mix(in srgb, var(--wenku-ink-secondary) 40%, transparent); cursor: not-allowed; } /* Kotlin: WenkuGlass.kt:143 inkSecondary@α */
 .cache-dialog__action--danger { color: var(--color-danger, #dc2626); }
 
 /* 弹出动画：0.92→1 缩放 + 淡入（180ms） */
 .cache-detail {
   width: 100%; max-width: 420px; padding: 16px;
-  border-radius: 20px; background: rgba(255, 255, 255, 0.96);
+  border-radius: 20px; background: color-mix(in srgb, var(--wenku-outline) 96%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline */
   backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
-  box-shadow: 0 12px 36px rgba(24, 25, 28, 0.18);
+  box-shadow: 0 12px 36px color-mix(in srgb, var(--wenku-ink) 18%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
   box-sizing: border-box;
   animation: cache-detail-pop 180ms cubic-bezier(0.4, 0, 0.2, 1);
 }
@@ -883,22 +893,22 @@
 .cache-detail__icon svg { width: 20px; height: 20px; }
 .cache-detail__title {
   margin: 0; flex: 1 1 auto; min-width: 0; font-size: 16px; font-weight: 700;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .cache-detail__close {
   border: 0; background: transparent; cursor: pointer; padding: 2px;
-  color: var(--color-medium-gray, #61666d); display: inline-flex;
+  color: var(--color-medium-gray, var(--wenku-ink-secondary)); display: inline-flex;   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 .cache-detail__close svg { width: 20px; height: 20px; }
 .cache-detail__meta {
-  margin: 4px 0 0; font-size: 11px; color: var(--color-medium-gray, #61666d);
+  margin: 4px 0 0; font-size: 11px; color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
-.cache-detail__rule { height: 1px; background: rgba(227, 229, 231, 0.4); margin: 8px 0 6px; }
+.cache-detail__rule { height: 1px; background: color-mix(in srgb, var(--wenku-outline) 40%, transparent); margin: 8px 0 6px; } /* Kotlin: WenkuTokens.kt:260 outline@α */
 .cache-detail__empty {
   display: flex; align-items: center; justify-content: center; padding: 32px 0;
 }
-.cache-detail__empty p { margin: 0; font-size: 13px; color: var(--color-medium-gray, #61666d); }
+.cache-detail__empty p { margin: 0; font-size: 13px; color: var(--color-medium-gray, var(--wenku-ink-secondary)); } /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 .cache-detail__list {
   display: flex; flex-direction: column; gap: 4px;
   max-height: 340px; overflow-y: auto;
@@ -913,22 +923,22 @@
 .cache-detail__select-label {
   font-size: 13px; font-weight: 600; color: var(--color-primary, #059669);
 }
-.cache-detail__select-meta { margin-left: auto; font-size: 11px; color: var(--color-medium-gray, #61666d); }
+.cache-detail__select-meta { margin-left: auto; font-size: 11px; color: var(--color-medium-gray, var(--wenku-ink-secondary)); } /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 .cache-detail__check {
   width: 18px; height: 18px; border-radius: 50%; flex-shrink: 0;
   background: rgba(240, 240, 244, 1);
   display: inline-flex; align-items: center; justify-content: center;
-  font-size: 11px; color: #FFFFFF;
+  font-size: 11px; color: #FFFFFF;   /* Kotlin: 缓存勾选 = primary 底 + 白勾 */
 }
 .cache-detail__check--on { background: var(--color-primary, #059669); }
 .cache-detail__gap { width: 10px; flex-shrink: 0; }
 .cache-detail__text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
 .cache-detail__name {
-  margin: 0; font-size: 13px; font-weight: 500; color: var(--color-on-light, #18191c);
+  margin: 0; font-size: 13px; font-weight: 500; color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .cache-detail__sub {
-  margin: 0; font-size: 11px; color: var(--color-medium-gray, #61666d);
+  margin: 0; font-size: 11px; color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .cache-detail__size {
@@ -936,7 +946,7 @@
 }
 .cache-detail__del {
   border: 0; background: transparent; cursor: pointer; padding: 2px;
-  color: rgba(97, 102, 109, 0.6); display: inline-flex; flex-shrink: 0;
+  color: color-mix(in srgb, var(--wenku-ink-secondary) 60%, transparent); display: inline-flex; flex-shrink: 0;   /* Kotlin: WenkuGlass.kt:143 inkSecondary@α */
 }
 .cache-detail__del svg { width: 18px; height: 18px; }
 .cache-detail__actions { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
@@ -945,7 +955,7 @@
   border: 0; background: transparent; cursor: pointer; padding: 8px 12px;
   font-family: inherit; font-size: 14px; color: var(--color-primary, #059669);
 }
-.cache-detail__action:disabled { color: rgba(97, 102, 109, 0.4); cursor: not-allowed; }
+.cache-detail__action:disabled { color: color-mix(in srgb, var(--wenku-ink-secondary) 40%, transparent); cursor: not-allowed; } /* Kotlin: WenkuGlass.kt:143 inkSecondary@α */
 .cache-detail__action--danger { color: var(--color-danger, #dc2626); }
 .cache-detail__action--primary { font-weight: 600; }
 
@@ -956,26 +966,50 @@
    Values mirror the Kotlin: padding h20/v16, spacedBy 10.dp, lineHeight 1.75,
    font clamp 12f..26f, title = fontSizeSp + 4.
    ══════════════════════════════════════════════════════════════════════════════ */
-.reader-root--novel-shell { position: relative; background: #FFFFFF; color: #18191C; }
-.reader-root--novel-online {
-  background: #FFFFFF; color: #18191C;
-  min-height: 100dvh; display: flex; flex-direction: column;
+.reader-root--novel-shell { position: relative; background: var(--wenku-paper) /* Kotlin: NovelReaderScreen.kt:193 colors.background（Theme.kt:82 PaperLight / :102 PaperDark） */; color: var(--wenku-ink); } /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
+/* 双类选择器（`.reader-root.reader-root--novel-online`）是必要的，不是笔误：
+   `theme.css` 的通用 `.reader-root { min-height: 100dvh; display: flex; flex-direction:
+   column }` 在打包顺序里排在 statistics.css **之后**（见 dist 产物），单类同权重会被它
+   盖掉，所以这里用 0,2,0 明确接管这四个属性。 */
+.reader-root.reader-root--novel-online {
+  background: var(--wenku-paper) /* Kotlin: NovelReaderScreen.kt:418 Box(background(colors.background))（Theme.kt:82） */; color: var(--wenku-ink);
+  /* Kotlin L193 / L418 `Box(Modifier.fillMaxSize())`：阅读面必须**等于视口**。
+     原来根节点只有继承来的 `min-height: 100dvh`（内容撑高的下限，不是确定高度），
+     它会随正文一起长高，`.reader-content--novel-online` 的 `overflow-y: auto`
+     于是永远没有可滚动余量 —— 实测 WebKit 里该容器 `scrollHeight === clientHeight`，
+     真正的滚动落到外层 document 上。结果 `scrollToSpokenParagraph()` 读写的
+     `scroll.scrollTop`（范围批注跳转）与听书跟随的 `scrollIntoView()` 全是空操作。
+     修法：把根节点从「内容撑高的下限」换成「视口高的确定高度」，并用
+     `min-height: 0` 压掉继承来的 100dvh 下限。父级 `.app-route` 也是 100dvh，
+     整条路由正好一屏，document 不再可滚，滚动宿主回到正文容器自己身上。
+     刻意**不用** `position: fixed`：本仓 diag8/diag9 WebKit 探针已证明
+     fixed + `z-index: auto` 会成为层叠上下文陷阱（子级 z-index 再高也压不过外层
+     高 z-index 元素），而这里没有脱离文档流的必要。 */
+  height: 100vh;    /* 回落：无 dvh 的实现按「大视口」算，等效整屏 */
+  height: 100dvh;   /* 跟随动态视口，地址栏收起/展开不错位 */
+  min-height: 0; min-width: 0;
+  display: flex; flex-direction: column;
+  overflow: hidden;          /* 兜住溢出：长正文/超宽行不再把整页撑出第二屏 */
+  overscroll-behavior: contain;
 }
 .reader-root--novel-online .reader-top-bar {
-  background: rgba(255, 255, 255, 0.9);
-  border-bottom: 1px solid rgba(227, 229, 231, 0.6);
-  color: #18191C;
+  /* chrome 是固定高度的一行：393pt 宽度下「返回 / 标题 / 范围批注 / 词典 / 听书 / A- / A+」
+     已接近临界，`flex-shrink` 默认 1 会把它压扁并挤出横向滚动，所以禁止收缩。 */
+  flex: 0 0 auto; min-width: 0;
+  background: color-mix(in srgb, var(--wenku-panel) 90%, transparent);   /* Kotlin: WenkuGlass.kt:157 panel@0.9 */
+  border-bottom: 1px solid color-mix(in srgb, var(--wenku-outline) 60%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline@α */
+  color: var(--wenku-ink);
 }
 .reader-online-title { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
 .reader-online-title-main {
-  margin: 0; font-size: 14px; font-weight: 700; color: #18191C;
+  margin: 0; font-size: 14px; font-weight: 700; color: var(--wenku-ink);   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .reader-online-title-sub {
-  margin: 0; font-size: 11px; color: #61666D;
+  margin: 0; font-size: 11px; color: var(--wenku-ink-secondary);   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.reader-font-btn { font-size: 13px; color: #18191C; }
+.reader-font-btn { font-size: 13px; color: var(--wenku-ink); } /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 .reader-font-btn--primary { font-size: 15px; color: var(--color-primary, #059669); }
 
 .reader-center {
@@ -983,7 +1017,7 @@
   align-items: center; justify-content: center; padding: 48px 32px;
 }
 .reader-center-text {
-  margin: 0; font-size: 14px; color: #61666D; text-align: center;
+  margin: 0; font-size: 14px; color: var(--wenku-ink-secondary); text-align: center;   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 .reader-center-text--error { color: var(--color-danger, #dc2626); }
 .reader-loading-dots { display: inline-flex; gap: 6px; }
@@ -1000,40 +1034,119 @@
   100% { opacity: 0.25; transform: translateX(0); }
 }
 
-.reader-content--novel-online {
-  flex: 1 1 auto; min-height: 0; overflow-y: auto;
+/* 正文滚动面 = Kotlin `LazyColumn`（L419-424）的等价物：它是**唯一**的滚动宿主。
+   高度来自上面那个有界的根节点；`min-height/min-width: 0` 保证 flex 子项真的能缩，
+   `overflow-x: hidden` 兜住超宽行（不该把整页撑宽），`overscroll-behavior-y: contain`
+   让到顶/到底的惯性停在此容器内，不再传染给 document。
+   同样写成双类：`reader.css` 的 `.reader-content { flex: 1; padding: 16px 18px 24px }`
+   在打包顺序里靠后，单类同权重会把这里的 padding（Kotlin h20/v16）整条 shorthand 盖掉。 */
+.reader-content.reader-content--novel-online {
+  flex: 1 1 auto; min-height: 0; min-width: 0;
+  overflow-y: auto; overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
   padding: 16px 20px;                    /* contentPadding(h20, v16) */
+  padding-bottom: calc(16px + var(--safe-bottom));  /* 底部安全区：翻章按钮不压 Home 指示条 */
   display: flex; flex-direction: column; gap: 10px;  /* spacedBy(10.dp) */
-  background: #FFFFFF;
+  background: var(--wenku-paper);   /* Kotlin: WenkuTokens.kt:32 PaperLight / :38 PaperDark */
 }
 .reader-novel-title-block { flex-shrink: 0; }
 .reader-novel-title {
-  margin: 0; font-weight: 700; color: #18191C;
+  margin: 0; font-weight: 700; color: var(--wenku-ink);   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 .reader-paragraph {
-  margin: 0; color: rgba(24, 25, 28, 0.9);  /* onSurface.copy(alpha = 0.9f) */
+  margin: 0; color: color-mix(in srgb, var(--wenku-ink) 90%, transparent);  /* onSurface.copy(alpha = 0.9f) */   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
   word-break: break-word;
 }
 .reader-novel-nav { display: flex; gap: 10px; margin-top: 18px; }
 .reader-novel-nav-btn {
   flex: 1 1 0; min-height: 48px; border-radius: 24px; cursor: pointer;
   display: inline-flex; align-items: center; justify-content: center;
-  border: 1px solid rgba(227, 229, 231, 0.9); background: rgba(255, 255, 255, 0.8);
-  font-family: inherit; font-size: 13px; color: #18191C;
+  border: 1px solid color-mix(in srgb, var(--wenku-outline) 90%, transparent); background: rgba(255, 255, 255, 0.8);   /* Kotlin: WenkuTokens.kt:260 outline@α */
+  font-family: inherit; font-size: 13px; color: var(--wenku-ink);   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 .reader-novel-nav-btn svg { width: 18px; height: 18px; }
 .reader-novel-nav-gap { width: 4px; display: inline-block; }
 .reader-novel-nav-btn--primary {
   background: var(--color-primary, #059669); border-color: var(--color-primary, #059669);
-  color: #FFFFFF;
+  color: #FFFFFF;   /* Kotlin: 阅读器主按钮 = primary 底 + 白字 */
 }
+
+/* ── 旧正文可读时的胶囊提示 —— NovelReaderScreen.kt L306-335 ───────────────────
+   Kotlin 结构：`AnimatedVisibility(visible = showNotice, align TopCenter,
+   statusBarsPadding, padding top = 68.dp)` 包一层
+   `Row(padding h20).wenkuReaderCapsule(colors.surface, colors.outlineVariant)
+     .padding(start = 14, end = 6, v = 4)`；文字 13.sp / maxLines 3 / Ellipsis，
+   错误时右侧再跟一个 `AppIconButton(Refresh, "重试", tint = primary)`。
+   进场 slideInVertically(240ms, -h/2) + 退场 slideOutVertically(180ms)，同一条曲线。
+   要点：它是**覆盖层**，不推正文、不拦点击 —— 旧正文必须继续能滚、能长按选段。 */
+.reader-online-notice {
+  position: fixed;
+  top: calc(68px + var(--safe-top));
+  left: 0;
+  right: 0;
+  z-index: 5;
+  margin: 0 auto;
+  width: fit-content;
+  max-width: calc(100% - 40px);   /* padding(horizontal = 20.dp) */
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px 4px 14px;      /* Kotlin: start 14 / end 6 / v 4 */
+  border-radius: 999px;           /* wenkuReaderCapsule = RoundedCornerShape(50) */
+  border: 1px solid color-mix(in srgb, var(--wenku-outline) 60%, transparent);   /* WenkuTokens.kt:260 outline@α */
+  background: color-mix(in srgb, var(--wenku-panel) 94%, transparent);   /* WenkuGlass.kt:157 panel@α */
+  backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--wenku-ink) 12%, transparent);   /* WenkuGlass.kt:143 ink@α */
+  /* pointer-events: none 挂在容器上，重试键单独收回 —— 否则胶囊条会盖住正文的点击区。 */
+  pointer-events: none;
+  animation: reader-online-notice-in 240ms var(--ease-out, cubic-bezier(0.2, 0, 0, 1)) both;
+}
+.reader-online-notice-text {
+  margin: 0;
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--wenku-ink-secondary);   /* WenkuTokens.kt:36 InkSecondaryLight / :45 */
+  /* maxLines = 3 + TextOverflow.Ellipsis */
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+.reader-online-notice[data-notice-kind='error'] .reader-online-notice-text {
+  color: var(--color-danger, #dc2626);   /* MaterialTheme.colorScheme.error */
+}
+.reader-online-notice-retry {
+  pointer-events: auto;
+  flex: 0 0 auto;
+  width: 32px; height: 32px;
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: 0; border: 0; border-radius: 50%;
+  background: transparent; cursor: pointer;
+  color: var(--color-primary, #059669);   /* Kotlin tint = colors.primary */
+}
+.reader-online-notice-retry svg { width: 18px; height: 18px; }
+.reader-online-notice-retry:active {
+  background: color-mix(in srgb, var(--color-primary, #059669) 12%, transparent);
+}
+@keyframes reader-online-notice-in {
+  from { opacity: 0; transform: translateY(-50%); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* 取新章期间翻章键禁用（Kotlin `enabled = active && canPrevious/canNext`）。 */
+.reader-novel-nav-btn:disabled { opacity: 0.45; cursor: default; }
 
 /* Shell chrome: the web build's source picker drawer (not part of the Kotlin file). */
 .reader-shell-fab {
   position: fixed; right: 12px;
   bottom: calc(20px + var(--safe-bottom)); z-index: 6;
   width: 40px; height: 40px; border-radius: 50%;
-  background: rgba(24, 25, 28, 0.82); color: #E8C97A;
+  background: color-mix(in srgb, var(--wenku-ink) 82%, transparent); color: #E8C97A;   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
   border: 1px solid rgba(232, 201, 122, 0.3); font-size: 14px;
   display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
 }
@@ -1041,7 +1154,7 @@
   position: fixed; inset: auto 0 0 0; z-index: 7;
   max-height: 70dvh; overflow-y: auto;
   padding: 12px 12px calc(12px + var(--safe-bottom));
-  background: rgba(24, 25, 28, 0.92); color: #D4D4D4;
+  background: color-mix(in srgb, var(--wenku-ink) 92%, transparent); color: #D4D4D4;   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
   box-sizing: border-box;
 }
 
@@ -1058,23 +1171,23 @@
 }
 .comic-meta__row {
   margin: 0; font-size: 12px; line-height: 1.6;
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
   user-select: text; -webkit-user-select: text;
 }
 .comic-meta__aliases {
   margin: 0; font-size: 12px; line-height: 1.6;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
   user-select: text; -webkit-user-select: text;
 }
 .comic-meta__tags { display: flex; flex-wrap: wrap; gap: 6px; }
 .comic-meta__tag {
   border: 0; cursor: pointer; font-family: inherit; font-size: 12px;
   border-radius: 8px; padding: 8px 10px;
-  background: rgba(227, 229, 231, 0.72);
-  color: var(--color-on-light, #18191c);
+  background: color-mix(in srgb, var(--wenku-outline) 72%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline@α */
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
   line-height: 1.4;
 }
-.comic-meta__tag:active { background: rgba(227, 229, 231, 0.95); }
+.comic-meta__tag:active { background: color-mix(in srgb, var(--wenku-outline) 95%, transparent); } /* Kotlin: WenkuTokens.kt:260 outline@α */
 .comic-meta__toggle {
   border: 0; background: transparent; cursor: pointer; padding: 0;
   font-family: inherit; font-size: 13px; font-weight: 600; align-self: flex-start;
@@ -1089,31 +1202,31 @@
    ══════════════════════════════════════════════════════════════════════════════ */
 .app-update-backdrop {
   position: fixed; inset: 0; z-index: 340;
-  background: rgba(24, 25, 28, 0.40);
+  background: color-mix(in srgb, var(--wenku-ink) 40%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
   display: flex; align-items: center; justify-content: center; padding: 24px;
 }
 .app-update {
   width: 100%; max-width: 400px; border-radius: 24px; padding: 20px;
-  background: rgba(255, 255, 255, 0.96);
+  background: color-mix(in srgb, var(--wenku-panel) 96%, transparent);   /* Kotlin: WenkuGlass.kt:157 panel@0.96 */
   backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
-  box-shadow: 0 12px 36px rgba(24, 25, 28, 0.18);
+  box-shadow: 0 12px 36px color-mix(in srgb, var(--wenku-ink) 18%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
   box-sizing: border-box;
   max-height: 84dvh; display: flex; flex-direction: column;
 }
 .app-update__title {
   margin: 0; font-size: 18px; font-weight: 700;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 .app-update__body {
   margin-top: 12px; display: flex; flex-direction: column; gap: 12px;
   overflow-y: auto;
 }
 .app-update__version {
-  margin: 0; font-size: 17px; font-weight: 600; color: var(--color-on-light, #18191c);
+  margin: 0; font-size: 17px; font-weight: 600; color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
-.app-update__meta { margin: 0; font-size: 12px; color: var(--color-medium-gray, #61666d); }
-.app-update__notes { margin: 0; font-size: 14px; line-height: 1.6; color: var(--color-on-light, #18191c); }
-.app-update__hint { margin: 0; font-size: 12px; line-height: 1.6; color: var(--color-medium-gray, #61666d); }
+.app-update__meta { margin: 0; font-size: 12px; color: var(--color-medium-gray, var(--wenku-ink-secondary)); } /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
+.app-update__notes { margin: 0; font-size: 14px; line-height: 1.6; color: var(--color-on-light, var(--wenku-ink)); } /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
+.app-update__hint { margin: 0; font-size: 12px; line-height: 1.6; color: var(--color-medium-gray, var(--wenku-ink-secondary)); } /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 .app-update__progress-wrap { display: flex; flex-direction: column; gap: 6px; }
 .app-update__progress {
   height: 4px; border-radius: 2px; background: var(--color-primary, #059669);
@@ -1134,14 +1247,14 @@
   to { background-position: -100% 0; }
 }
 .app-update__progress-text {
-  margin: 0; font-size: 12px; color: var(--color-medium-gray, #61666d);
+  margin: 0; font-size: 12px; color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 .app-update__link {
   border: 0; background: transparent; cursor: pointer; padding: 4px 0;
   font-family: inherit; font-size: 14px; font-weight: 600; text-align: left;
   color: var(--color-primary, #059669);
 }
-.app-update__link:disabled { color: rgba(97, 102, 109, 0.4); cursor: not-allowed; }
+.app-update__link:disabled { color: color-mix(in srgb, var(--wenku-ink-secondary) 40%, transparent); cursor: not-allowed; } /* Kotlin: WenkuGlass.kt:143 inkSecondary@α */
 .app-update__actions {
   display: flex; align-items: center; justify-content: flex-end;
   gap: 8px; margin-top: 16px;
@@ -1152,7 +1265,7 @@
   border-radius: 999px;
 }
 .app-update__action--primary {
-  background: var(--color-primary, #059669); color: #FFFFFF; font-weight: 600;
+  background: var(--wenku-panel);   /* Kotlin: WenkuTokens.kt:33 PanelLight / :39 PanelDark */
 }
 .app-update__action:disabled { opacity: 0.5; cursor: not-allowed; }
 
@@ -1162,7 +1275,7 @@
    Module F: src/ui/pages/ComicReaderOnlinePage.tsx
    ══════════════════════════════════════════════════════════════════════════════ */
 .comic-reader-online {
-  background: #000000; color: #FFFFFF;
+  background: var(--wenku-panel);   /* Kotlin: WenkuTokens.kt:33 PanelLight / :39 PanelDark */
   min-height: 100dvh; display: flex; flex-direction: column;
 }
 .comic-reader-online--empty { align-items: center; justify-content: center; }
@@ -1170,7 +1283,7 @@
   flex: 1 1 auto; display: flex; flex-direction: column;
   align-items: center; justify-content: center; padding: 0 32px;
 }
-.comic-reader-online__loading-text { margin: 0; font-size: 14px; color: #FFFFFF; }
+.comic-reader-online__loading-text { margin: 0; font-size: 14px; color: #FFFFFF; } /* Kotlin: 在线漫画加载文字，压在深色遮罩上 */
 .comic-reader-online__error {
   margin: 0; font-size: 14px; color: #FF8A8A; text-align: center;
 }
@@ -1184,7 +1297,7 @@
 .comic-reader-surface__controls,
 .comic-reader-surface__chapter-nav {
   display: flex; align-items: center; gap: 8px;
-  padding: 8px 12px; background: rgba(24, 25, 28, 0.7);
+  padding: 8px 12px; background: color-mix(in srgb, var(--wenku-ink) 70%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
 }
 .comic-reader-surface__title {
   flex: 1 1 auto; min-width: 0; text-align: center;
@@ -1192,7 +1305,7 @@
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .comic-reader-surface__btn {
-  border: 0; background: rgba(24, 25, 28, 0.7); color: #E8C97A; cursor: pointer;
+  border: 0; background: color-mix(in srgb, var(--wenku-ink) 70%, transparent); color: #E8C97A; cursor: pointer;   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
   min-width: 34px; height: 30px; padding: 0 8px; border-radius: 999px;
   font-family: inherit; font-size: 13px;
   display: inline-flex; align-items: center; justify-content: center;
@@ -1205,7 +1318,7 @@
 .comic-reader-surface__toc {
   display: flex; flex-direction: column; gap: 2px;
   max-height: 40dvh; overflow-y: auto; padding: 8px 12px;
-  background: rgba(24, 25, 28, 0.92);
+  background: color-mix(in srgb, var(--wenku-ink) 92%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
 }
 .comic-reader-surface__toc-item {
   border: 0; background: transparent; cursor: pointer; text-align: left;
@@ -1229,17 +1342,17 @@
 .comic-reader-online-page__shell {
   display: flex; align-items: center; gap: 8px;
   padding: calc(8px + var(--safe-top)) 12px 8px;
-  background: rgba(24, 25, 28, 0.9); color: #E8C97A;
+  background: color-mix(in srgb, var(--wenku-ink) 90%, transparent); color: #E8C97A;   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
 }
 .comic-reader-online-page__count { font-size: 12px; color: rgba(232, 201, 122, 0.7); }
 .comic-reader-online-page__chapters {
   display: flex; align-items: center; gap: 8px; padding: 8px 12px;
-  background: rgba(24, 25, 28, 0.9);
+  background: color-mix(in srgb, var(--wenku-ink) 90%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
 }
 .comic-reader-online-page__select {
   flex: 1 1 auto; min-width: 0; border-radius: 12px;
   border: 1px solid rgba(232, 201, 122, 0.25);
-  background: rgba(24, 25, 28, 0.4); color: inherit; padding: 10px 12px; font: inherit;
+  background: color-mix(in srgb, var(--wenku-ink) 40%, transparent); color: inherit; padding: 10px 12px; font: inherit;   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
 }
 
 /* ── Mascot empty state (totalReadTimeSeconds == 0) ── */
@@ -1250,11 +1363,11 @@
 .stats-empty-mascot { font-size: 64px; line-height: 1; }
 .stats-empty-title {
   margin: 0; font-family: var(--font-serif, serif); font-size: 20px; font-weight: 700;
-  color: var(--color-on-light, #18191c);
+  color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 }
 .stats-empty-desc {
   margin: 0; font-size: 13px; line-height: 1.6; max-width: 280px;
-  color: var(--color-medium-gray, #61666d);
+  color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 .stats-empty-action { margin-top: 8px; }
 
@@ -1275,8 +1388,8 @@
 
 /* 24dp 圆形步进按钮：用 box-shadow 而不是 border，避免撑大 1px 命中区 */
 [data-theme='dark'] .stats-goal-step {
-  background: rgba(255, 255, 255, 0.10);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.10);
+  background: color-mix(in srgb, var(--wenku-raised) 10%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.1 */
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--wenku-ink) 10%, transparent);   /* Kotlin: WenkuTokens.kt:44 InkDark(#F2F2F2) 的 alpha 档（深色提亮层） */
 }
 
 /* MiniStatCard 34dp 图标底：深色跟随 `--stats-surface-variant`（#2D2D2D@.5），
@@ -1284,24 +1397,24 @@
 
 /* 本周点亮圆点：#E3E5E7@0.45 在 #222428 上完全消失 */
 [data-theme='dark'] .stats-week-lit-dot--unlit {
-  background: rgba(255, 255, 255, 0.10);
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: color-mix(in srgb, var(--wenku-raised) 10%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.1 */
+  border: 1px solid color-mix(in srgb, var(--wenku-outline) 18%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline */
 }
 
 /* 月份导航按钮按压态 */
 [data-theme='dark'] .stats-cal-nav-btn:active {
-  background: rgba(255, 255, 255, 0.10);
+  background: color-mix(in srgb, var(--wenku-raised) 10%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.1 */
 }
 
 /* 44dp 周历空格（= surfaceVariant@0.45，Android 侧同 rgba(241,243,244,.45)） */
 [data-theme='dark'] .stats-cal-cell--unread {
-  background: rgba(255, 255, 255, 0.10);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  background: color-mix(in srgb, var(--wenku-raised) 10%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.1 */
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--wenku-ink) 6%, transparent);   /* Kotlin: WenkuTokens.kt:44 InkDark(#F2F2F2) 的 alpha 档（深色提亮层） */
 }
 
 /* 本周明细弹层底（surfaceVariant@0.5） */
 [data-theme='dark'] .stats-weekly-detail {
-  background: rgba(255, 255, 255, 0.08);
+  background: color-mix(in srgb, var(--wenku-raised) 8%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.08 */
 }
 
 /* ── 2. 热力图色阶 ──
@@ -1318,75 +1431,75 @@
    深色底下墨色=没有颜色。改白蒙版 + 内描边。排除 --filled，否则会把
    有记录的格子一起刷掉（同特异度下类名顺序不决定胜负）。 */
 [data-theme='dark'] .stats-year-cell:not(.stats-year-cell--filled) {
-  background: rgba(255, 255, 255, 0.10);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  background: color-mix(in srgb, var(--wenku-raised) 10%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.1 */
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--wenku-ink) 6%, transparent);   /* Kotlin: WenkuTokens.kt:44 InkDark(#F2F2F2) 的 alpha 档（深色提亮层） */
 }
 
 /* ── 3. 硬编码的 MediumGray 墨色 ── */
 
 /* 图表右上角满刻度标注 / 柱顶分钟数（rgba(97,102,109,α) → #9AA0A6） */
-[data-theme='dark'] .stats-trend-scale { color: rgba(154, 160, 166, 0.75); }
+[data-theme='dark'] .stats-trend-scale { color: color-mix(in srgb, var(--wenku-ink-secondary) 75%, transparent); } /* Kotlin: WenkuGlass.kt:143 inkSecondary@α */
 [data-theme='dark'] .stats-weekly-mins:not(.stats-weekly-mins--today):not(.stats-weekly-mins--peak):not(.stats-weekly-mins--selected) {
-  color: rgba(154, 160, 166, 0.75);
+  color: color-mix(in srgb, var(--wenku-ink-secondary) 75%, transparent);   /* Kotlin: WenkuGlass.kt:143 inkSecondary@α */
 }
 
 /* 柱状图基线：rgba(211,211,211,0.4) 在深色上只剩一条隐约的线 */
 [data-theme='dark'] .stats-weekly-baseline {
-  background: rgba(255, 255, 255, 0.18);
+  background: color-mix(in srgb, var(--wenku-raised) 18%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.18 */
 }
 
 /* ── 4. 弹层：白卡 → surface(#222428) + 更深的投影 + 顶部发丝线 ──
    浅色主题的 `0 -8px 28px rgba(24,25,28,.14)` 在深色底下投影到的是黑色，
    等于看不见；所以改用 rgba(0,0,0,.55) 的实心深阴影撑起层级，
-   另加 1px 白色发丝边，否则 sheet 会和背后的 #18191C 糊成一片。 */
+   另加 1px 白色发丝边，否则 sheet 会和背后的 var(--wenku-ink) 糊成一片。 */    /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 [data-theme='dark'] .stats-sheet {
   background: rgba(34, 36, 40, 0.94);
   box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.55);
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: 1px solid color-mix(in srgb, var(--wenku-outline) 8%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline */
 }
 
 [data-theme='dark'] .stats-dialog {
   background: rgba(34, 36, 40, 0.94);
   box-shadow: 0 12px 36px rgba(0, 0, 0, 0.55);
-  border: 1px solid rgba(255, 255, 255, 0.10);
+  border: 1px solid color-mix(in srgb, var(--wenku-outline) 10%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline */
 }
 
 [data-theme='dark'] .stats-dialog-divider {
-  background: rgba(255, 255, 255, 0.10);
+  background: color-mix(in srgb, var(--wenku-raised) 10%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.1 */
 }
 
-[data-theme='dark'] .stats-dialog-action:disabled { color: rgba(154, 160, 166, 0.45); }
+[data-theme='dark'] .stats-dialog-action:disabled { color: color-mix(in srgb, var(--wenku-ink-secondary) 45%, transparent); } /* Kotlin: WenkuGlass.kt:143 inkSecondary@α */
 
 /* ── 5. 缓存管理面板（CacheManagementScreen.kt 的浅色 surface 走跟随主题）── */
 
 [data-theme='dark'] .cache-sheet__inner {
   background: rgba(34, 36, 40, 0.94);
   box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.55);
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: 1px solid color-mix(in srgb, var(--wenku-outline) 8%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline */
 }
 
 /* 顶栏原本是白卡上的 rgba(255,255,255,.8)（靠更白区分层级），
    深色下必须反过来做成「比 sheet 略亮」的一点点白。 */
 [data-theme='dark'] .cache-sheet__bar {
-  background: rgba(255, 255, 255, 0.06);
+  background: color-mix(in srgb, var(--wenku-raised) 6%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.06 */
 }
 
 /* 分隔线：#E3E5E7@0.5 → 白 10%；--soft 档保持更弱。
    排除 --soft，否则下面那条更弱的规则会被通用规则盖掉。 */
 [data-theme='dark'] .cache-divider:not(.cache-divider--soft) {
-  background: rgba(255, 255, 255, 0.10);
+  background: color-mix(in srgb, var(--wenku-raised) 10%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.1 */
 }
-[data-theme='dark'] .cache-divider--soft { background: rgba(255, 255, 255, 0.07); }
+[data-theme='dark'] .cache-divider--soft { background: color-mix(in srgb, var(--wenku-ink) 7%, transparent); } /* Kotlin: WenkuTokens.kt:44 InkDark 的 7% 档 */
 
 /* 概览块 surfaceVariant@0.5 */
 [data-theme='dark'] .cache-overview {
-  background: rgba(255, 255, 255, 0.06);
+  background: color-mix(in srgb, var(--wenku-raised) 6%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.06 */
 }
 
 /* 行卡片：白卡 → 白 5% + 1px 发丝边（深色底上靠边而不是靠投影分层） */
 [data-theme='dark'] .cache-row {
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: color-mix(in srgb, var(--wenku-raised) 5%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.05 */
+  border: 1px solid color-mix(in srgb, var(--wenku-outline) 8%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline */
 }
 
 /* 骨架屏扫光：#E3E5E7 的渐变在深色上会变成「白条闪」，反相成低对比白 */
@@ -1402,55 +1515,55 @@
 [data-theme='dark'] .cache-badge {
   background: rgba(34, 36, 40, 0.96);
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid color-mix(in srgb, var(--wenku-outline) 12%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline */
 }
 
 [data-theme='dark'] .cache-dialog {
   background: rgba(34, 36, 40, 0.96);
   box-shadow: 0 12px 36px rgba(0, 0, 0, 0.55);
-  border: 1px solid rgba(255, 255, 255, 0.10);
+  border: 1px solid color-mix(in srgb, var(--wenku-outline) 10%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline */
 }
 
 [data-theme='dark'] .cache-detail {
   background: rgba(34, 36, 40, 0.96);
   box-shadow: 0 12px 36px rgba(0, 0, 0, 0.55);
-  border: 1px solid rgba(255, 255, 255, 0.10);
+  border: 1px solid color-mix(in srgb, var(--wenku-outline) 10%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline */
 }
 
 [data-theme='dark'] .cache-detail__rule {
-  background: rgba(255, 255, 255, 0.10);
+  background: color-mix(in srgb, var(--wenku-raised) 10%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.1 */
 }
 
 /* 未勾选圆：#F0F0F4 实心 + 白色对勾在深色下会整个糊掉，
    改成半透明白底 + --color-on-light 的对勾。--on 态仍是实心绿，
    所以补一条把对勾钉回白（否则通用规则会把绿底上的白勾也改成浅灰）。 */
 [data-theme='dark'] .cache-detail__check:not(.cache-detail__check--on) {
-  background: rgba(255, 255, 255, 0.14);
+  background: color-mix(in srgb, var(--wenku-raised) 14%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.14 */
   color: var(--color-on-light, #d4d4d4);
 }
-[data-theme='dark'] .cache-detail__check--on { color: #ffffff; }
+[data-theme='dark'] .cache-detail__check--on { color: #ffffff; } /* Kotlin: 缓存勾选 = primary 底 + 白勾 */
 
-[data-theme='dark'] .cache-detail__del { color: rgba(154, 160, 166, 0.70); }
+[data-theme='dark'] .cache-detail__del { color: color-mix(in srgb, var(--wenku-ink-secondary) 70%, transparent); } /* Kotlin: WenkuGlass.kt:143 inkSecondary@α */
 
-[data-theme='dark'] .cache-dialog__action:disabled { color: rgba(154, 160, 166, 0.45); }
-[data-theme='dark'] .cache-detail__action:disabled { color: rgba(154, 160, 166, 0.45); }
+[data-theme='dark'] .cache-dialog__action:disabled { color: color-mix(in srgb, var(--wenku-ink-secondary) 45%, transparent); } /* Kotlin: WenkuGlass.kt:143 inkSecondary@α */
+[data-theme='dark'] .cache-detail__action:disabled { color: color-mix(in srgb, var(--wenku-ink-secondary) 45%, transparent); } /* Kotlin: WenkuGlass.kt:143 inkSecondary@α */
 
 /* ── 6. 在线小说阅读页 ──
    Kotlin 侧用的是 MaterialTheme.colorScheme.background / onSurface
    （不是下面那套 reader-theme-0/1），所以它跟随应用的夜间模式：
-   背景取 background(#18191C)，正文区取 surface(#222428)，与 Android 一致。 */
+   背景取 background(var(--wenku-ink))，正文区取 surface(#222428)，与 Android 一致。 */    /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
 [data-theme='dark'] .reader-root--novel-shell {
   background: var(--color-surface, #222428);
   color: var(--color-on-light, #d4d4d4);
 }
 [data-theme='dark'] .reader-root--novel-online {
-  background: var(--color-light-bg, #18191c);
+  background: var(--color-light-bg, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
   color: var(--color-on-light, #d4d4d4);
 }
 
 [data-theme='dark'] .reader-root--novel-online .reader-top-bar {
   background: rgba(34, 36, 40, 0.92);
-  border-bottom-color: rgba(255, 255, 255, 0.10);
+  border-bottom-color: color-mix(in srgb, var(--wenku-outline) 10%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline */
   color: var(--color-on-light, #d4d4d4);
 }
 
@@ -1476,28 +1589,28 @@
 [data-theme='dark'] .reader-paragraph { color: rgba(212, 212, 212, 0.9); }
 
 [data-theme='dark'] .reader-novel-nav-btn:not(.reader-novel-nav-btn--primary) {
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid color-mix(in srgb, var(--wenku-outline) 16%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline */
+  background: color-mix(in srgb, var(--wenku-raised) 7%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.07 */
   color: var(--color-on-light, #d4d4d4);
 }
 
 /* ── 7. 漫画元信息 / 应用更新弹窗 ── */
 
 [data-theme='dark'] .comic-meta__surface {
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: color-mix(in srgb, var(--wenku-raised) 6%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.06 */
+  border: 1px solid color-mix(in srgb, var(--wenku-outline) 8%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline */
 }
 
-[data-theme='dark'] .comic-meta__tag { background: rgba(255, 255, 255, 0.10); }
-[data-theme='dark'] .comic-meta__tag:active { background: rgba(255, 255, 255, 0.20); }
+[data-theme='dark'] .comic-meta__tag { background: rgba(255, 255, 255, 0.10); } /* Kotlin: 漫画标签，压在图上 */
+[data-theme='dark'] .comic-meta__tag:active { background: rgba(255, 255, 255, 0.20); } /* Kotlin: 漫画标签，压在图上 */
 
 [data-theme='dark'] .app-update {
   background: rgba(34, 36, 40, 0.96);
   box-shadow: 0 12px 36px rgba(0, 0, 0, 0.55);
-  border: 1px solid rgba(255, 255, 255, 0.10);
+  border: 1px solid color-mix(in srgb, var(--wenku-outline) 10%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline */
 }
 
-[data-theme='dark'] .app-update__link:disabled { color: rgba(154, 160, 166, 0.45); }
+[data-theme='dark'] .app-update__link:disabled { color: color-mix(in srgb, var(--wenku-ink-secondary) 45%, transparent); } /* Kotlin: WenkuGlass.kt:143 inkSecondary@α */
 
 /* ── 8. 本文件已按主题跟随、无需变体的部分（留档以免重复加）──
    · 所有 `var(--color-*)` 文本/图标色（含 --color-medium-gray、--color-on-light）

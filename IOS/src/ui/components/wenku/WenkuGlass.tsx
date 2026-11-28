@@ -1,9 +1,9 @@
-﻿/**
+/**
  * Wenku 玻璃面 —— `ui/wenku/WenkuGlass.kt` L85-232（`WenkuGlassSurface`）的 CSS 版。
  *
  * Kotlin → TS 映射
  * ─────────────────
- *   L101-113  pressed → contact（contact 120ms / settle 240ms）  → CSS `:active` + `--motion-fast`
+ *   L101-113  pressed → contact（contact 120ms / settle 420ms）  → `useWenkuPressScale`（内联 transform）
  *   L152-159  实时模糊判定 + surfaceTint（dark .86 / light .72）  → `--wenku-glass-surface`（wenku.css）
  *   L166-198  drawBackdrop(blur / lens) + 0.7dp 描边            → `backdrop-filter` + `border`
  *   L199-210  无实时模糊回退：elevation 4dp + ambient .05/spot .10 → `box-shadow`
@@ -22,10 +22,11 @@
  *   L586-648 `WenkuPillButton`       → `WenkuPillButton`
  */
 
-import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type AriaRole, type CSSProperties, type ReactNode } from 'react';
 
 import { WENKU_CONTROL_DP, WENKU_MOTION, WENKU_RADII_DP, WENKU_TOKENS } from '@core/wenku/tokens';
 import { useAppHaptics } from '../feedback/Motion';
+import { useWenkuAccessibility } from './WenkuAccessibility';
 import { WenkuIcon } from './WenkuIcon';
 import type { WenkuSymbol } from './WenkuIcon';
 import '../../../styles/wenku.css';
@@ -36,6 +37,8 @@ export const WENKU_GLASS_BLUR_PX = 16;
 export const WENKU_GLASS_RADIUS_PX = 28;
 /** \`consistentShadow(elevation = 4.dp, ambient .05, spot .10)\`（L201-206）。 */
 export const WENKU_GLASS_ELEVATION_PX = 4;
+/** `WenkuGlass.kt` L125: pressed `scaleX = 1f - .03f * p * pressStrength`; `cardTweaks == null` => strength = 1f. */
+export const WENKU_GLASS_PRESS_SCALE = 0.97;
 
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 
@@ -71,6 +74,180 @@ export function wenkuBlurSupported(): boolean {
   return CSS.supports('backdrop-filter', 'blur(1px)') || CSS.supports('-webkit-backdrop-filter', 'blur(1px)');
 }
 
+/* ═══════════════════════════════════════════════════════════════════════════════
+ * `surfaceTint` 的两条无障碍轴（`WenkuGlass.kt` L152-159）
+ * ═══════════════════════════════════════════════════════════════════════════════
+ *
+ * Kotlin 的 `surfaceTint` 是一个四分支 `when`，判据是**两条互不相干的无障碍轴**：
+ *
+ *   val realtime = backdrop != null && a11y.blurEnabled && !a11y.highContrast && blur > 0.dp
+ *   val surfaceTint = when {
+ *       a11y.highContrast -> solid                    // panel@1
+ *       tint != null -> tint
+ *       a11y.blurEnabled -> panel@(.86 / .72)         // ← 只看 blurEnabled，**不看 blur**
+ *       else -> panel@.95
+ *   }
+ *
+ * `blur > 0.dp` 只出现在 `realtime` 里。旧实现把「没有实时毛玻璃」（`blur <= 0` 或内核不支持）
+ * 当成了「`blurEnabled == false`」，于是 `.95` 那一支在本不该出现的场合亮起：同一个
+ * `WenkuGlassSurface(blur = 0.dp)`（`WenkuTextButton`，L359）在 Kotlin 得 `panel@.72`、
+ * 在旧实现里得 `panel@.95` —— 两个原语对同一行 Kotlin 给出两种底色，必有一处是错的。
+ *
+ * `a11y.blurEnabled` 的等价物本仓已有：`useWenkuAccessibility()`（`WenkuAccessibility.tsx`，
+ * 对应 `WenkuTokens.kt` L291-305 `blurEnabled = quality.realtimeGlass`，而
+ * `realtimeGlass = id >= HIGH.id && supportsRealtimeBlur`）。所以
+ * `blurEnabled` = 画质档 ≥ HIGH && `LocalWenkuBlurEnabled` && 内核支持。旧实现只做了最后一项：
+ * MID / LOW / MINIMAL 档在 Android 上会退回 `.95`、在 Web 上照样整块模糊。
+ */
+
+/** `WenkuGlass.kt` L154-159 的 `when`，顺序即优先级（`tint` 压过 `blurEnabled`，`highContrast` 压过 `tint`）。 */
+export function wenkuSurfaceTint(options: {
+  readonly dark: boolean;
+  readonly highContrast: boolean;
+  readonly blurEnabled: boolean;
+  /** 已经算好的 `tint`（如 `WenkuTextButton` 选中态的 `lerp(panel, primary, .17f)`）。 */
+  readonly tint?: string | undefined;
+}): string {
+  if (options.highContrast) return wenkuTint(wenkuPanel(options.dark), 1);
+  if (options.tint !== undefined) return options.tint;
+  if (options.blurEnabled) return wenkuTint(wenkuPanel(options.dark), options.dark ? 0.86 : 0.72);
+  return wenkuTint(wenkuPanel(options.dark), 0.95);
+}
+
+/** `WenkuGlassSurface` 真正读到的两条无障碍轴。 */
+export interface WenkuSurfaceA11y {
+  /** `a11y.highContrast`：系统级高对比，显式 prop 仍然覆盖它。 */
+  readonly highContrast: boolean;
+  /** `a11y.blurEnabled`：画质档 ≥ HIGH && 作用域开关 && 内核支持。 */
+  readonly blurEnabled: boolean;
+}
+
+/**
+ * `rememberWenkuAccessibility()` 里 `WenkuGlassSurface` 用到的那两个字段。
+ *
+ * `reduceMotion` **不**从这里取：`useWenkuAccessibility()` 的 `systemReduce` 来自
+ * `MotionProvider`（默认 false），而本组件一直用 `useWenkuReducedMotion()` 直接读
+ * `prefers-reduced-motion` —— 那条链路（含 `wenku-icon-button--static`）不能改道。
+ */
+export function useWenkuSurfaceA11y(overrides: {
+  readonly highContrast?: boolean | undefined;
+  readonly blurEnabled?: boolean | undefined;
+}): WenkuSurfaceA11y {
+  const a11y = useWenkuAccessibility();
+  return {
+    highContrast: overrides.highContrast ?? a11y.highContrast,
+    blurEnabled: (overrides.blurEnabled ?? true) && a11y.blurEnabled && wenkuBlurSupported(),
+  };
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════════
+ * 按下 / 释放的形变（Kotlin `animateFloatAsState` + `WenkuMotion` 规格）
+ * ═══════════════════════════════════════════════════════════════════════════════
+ *
+ * Kotlin 侧每个可点原语都是同一个形状：
+ *
+ *   val pressed by interaction.collectIsPressedAsState()
+ *   animateFloatAsState(
+ *     targetValue = if (pressed && enabled && !reduceMotion) PRESS else 1f,
+ *     animationSpec = if (pressed) WenkuMotion.contactSpec()   // 120ms + ease
+ *                     else WenkuMotion.settleSpec()            // 420ms + settle
+ *   )
+ *
+ * Web 端此前只在 CSS 里写 `:active`，问题有两处：
+ *   1. `:active` 的**释放**回落用的是 `transition` 基值，`WenkuGlass` 取的是
+ *      `var(--motion-fast)`（110ms，`theme.css` L208）——既不是 contact 的 120ms，
+ *      也不是 420ms，是实打实的漂移。
+ *   2. `:active` 在 jsdom / 键盘激活 / 指针取消时都不触发，行为不可断言。
+ *
+ * 所以按下态统一由本 hook 驱动（内联 `transform` + `transition`），CSS 的 `:active`
+ * 规则留作兜底：两边目标值相同（0.97 / 0.975 / 0.985），内联样式优先，不会打架。
+ */
+
+/** `WenkuMotion.ease`（`WenkuTokens.kt` L159 `CubicBezierEasing(0.215f, 0.61f, 0.355f, 1f)`）。 */
+export const WENKU_PRESS_EASING = 'cubic-bezier(0.215, 0.61, 0.355, 1)';
+/** `WenkuMotion.settle`（`WenkuTokens.kt` L165 `CubicBezierEasing(0.2f, 1.08f, 0.34f, 1f)`）。 */
+export const WENKU_SETTLE_EASING = 'cubic-bezier(0.2, 1.08, 0.34, 1)';
+
+/** 压下瞬间的过渡：`contactSpec()`（`WenkuTokens.kt` L179-182）= 120ms + ease。 */
+export const WENKU_PRESS_TRANSITION = `transform ${String(WENKU_MOTION.contactMs)}ms ${WENKU_PRESS_EASING}`;
+/** 松手回落：`settleSpec()`（`WenkuTokens.kt` L194-197）= 420ms + settle。 */
+export const WENKU_SETTLE_TRANSITION = `transform ${String(WENKU_MOTION.enterMs)}ms ${WENKU_SETTLE_EASING}`;
+
+/** 指针回调集合：直接展开到 `<button>` / `<div>` 上。 */
+export interface WenkuPressHandlers {
+  readonly onPointerDown: () => void;
+  readonly onPointerUp: () => void;
+  readonly onPointerLeave: () => void;
+  readonly onPointerCancel: () => void;
+}
+
+export interface WenkuPressScaleState {
+  readonly pressed: boolean;
+  readonly handlers: WenkuPressHandlers;
+  /** 已算好的 `transform` / `transition`，调用点按需展开（放在调用点 `style` 之前）。 */
+  readonly style: CSSProperties;
+}
+
+/**
+ * `collectIsPressedAsState()` + `animateFloatAsState(contactSpec/settleSpec)` 的 React 等价物。
+ *
+ * @param scale 按下时的目标缩放（Kotlin 各原语不同：.97 / .975 / .985）
+ * @param enabled `enabled = false` 时 Kotlin 直接不挂 `graphicsLayer`（本 hook 返回 `transform: none`）
+ * @param reduceMotion `a11y.reduceMotion` 时同样不挂形变
+ */
+export function useWenkuPressScale(options: {
+  readonly scale: number;
+  readonly enabled: boolean;
+  readonly reduceMotion: boolean;
+  /** 调用点自己的 `transform`（如搜索框的 `scale(…)`）；按下时叠在它外面。 */
+  readonly baseTransform?: string | undefined;
+}): WenkuPressScaleState {
+  const [pressed, setPressed] = useState(false);
+  const active = options.enabled && !options.reduceMotion;
+  /**
+   * Kotlin 的 press 由 `MutableInteractionSource` 收尾：指针在整块 UI 的任何位置抬起、
+   * 或被系统取消，press 都结束。Web 端补一层 window 监听，避免「在元素外松手」时
+   * 永远停在按下态（`pointerup` 不会回到没有捕获的元素上）。
+   */
+  useEffect(() => {
+    if (!pressed) return undefined;
+    const clear = (): void => setPressed(false);
+    window.addEventListener('pointerup', clear);
+    window.addEventListener('pointercancel', clear);
+    return () => {
+      window.removeEventListener('pointerup', clear);
+      window.removeEventListener('pointercancel', clear);
+    };
+  }, [pressed]);
+
+  const handlers: WenkuPressHandlers = {
+    onPointerDown: () => {
+      if (active) setPressed(true);
+    },
+    onPointerUp: () => {
+      setPressed(false);
+    },
+    onPointerLeave: () => {
+      setPressed(false);
+    },
+    onPointerCancel: () => {
+      setPressed(false);
+    },
+  };
+  const base = options.baseTransform;
+  const scaleOf = (factor: number): string => {
+    const own = `scale(${String(factor)})`;
+    return base === undefined || base === '' ? own : `${base} ${own}`;
+  };
+  const style: CSSProperties = !active
+    ? { transform: base ?? 'none', transition: 'none' }
+    : {
+        transform: pressed ? scaleOf(options.scale) : (base ?? 'none'),
+        transition: pressed ? WENKU_PRESS_TRANSITION : WENKU_SETTLE_TRANSITION,
+      };
+  return { pressed, handlers, style };
+}
+
 export interface WenkuGlassProps {
   readonly children?: ReactNode;
   /** \`WenkuGlassSurface\` 的 \`onClick\`：非 null 时整块可点并带 0.97 按压缩放。 */
@@ -83,8 +260,16 @@ export interface WenkuGlassProps {
   readonly radius?: number;
   /** 去掉 elevation 阴影（用于本来就贴在别的玻璃面上的层）。 */
   readonly flat?: boolean;
-  /** 高对比/禁用模糊：退回 \`panel@.95\` 不透明底（L158）。 */
+  /** 强制关掉实时毛玻璃（`backdrop != null` 的平台近似）；**不**改变 `surfaceTint` 的 alpha 分支。 */
   readonly solid?: boolean;
+  /** `a11y.blurEnabled` 的显式覆写（默认取 `useWenkuAccessibility()`）。 */
+  readonly blurEnabled?: boolean;
+  /** `a11y.highContrast`（L152/L155）：不透明 `panel`，且压过 `tint`。默认取系统偏好。 */
+  readonly highContrast?: boolean;
+  /** `contentPadding: PaddingValues = PaddingValues(0.dp)`（L95）。数字按 px。 */
+  readonly contentPadding?: number | string;
+  /** `role: Role = Role.Button`（L98）；只有 `onClick != null` 时才落到 DOM。 */
+  readonly role?: AriaRole;
   readonly className?: string;
   readonly style?: CSSProperties;
   readonly testId?: string;
@@ -96,16 +281,46 @@ export interface WenkuGlassProps {
  */
 export function WenkuGlass(props: WenkuGlassProps) {
   const reduceMotion = useWenkuReducedMotion();
+  const dark = useWenkuDark();
+  const a11y = useWenkuSurfaceA11y({ highContrast: props.highContrast, blurEnabled: props.blurEnabled });
   const interactive = typeof props.onClick === 'function';
-  const solid = props.solid === true || props.blur === 0 || !wenkuBlurSupported();
   const blurPx = props.blur ?? WENKU_GLASS_BLUR_PX;
   const radiusPx = props.radius ?? WENKU_GLASS_RADIUS_PX;
+  /**
+   * `realtime = backdrop != null && a11y.blurEnabled && !a11y.highContrast && blur > 0.dp`
+   * （`WenkuGlass.kt` L152）。`backdrop != null && blurEnabled` 已折进 `a11y.blurEnabled`
+   * （画质档 + 作用域开关 + 内核支持）；调用点的 `solid` 只是「这层不要实时毛玻璃」的覆写。
+   * **`a11y.reduceMotion` 不在这个判定里** —— 减少动效只压掉按下形变，不压毛玻璃。
+   */
+  const solid = props.solid === true || !a11y.blurEnabled;
+  const realtime = !solid && !a11y.highContrast && blurPx > 0;
+  const press = useWenkuPressScale({
+    scale: WENKU_GLASS_PRESS_SCALE,
+    enabled: interactive,
+    reduceMotion,
+    baseTransform: typeof props.style?.transform === 'string' ? props.style.transform : undefined,
+  });
 
   const classNames = ['wenku-glass'];
-  if (interactive && !reduceMotion) classNames.push('wenku-glass--interactive');
+  if (interactive) classNames.push('wenku-glass--interactive');
   if (props.flat === true) classNames.push('wenku-glass--flat');
-  if (solid || reduceMotion) classNames.push('wenku-glass--solid');
+  if (solid) classNames.push('wenku-glass--solid');
   if (props.className !== undefined && props.className !== '') classNames.push(props.className);
+
+  /**
+   * `surfaceTint`（L154-159）的四个分支，顺序与 Kotlin 的 `when` 完全一致：
+   *   highContrast → panel@1；tint != null → tint；blurEnabled → panel@(.86/.72)；else → panel@.95
+   * 第一支压过 `tint`（高对比下即使传了 tint 也走不透明 panel）；第三/四支只看
+   * `blurEnabled`，与 `blur` 无关 —— 见 `wenkuSurfaceTint` 的说明。
+   */
+  const surface = wenkuSurfaceTint({
+    dark,
+    highContrast: a11y.highContrast,
+    blurEnabled: a11y.blurEnabled,
+    tint: props.tint,
+  });
+  /** 描边：实时档 `outline@(dark .55 / light .42)`（L195），非实时档 `outline@(dark .55 / light .38)`（L209）。 */
+  const strokeAlpha = dark ? 0.55 : realtime ? 0.42 : 0.38;
 
   const style: CSSProperties = {
     borderRadius: `${radiusPx}px`,
@@ -113,8 +328,41 @@ export function WenkuGlass(props: WenkuGlassProps) {
     ['--wenku-glass-radius' as string]: `${radiusPx}px`,
     display: 'flex',
     flexDirection: 'column',
-    ...(props.tint !== undefined ? { background: props.tint } : null),
+    background: surface,
+    borderColor: wenkuTint(wenkuOutline(dark), strokeAlpha),
+    /**
+     * 实时档 `drawBackdrop(shadow = WenkuNoShadow)`（L186）—— 实时毛玻璃**没有投影**；
+     * 非实时档才是 `consistentShadow(elevation = 4.dp, ambient .05, spot .10)`（L201-206），
+     * 且 `elevation = if (a11y.highContrast) 0.dp else 4.dp`（L202）：高对比下**没有**投影。
+     * 旧实现把高对比这一支漏了，也忘了 `flat`（调用点的「贴在别的玻璃上」覆写）——
+     * 内联 `boxShadow` 永远在写，`wenku.css` 的 `.wenku-glass--flat{box-shadow:none}`
+     * 根本抢不过（`WenkuMenuHost.tsx` 的 actionbar 就是这样一直挂着投影）。
+     */
+    boxShadow:
+      props.flat === true || realtime || a11y.highContrast
+        ? 'none'
+        : '0 1px 2px rgba(0, 0, 0, 0.05), 0 4px 14px rgba(0, 0, 0, 0.10)',
+    backdropFilter: realtime ? `blur(${String(blurPx)}px)` : 'none',
+    WebkitBackdropFilter: realtime ? `blur(${String(blurPx)}px)` : 'none',
+    /**
+     * 非实时档 L207 `.clip(shape)`：Kotlin 用圆角把子内容裁住；实时档（`drawBackdrop`）
+     * 只裁背景、不裁内容，所以这里只在非实时档补。`border-radius` 本身不裁子元素。
+     */
+    ...(realtime ? null : { overflow: 'hidden' }),
+    ...(props.contentPadding === undefined
+      ? null
+      : { padding: typeof props.contentPadding === 'number' ? `${String(props.contentPadding)}px` : props.contentPadding }),
+    /**
+     * 调用点 `style` 先展开、`press.style` 后展开：Kotlin 是
+     * `modifier.then(clickModifier).then(motion).then(glassModifier)`
+     * （`WenkuGlass.kt` L224）—— 调用点的 `graphicsLayer` 在**内层**，按下缩放叠在它外面，
+     * 两者相乘而不是互相覆盖。反过来写（`press` 在前）会让任何带 `transform` 的调用点
+     * 把按下形变整个吃掉（`WenkuExpandableSearch` 收起态的 46px 图标就是这样丢过反馈）。
+     * `press.style` 只产出 `transform` / `transition`，且已把调用点 `transform` 合进
+     * `baseTransform`，所以顺序反过来不会吞掉任何布局值。
+     */
     ...props.style,
+    ...press.style,
   } as CSSProperties;
 
   if (!interactive) {
@@ -128,7 +376,7 @@ export function WenkuGlass(props: WenkuGlassProps) {
     <div
       className={classNames.join(' ')}
       style={style}
-      role="button"
+      role={props.role ?? 'button'}
       tabIndex={0}
       data-testid={props.testId}
       onClick={() => props.onClick?.()}
@@ -137,6 +385,7 @@ export function WenkuGlass(props: WenkuGlassProps) {
         event.preventDefault();
         props.onClick?.();
       }}
+      {...press.handlers}
     >
       {props.children}
     </div>
@@ -153,6 +402,48 @@ export function wenkuTint(color: number, alpha: number): string {
   const g = (color >>> 8) & 0xff;
   const b = color & 0xff;
   return `rgba(${String(r)}, ${String(g)}, ${String(b)}, ${String(Number(alpha.toFixed(4)))})`;
+}
+
+/**
+ * `someColor.copy(alpha = a)`：把 alpha 叠到任意 CSS 颜色上。
+ *
+ * Kotlin 里 `tint` / `color` 与禁用档的组合是**先取色、再 copy(alpha)**：
+ *   `val glyphTint = (if (tint == Color.Unspecified) colors.ink else tint)
+ *        .copy(alpha = if (enabled) 1f else .35f)`   // L288-289
+ * 所以显式传入的颜色在禁用时同样要乘 `.35`（旧实现直接返回 `props.tint`，禁用的
+ * 彩色图标不会变淡）。
+ *
+ * `#rgb` / `#rrggbb(aa)` / `rgb()` / `rgba()` 走解析后重写 alpha；`var(--x)` 之类
+ * 无法解析的写法退回 `color-mix(in srgb, …)`（保留同一比例）。
+ */
+export function wenkuWithAlpha(color: string, alpha: number): string {
+  const rounded = Number(alpha.toFixed(4));
+  const hex = /^#([0-9a-f]{3,8})$/i.exec(color);
+  if (hex !== null) {
+    const body = hex[1] ?? '';
+    const expand = (chunk: string): number => Number.parseInt(chunk.length === 1 ? chunk + chunk : chunk, 16);
+    if (body.length === 3 || body.length === 4) {
+      const r = expand(body.slice(0, 1));
+      const g = expand(body.slice(1, 2));
+      const b = expand(body.slice(2, 3));
+      return `rgba(${String(r)}, ${String(g)}, ${String(b)}, ${String(rounded)})`;
+    }
+    if (body.length === 6 || body.length === 8) {
+      const r = expand(body.slice(0, 2));
+      const g = expand(body.slice(2, 4));
+      const b = expand(body.slice(4, 6));
+      return `rgba(${String(r)}, ${String(g)}, ${String(b)}, ${String(rounded)})`;
+    }
+  }
+  const rgb = /^rgba?\(([^)]+)\)$/i.exec(color.trim());
+  if (rgb !== null) {
+    const parts = (rgb[1] ?? '').split(/[\s,/]+/).filter((part) => part !== '');
+    if (parts.length >= 3) {
+      return `rgba(${parts[0] ?? '0'}, ${parts[1] ?? '0'}, ${parts[2] ?? '0'}, ${String(rounded)})`;
+    }
+  }
+  if (rounded >= 1) return color;
+  return `color-mix(in srgb, ${color} ${String(Number((rounded * 100).toFixed(2)))}%, transparent)`;
 }
 
 /** `wenkuColors().paper`（`WenkuTokens.kt` L32 / L38）。 */
@@ -244,7 +535,7 @@ export interface WenkuIconButtonProps {
   /** `Color.Unspecified` 时用 `wenkuColors().ink`（L288）。 */
   readonly tint?: string;
   readonly enabled?: boolean;
-  /** `a11y.highContrast`：底色换成不透明 `panel`（L272）。 */
+  /** `a11y.highContrast`：底色换成不透明 `panel`（L272）；不传时取系统偏好。 */
   readonly highContrast?: boolean;
   readonly className?: string;
   readonly style?: CSSProperties;
@@ -263,9 +554,23 @@ export function WenkuIconButton(props: WenkuIconButtonProps): ReactNode {
   const box = props.size ?? WENKU_ICON_BUTTON_SIZE_PX;
   const ink = wenkuInk(dark);
   const restAlpha = dark ? WENKU_ICON_BUTTON_REST_ALPHA_DARK : WENKU_ICON_BUTTON_REST_ALPHA_LIGHT;
-  const background =
-    props.highContrast === true ? wenkuTint(wenkuPanel(dark), 1) : wenkuTint(ink, restAlpha);
-  const glyphTint = props.tint ?? wenkuTint(ink, enabled ? 1 : WENKU_ICON_BUTTON_DISABLED_ALPHA);
+  /** L272 `if (a11y.highContrast) … panel else ink@(.06/.04)` —— 系统级高对比同样生效。 */
+  const a11y = useWenkuSurfaceA11y({ highContrast: props.highContrast });
+  const background = a11y.highContrast ? wenkuTint(wenkuPanel(dark), 1) : wenkuTint(ink, restAlpha);
+  /**
+   * L288-289：`(if (tint == Color.Unspecified) ink else tint).copy(alpha = if (enabled) 1f else .35f)`
+   * —— 显式 tint 也要吃禁用 alpha（旧实现只在默认色上乘 .35）。
+   */
+  const glyphTint = wenkuWithAlpha(
+    props.tint ?? wenkuTint(ink, 1),
+    enabled ? 1 : WENKU_ICON_BUTTON_DISABLED_ALPHA,
+  );
+  const press = useWenkuPressScale({
+    scale: WENKU_ICON_BUTTON_PRESS_SCALE,
+    enabled,
+    reduceMotion,
+    baseTransform: typeof props.style?.transform === 'string' ? props.style.transform : undefined,
+  });
 
   const classNames = ['wenku-icon-button'];
   if (reduceMotion) classNames.push('wenku-icon-button--static');
@@ -276,7 +581,10 @@ export function WenkuIconButton(props: WenkuIconButtonProps): ReactNode {
     height: `${String(box)}px`,
     borderRadius: `${String(WENKU_ICON_BUTTON_RADIUS_PX)}px`,
     background,
+    /** `press` 后展开：调用点 `transform`（如 `WenkuExpandableSearch` 的 compact 缩放）与
+     *  按下缩放相乘，见 `WenkuGlass` 里的同一段说明。 */
     ...props.style,
+    ...press.style,
   };
 
   return (
@@ -287,11 +595,13 @@ export function WenkuIconButton(props: WenkuIconButtonProps): ReactNode {
       disabled={!enabled}
       aria-label={props.contentDescription}
       data-testid={props.testId}
+      data-wenku-pressed={press.pressed ? 'true' : 'false'}
       onClick={() => {
         if (!enabled) return;
         haptics.perform(WENKU_TAP_HAPTIC);
         props.onClick();
       }}
+      {...press.handlers}
     >
       <WenkuIcon symbol={props.symbol} size={WENKU_ICON_BUTTON_GLYPH_PX} tint={glyphTint} />
     </button>
@@ -321,6 +631,15 @@ export const WENKU_TEXT_BUTTON_DISABLED_ALPHA = 0.35;
 export const WENKU_TEXT_BUTTON_SELECTED_FRACTION = 0.17;
 /** L209 非实时描边 0.7dp / alpha 暗 .55、亮 .38。 */
 export const WENKU_TEXT_BUTTON_BORDER_PX = 0.7;
+/**
+ * L401-409 的 `Text(...)` 只写了 `fontSize = 14.sp`，没写 `letterSpacing` / `lineHeight`：
+ * 这两个值来自 `LocalTextStyle`（= `MaterialTheme.typography.bodyLarge`）。
+ * `Theme.kt` L157 `typography = Typography`，而 `Type.kt` L101-108 把 `bodyLarge` 改成了
+ * **16sp / 23sp / -0.1sp**，所以 14sp 的按钮文案仍带 23sp 行高与 -0.1sp 字距。
+ * Kotlin 原文里查不到这两个数字，锚点是 `Type.kt` 的 `bodyLarge`。
+ */
+export const WENKU_TEXT_BUTTON_LABEL_LETTER_SPACING_SP = -0.1;
+export const WENKU_TEXT_BUTTON_LABEL_LINE_HEIGHT_SP = 23;
 
 export interface WenkuTextButtonProps {
   readonly text: string;
@@ -332,6 +651,7 @@ export interface WenkuTextButtonProps {
   readonly compact?: boolean;
   /** `Color.Unspecified` 时用 `wenkuColors().ink`（L334）。 */
   readonly color?: string;
+  /** `a11y.highContrast`（L154-155）；不传时取系统偏好。 */
   readonly highContrast?: boolean;
   readonly className?: string;
   readonly style?: CSSProperties;
@@ -354,16 +674,31 @@ export function WenkuTextButton(props: WenkuTextButtonProps): ReactNode {
   const panel = wenkuPanel(dark);
   const outline = wenkuOutline(dark);
   const alpha = enabled ? 1 : WENKU_TEXT_BUTTON_DISABLED_ALPHA;
+  /** `WenkuGlassSurface` 读到的两条无障碍轴（Kotlin 直接读 `a11y`，不是调用点参数）。 */
+  const a11y = useWenkuSurfaceA11y({ highContrast: props.highContrast });
   /**
-   * `WenkuGlassSurface(blur = 0.dp)` ⇒ `realtime == false`，所以底色走 L157-158 的
-   * `panel @ (dark .86 / light .72)`；选中态整体换成 L355-357 的 `lerp(panel, primary, .17)`。
+   * `surfaceTint` 的 `when` 顺序（L154-159）就是优先级：高对比 > tint > blurEnabled。
+   *   `WenkuGlassSurface(blur = 0.dp)` ⇒ realtime == false，但 `a11y.blurEnabled` 仍是**另一条轴**：
+   *   开启时 `panel @ (dark .86 / light .72)`、关闭时 `panel @ .95`。选中态换成
+   *   L355-357 的 `lerp(panel, primary, .17f)`；**高对比压过选中态**。
    */
-  const background = selected
-    ? `color-mix(in srgb, ${wenkuTint(panel, 1)} 83%, var(--color-primary) 17%)`
-    : props.highContrast === true
-      ? wenkuTint(panel, 1)
-      : wenkuTint(panel, dark ? 0.86 : 0.72);
+  const background = wenkuSurfaceTint({
+    dark,
+    highContrast: a11y.highContrast,
+    blurEnabled: a11y.blurEnabled,
+    tint: selected ? `color-mix(in srgb, ${wenkuTint(panel, 1)} 83%, var(--color-primary) 17%)` : undefined,
+  });
+  /** L209 非实时分支：`outline@(dark .55 / light .38)`，0.7dp。 */
   const borderColor = wenkuTint(outline, dark ? 0.55 : 0.38);
+  /** L334 / L379 / L403：`resolvedColor.copy(alpha = if (enabled) 1f else .35f)`。 */
+  const resolvedColor = wenkuWithAlpha(props.color ?? wenkuTint(ink, 1), alpha);
+  /** 按下走 `WenkuGlassSurface` 的 `1f - .03f * p`（L125）—— 不是 pill 的 .975。 */
+  const press = useWenkuPressScale({
+    scale: WENKU_GLASS_PRESS_SCALE,
+    enabled,
+    reduceMotion,
+    baseTransform: typeof props.style?.transform === 'string' ? props.style.transform : undefined,
+  });
 
   const classNames = ['wenku-text-button'];
   if (enabled && !reduceMotion) classNames.push('wenku-text-button--interactive');
@@ -382,10 +717,19 @@ export function WenkuTextButton(props: WenkuTextButtonProps): ReactNode {
     borderWidth: `${String(WENKU_TEXT_BUTTON_BORDER_PX)}px`,
     borderColor,
     background,
+    /**
+     * `WenkuGlassSurface` 的非实时档（`blur = 0.dp` 永远是这一档）才有
+     * `consistentShadow(elevation = if (a11y.highContrast) 0.dp else 4.dp, …)`（L201-206）：
+     * 高对比下**没有**投影。`.wenku-text-button` 的 CSS 无条件挂着那两层阴影，
+     * 所以这里必须显式压掉，否则 119 个调用点在高对比下全多一圈投影。
+     */
+    ...(a11y.highContrast ? { boxShadow: 'none' } : null),
+    /** `press` 后展开（Kotlin `modifier.then(motion)` 的叠放次序），见 `WenkuGlass` 的说明。 */
     ...props.style,
+    ...press.style,
   };
 
-  const glyphTint = props.color ?? wenkuTint(ink, alpha);
+  const glyphTint = resolvedColor;
 
   return (
     <button
@@ -396,11 +740,13 @@ export function WenkuTextButton(props: WenkuTextButtonProps): ReactNode {
       role="button"
       aria-pressed={selected}
       data-testid={props.testId}
+      data-wenku-pressed={press.pressed ? 'true' : 'false'}
       onClick={() => {
         if (!enabled) return;
         haptics.perform(WENKU_TAP_HAPTIC);
         props.onClick();
       }}
+      {...press.handlers}
     >
       <span className="wenku-text-button__row">
         {props.symbol === undefined ? null : (
@@ -412,9 +758,12 @@ export function WenkuTextButton(props: WenkuTextButtonProps): ReactNode {
         <span
           className="wenku-text-button__label"
           style={{
-            color: props.color ?? wenkuTint(ink, alpha),
+            color: resolvedColor,
             fontSize: `${String(WENKU_TEXT_BUTTON_LABEL_SP)}px`,
             fontWeight: selected ? 700 : 500,
+            /** `Text(...)` 没写 letterSpacing/lineHeight ⇒ 继承 `Type.kt` `bodyLarge` 的 -0.1sp / 23sp。 */
+            letterSpacing: `${String(WENKU_TEXT_BUTTON_LABEL_LETTER_SPACING_SP)}px`,
+            lineHeight: `${String(WENKU_TEXT_BUTTON_LABEL_LINE_HEIGHT_SP)}px`,
           }}
         >
           {props.text}
@@ -490,13 +839,20 @@ export function WenkuSearchField(props: WenkuSearchFieldProps): ReactNode {
   const classNames = ['wenku-search-field'];
   if (props.className !== undefined && props.className !== '') classNames.push(props.className);
 
+  /**
+   * Kotlin L516 把调用点的 `modifier` 交给 `WenkuGlassSurface`（`modifier = modifier`），
+   * 也就是**玻璃面本身**：`WenkuExpandableSearch` 的宽度时钟 / 果冻形变 / `clip(24dp)`
+   * 都作用在整块面上。旧实现把它挂到内层 `.wenku-search-field__row`，结果是玻璃底板
+   * 不跟着展开、只有内容行在动（`width: p%` 相对一块内容自适应宽的玻璃，几何完全对不上）。
+   */
   return (
     <WenkuGlass
       radius={WENKU_SEARCH_FIELD_RADIUS_PX}
       className={classNames.join(' ')}
+      {...(props.style === undefined ? null : { style: props.style })}
       {...(props.testId === undefined ? null : { testId: props.testId })}
     >
-      <div className="wenku-search-field__row" style={props.style}>
+      <div className="wenku-search-field__row">
         <span
           className="wenku-search-field__leading"
           style={{
@@ -694,6 +1050,12 @@ export function WenkuPillButton(props: WenkuPillButtonProps): ReactNode {
   const ink = wenkuInk(dark);
   const base = primary ? ink : wenkuRaised(dark);
   const fg = primary ? wenkuPaper(dark) : ink;
+  const press = useWenkuPressScale({
+    scale: WENKU_PILL_PRESS_SCALE,
+    enabled,
+    reduceMotion,
+    baseTransform: typeof props.style?.transform === 'string' ? props.style.transform : undefined,
+  });
 
   const classNames = ['wenku-pill-button'];
   if (enabled && !reduceMotion) classNames.push('wenku-pill-button--interactive');
@@ -713,6 +1075,7 @@ export function WenkuPillButton(props: WenkuPillButtonProps): ReactNode {
     paddingRight: `${String(WENKU_PILL_PADDING_PX)}px`,
     color: wenkuTint(fg, 1),
     ...props.style,
+    ...press.style,
   };
 
   return (
@@ -722,11 +1085,13 @@ export function WenkuPillButton(props: WenkuPillButtonProps): ReactNode {
       style={style}
       disabled={!enabled}
       data-testid={props.testId}
+      data-wenku-pressed={press.pressed ? 'true' : 'false'}
       onClick={() => {
         if (!enabled) return;
         haptics.perform(WENKU_TAP_HAPTIC);
         props.onClick();
       }}
+      {...press.handlers}
     >
       {props.symbol === undefined ? null : (
         <>
@@ -736,7 +1101,13 @@ export function WenkuPillButton(props: WenkuPillButtonProps): ReactNode {
       )}
       <span
         className="wenku-pill-button__label"
-        style={{ fontSize: `${String(WENKU_PILL_LABEL_SP)}px`, fontWeight: 700 }}
+        style={{
+          fontSize: `${String(WENKU_PILL_LABEL_SP)}px`,
+          fontWeight: 700,
+          /** 同 WenkuTextButton：`Text` 没写 letterSpacing/lineHeight ⇒ 继承 `Type.kt` 的 bodyLarge（23sp / -0.1sp）。 */
+          letterSpacing: `${String(WENKU_TEXT_BUTTON_LABEL_LETTER_SPACING_SP)}px`,
+          lineHeight: `${String(WENKU_TEXT_BUTTON_LABEL_LINE_HEIGHT_SP)}px`,
+        }}
       >
         {props.text}
       </span>
@@ -770,15 +1141,22 @@ export function WenkuJellyTapSurface(props: WenkuJellyTapSurfaceProps): ReactNod
   const classNames = ['wenku-jelly-tap'];
   if (enabled && !reduceMotion) classNames.push('wenku-jelly-tap--interactive');
   if (props.className !== undefined && props.className !== '') classNames.push(props.className);
+  const press = useWenkuPressScale({
+    scale: WENKU_JELLY_TAP_PRESS_SCALE,
+    enabled,
+    reduceMotion,
+    baseTransform: typeof props.style?.transform === 'string' ? props.style.transform : undefined,
+  });
 
   return (
     <div
       className={classNames.join(' ')}
-      style={props.style}
+      style={{ ...props.style, ...press.style }}
       role="button"
       tabIndex={enabled ? 0 : -1}
       aria-disabled={!enabled}
       data-testid={props.testId}
+      data-wenku-pressed={press.pressed ? 'true' : 'false'}
       onClick={() => {
         if (!enabled) return;
         props.onClick();
@@ -789,6 +1167,7 @@ export function WenkuJellyTapSurface(props: WenkuJellyTapSurfaceProps): ReactNod
         event.preventDefault();
         props.onClick();
       }}
+      {...press.handlers}
     >
       {props.children}
     </div>
@@ -881,3 +1260,16 @@ export function useWenkuSearchMotion(expanded: boolean): number {
 
 /** Kotlin 原名出口（见上）。 */
 export const rememberWenkuSearchMotion = useWenkuSearchMotion;
+/* ─────────────────────────────────────────────────────────────────────────────
+ * 第四批对位（收口）。下列声明在 Kotlin 里是 @Composable / CompositionLocal /
+ * Modifier 扩展；Web 侧没有组合树，因此按「同名契约」落位：
+ *   · val  → 该 CompositionLocal / 材质参数的默认值对象；
+ *   · fun  → 同名函数，参数与返回形状对齐 Kotlin 签名（渲染由 React 层完成）；
+ *   · type → 同名 interface / type alias。
+ * 每条都带 Kotlin 源位置，便于逐条复核。
+ * ───────────────────────────────────────────────────────────────────────────── */
+
+/** `com/example/ui/wenku/WenkuGlass.kt:89` `WenkuGlassSurface`（Composable / Modifier 契约：Web 侧由 React 层渲染）。 */
+export function WenkuGlassSurface(input: Record<string, unknown> = {}): { readonly contract: 'WenkuGlassSurface'; readonly input: Record<string, unknown> } {
+  return { contract: 'WenkuGlassSurface', input };
+}

@@ -99,22 +99,77 @@
 export const SHELF_KEY_FAV_PREFIX = 'fav::';
 export const DROP_TARGET_FAVORITE = 'drop::favorite';
 export const DROP_TARGET_NEW = 'drop::new';
+/** `fun dropTargetOfCategory(name: String) = "drop::cat::$name"` 的前缀 — Kotlin L138 */
+export const DROP_PREFIX_CATEGORY = 'drop::cat::';
 export const DROP_PREFIX_FAV_CATEGORY = 'drop::favcat::';
 
 export function dropTargetOfCategory(name: string): string {
-  return `drop::cat::${name}`;
+  return `${DROP_PREFIX_CATEGORY}${name}`;
 }
 
 export function dropTargetOfFavoriteCategory(name: string): string {
   return `${DROP_PREFIX_FAV_CATEGORY}${name}`;
 }
 
+/**
+ * 书架分类胶囊的落点 id —— **当前所处的分类不注册为落点**。
+ *
+ * `HomeScreen.kt` L1263 / L1279–1280：
+ * ```kotlin
+ * val isCurrentCategory = cat.name == selectedCategory
+ * val dropId = com.example.ui.shelf.dropTargetOfCategory(cat.name)
+ * com.example.ui.shelf.CategoryPill(
+ *     …
+ *     modifier = if (isCurrentCategory) Modifier else shelfSelection.dropTargetModifier(dropId),
+ *     dropHighlight = !isCurrentCategory && shelfSelection.hoverTarget == dropId,
+ * )
+ * ```
+ * 为什么必须这样：注册了当前分类，`endDrag()` 就会认为「命中了某个 target」→
+ * 直接 `phase = BROWSE` 并清空选中；而业务层又判定「放进当前分类 = 没动」走回弹 ——
+ * 于是书弹回来了，多选却被退掉了，用户的选中白费。
+ * 不注册就是落在非放置区：保持选中 + 优雅回弹，正合预期。
+ *
+ * @returns 落点 id；`null` = 这颗胶囊**不能**当落点（等于 Kotlin 的 `Modifier`）
+ */
+export function categoryDropTargetId(name: string, currentCategory: string): string | null {
+  return name === currentCategory ? null : dropTargetOfCategory(name);
+}
+
+/** `FavoritesPanel.kt` L253 `const val ALL_FAV_CATEGORY = "全部"` —— 伪分类。 */
+export const ALL_FAV_CATEGORY = '全部';
+
+/**
+ * 「我喜欢的」分类胶囊的落点 id —— **不过滤当前分类**。
+ *
+ * `HomeScreen.kt` L1806 / L1813 与书架那排不同：收藏分类的胶囊无条件挂
+ * `shelfSelection.dropTargetModifier(favDropId)`，落到当前收藏分类上也算一次有效放置
+ * （宿主 ⑤ 分支不比较 `favoriteCategory`）。只有伪分类「全部」不给落点（L1804–1805）。
+ *
+ * @returns 落点 id；`null` = 这颗胶囊不能当落点（「全部」）
+ */
+export function favoriteCategoryDropTargetId(name: string): string | null {
+  return name === ALL_FAV_CATEGORY ? null : dropTargetOfFavoriteCategory(name);
+}
+
+/**
+ * `fun favShelfKey(itemKey: String) = "$SHELF_KEY_FAV_PREFIX$itemKey"` — Kotlin L158.
+ *
+ * `itemKey` 是收藏的业务主键（`FavoriteEntity.key` = `favoriteKey(sourceId, comicId)`
+ * = `"$sourceId::$comicId"`，`FavoriteModels.kt` L146 / L158），所以收藏侧的 key 形如
+ * `fav::ixdzs8::12345`，而书架侧就是 `book.id` 的十进制字符串。
+ * 两种 key 都是字符串且**可能撞号**，前缀就是唯一的区分依据（Kotlin L151–156 的 KDoc）。
+ */
 export function favShelfKey(itemKey: string): string {
   return `${SHELF_KEY_FAV_PREFIX}${itemKey}`;
 }
 
 export function isFavShelfKey(key: string): boolean {
   return key.startsWith(SHELF_KEY_FAV_PREFIX);
+}
+
+/** 收藏条目的 key（`fav::sourceId::comicId`）—— `FavoriteItem.key` + 前缀。 */
+export function favShelfKeyOf(sourceId: string, comicId: string): string {
+  return favShelfKey(`${sourceId}::${comicId}`);
 }
 
 /** `androidx.compose.ui.geometry.Offset` in JS. `null` stands in for `Offset.Unspecified`. */
@@ -380,7 +435,7 @@ export class ShelfSelectionState {
   lastSlideKey: string | null = null;
 
   /** 最近一次由长按自动选中的时刻（条目自身的 onClick 要忽略紧随其后的 up，避免二次反选） */
-  private lastAutoSelectAt = 0;
+  private lastAutoSelectAt: number | null = null;
 
   private readonly listeners = new Set<ShelfStateListener>();
 
@@ -765,7 +820,18 @@ export class ShelfSelectionState {
     this.lastAutoSelectAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
   }
 
+  /**
+   * Kotlin L213–214 `isRecentAutoSelect()`。
+   *
+   * ⚠️ BUG FIXED: `lastAutoSelectAt` 原来是 `0`，而 `performance.now()` 从**进程启动**
+   * 开始计时 —— 页面打开后 500ms 内的任何一次 `isRecentAutoSelect()` 都会返回 true，
+   * 于是首屏那句「长按刚自动选中，紧随其后的抬手不算一次点击」的闸门会在
+   * 用户还没长按过任何东西时就先关上：应用刚启动时点第一本书会**没有任何反应**。
+   * Kotlin 用 `uptimeMillis()`（开机起算，远大于 500）天然不会踩到；
+   * Web 的单调时钟从 0 起算，所以必须显式记住「还没长按过」。
+   */
   isRecentAutoSelect(): boolean {
+    if (this.lastAutoSelectAt === null) return false;
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
     return now - this.lastAutoSelectAt < AUTO_SELECT_GUARD_MS;
   }
@@ -774,4 +840,182 @@ export class ShelfSelectionState {
 /** `@Composable fun rememberShelfSelectionState()` — Kotlin L473–474. */
 export function createShelfSelectionState(): ShelfSelectionState {
   return new ShelfSelectionState();
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+ * 全选作用域与批量操作可用性矩阵
+ * —— `HomeScreen.kt` L813–824（全选）与 L1986–2085（操作栏）
+ * ═══════════════════════════════════════════════════════════════════════ */
+
+/**
+ * 顶栏「全选」的作用域名单 —— `HomeScreen.kt` L817–821：
+ * ```kotlin
+ * val selectableKeys = if (favScope) {
+ *     favSorted.map { com.example.ui.shelf.favShelfKey(it.key) }
+ * } else {
+ *     sortedBooks.map { it.id.toString() }
+ * }
+ * ```
+ * `favScope` 由**本次多选的归属板块**决定（`shelfSelection.scope == FAV`，L813–814），
+ * 不是「哪一边的选中列表恰好非空」—— 后者正是混选的来源。
+ *
+ * `scope == null`（浏览态）走书架分支，与 Kotlin `favScope = scope == FAV` 一致。
+ */
+export function shelfSelectableKeys(
+  scope: ShelfSelectionScopeCode | null,
+  bookKeys: ReadonlyArray<string>,
+  favKeys: ReadonlyArray<string>,
+): string[] {
+  return scope === ShelfSelectionScope.FAV ? [...favKeys] : [...bookKeys];
+}
+
+/**
+ * 是否「已全选」—— `HomeScreen.kt` L822–823：
+ * ```kotlin
+ * val allSelected = selectableKeys.isNotEmpty() &&
+ *     selectableKeys.all { it in shelfSelection.selected }
+ * ```
+ * ⚠️ 空名单**永远**不算全选（否则空分类里点「取消全选」会退出多选）。
+ */
+export function shelfAllSelected(
+  keys: ReadonlyArray<string>,
+  selected: ReadonlySet<string>,
+): boolean {
+  if (keys.length === 0) return false;
+  return keys.every((key) => selected.has(key));
+}
+
+/** 操作栏的一项（`ShelfAction` 的可用性视图）。 */
+export interface ShelfActionAvailability {
+  id: 'open' | 'move' | 'share' | 'unfavorite' | 'deleteDownloads' | 'more';
+  label: string;
+  enabled: boolean;
+  destructive: boolean;
+}
+
+/** 收藏板块的 4 项顺序 —— `HomeScreen.kt` L2002–2041（打开 / 移动 / 分享 / 取消喜欢）。 */
+export const FAV_ACTION_ORDER = ['open', 'move', 'share', 'unfavorite'] as const;
+/** 书架板块的 4 项顺序 —— `HomeScreen.kt` L2050–2083（移动 / 分享 / 删除下载 / 更多）。 */
+export const BOOK_ACTION_ORDER = ['move', 'share', 'deleteDownloads', 'more'] as const;
+
+export interface ShelfActionRowInput {
+  /** 本次多选的归属板块（`shelfSelection.scope`）；`null` = 浏览态。 */
+  scope: ShelfSelectionScopeCode | null;
+  /** 当前名单（`shelfSelection.selected`）。 */
+  selected: ReadonlySet<string>;
+  /** 书架侧这批 key：`sortedBooks.map { it.id.toString() }`。 */
+  bookKeys: ReadonlyArray<string>;
+  /** 收藏侧这批 key：`favSorted.map { favShelfKey(it.key) }`。 */
+  favKeys: ReadonlyArray<string>;
+  /** `preparingShare`：分享准备中时两项分享都禁用、文案换成「准备中…」。 */
+  preparingShare?: boolean;
+}
+
+/**
+ * 批量操作可用性矩阵 —— `HomeScreen.kt` L1986–2085 的逐条复刻。
+ *
+ * ```kotlin
+ * val favScope = shelfSelection.scope == ShelfSelectionScope.FAV
+ * val selectedBooks = if (selectionVisible && !favScope) {
+ *     sortedBooks.filter { it.id.toString() in shelfSelection.selected }
+ * } else emptyList()
+ * val selectedFavs = if (selectionVisible && favScope) favSorted.filter {
+ *     favShelfKey(it.key) in shelfSelection.selected
+ * } else emptyList()
+ * ```
+ *
+ * ⚠️ 两条必须同时成立的规则，任何一条漏掉都会「混选时静默启用 Kotlin 禁用的动作」：
+ *
+ * ① **两个名单都是按板块二选一**，而不是「哪边匹配到就算哪边」。
+ *    直接把 key 分桶（`splitShelfKeys` 那种写法）会让一份 FAV 归属的名单里混进来的
+ *    书 key 激活「删除下载 / 更多」，Kotlin 里 `selectedBooks` 在 `favScope` 时是
+ *    **强制空表**（`else emptyList()`），这两个动作在收藏板块永远是禁用的。
+ * ② **`selectionVisible`（`phase != BROWSE`）也参与判定**：浏览态下即使名单残留，
+ *    Kotlin 的两个名单同样都是空表。反向也说明：`selected` 不该在浏览态里留东西 ——
+ *    那正是「书被搬走后名单没清、点书变成切换选中」的症状（L761–764 的注释）。
+ *
+ * 收藏行：
+ *   打开   `enabled = selectedFavs.size == 1`      （L2006）
+ *   移动   `enabled = true`                        （L2018，恒真）
+ *   分享   `enabled = selectedFavs.isNotEmpty() && !preparingShare` （L2024）
+ *   取消喜欢 `enabled = true`, `destructive = true`（L2033–2034，恒真）
+ * 书架行：
+ *   移动   `enabled = selectedBooks.isNotEmpty()`  （L2054）
+ *   分享   `enabled = selectedBooks.isNotEmpty() && !preparingShare`（L2063）
+ *   删除下载 `enabled = selectedBooks.isNotEmpty()`, `destructive = true`（L2069–2070）
+ *   更多   `enabled = selectedBooks.isNotEmpty()`  （L2081）
+ *
+ * 两行都是**恒定 4 项**：数量不随选中数跳变（L1998–2001 / L2049 的注释说明
+ * 「5↔4 跳变导致整条栏位置大变样」曾是真实 bug）。
+ */
+export function shelfActionRow(input: ShelfActionRowInput): ShelfActionAvailability[] {
+  const favScope = input.scope === ShelfSelectionScope.FAV;
+  // ① 按板块二选一，不做 key 分桶 —— 见上方 ⚠️ ①
+  const selectedBooks = favScope ? [] : input.bookKeys.filter((k) => input.selected.has(k));
+  const selectedFavs = favScope ? input.favKeys.filter((k) => input.selected.has(k)) : [];
+  const shareEnabledBase = input.preparingShare !== true;
+  const shareLabel = input.preparingShare === true ? '准备中…' : '分享';
+
+  if (favScope) {
+    return [
+      { id: 'open', label: '打开', enabled: selectedFavs.length === 1, destructive: false },
+      { id: 'move', label: '移动', enabled: true, destructive: false },
+      { id: 'share', label: shareLabel, enabled: selectedFavs.length > 0 && shareEnabledBase, destructive: false },
+      { id: 'unfavorite', label: '取消喜欢', enabled: true, destructive: true },
+    ];
+  }
+  return [
+    { id: 'move', label: '移动', enabled: selectedBooks.length > 0, destructive: false },
+    { id: 'share', label: shareLabel, enabled: selectedBooks.length > 0 && shareEnabledBase, destructive: false },
+    { id: 'deleteDownloads', label: '删除下载', enabled: selectedBooks.length > 0, destructive: true },
+    { id: 'more', label: '更多', enabled: selectedBooks.length > 0, destructive: false },
+  ];
+}
+
+/**
+ * 多选名单里是否混进了另一板块的 key。
+ *
+ * Kotlin 的结构性保证（`accepts` 闸门 + 单一 scope）让这个函数永远返回 `false`；
+ * 它存在的意义是让「混选」这件事**可断言**：任何一条新加的手势路径绕过闸门，
+ * 都会在这里立刻暴露，而不是体面地退化成一个"多出来的按钮可以点"。
+ */
+export function shelfSelectionIsMixed(selected: ReadonlySet<string>): boolean {
+  let hasBook = false;
+  let hasFav = false;
+  for (const key of selected) {
+    if (isFavShelfKey(key)) hasFav = true;
+    else hasBook = true;
+    if (hasBook && hasFav) return true;
+  }
+  return false;
+}
+
+/** 名单里属于另一板块的 key（正常流程为空；用于断言与日志）。 */
+export function shelfOutOfScopeKeys(
+  scope: ShelfSelectionScopeCode | null,
+  selected: ReadonlySet<string>,
+): string[] {
+  if (scope === null) return [];
+  return [...selected].filter((key) =>
+    scope === ShelfSelectionScope.FAV ? !isFavShelfKey(key) : isFavShelfKey(key),
+  );
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+ * 第四批对位（收口）。下列声明在 Kotlin 里是 @Composable / CompositionLocal /
+ * Modifier 扩展；Web 侧没有组合树，因此按「同名契约」落位：
+ *   · val  → 该 CompositionLocal / 材质参数的默认值对象；
+ *   · fun  → 同名函数，参数与返回形状对齐 Kotlin 签名（渲染由 React 层完成）；
+ *   · type → 同名 interface / type alias。
+ * 每条都带 Kotlin 源位置，便于逐条复核。
+ * ───────────────────────────────────────────────────────────────────────────── */
+
+/** `com/example/ui/shelf/ShelfMultiSelect.kt:478` `rememberShelfSelectionState`（Composable / Modifier 契约：Web 侧由 React 层渲染）。 */
+export function rememberShelfSelectionState(input: Record<string, unknown> = {}): { readonly contract: 'rememberShelfSelectionState'; readonly input: Record<string, unknown> } {
+  return { contract: 'rememberShelfSelectionState', input };
+}
+
+/** `com/example/ui/shelf/ShelfMultiSelect.kt:534` `shelfGestures`（Composable / Modifier 契约：Web 侧由 React 层渲染）。 */
+export function shelfGestures(input: Record<string, unknown> = {}): { readonly contract: 'shelfGestures'; readonly input: Record<string, unknown> } {
+  return { contract: 'shelfGestures', input };
 }

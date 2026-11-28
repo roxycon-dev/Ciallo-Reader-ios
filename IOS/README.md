@@ -39,6 +39,8 @@ npm run e2e          # Playwright e2e（需要构建产物）
 
 ## 相关文档
 
+Android 更新的提交差异、参考快照和双端验收流程见 [双端更新](docs/ANDROID_IOS_UPDATES.md)。
+
 - [移植计划与阶段](docs/PORT_PLAN.md)
 - [移植指南（已落地/踩坑）](docs/WEB_PORT_GUIDE.md)
 - [差异登记表（PARITY_EXCEPTIONS）](docs/PARITY_EXCEPTIONS.md)

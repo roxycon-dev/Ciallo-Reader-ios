@@ -159,3 +159,21 @@ export function libraryViewModelForSession<VM>(
 ): VM {
   return sessionId === null ? sharedLibrary : searchViewModelFor(sessionId);
 }
+
+/* Kotlin 原名对位补充（`LibraryNavigation.kt`）：
+ * `LIBRARY_SESSION_ARGUMENT` / `LIBRARY_SEARCH_ROUTE` / `openDetailSearch` 本文件已存在，
+ * 这里只补 `SEARCH_KEYWORD` / `SEARCH_TEXT_MODE` / `librarySearchViewModel` 三项。 */
+
+/** `LibraryNavigation.kt` L14 `SEARCH_KEYWORD = "detailSearchKeyword"`。 */
+export const SEARCH_KEYWORD = 'detailSearchKeyword';
+
+/** `LibraryNavigation.kt` L15 `SEARCH_TEXT_MODE = "detailSearchTextMode"`。 */
+export const SEARCH_TEXT_MODE = 'detailSearchTextMode';
+
+/**
+ * `LibraryNavigation.kt` L40-52 `librarySearchViewModel(entry, sharedLibrary)`：
+ * 搜索页复用同一个 LibraryViewModel 实例（Web 侧即同一个 store 引用）。
+ */
+export function librarySearchViewModel<T>(sharedLibrary: T): T {
+  return sharedLibrary;
+}

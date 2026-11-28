@@ -57,6 +57,11 @@ jobs:
           container=$(python3 scripts/run-bounded.py 20 xcrun simctl get_app_container "$device_id" com.aistudio.ciallo.reader data)
           mkdir -p "$container/Documents/manga_translate_models"
           cp native-model-fixtures/*.onnx "$container/Documents/manga_translate_models/"
+          # 清掉上一轮残留，保证等到的终态一定来自本次启动。
+          rm -f "$container/Library/Caches/reader-capabilities.json"
+          # 本次启动的墙钟下界：waiter 用它拒绝任何更早的报告（见下面的 --not-before）。
+          launch_epoch=$(python3 -c 'import time; print(int(time.time()))')
+          echo "capabilities freshness bound: $launch_epoch"
           launched=0
           for attempt in $(seq 1 6); do
             if SIMCTL_CHILD_CIALLO_NATIVE_TESTS=1 python3 scripts/run-bounded.py 45 xcrun simctl launch "$device_id" com.aistudio.ciallo.reader > native-launch.log 2>&1; then launched=1; break; fi
@@ -67,9 +72,12 @@ jobs:
           container=$(python3 scripts/run-bounded.py 20 xcrun simctl get_app_container "$device_id" com.aistudio.ciallo.reader data)
           state="$container/Library/Caches/reader-startup.json"
           python3 scripts/run-bounded.py 350 python3 scripts/wait-ios-startup.py "$state" native-startup-state.json
-          sleep 2
-          cp "$container/Library/Caches/reader-capabilities.json" native-capabilities.json
-          python3 -c 'import json,sys; checks=json.load(open(sys.argv[1]))["checks"]; print(json.dumps(checks,ensure_ascii=False,indent=2)); assert len(checks)==21 and all(c["passed"] for c in checks)' native-capabilities.json
+          # 报告是增量原子写入的：等到应用自己发布 `complete: true` 的终态，再校验每条记录。
+          # `--not-before` 取本次 launch **之前**的墙钟时刻：上面已经 rm 掉旧报告，这里再加
+          # 一道时间下界，确保等到的终态不可能来自上一次运行（时间戳读不出来也算不合格）。
+          # 外层 run-bounded 320 > waiter 300，超时路径不会先被外层掐死。
+          python3 scripts/run-bounded.py 320 python3 scripts/wait-ios-capabilities.py "$container/Library/Caches/reader-capabilities.json" native-capabilities.json --timeout 300 --not-before "$launch_epoch"
+          python3 -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1])),ensure_ascii=False,indent=2))' native-capabilities.json
           cp "$container/Library/Caches/reader-transfer-stored.zip" native-transfer-stored.zip
           java scripts/VerifyTransferZip.java native-transfer-stored.zip
       - uses: actions/upload-artifact@v4
@@ -83,7 +91,7 @@ jobs:
             IOS/native-startup-state.json
             IOS/native-launch.log
             IOS/native-capabilities.json
-              IOS/native-transfer-stored.zip
-              IOS/native-transfer-zip-state.json
-              IOS/native-transfer-tls-phase.txt
+            IOS/native-transfer-stored.zip
+            IOS/native-transfer-zip-state.json
+            IOS/native-transfer-tls-phase.txt
           retention-days: 7

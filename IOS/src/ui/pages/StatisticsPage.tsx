@@ -30,19 +30,30 @@
  *   150-163  Box(TopCenter) + LazyColumn(state, widthIn(pageContentMaxWidth), spacedBy(16),
  *            contentPadding top 12 bottom LocalAppBottomInset) → `.statistics-list`
  *            (gap 16px, padding-top 12px, padding-bottom 96px — LocalAppBottomInset value)
- *   164-174  item("stats_empty") MascotEmptyState(sadDrawable, 「暂无阅读统计记录」,
- *            …, actionLabel = "立即前往书架阅读", onActionClick = onGoToShelf,
- *            testTagPrefix = "stats_empty_state") → the existing `.stats-empty` block plus
- *            the ADDED action button
+ *   182-192  `if (totalReadTimeSeconds == 0L) { item("stats_empty") MascotEmptyState(…) }`
+ *            — **the whole-page empty criterion is the persisted read-time counter**, not
+ *            the number of reading records and not the number of God moments:
+ *            `totalReadTimeSecondsFlow = viewModel.totalReadTimeSeconds`
+ *            (`MainViewModel.kt:436-437` = `MutableStateFlow(prefs.totalReadTimeSeconds)`,
+ *            only rewritten in `recordTime` at `MainViewModel.kt:1147-1150` as
+ *            `totalRecordedSeconds() + legacyUnattributedSeconds`). Because the counter is
+ *            never decremented, deleting a reading record keeps the page in the content
+ *            branch (Kotlin L182 never sees 0 again) — see F10.
+ *            → the existing `.stats-empty` block plus the ADDED action button;
+ *            `testTagPrefix = "stats_empty_state"` → `data-testid="stats_empty_state"`.
  *   176-185  item("stats_period") PeriodOverviewCard(…, dailyGoalMinutes, onGoalChange) →
  *            `<PeriodOverviewCard/>` (goal props ADDED)
- *   187-199  item("stats_god_ranking") GodRankingCard(…) → `<GodRankingCard/>` (pre-existing)
- *   201-207  item("stats_calendar") ReadingCalendarCard(dailyTotals, onDayClick) →
+ *   208-215  item("stats_calendar") ReadingCalendarCard(dailyTotals, onDayClick) →
  *            `<ReadingCalendarCard/>` (pre-existing)
- *   209-215  item("stats_trend") ReadingTrendCard(dailyTotals, sessions) → `<ReadingTrendCard/>`
- *   217-226  item("stats_weekly_header") Text("本周阅读明细", 16.sp Bold, adaptiveTitleColor()) →
- *            `<h3 className="stats-weekly-header">`
- *   228-276  item("stats_weekly"): rememberTodayCalendar() / todayIdx /
+ *   218-225  item("stats_trend") ReadingTrendCard(dailyTotals, sessions) → `<ReadingTrendCard/>`
+ *   228-241  item("stats_god_ranking") GodRankingCard(moments, style, gyroEnabled, reduceMotion,
+ *            onOpenAll, onItemClick, onEdit, onDelete) → `<GodRankingCard/>`. Grid order on
+ *            1.6.9 is period → calendar → trend → **god** → weekly (the `stats_god_ranking`
+ *            item sits between `stats_trend` and `stats_weekly_header`); this file used to
+ *            put it right after `stats_period`, which was the 1.6.4 order.
+ *   244-246  item("stats_weekly_header") WenkuSectionHeader("03","READING LOG","本周阅读明细") →
+ *            `<WenkuSectionHeader index="03" latin="READING LOG" …/>`
+ *   248-298  item("stats_weekly"): rememberTodayCalendar() / todayIdx /
  *            weekDatesOf(today).map(dateStrOf) / minutesList / booksList / dayRecords
  *            (+ sortedByDescending { it.id } then mergeDuplicateReadingRecords) →
  *            `useTodayCalendar()` (ADDED, refreshes at local midnight) + the existing memos
@@ -89,6 +100,36 @@
  *    the flow either).
  *  F9 `books` prop widened from `{ id }` to `StatisticsBook` so `coverUri`/`isFinished`
  *    reach `DayDetailSheet` / `finishedCount` (Kotlin L107 / L737 / L749 / L615).
+ *  F10 **deletion was wired to `props.onDeleteRecord` only** — and the routed page
+ *    (`App.tsx` L231 `<StatisticsPage />`) passes no props, so both Kotlin delete
+ *    affordances (weekly cover popup `StatisticsScreen.kt` L550-602, day sheet L760)
+ *    were silent no-ops on iOS. `onDeleteRecord` now falls back to
+ *    `BookRepository.deleteReadingRecordById(record.id)` (Kotlin
+ *    `MainActivity.kt` L1104 `viewModel.deleteReadingRecord(it.id)`) followed by the
+ *    page's own `reload()`, exactly like the Android Room flow re-emission.
+ *    The persisted `total_read_time_seconds` counter is deliberately NOT adjusted
+ *    (Kotlin L164 never rewrites it either), so today/week/book metrics stay truthful
+ *    after a delete. Injected `onDeleteRecord` / snapshot props still win.
+ *  F11 **empty-state criterion (神回 / 尾屏)**: `docs/PORT_STATUS.md` 把这一屏「未完成」
+ *    归因成「统计页空态判据是阅读记录」—— 与源码不符。Android 的判据是**持久化累计
+ *    计数器** `totalReadTimeSeconds == 0L`（`StatisticsScreen.kt:182`，`Long`），来源是
+ *    `MainViewModel.kt:436-437` 的 `MutableStateFlow(prefs.totalReadTimeSeconds)`，只在
+ *    `recordTime`（L1147-1150）里被改写成 `totalRecordedSeconds() + legacyUnattributed`。
+ *    阅读记录列表、神回条数都不是判据；神回卡片自己只在 `preview.isEmpty()` 时渲染
+ *    `GodEmptyState`（`GodRankingCard.kt:106`）。本页两者都已对齐（`:1177` 的
+ *    `totalReadTimeSeconds === 0`、`GodRankingBody.tsx:666` 的 `preview.length === 0`），
+ *    真正没对齐的是**卡片顺序**：见 F12。
+ *  F12 神回卡片放在 `stats_period` 之后、日历之前（1.6.4 的顺序），而 1.6.9 的
+ *    `LazyVerticalGrid` 顺序是 period(L195) → calendar(L208) → trend(L218) →
+ *    god(L228) → weekly header(L244)。已移到趋势图之后。
+ *  F13 **当日明细行的删除入口不能挂在被 `disabled` 的整行里**：Kotlin L710-763 是
+ *    `Row(pullOutClickable(enabled = localBook != null || recordBook != null))` +
+ *    尾部独立的 `PullOutTextButton(onDeleteRecord)` —— 行不可点时删除按钮**仍然可点**。
+ *    此前删除是塞在 `<button className="stats-sheet-record" disabled={…}>` **内部**的
+ *    `<span role="button">`：真实 WebKit 对 disabled 控件的后代不派发指针事件，于是
+ *    「书已删除、只剩阅读历史」（`bookId == null` 且无在线来源 ⇒ 行 disabled）的记录
+ *    **永远删不掉**。现在删除按钮是行按钮的兄弟节点（`statistics.css` 的
+ *    `.stats-sheet-record-del` 本来按独立按钮写的），行的 `disabled` 契约不变。
  *
  * ── Skipped lines with reasons ────────────────────────────────────────────────────
  *  L1-78   Compose imports (`material3.*`, `foundation.Canvas`, `LazyColumn`,
@@ -154,6 +195,7 @@ import { TabScreenHeader } from '@ui/components/TabScreenHeader';
 import { WeeklyReadingChart } from '@ui/components/WeeklyReadingChart';
 import { GodRankingCard } from '@ui/components/god/GodRankingBody';
 import { AppButton } from '@ui/components/AppButton';
+import { showToast } from '@ui/toast';
 import {
   adaptiveTitleColor,
   backgroundTone,
@@ -162,15 +204,11 @@ import {
 import {
   getGodGyroParallaxEnabled,
   getGodRankingStyle,
-  setGodJumpChapterId,
+  setGodRankingJump,
 } from '@core/god/godRankingSettings';
-import {
-  deleteGodMoment,
-  listGodMoments,
-  setGodEditTarget,
-} from '@core/god/godMoments';
+import { setGodEditTarget } from '@core/god/godMoments';
 import type { GodMoment } from '@core/god/godTypes';
-import { showToast } from '@ui/toast';
+import { removeRankedGodMoment, useGodMoments } from '@ui/hooks/useGodMoments';
 import {
   bootstrapLibrary,
   getBookRepository,
@@ -689,54 +727,63 @@ function DayDetailSheet(props: {
             // Kotlin L749 `val cover = localBook?.coverUri ?: recordCovers[record.id]`
             const cover = localBook?.coverUri ?? recordCovers?.get(record.id) ?? null;
             const headers = recordCoverHeaders?.get(record.id) ?? {};
+            // Kotlin L710-763 是 `Row(pullOutClickable(enabled = …)) { 封面 + 文字 +
+            // PullOutTextButton(onDeleteRecord) }`：行本身**不**是 button，于是
+            // 「书已删除、只剩阅读历史」（`localBook == null && recordBook == null`）时
+            // 行不可点、**删除按钮照样可点**。所以这里把删除做成行按钮的兄弟节点
+            // （不能塞进 `disabled` 的按钮内部 —— 真实 WebKit 对 disabled 控件的后代
+            // 不派发指针事件，`pointer-events` 只在祖先上禁用，两个按钮就都点不动了）。
             return (
-              <button
-                key={record.id}
-                type="button"
-                className="stats-sheet-record"
-                disabled={localBook === null && !hasRecordBook}
-                onClick={() => {
-                  if (localBook !== null && onOpenBook !== undefined) onOpenBook(localBook.id);
-                  else if (hasRecordBook) onOpenRecordDetail?.(record);
-                }}
-              >
-                <div className="stats-sheet-record-cover">
-                  {cover !== null && cover !== '' ? (
-                    <ReadingRecordCover
-                      cover={cover}
-                      sourceId={recordBookSourceId === '' ? null : recordBookSourceId}
-                      headers={headers}
-                      contentDescription={record.bookTitle}
-                    />
-                  ) : (
-                    <BookIcon />
-                  )}
-                </div>
-                <div className="stats-sheet-record-text">
-                  <p className="stats-sheet-record-title">{record.bookTitle}</p>
-                  <p className="stats-sheet-record-dur">
-                    {formatReadDuration(record.durationSeconds)}
-                  </p>
-                </div>
-                <span
+              <div key={record.id} className="stats-sheet-row">
+                {/*
+                  布局全部由 `src/styles/statistics.css` 承担，本文件**不再**写内联样式：
+                    · `.stats-sheet-row`（`:575`）      display:flex / align-items:center / width:100%
+                      ← 等价 Kotlin L713-721 `Row(Modifier.fillMaxWidth().padding(vertical = 6.dp))`
+                    · `.stats-sheet-row .stats-sheet-record`（`:578`） flex:1 1 auto / min-width:0
+                      ← 等价 Kotlin L746 `Column(modifier = Modifier.weight(1f))`，记录主体吃满
+                        剩余宽度并可收缩，否则 100% 宽的行按钮会把删除键挤到下一行。
+                  类名与 CSS 选择器逐字一致（`.stats-sheet-row` + `.stats-sheet-record`），
+                  `statistics.css` 已由本文件 `:244` import，所以 class 直接生效。
+                */}
+                <button
+                  type="button"
+                  className="stats-sheet-record"
+                  disabled={localBook === null && !hasRecordBook}
+                  onClick={() => {
+                    if (localBook !== null && onOpenBook !== undefined) onOpenBook(localBook.id);
+                    else if (hasRecordBook) onOpenRecordDetail?.(record);
+                  }}
+                >
+                  <div className="stats-sheet-record-cover">
+                    {cover !== null && cover !== '' ? (
+                      <ReadingRecordCover
+                        cover={cover}
+                        sourceId={recordBookSourceId === '' ? null : recordBookSourceId}
+                        headers={headers}
+                        contentDescription={record.bookTitle}
+                      />
+                    ) : (
+                      <BookIcon />
+                    )}
+                  </div>
+                  <div className="stats-sheet-record-text">
+                    <p className="stats-sheet-record-title">{record.bookTitle}</p>
+                    <p className="stats-sheet-record-dur">
+                      {formatReadDuration(record.durationSeconds)}
+                    </p>
+                  </div>
+                </button>
+                <button
+                  type="button"
                   className="stats-sheet-record-del"
-                  role="button"
-                  tabIndex={0}
                   onClick={(e) => {
                     e.stopPropagation();
                     onDeleteRecord?.(record);
                   }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      onDeleteRecord?.(record);
-                    }
-                  }}
                 >
                   {tr('删除')}
-                </span>
-              </button>
+                </button>
+              </div>
             );
           })}
 
@@ -781,7 +828,11 @@ export interface StatisticsPageProps {
   totalReadTimeSeconds?: number;
   /** Kotlin `onGoToShelf: () -> Unit = {}` — the empty-state action. */
   onGoToShelf?: () => void;
-  /** Kotlin `onDeleteRecord: (ReadingRecord) -> Unit = {}`. */
+  /**
+   * Kotlin `onDeleteRecord: (ReadingRecord) -> Unit = {}`.
+   * 省略时页面自己删：`BookRepository.deleteReadingRecordById(record.id)` + 统计重读
+   * （见 F10）。注入后完全由调用方接管，页面不再碰仓库。
+   */
   onDeleteRecord?: (record: ReadingRecord) => void;
   /** Kotlin `recordCovers: Map<Int, String> = emptyMap()`. */
   recordCovers?: ReadonlyMap<number, string>;
@@ -824,6 +875,12 @@ function useStatisticsData(props: StatisticsPageProps): {
   totalReadTimeSeconds: number;
   dailyGoalMinutes: number;
   setDailyGoalMinutes: (minutes: number) => void;
+  /**
+   * Kotlin `MainActivity.kt` L1104 `onDeleteRecord = { viewModel.deleteReadingRecord(it.id) }`:
+   * 按稳定 id 删一条 reading_records 行，然后按 Android 的 Room Flow 语义重读统计。
+   * 只删阅读历史 —— 书与书签都不动。
+   */
+  deleteReadingRecord: (id: number) => Promise<void>;
 } {
   const platform = useMemo(() => getPlatform(), []);
   const prefs = useMemo<PreferencesManager>(
@@ -915,6 +972,28 @@ function useStatisticsData(props: StatisticsPageProps): {
     [settings],
   );
 
+  /**
+   * Kotlin `MainActivity.kt` L1104：`viewModel.deleteReadingRecord(it.id)` →
+   * `BookRepository.deleteReadingRecord(id)`（`DELETE FROM reading_records WHERE id = ?`）。
+   * 只动 reading_records：不删书、不删书签、不改 `total_read_time_seconds`
+   * （Kotlin L164 也不回写该计数器）。删完立刻走 `reload()` —— 等价于 Android 侧
+   * Room Flow 重新发射，让今天/本周/本书三处指标一起收敛。
+   *
+   * 失败**向上抛**：页面把错误提示出来，绝不假装成功（不产生空的「成功」状态）。
+   */
+  const deleteReadingRecord = useCallback(
+    async (id: number): Promise<void> => {
+      const repo = getBookRepository();
+      if (repo === null) throw new Error('阅读记录存储尚未就绪');
+      // 先让阅读页的在途 flush 落库，否则可能删到旧行、随后又被写回。
+      await flushReadingStatistics(repo);
+      await repo.deleteReadingRecordById(id);
+      if (!aliveRef.current) return;
+      await reload();
+    },
+    [reload],
+  );
+
   return {
     books: props.books ?? loadedBooks,
     readingRecords: props.readingRecords ?? loadedRecords,
@@ -924,6 +1003,7 @@ function useStatisticsData(props: StatisticsPageProps): {
     totalReadTimeSeconds: props.totalReadTimeSeconds ?? loadedTotal,
     dailyGoalMinutes: props.dailyGoalMinutes ?? loadedGoal,
     setDailyGoalMinutes,
+    deleteReadingRecord,
   };
 }
 
@@ -944,6 +1024,40 @@ export function StatisticsPage(props: StatisticsPageProps = {}) {
     [onGoalChangeProp, persistGoalMinutes],
   );
   const finishedCount = books.filter((b) => b.isFinished).length;
+
+  /**
+   * Kotlin `MainActivity.kt` L1104 `onDeleteRecord = { viewModel.deleteReadingRecord(it.id) }`
+   * —— 周明细封面长按弹窗与当日明细都共用这一个回调。注入的 `onDeleteRecord` 优先
+   * （测试/预览可以换成自己的快照），否则走真实仓库 + 统计重读。
+   *
+   * 失败必须可见：弹 toast（error 皮肤），不静默吞掉；成功不弹「成功」提示
+   * （Android 也不弹，界面自己随数据收敛）。
+   */
+  const onDeleteRecordProp = props.onDeleteRecord;
+  const deleteReadingRecordRow = data.deleteReadingRecord;
+  // 卸载后不留迟到状态：失败提示只在页面还在时弹（用户已经离开就不要再打断）。
+  const pageAliveRef = useRef(true);
+  useEffect(() => {
+    pageAliveRef.current = true;
+    return () => {
+      pageAliveRef.current = false;
+    };
+  }, []);
+  const handleDeleteRecord = useCallback(
+    (record: ReadingRecord): void => {
+      if (onDeleteRecordProp !== undefined) {
+        onDeleteRecordProp(record);
+        return;
+      }
+      void deleteReadingRecordRow(record.id).catch((error: unknown) => {
+        console.warn('[statistics] Could not delete the reading record', error);
+        if (pageAliveRef.current) {
+          showToast(tr('删除阅读记录失败，请稍后重试'), { kind: 'error' });
+        }
+      });
+    },
+    [deleteReadingRecordRow, onDeleteRecordProp],
+  );
 
   // 已删除书籍的封面补抓 — Kotlin L109-112
   const resolveCovers = props.onResolveRecordCovers;
@@ -1063,7 +1177,7 @@ export function StatisticsPage(props: StatisticsPageProps = {}) {
 
   /* ── 神回排行榜（StatisticsScreen L187-199：紧随核心数据卡片之后） ── */
   const setRoute = useAppStore((s) => s.setRoute);
-  const godMoments = listGodMoments();
+  const { moments: godMoments } = useGodMoments();
   const godStyle = getGodRankingStyle();
   const godGyroEnabled = getGodGyroParallaxEnabled();
   const godReduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1073,7 +1187,7 @@ export function StatisticsPage(props: StatisticsPageProps = {}) {
     const sourceId = parts[0] ?? '';
     const comicId = parts[1] ?? '';
     if (sourceId.trim() !== '' && comicId.trim() !== '') {
-      setGodJumpChapterId(moment.chapterId);
+      setGodRankingJump(moment.bookId, moment.chapterId);
       setRoute('comicChapters');
     }
   };
@@ -1084,8 +1198,7 @@ export function StatisticsPage(props: StatisticsPageProps = {}) {
   };
 
   const handleGodDelete = (moment: GodMoment): void => {
-    deleteGodMoment(moment.id);
-    showToast('已移除神回');
+    void removeRankedGodMoment(moment.id);
   };
 
   return (
@@ -1101,6 +1214,15 @@ export function StatisticsPage(props: StatisticsPageProps = {}) {
         titleColor={titleColor}
       />
 
+      {/*
+        空态判据 = **持久化累计计数器**（Kotlin `StatisticsScreen.kt:182`
+        `if (totalReadTimeSeconds == 0L)`），不是阅读记录条数、也不是神回条数。
+        计数器来自 `MainViewModel.kt:436-437` 的
+        `MutableStateFlow(prefs.totalReadTimeSeconds)`，唯一写入点是 `recordTime`
+        （`MainViewModel.kt:1147-1150` = `totalRecordedSeconds() + legacyUnattributed`），
+        **只增不减** —— 所以删掉最后一条记录不会把页面打回空态（Kotlin 同语义）。
+        神回卡片自己的空态在卡片内（`GodRankingBody.tsx:666` = `GodRankingCard.kt:106`）。
+      */}
       {totalReadTimeSeconds === 0 ? (
         <div className="statistics-list" ref={listRef}>
           <div className="stats-empty" data-testid="stats_empty_state">
@@ -1137,7 +1259,28 @@ export function StatisticsPage(props: StatisticsPageProps = {}) {
             onGoalChange={handleGoalChange}
           />
 
-          {/* 神回排行榜（核心数据卡片之后） */}
+          {/* 日历视图 — Kotlin L208 `item(key = "stats_calendar")` */}
+          <ReadingCalendarCard
+            dailyTotals={dailyTotals}
+            onDayClick={setSelectedDate}
+          />
+
+          {/* 趋势图表 — Kotlin L218 `item(key = "stats_trend")` */}
+          <ReadingTrendCard
+            dailyTotals={dailyTotals}
+            sessions={readingSessions}
+          />
+
+          {/*
+            神回排行榜 — Kotlin L228 `item(key = "stats_god_ranking")`，**排在趋势图之后**。
+            网格顺序是 L195 period → L208 calendar → L218 trend → L228 god → L244 weekly。
+            本页此前把卡片放在 period 与 calendar 之间（文件头旧注释写的「187-199」是
+            1.6.4 的行号），于是 iOS 上「阅读总览 → 神回 → 日历」而 Android 是
+            「阅读总览 → 日历 → 趋势 → 神回」，第 13 屏（神回 / 尾屏）的截图对拍一直差一段
+            滚动距离。空态判据不在这一层：整页 `totalReadTimeSeconds == 0` 才走空态
+            （Kotlin L182），卡片自身在 `preview.isEmpty()` 时渲染 `GodEmptyState`
+            （`GodRankingCard.kt:106`）。
+          */}
           <GodRankingCard
             moments={godMoments}
             style={godStyle}
@@ -1147,18 +1290,6 @@ export function StatisticsPage(props: StatisticsPageProps = {}) {
             onItemClick={handleGodItemClick}
             onEdit={handleGodEdit}
             onDelete={handleGodDelete}
-          />
-
-          {/* 日历视图 */}
-          <ReadingCalendarCard
-            dailyTotals={dailyTotals}
-            onDayClick={setSelectedDate}
-          />
-
-          {/* 趋势图表 */}
-          <ReadingTrendCard
-            dailyTotals={dailyTotals}
-            sessions={readingSessions}
           />
 
           {/* Kotlin `StatisticsScreen.kt:245` `WenkuSectionHeader("03","READING LOG",…)` */}
@@ -1182,9 +1313,7 @@ export function StatisticsPage(props: StatisticsPageProps = {}) {
             {...(props.recordCoverHeaders !== undefined
               ? { recordCoverHeaders: props.recordCoverHeaders }
               : {})}
-            onDeleteRecord={(record) => {
-              props.onDeleteRecord?.(record);
-            }}
+            onDeleteRecord={handleDeleteRecord}
             onOpenRecordDetail={(record) => {
               props.onOpenRecordDetail?.(record);
             }}
@@ -1218,9 +1347,7 @@ export function StatisticsPage(props: StatisticsPageProps = {}) {
           onOpenBook={(bookId) => {
             props.onOpenBook?.(bookId);
           }}
-          onDeleteRecord={(record) => {
-            props.onDeleteRecord?.(record);
-          }}
+          onDeleteRecord={handleDeleteRecord}
           onDismiss={() => setSelectedDate(null)}
         />
       ) : null}

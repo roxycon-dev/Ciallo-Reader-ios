@@ -179,17 +179,33 @@ describe('Type.kt vs src/styles/theme.css — declared divergences', () => {
     expect(TYPOGRAPHY.bodySmall.letterSpacing).toBe(0);
   });
 
-  it('theme.css tab-bar label matches AppBottomTabBar.kt L511-516 (10sp, no spacing/weight)', async () => {
+  it('theme.css tab-bar label matches AppBottomTabBar.kt:527-536 (9sp / 12sp / Bold·Medium)', async () => {
     const css = await readThemeCss();
-    // Kotlin: Text(text = item.label, fontSize = 10.sp, color = iconColor,
-    //               modifier = Modifier.padding(top = 2.dp))
-    // 没有 fontWeight / letterSpacing / lineHeight → 全走 Compose 默认
-    //（Weight = Normal、spacing = 0、lineHeight = Unspecified）。
-    // 旧 CSS 的 12px 行高 / 500 字重 / 0.4px 字距是凭空加的。
-    expect(css).toMatch(/\.app-tabbar-label\s*\{[^}]*font-size:\s*10px/);
-    expect(css).toMatch(/\.app-tabbar-label\s*\{[^}]*line-height:\s*normal/);
-    expect(css).toMatch(/\.app-tabbar-label\s*\{[^}]*font-weight:\s*400/);
-    expect(css).toMatch(/\.app-tabbar-label\s*\{[^}]*letter-spacing:\s*0;/);
+    /**
+     * 断言对象是 **`.app-tabbar-label`**，它对应 Kotlin 的 Dock 分支
+     * （`DockTab` → `AppBottomTabBar.kt:527-536`），不是极简档（`:164` 的 `fontSize = 10.sp`）。
+     *
+     * Kotlin（`:527-536`）：
+     *   fontSize   = 9.sp
+     *   lineHeight = 12.sp
+     *   fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+     *   maxLines = 1, softWrap = false
+     *   padding(top = 1.dp)
+     *
+     * ⚠️ 2026-11-24 修正：本用例此前断言 `10px / line-height: normal / weight 400 /
+     * letter-spacing: 0`，并声称依据是 `L511-516`。但 `L511-516` 是徽标（badge）代码，
+     * 标签在 `L527-536`；`10.sp` 是**极简档**（`:164`）的值，Dock 分支是 `9.sp`。
+     * 断言写错导致 CSS 只能迁就旧值 —— 现按 Kotlin 原文重写。
+     */
+    expect(css).toMatch(/\.app-tabbar-label\s*\{[^}]*font-size:\s*9px/);
+    expect(css).toMatch(/\.app-tabbar-label\s*\{[^}]*line-height:\s*12px/);
+    // Kotlin `if (selected) Bold else Medium` → 默认 500，选中态 700
+    expect(css).toMatch(/\.app-tabbar-label\s*\{[^}]*font-weight:\s*500/);
+    expect(css).toMatch(
+      /\.app-tabbar-item--selected \.app-tabbar-label\s*\{[^}]*font-weight:\s*700/,
+    );
+    // Kotlin `Modifier.padding(top = 1.dp)`
+    expect(css).toMatch(/\.app-tabbar-label\s*\{[^}]*margin-top:\s*1px/);
     // labelSmall 是另一个槽位（Type.kt L132-137），别拿来当这里的值
     expect(TYPOGRAPHY.labelSmall.fontSize).toBe(11);
     expect(TYPOGRAPHY.labelSmall.lineHeight).toBe(16);
@@ -205,8 +221,18 @@ describe('Type.kt vs src/styles/theme.css — declared divergences', () => {
 });
 
 /** Read `src/styles/theme.css` from disk via the raw-import-free fs shim vitest provides. */
+/**
+ * 读 **theme.css 与 home.css 的拼接**。
+ *
+ * 为什么是两份：底部 Dock（.glass-tabbar / .app-tabbar-*）的权威定义在 home.css
+ * （那里逐值对照 AppBottomTabBar.kt），theme.css 只留基础 token。
+ * 2026-11-24 删除 theme.css 里那套旧 Dock 重复定义后，
+ * 只读 theme.css 的断言就会「找不到规则」—— 那是断言读错了文件，不是 CSS 缺了规则。
+ */
 async function readThemeCss(): Promise<string> {
   const { readFileSync } = await import('node:fs');
   const { join } = await import('node:path');
-  return readFileSync(join(process.cwd(), 'src/styles/theme.css'), 'utf8');
+  const theme = readFileSync(join(process.cwd(), 'src/styles/theme.css'), 'utf8');
+  const home = readFileSync(join(process.cwd(), 'src/styles/home.css'), 'utf8');
+  return theme + '\\n' + home;
 }

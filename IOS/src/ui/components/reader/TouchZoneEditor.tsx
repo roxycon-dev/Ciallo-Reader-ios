@@ -11,62 +11,74 @@
  * （`touchZoneGestures.ts`）共用同一份；本文件只保留编辑器 + 对既有 import 路径的
  * 再导出（`export … from '@core/reader/touchZones'`）。此处原有的模型拷贝已删除。
  *
- * Kotlin → TS line map (TouchZoneEditor.kt)
- * ────────────────────────────────────────
+ * Kotlin → TS line map (TouchZoneEditor.kt, **1.6.9** — `novel-reader/app/…`, 449 行)
+ * ─────────────────────────────────────────────────────────────────────────────────
  *   L1-48    package + imports                          → React imports; Compose/Android imports SKIPPED
- *   L49-59   `fun TouchZoneEditor(zones, defaults, defaultDistanceDp, comic, vertical,
+ *   L51-64   `fun TouchZoneEditor(zones, defaults, defaultDistanceDp, comic, vertical,
  *            onSave, onDismiss, resetZones, onRestoreDefault, viewportInWindow,
- *            onPreview, reverse)`                      → `TouchZoneEditorProps` (same names/order)
- *   L60-72   draft / resetRequested / visible / selectedId / selected / range / calibrating /
- *            completed / sample / controlsExpanded / toolsAtTop / trying / origin
- *                                                       → `useState` + `useRef` block
- *   L78      `fun edit(zone)`                           → `edit()` / `editZoneById()`
- *   L79      `fun startCalibration()`                   → `startCalibration()`
- *   L80-81   `rememberUpdatedState(onPreview)` + `LaunchedEffect(draft, trying, resetRequested)`
- *                                                       → `previewRef` + `useEffect`
- *   L82      `DisposableEffect(Unit) { onDispose { onPreview(null, false) } }`
+ *            onPreview, reverse, modeLabel, allowCalibration)`
+ *                                                       → `TouchZoneEditorProps` (same names/order)
+ *   L65-80   draft / resetRequested / visible / selectedId / selected / range / calibrating /
+ *            completed / sample / controlsExpanded / toolsAtTop / trying / geometryOnly /
+ *            activeHandle / moving / origin              → `useState` + `useRef` block
+ *   L86      `fun edit(zone)`                           → `edit()`
+ *   L87      `fun startCalibration()`                   → `startCalibration()`
+ *   L88-89   `rememberUpdatedState(onPreview)` + `LaunchedEffect(draft, trying)`
+ *            `latestPreview(draft?.takeIf { it.isNotEmpty() }, trying)`
+ *                                                       → `previewRef` + `useEffect`（空列表 ⇒ null）
+ *   L90      `DisposableEffect(Unit) { onDispose { onPreview(null, false) } }`
  *                                                       → unmount cleanup `useEffect`
- *   L83      `BackHandler { if (trying) trying = false else onDismiss() }`
+ *   L91-97   `BackHandler { trying → false; geometryOnly → false; else onDismiss() }`
  *                                                       → `Escape` keydown listener (Web 无系统返回键)
- *   L84      `dim by animateFloatAsState(if (trying) 0f else .17f)`
+ *   L98      `dim by animateFloatAsState(if (trying) 0f else .17f, spring(1f, 500f))`
  *                                                       → `.tze__dim` CSS opacity transition (.17 → 0)
- *   L85-91   `BoxWithConstraints` + `viewportInWindow` intersection → `.tze__layer` (`viewport` prop,
+ *   L99-108  `BoxWithConstraints` + `viewportInWindow` intersection → `.tze__layer` (`viewport` prop,
  *                                                       same intersect/fallback rule: empty ⇒ full)
- *   L92      `Box(background(Color.Black.copy(alpha = dim)))` → `.tze__dim`
- *   L93-99   sibling shield (`awaitEachGesture` consumes every event) → `.tze__shield`
+ *   L106     `handleInset = 15.dp`                       → `ZONE_HANDLE_INSET_DP`
+ *   L108     `Box(background(Color.Black.copy(alpha = dim)))` → `.tze__dim`
+ *   L109-115 sibling shield (`awaitEachGesture` consumes every event) → `.tze__shield`
  *                                                       (`touch-action: none`, own stacking layer)
- *   L100-101 viewport offset + size                      → inline `left/top/width/height`
- *   L102-132 zone list: `key(zone.id)`, fill + 3dp white stroke + 1dp accent hairline +
- *            4 corner knobs, label overlay (`"${i+1} · ${tap}\n${swipe}"`, width clamp,
- *            scrim@.5, padding SpaceCompact)            → `<ZoneRect/>` + `.tze__zone*` CSS
- *   L133-144 gesture locals (grab/start/handle/dragTotal/measuring/rawDown/multiPointer)
- *                                                       → `dragRef` (never read during render)
- *   L145-153 `awaitEachGesture` multi-pointer detector    → `pointersRef` (size > 1 ⇒ multiPointer)
- *   L154-158 `detectTapGestures { … }`                   → pointer-up tap branch (same slop rule)
- *   L159-215 `detectDragGestures(onDragStart/onDrag/onDragEnd/onDragCancel)`
- *                                                       → `handlePointerDown/Move/Up/Cancel`
- *   L171-175 bar length / bar start / `handle = 4` when swipe == PAGE and
- *            `(point - end).getDistance() < 22.dp`        → `detectHandle()`, 22px hit radius
- *   L184-189 calibrating sampling + range-drag (`amount * 2f`, `coerceIn(12f, 360f)`)
+ *   L116-117 viewport offset + size                      → inline `left/top/width/height`
+ *   L118-166 zone list: `key(zone.id)`, fill + 3dp white stroke + 1dp accent hairline +
+ *            8 `ZoneHandle` grips (`ZoneHandle.entries`, 7dp 半径，横/竖 grip 2.5×1.25),
+ *            label overlay (`"${i+1} · ${tap}\n${swipe}"`, 仅选中且 !moving !geometryOnly
+ *            !calibrating 时显示, width clamp, scrim@.5, padding SpaceCompact)
+ *                                                       → `<ZoneRect/>` + `.tze__zone*` CSS
+ *   L167-171 `rememberUpdatedState(visible/selectedId/calibrating/draft/edit)`
+ *                                                       → `visibleRef` / `dragRef`（拖拽期不读 render 值）
+ *   L174-187 `pointerInput` + `awaitFirstDown`：`hitRadius = 25.dp`，`handle` 取
+ *            `ZoneHandle.entries.minByOrNull { distance }?.takeIf { <= hitRadius }`
+ *                                                       → `detectHandle()` 返回 `ZoneHandle | null`
+ *   L188-194 优先级：measuring → selected 自身；handle → selected；否则 `TouchZone.hit`
  *                                                       → same
- *   L190-199 handle 0/1/2/3 + move (`coerceIn(-left, 1 - right)`) → `applyZoneDrag()` (pure, exported)
- *   L204-213 drag end: commit sample when `sample >= 12f`, clear grab/measuring
- *                                                       → same (+ CSS completion flash instead of haptics)
- *   L217-219 `SwipeCalibrationArt(...)` when `selected?.swipe == SwipeAction.PAGE`
+ *   L195-221 touch-slop 后才算 `dragged`（移动前不改 selection、不回写 draft）
+ *                                                       → `dragRef.dragged`
+ *   L212      `sample = delta.getDistance() / pixelDensity` → same
+ *   L213-214  `dragTouchZone(target, handle, delta, snapDistance)`，`snapMargin = 9.dp`
+ *                                                       → `dragTouchZone()`（共享纯函数）
+ *   L222-223 `released && !dragged && !measuring` ⇒ 只改 `selectedId`（**不**展开工具）
+ *   L224-230 `released && measuring && sample >= 12f` ⇒ 提交距离 + `completed`
+ *   L231-236 `finally`：取消 ⇒ 回滚 draft / 清 sample；始终清 moving / activeHandle
+ *                                                       → `handlePointerUp` / `handlePointerCancel`
+ *   L240-242 `SwipeCalibrationArt` 仅在 `allowCalibration && swipe == PAGE && calibrating`
  *                                                       → `<SwipeCalibrationArt/>` (SVG)
- *   L222-243 top tool bar: close (`取消编辑`) / title (`正在真实试读` | `自定义触控分区`) /
- *            subtitle (`使用未保存的分区，可直接翻页` | `试着用自己最舒适的方式滑动一页` |
- *            `✓ 已记住你的手势 · 可继续微调` | `原尺寸阅读画面 · 拖动移动 / 四角缩放`) /
- *            `返回编辑` | `保存`                     → `.tze__bar--primary`
- *   L244-293 bottom tool bar: `添加分区` (enabled `< 64`) / `设置功能`|`收起工具` / `试读` /
- *            `工具移到另一侧`; expanded controls: `分区 n` / `置顶` / `删除分区` / `点击行为` /
- *            `滑动行为` / `沿用原有阅读器判定 · 校准快速完成距离`|`触发距离 n dp` / 12…360 滑杆 /
- *            说明文案 / `重新校准` / footnote / `恢复原有默认`; collapsed range row
- *            (`本次 n dp` | `原有判定 · 可拖动范围端点` | `触发距离 n dp`) + `手动调整`|`重新校准`
- *                                                       → `.tze__bar--tools`
- *   L297-303 `ActionChoices(items, selected, label, choose)` — `FlowRow` of `FilterChip`
+ *   L245-257 浮动完成条（`geometryOnly || trying`）：`正在真实试读` + `完成调整`|`返回编辑`
+ *                                                       → `.tze__done`
+ *   L260-263 工具条在 `!geometryOnly && !trying && !moving` 时可见，`BiasAlignment(0, ±1)`
+ *                                                       → `.tze__bar--tools` + `.tze__bar--top/bottom`
+ *   L268-283 顶部行：关闭（`取消编辑`）/ 标题（`自定义触控分区`）/ 副标题
+ *            （`试着用…` | `✓ 已记住…` | `modeLabel` | `原尺寸阅读画面 · …`）/ `保存`
+ *                                                       → header in the movable toolbar
+ *   L284-298 动作行：`添加分区` (< 64) / `分区动作`|`收起工具` / `试读` / `全屏调整` / `工具移到另一侧`
+ *   L299-339 展开控件：`分区 n` / `置顶` / `删除分区` / `点击行为` / `滑动行为`
+ *            （切走 PAGE ⇒ `distanceDp = null`，且**不再**自动开始校准）/ 距离文案 + 滑杆
+ *            （仅 `distanceDp != null`）/ `校准滑动` + `使用默认距离`|`手动调整` / 说明文案 /
+ *            `重置当前模式`
+ *   L340-345 收起时的范围行（`calibrating || distanceDp != null` 才出现）+ `手动调整`|`重新校准`
+ *                                                       → `.tze__row` / `.tze__range-row`
+ *   L353-365 `ActionChoices(items, selected, label, choose)` — `FlowRow` of `FilterChip`
  *                                                       → `ActionChoices` using the shared `CategoryPill`
- *   L305-387 `SwipeCalibrationArt` Canvas                → `SwipeCalibrationArt` (SVG, same geometry)
+ *   L369-449 `SwipeCalibrationArt` Canvas                → `SwipeCalibrationArt` (SVG, same geometry)
  *
  * ── Persistence keys (Kotlin `NovelTouchZoneStore`, TouchZones.kt L64-70) ──────────
  *   SharedPreferences name `reader_touch_zones_v1`, key `novel`, JSON array of ≤ 64 zones,
@@ -76,24 +88,24 @@
  * ── Unit convention ──────────────────────────────────────────────────────────────
  *   Android 用 dp 判定阈值、用 px 布局；Web 直接使用 CSS px。1x 基准下 1 CSS px ≙ 1 dp，
  *   于是 `DesignTokens.*.toPx()` 的换算退化为恒等（`density == 1`）。所有阈值
- *   （24 = SpaceXxl 角点、22 = 范围端点、12 = 最短距离、360 = 最长距离、8% = 最小边长、
- *   64 = 分区上限）与 Kotlin 完全一致。
+ *   （15 = 手柄内缩、25 = 手柄命中半径、9 = 吸附边距、22 = 范围端点、12 = 最短距离、
+ *   360 = 最长距离、8% = 最小边长、64 = 分区上限）与 Kotlin 1.6.9 完全一致。
  *
  * ── Adaptations ────────────────────────────────────────────────────────────────
- *  * `Canvas` 手绘 → DOM（区域框、角点）+ SVG（校准示意）。几何公式、线宽（3dp / 1dp）、
+ *  * `Canvas` 手绘 → DOM（区域框、手柄）+ SVG（校准示意）。几何公式、线宽（3dp / 1dp）、
  *    圆角 10dp、配色 alpha 与 Kotlin 逐项相同。
- *  * `Animatable` 的 phase 演示循环（`tween(2200, LinearEasing)` + `delay(450)`）→
- *    CSS 关键帧，同一 2200ms/450ms 周期；`reduceMotion` 时全部关闭。
+ *  * `animateFloatAsState` 的 `zoneCreation` / `zoneSelection` spring → CSS
+ *    （`tze-knob-in` 430ms、`background-color` 220ms）；`reduceMotion` 时全部关闭。
  *  * `haptics.performHapticFeedback(TextHandleMove)` → 无 Web 等价物，改为完成时的视觉闪烁
  *    （Kotlin 同一分支的 `flash` 圈 / `success` 圈），不伪造振动 API 调用。
- *  * `BackHandler` → `Escape` 键。
+ *  * `BackHandler` → `Escape` 键，三档与 Kotlin L91-97 相同（试读 → 全屏调整 → 关闭）。
  *  * `viewportInWindow` 用 `positionInWindow()` 求交集 → 由 `viewport` prop 直接给出同一个矩形，
- *    宽或高 ≤ 0 时回退整屏（同 L89）。
+ *    宽或高 ≤ 0 时回退整屏（同 L102-103）。
  *  * `LiquidSlider` → 原生 `<input type="range">`，值域 12…360、步长 1dp（显示 `roundToInt`）。
  *  * `PullOutTextButton` / `PullOutIconButton` → 共享 `AppButton` / `AppIconButton`；
  *    `FilterChip` → 共享 `CategoryPill`（同 32dp 胶囊、选中态主色）。
  *  * 未移植：`Modifier.safeDrawingPadding()`（Web 用 `env(safe-area-inset-*)`）、
- *    `Modifier.acrylicPanel` 的 GPU 图层（CSS `backdrop-filter` + 同 alpha .92/.94）、
+ *    `Modifier.acrylicPanel` 的 GPU 图层（CSS `backdrop-filter` + Kotlin 1.6.9 的 .97 alpha）、
  *    `PullOutVisibility` 的高度动画（CSS `grid-template-rows` 过渡）。
  */
 
@@ -134,16 +146,20 @@ import {
   TOUCH_ACTIONS,
   TOUCH_ACTION_LABELS,
   TOUCH_ZONE_PREFS,
-  applyZoneDrag,
+  ZONE_HANDLES,
+  ZONE_HANDLE_AXES,
   createTouchZone,
+  dragTouchZone,
   makeUuid,
   normalizeZone,
   swipeGuideSign,
   zoneContains,
+  zoneHandlePoint,
   zoneHit,
   type TouchAction,
   type TouchZone,
   type TouchZoneConfig,
+  type ZoneHandle,
 } from '@core/reader/touchZones';
 import { tr } from '@core/i18n';
 
@@ -157,9 +173,11 @@ export {
   TOUCH_ACTIONS,
   TOUCH_ACTION_LABELS,
   TOUCH_ZONE_PREFS,
+  ZONE_HANDLES,
   applyZoneDrag,
   createTouchZone,
   decodeZones,
+  dragTouchZone,
   encodeZones,
   makeUuid,
   normalizeTouchZones,
@@ -167,6 +185,7 @@ export {
   swipeGuideSign,
   touchZoneJson,
   zoneContains,
+  zoneHandlePoint,
   zoneHit,
   zoneTapAction,
 } from '@core/reader/touchZones';
@@ -187,15 +206,21 @@ const STROKE_STRONG = 3; // DesignTokens.StrokeStrong
 const SPACE_XS = 4; // DesignTokens.SpaceXs
 const SPACE_COMPACT = 6; // DesignTokens.SpaceCompact
 const SPACE_SM = 8; // DesignTokens.SpaceSm
-const SPACE_XXL = 24; // DesignTokens.SpaceXxl — corner-knob hit radius (L170)
 const CARD_ELEVATION = 2; // DesignTokens.CardElevation
 const TYPE_CAPTION = 12; // DesignTokens.TypeCaption
-const RANGE_ENDPOINT_HIT = 22; // TouchZoneEditor.kt L175 `22.dp.toPx()`
-const CALIBRATION_MIN_SAMPLE = 12; // L206 `sample >= 12f`
-const TAP_SLOP_PX = 8; // `detectTapGestures` touch slop (ViewConfiguration default)
-const LABEL_OFFSET_DP = 80; // L128 `-80f * pixelDensity`
-const LABEL_MIN_TOP_DP = 12; // L128 `+12f * pixelDensity`
-const LABEL_MIN_WIDTH_DP = 120; // L123 `max(120f * pixelDensity, …)`
+/** Kotlin L106 `handleInset = with(density) { 15.dp.toPx() }` — 手柄向框内收缩的像素数。 */
+export const ZONE_HANDLE_INSET_DP = 15;
+/** Kotlin L176 `hitRadius = 25.dp.toPx()` — 手柄命中半径（大于角点绘制半径）。 */
+const ZONE_HANDLE_HIT_RADIUS = 25;
+/** Kotlin L177 `snapMargin = 9.dp.toPx()` — 拖到 9dp 内吸附到 0 / 1。 */
+const ZONE_SNAP_MARGIN = 9;
+/** Kotlin L139-143 `outer = 7.dp.toPx()` — 手柄绘制半径基数。 */
+const ZONE_GRIP_RADIUS = 7;
+const CALIBRATION_MIN_SAMPLE = 12; // L224 `sample >= 12f`
+const TAP_SLOP_PX = 8; // `viewConfiguration.touchSlop`
+const LABEL_OFFSET_DP = 80; // L162 `-80f * pixelDensity`
+const LABEL_MIN_TOP_DP = 12; // L162 `+12f * pixelDensity`
+const LABEL_MIN_WIDTH_DP = 120; // L157 `max(120f * pixelDensity, …)`
 
 /* ══════════════════════════════════════════════════════════════════════════════
    Props
@@ -234,13 +259,17 @@ export interface TouchZoneEditorProps {
   surface?: string;
   /** Kotlin `LocalReduceMotion.current` — disables the guide loop. */
   reduceMotion?: boolean;
+  /** Kotlin 1.6.9 `modeLabel: String? = null` — replaces the resting subtitle when set. */
+  modeLabel?: string | null;
+  /** Kotlin 1.6.9 `allowCalibration: Boolean = true` — hides the distance controls when off. */
+  allowCalibration?: boolean;
 }
 
-/** The value `onPreview` reports when the editor closes (Kotlin L82). */
+/** The value `onPreview` reports when the editor closes (Kotlin L90). */
 export const PREVIEW_NONE: TouchZoneConfig = null;
 
 /* ══════════════════════════════════════════════════════════════════════════════
-   TouchZoneEditor — Kotlin L49-295
+   TouchZoneEditor — Kotlin L51-349
    ══════════════════════════════════════════════════════════════════════════════ */
 
 export function TouchZoneEditor(props: TouchZoneEditorProps): ReactElement {
@@ -249,8 +278,9 @@ export function TouchZoneEditor(props: TouchZoneEditorProps): ReactElement {
   const surface = props.surface ?? '#FFFFFF';
   const reduceMotion = props.reduceMotion === true;
   const resetZones = props.resetZones ?? props.defaults;
+  const allowCalibration = props.allowCalibration !== false;
 
-  // Kotlin L60-72
+  // Kotlin L65-80
   const [draft, setDraft] = useState<TouchZoneConfig>(props.zones);
   const [resetRequested, setResetRequested] = useState(false);
   const visible: readonly TouchZone[] = draft ?? (resetRequested ? resetZones : props.defaults);
@@ -263,22 +293,28 @@ export function TouchZoneEditor(props: TouchZoneEditorProps): ReactElement {
   const [controlsExpanded, setControlsExpanded] = useState(false);
   const [toolsAtTop, setToolsAtTop] = useState(false);
   const [trying, setTrying] = useState(false);
+  // Kotlin L77 `geometryOnly` — 全屏调整：只留真实画面与一条「完成调整」浮条。
+  const [geometryOnly, setGeometryOnly] = useState(false);
+  // Kotlin L79 `moving` — true between touch-slop and release; hides labels and the tool bar.
+  const [moving, setMoving] = useState(false);
   const [layerSize, setLayerSize] = useState({ width: 0, height: 0 });
 
   const layerRef = useRef<HTMLDivElement | null>(null);
   const sampleRef = useRef(0);
   const dragRef = useRef<{
     zone: TouchZone;
-    handle: number;
+    handle: ZoneHandle | null;
     pointerId: number;
     clientX: number;
     clientY: number;
     measuring: boolean;
+    dragged: boolean;
     multi: boolean;
+    draftBeforeDrag: TouchZoneConfig;
   } | null>(null);
   const pointersRef = useRef<Set<number>>(new Set<number>());
 
-  // Kotlin L80 `rememberUpdatedState(onPreview)` / L83 `onDismiss` captured by the handler.
+  // Kotlin L88 `rememberUpdatedState(onPreview)` / L91 `onDismiss` captured by the handler.
   const previewRef = useRef(props.onPreview);
   const dismissRef = useRef(props.onDismiss);
   useEffect(() => {
@@ -286,12 +322,12 @@ export function TouchZoneEditor(props: TouchZoneEditorProps): ReactElement {
     dismissRef.current = props.onDismiss;
   });
 
-  // Kotlin L78 `fun edit(zone)` — `visible.map { if (it.id == zone.id) zone.normalized() else it }`.
+  // Kotlin L86 `fun edit(zone)` — `visible.map { if (it.id == zone.id) zone.normalized() else it }`.
   const edit = (zone: TouchZone): void => {
     setDraft(visible.map((item) => (item.id === zone.id ? normalizeZone(zone) : item)));
   };
 
-  // Kotlin L79 `fun startCalibration()`.
+  // Kotlin L87 `fun startCalibration()`.
   const startCalibration = (): void => {
     setTrying(false);
     setCalibrating(true);
@@ -301,32 +337,37 @@ export function TouchZoneEditor(props: TouchZoneEditorProps): ReactElement {
     setControlsExpanded(false);
   };
 
-  // Kotlin L81 `LaunchedEffect(draft, trying, resetRequested) { onPreview(if (resetRequested && draft == null) resetZones else draft, trying) }`
+  // Kotlin L89 `LaunchedEffect(draft, trying) { latestPreview(draft?.takeIf { it.isNotEmpty() }, trying) }`
+  // —— 注意 1.6.9 **去掉了** `resetRequested`：重置后 draft 已为 null，预览即「无自定义区」。
+  // 空列表同样按 null 预览（`takeIf { it.isNotEmpty() }`），否则调用方会收到一个
+  // 「有自定义区但一条都没有」的非法配置。
   useEffect(() => {
-    previewRef.current?.(resetRequested && draft === null ? resetZones : draft, trying);
-  }, [draft, resetRequested, resetZones, trying]);
+    previewRef.current?.(draft !== null && draft.length === 0 ? null : draft, trying);
+  }, [draft, trying]);
 
-  // Kotlin L82 `DisposableEffect(Unit) { onDispose { onPreview(null, false) } }`
+  // Kotlin L90 `DisposableEffect(Unit) { onDispose { onPreview(null, false) } }`
   useEffect(() => {
     return () => {
       previewRef.current?.(null, false);
     };
   }, []);
 
-  // Kotlin L83 `BackHandler { if (trying) trying = false else onDismiss() }`
+  // Kotlin L91-97 `BackHandler { when { trying -> …; geometryOnly -> …; else -> onDismiss() } }`
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key !== 'Escape') return;
+      // Kotlin L91-97 `when { trying -> …; geometryOnly -> …; else -> onDismiss() }`
       if (trying) setTrying(false);
+      else if (geometryOnly) setGeometryOnly(false);
       else dismissRef.current();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [trying]);
+  }, [trying, geometryOnly]);
 
-  // Kotlin L85 `onGloballyPositioned { origin = it.positionInWindow() }` → the layer is the
+  // Kotlin L99 `onGloballyPositioned { origin = it.positionInWindow() }` → the layer is the
   // coordinate origin here, so only its size is needed (for the calibration art + label clamp).
   useEffect(() => {
     const element = layerRef.current;
@@ -344,64 +385,79 @@ export function TouchZoneEditor(props: TouchZoneEditorProps): ReactElement {
     };
   }, [trying]);
 
+  /** Kotlin L86 `edit()` addressed by id — the drag path edits a captured `target`. */
   const editZoneById = (id: string, next: TouchZone): void => {
     setDraft(visible.map((item) => (item.id === id ? normalizeZone(next) : item)));
   };
 
-  /** Kotlin L166-176 — corner knobs first, then the range endpoint (handle `4`). */
-  const detectHandle = (zone: TouchZone, pointX: number, pointY: number, width: number, height: number): number => {
-    const corners: readonly (readonly [number, number])[] = [
-      [zone.left * width, zone.top * height],
-      [zone.right * width, zone.top * height],
-      [zone.left * width, zone.bottom * height],
-      [zone.right * width, zone.bottom * height],
-    ];
-    for (let index = 0; index < corners.length; index += 1) {
-      const corner = corners[index];
-      if (corner === undefined) continue;
-      if (Math.hypot(corner[0] - pointX, corner[1] - pointY) < SPACE_XXL) return index;
+  /**
+   * Kotlin L185-187 — the nearest of the eight `ZoneHandle.entries`, kept only when it is
+   * within `hitRadius` (25dp). Handles are inset 15dp **into** the rectangle so an
+   * edge-hugging zone still has grabbable grips instead of knobs half off the viewport.
+   */
+  const detectHandle = (
+    zone: TouchZone,
+    pointX: number,
+    pointY: number,
+    width: number,
+    height: number,
+  ): ZoneHandle | null => {
+    let best: ZoneHandle | null = null;
+    let bestDistance = Number.POSITIVE_INFINITY;
+    for (const handle of ZONE_HANDLES) {
+      const point = zoneHandlePoint(handle, zone, { width, height }, ZONE_HANDLE_INSET_DP);
+      const distance = Math.hypot(point.x - pointX, point.y - pointY);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        best = handle;
+      }
     }
-    const vertical = props.vertical === true;
-    const barLength = zone.distanceDp ?? props.defaultDistanceDp;
-    const barStartX = ((zone.left + zone.right) / 2) * width - (vertical ? 0 : barLength / 2);
-    const barStartY = ((zone.top + zone.bottom) / 2) * height - (vertical ? barLength / 2 : 0);
-    const endX = barStartX + (vertical ? 0 : barLength);
-    const endY = barStartY + (vertical ? barLength : 0);
-    if (zone.swipe === 'PAGE' && Math.hypot(pointX - endX, pointY - endY) < RANGE_ENDPOINT_HIT) {
-      return 4;
-    }
-    return -1;
+    // Kotlin `.takeIf { it.second <= hitRadius }`
+    return bestDistance <= ZONE_HANDLE_HIT_RADIUS ? best : null;
   };
+
+  /** Kotlin L174-176 `hitRadius` / `snapMargin` / `snapDistance`（比例化吸附边距）。 */
+  const snapDistance = (width: number, height: number): { x: number; y: number } => ({
+    x: ZONE_SNAP_MARGIN / Math.max(width, 1),
+    y: ZONE_SNAP_MARGIN / Math.max(height, 1),
+  });
 
   const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>): void => {
     pointersRef.current.add(event.pointerId);
     const element = event.currentTarget;
     const rect = element.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
-    const x = (event.clientX - rect.left) / rect.width;
-    const y = (event.clientY - rect.top) / rect.height;
+    const localX = event.clientX - rect.left;
+    const localY = event.clientY - rect.top;
+    const x = localX / rect.width;
+    const y = localY / rect.height;
     const previousSelected = selectedId;
-    // Kotlin L156/L163 — during calibration only the selected zone is hit-testable.
-    const hit = calibrating
-      ? (visible.find((zone) => zone.id === previousSelected && zoneContains(zone, x, y)) ?? null)
-      : zoneHit(visible, x, y);
-    // Kotlin L157/L164 — selection happens on both the tap and the drag path.
-    if (hit === null) {
+    const selectedAtDown = visible.find((zone) => zone.id === previousSelected) ?? null;
+    // Kotlin L184-187 — while calibrating (or with no selection) no handle can be grabbed.
+    const handle =
+      calibrating || selectedAtDown === null
+        ? null
+        : detectHandle(selectedAtDown, localX, localY, rect.width, rect.height);
+    // Kotlin L190-194 — measuring wins, then the grabbed handle's own zone, then the stack.
+    const target = calibrating
+      ? (selectedAtDown !== null && zoneContains(selectedAtDown, x, y) ? selectedAtDown : null)
+      : handle !== null
+        ? selectedAtDown
+        : zoneHit(visible, x, y);
+    if (target === null) {
       dragRef.current = null;
       return;
     }
-    setSelectedId(hit.id);
-    const measuring = calibrating && hit.id === previousSelected;
     dragRef.current = {
-      zone: hit,
-      handle: measuring
-        ? -1
-        : detectHandle(hit, event.clientX - rect.left, event.clientY - rect.top, rect.width, rect.height),
+      zone: target,
+      handle,
       pointerId: event.pointerId,
       clientX: event.clientX,
       clientY: event.clientY,
-      measuring,
+      measuring: calibrating,
+      dragged: false,
       multi: false,
+      draftBeforeDrag: draft,
     };
     if (typeof element.setPointerCapture === 'function') {
       element.setPointerCapture(event.pointerId);
@@ -417,39 +473,41 @@ export function TouchZoneEditor(props: TouchZoneEditorProps): ReactElement {
     if (rect.width <= 0 || rect.height <= 0) return;
     const dxPx = event.clientX - drag.clientX;
     const dyPx = event.clientY - drag.clientY;
+    // Kotlin L202-209 — nothing is committed, and the selection does not move, until the
+    // finger has actually travelled past touch slop.
+    if (!drag.dragged) {
+      if (Math.hypot(dxPx, dyPx) <= TAP_SLOP_PX) return;
+      drag.dragged = true;
+      setSelectedId(drag.zone.id);
+      // Kotlin L205 `moving = !measuring` — labels and the tool bar stand down while dragging.
+      setMoving(!drag.measuring);
+      if (!drag.measuring && drag.handle === null) setCompleted(false);
+    }
     const dx = dxPx / rect.width;
     const dy = dyPx / rect.height;
     if (drag.measuring) {
-      // Kotlin L185 `sample = dragTotal.getDistance() / pixelDensity`
+      // Kotlin L212 `sample = delta.getDistance() / pixelDensity`
       const next = Math.hypot(dxPx, dyPx);
       sampleRef.current = next;
       setSample(next);
       return;
     }
-    if (drag.handle === 4) {
-      // Kotlin L187-188 `amount = if (vertical) dy * viewportHeight else dx * viewportWidth`
-      const amount = props.vertical === true ? dy * rect.height : dx * rect.width;
-      const next = clamp(
-        (drag.zone.distanceDp ?? props.defaultDistanceDp) + amount * 2,
-        MIN_DISTANCE_DP,
-        MAX_DISTANCE_DP,
-      );
-      editZoneById(drag.zone.id, { ...drag.zone, distanceDp: next });
-      return;
-    }
-    editZoneById(drag.zone.id, applyZoneDrag(drag.zone, drag.handle, dx, dy));
+    // Kotlin L213-214 `dragTouchZone(target, handle, delta, snapDistance)` — one shared rule
+    // for whole-zone moves and single-edge resizes (with 9dp edge snapping).
+    editZoneById(drag.zone.id, dragTouchZone(drag.zone, drag.handle, { x: dx, y: dy }, snapDistance(rect.width, rect.height)));
   };
 
   const handlePointerUp = (event: ReactPointerEvent<HTMLDivElement>): void => {
     pointersRef.current.delete(event.pointerId);
     const drag = dragRef.current;
     dragRef.current = null;
+    // Kotlin L234-235 `finally { moving = false; activeHandle = null }`.
+    setMoving(false);
     if (drag === null) return;
-    const moved = Math.hypot(event.clientX - drag.clientX, event.clientY - drag.clientY);
     if (drag.measuring) {
-      // Kotlin L206-210 — commit the measured trip, then leave calibration mode.
+      // Kotlin L224-230 — commit the measured trip, then leave calibration mode.
       const measured = sampleRef.current;
-      if (!drag.multi && measured >= CALIBRATION_MIN_SAMPLE) {
+      if (!drag.multi && drag.dragged && measured >= CALIBRATION_MIN_SAMPLE) {
         editZoneById(drag.zone.id, {
           ...drag.zone,
           distanceDp: clamp(measured, MIN_DISTANCE_DP, MAX_DISTANCE_DP),
@@ -459,49 +517,45 @@ export function TouchZoneEditor(props: TouchZoneEditorProps): ReactElement {
       }
       return;
     }
-    if (!drag.multi && moved < TAP_SLOP_PX) {
-      // Kotlin L157 `if (hit != null) { selectedId = hit.id; controlsExpanded = !currentCalibration }`
-      setControlsExpanded(!calibrating);
-    }
+    // Kotlin L222-223 — a release without movement only re-selects; it does NOT open the tool
+    // panel (`selectedId = target.id` is the whole branch).
+    if (!drag.multi && !drag.dragged) setSelectedId(drag.zone.id);
   };
 
   const handlePointerCancel = (event: ReactPointerEvent<HTMLDivElement>): void => {
     pointersRef.current.delete(event.pointerId);
+    const drag = dragRef.current;
     dragRef.current = null;
+    // Kotlin L231-236 `finally` — a cancelled drag rolls the draft back; a cancelled
+    // measurement just clears the sample.
+    if (drag !== null && drag.dragged && !drag.measuring) setDraft(drag.draftBeforeDrag);
+    setMoving(false);
     sampleRef.current = 0;
     setSample(0);
   };
 
-  /** Kotlin L239 — save, or leave try-out mode. */
-  const saveOrBack = (): void => {
-    if (trying) {
-      setTrying(false);
-      return;
-    }
+  const save = (): void => {
     previewRef.current?.(null, false);
     if (resetRequested) props.onRestoreDefault?.();
     props.onSave(draft);
     props.onDismiss();
   };
 
-  /** Kotlin L249 — `val added = TouchZone(); draft = visible + added; selectedId = added.id; startCalibration()`. */
+  /** Kotlin L285-291 — add, select, open the tool panel (no calibration). */
   const addZone = (): void => {
     const id = (props.makeZoneId ?? makeUuid)();
     const added = createTouchZone(id);
     setDraft([...visible, added]);
     setSelectedId(added.id);
-    startCalibration();
+    setCalibrating(false);
+    setControlsExpanded(true);
   };
 
-  const subtitle = trying
-    ? tr('使用未保存的分区，可直接翻页')
-    : calibrating
-      ? tr('试着用自己最舒适的方式滑动一页')
-      : completed
-        ? tr('✓ 已记住你的手势 · 可继续微调')
-        : tr('原尺寸阅读画面 · 拖动移动 / 四角缩放');
-
-  const toolsTop = toolsAtTop && !trying;
+  const subtitle = calibrating
+    ? tr('试着用自己最舒适的方式滑动一页')
+    : completed
+      ? tr('✓ 已记住你的手势 · 可继续微调')
+      : props.modeLabel ?? tr('原尺寸阅读画面 · 拖动移动 / 四角缩放');
   const layerStyle: CSSProperties =
     props.viewport === null || props.viewport === undefined
       ? {}
@@ -552,11 +606,16 @@ export function TouchZoneEditor(props: TouchZoneEditorProps): ReactElement {
                 primary={primary}
                 surface={surface}
                 reduceMotion={reduceMotion}
+                calibrating={calibrating}
+                geometryOnly={geometryOnly}
+                moving={moving}
                 width={layerSize.width}
                 height={layerSize.height}
               />
             ))}
-            {selected !== null && selected.swipe === 'PAGE' ? (
+            {/* Kotlin L240-242 — only while calibrating; the resting rail is drawn by `ZoneRect`'s
+                range endpoint through `SwipeCalibrationArt`… which Kotlin gates the same way. */}
+            {allowCalibration && selected !== null && selected.swipe === 'PAGE' && calibrating ? (
               <SwipeCalibrationArt
                 zone={selected}
                 distance={range}
@@ -577,44 +636,41 @@ export function TouchZoneEditor(props: TouchZoneEditorProps): ReactElement {
         </>
       )}
 
-      {/* Kotlin L223-243 — top tool bar. */}
-      <div
-        className={[
-          'tze__bar',
-          'tze__bar--primary',
-          toolsTop ? 'tze__bar--top' : 'tze__bar--bottom',
-        ]
-          .filter(Boolean)
-          .join(' ')}
-      >
-        <div className="tze__bar-row">
-          {trying ? null : (
+      {/* Kotlin L245-257 — floating 「完成调整」 chip; the only chrome in full-screen adjust mode. */}
+      {geometryOnly || trying ? (
+        <div className="tze__done">
+          <div className="tze__done-panel">
+            {trying ? <p className="tze__done-caption">{tr('正在真实试读')}</p> : null}
+            <AppButton
+              size="sm"
+              variant="tertiary"
+              onClick={() => {
+                if (trying) setTrying(false);
+                else setGeometryOnly(false);
+              }}
+            >
+              {trying ? tr('返回编辑') : tr('完成调整')}
+            </AppButton>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Kotlin L260-345 — title, save, actions, and zone settings move as one panel. */}
+      {trying || geometryOnly || moving ? null : (
+        <div className={`tze__bar tze__bar--tools ${toolsAtTop ? 'tze__bar--top' : 'tze__bar--bottom'}`}>
+          <div className="tze__bar-row">
             <AppIconButton onClick={props.onDismiss} className="tze__close">
               <span className="tze__sr-only">{tr('取消编辑')}</span>
               <CloseIcon />
             </AppIconButton>
-          )}
-          <div className="tze__bar-titles">
-            <p className="tze__bar-title">{trying ? tr('正在真实试读') : tr('自定义触控分区')}</p>
-            <p className="tze__bar-subtitle">{subtitle}</p>
+            <div className="tze__bar-titles">
+              <p className="tze__bar-title">{tr('自定义触控分区')}</p>
+              <p className="tze__bar-subtitle">{subtitle}</p>
+            </div>
+            <AppButton variant="tertiary" size="sm" onClick={save}>
+              {tr('保存')}
+            </AppButton>
           </div>
-          <AppButton variant="tertiary" size="sm" onClick={saveOrBack}>
-            {trying ? tr('返回编辑') : tr('保存')}
-          </AppButton>
-        </div>
-      </div>
-
-      {/* Kotlin L244-293 — bottom tool bar. */}
-      {trying ? null : (
-        <div
-          className={[
-            'tze__bar',
-            'tze__bar--tools',
-            toolsAtTop ? 'tze__bar--top' : 'tze__bar--bottom',
-          ]
-            .filter(Boolean)
-            .join(' ')}
-        >
           <div className="tze__bar-row tze__bar-row--actions">
             <AppButton
               size="sm"
@@ -631,7 +687,7 @@ export function TouchZoneEditor(props: TouchZoneEditorProps): ReactElement {
                 setControlsExpanded(!controlsExpanded);
               }}
             >
-              {controlsExpanded ? tr('收起工具') : tr('设置功能')}
+              {controlsExpanded ? tr('收起工具') : tr('分区动作')}
             </AppButton>
             <AppButton
               size="sm"
@@ -646,12 +702,22 @@ export function TouchZoneEditor(props: TouchZoneEditorProps): ReactElement {
             </AppButton>
             <AppIconButton
               onClick={() => {
+                setCalibrating(false);
+                setGeometryOnly(true);
+              }}
+              className="tze__expand"
+            >
+              <span className="tze__sr-only">{tr('全屏调整')}</span>
+              <OpenInFullIcon />
+            </AppIconButton>
+            <AppIconButton
+              onClick={() => {
                 setToolsAtTop(!toolsAtTop);
               }}
               className="tze__swap"
             >
               <span className="tze__sr-only">{tr('工具移到另一侧')}</span>
-              <SwapVertIcon />
+              {toolsAtTop ? <VerticalAlignBottomIcon /> : <VerticalAlignTopIcon />}
             </AppIconButton>
           </div>
 
@@ -713,60 +779,105 @@ export function TouchZoneEditor(props: TouchZoneEditorProps): ReactElement {
                     selected={selected.swipe}
                     labelOf={(action) => SWIPE_ACTION_LABELS[action]}
                     onChoose={(action) => {
-                      edit({ ...selected, swipe: action });
-                      if (action === 'PAGE') startCalibration();
-                      else setCalibrating(false);
+                      // Kotlin L315-318 — leaving PAGE drops the custom distance instead of
+                      // keeping a stale threshold, and never starts a calibration by itself.
+                      edit({
+                        ...selected,
+                        swipe: action,
+                        distanceDp: action === 'PAGE' ? selected.distanceDp : null,
+                      });
+                      setCalibrating(false);
+                      setCompleted(false);
                     }}
                   />
 
-                  {selected.swipe === 'PAGE' ? (
+                  {allowCalibration && selected.swipe === 'PAGE' ? (
                     <>
-                      <p className="tze__range-caption" data-testid="tze_range_caption">
-                        {selected.distanceDp === null
-                          ? tr('沿用原有阅读器判定 · 校准快速完成距离')
-                          : `触发距离 ${String(Math.round(range))} dp`}
-                      </p>
-                      <div className="tze__range-track">
-                        <span
-                          className="tze__range-fill"
-                          aria-hidden="true"
-                          style={{
-                            width: `${String(
-                              ((clamp(range, MIN_DISTANCE_DP, MAX_DISTANCE_DP) -
-                                MIN_DISTANCE_DP) /
-                                (MAX_DISTANCE_DP - MIN_DISTANCE_DP)) *
-                                100,
-                            )}%`,
-                          }}
-                        />
-                        <input
-                          className="tze__range"
-                          type="range"
-                          min={MIN_DISTANCE_DP}
-                          max={MAX_DISTANCE_DP}
-                          step={1}
-                          value={clamp(range, MIN_DISTANCE_DP, MAX_DISTANCE_DP)}
-                          aria-label="触发距离"
-                          aria-valuetext={`${String(Math.round(range))} dp`}
-                          onChange={(event) => {
-                            edit({ ...selected, distanceDp: Number(event.currentTarget.value) });
-                            setCompleted(false);
-                          }}
-                        />
+                      {/* Kotlin L320-324 — the caption and the slider only exist once a custom
+                          distance does; otherwise the row below offers calibration. */}
+                      {selected.distanceDp !== null ? (
+                        <>
+                          <p className="tze__range-caption" data-testid="tze_range_caption">
+                            {`触发距离 ${String(Math.round(range))} dp`}
+                          </p>
+                          <div className="tze__range-track">
+                            <span
+                              className="tze__range-fill"
+                              aria-hidden="true"
+                              style={{
+                                width: `${String(
+                                  ((clamp(range, MIN_DISTANCE_DP, MAX_DISTANCE_DP) - MIN_DISTANCE_DP) /
+                                    (MAX_DISTANCE_DP - MIN_DISTANCE_DP)) *
+                                    100,
+                                )}%`,
+                              }}
+                            />
+                            <input
+                              className="tze__range"
+                              type="range"
+                              min={MIN_DISTANCE_DP}
+                              max={MAX_DISTANCE_DP}
+                              step={1}
+                              value={clamp(range, MIN_DISTANCE_DP, MAX_DISTANCE_DP)}
+                              aria-label="触发距离"
+                              aria-valuetext={`${String(Math.round(range))} dp`}
+                              onChange={(event) => {
+                                edit({
+                                  ...selected,
+                                  distanceDp: Number(event.currentTarget.value),
+                                });
+                                setCompleted(false);
+                              }}
+                            />
+                          </div>
+                        </>
+                      ) : null}
+                      <div className="tze__row tze__range-buttons">
+                        <AppButton size="sm" variant="tertiary" onClick={startCalibration}>
+                          {tr('校准滑动')}
+                        </AppButton>
+                        {selected.distanceDp !== null ? (
+                          <AppButton
+                            size="sm"
+                            variant="tertiary"
+                            onClick={() => {
+                              // Kotlin L327-328 `edit(selected.copy(distanceDp = null))`
+                              edit({ ...selected, distanceDp: null });
+                              setCompleted(false);
+                            }}
+                          >
+                            {tr('使用默认距离')}
+                          </AppButton>
+                        ) : (
+                          <AppButton
+                            size="sm"
+                            variant="tertiary"
+                            onClick={() => {
+                              // Kotlin L329-330 — seed the slider from the reader's own value.
+                              edit({
+                                ...selected,
+                                distanceDp: clamp(
+                                  range,
+                                  MIN_DISTANCE_DP,
+                                  MAX_DISTANCE_DP,
+                                ),
+                              });
+                            }}
+                          >
+                            {tr('手动调整')}
+                          </AppButton>
+                        )}
                       </div>
                       <p className="tze__hint">
                         {tr('仅调整快速翻页的完成距离；慢速拖角、卷起与回退保持原样，滑动不限方向。')}
                       </p>
-                      <AppButton size="sm" variant="tertiary" onClick={startCalibration}>
-                        {tr('重新校准')}
-                      </AppButton>
                     </>
                   ) : null}
                 </>
               ) : null}
 
               <p className="tze__hint">
-                {tr('后添加 / 置顶区域优先；空白区域不操作。点击和滑动独立，双指缩放优先。')}
+                {tr('拖动分区移动，拉动边或角缩放。空白处沿用当前模式的手势。')}
               </p>
               <AppButton
                 size="sm"
@@ -779,12 +890,17 @@ export function TouchZoneEditor(props: TouchZoneEditorProps): ReactElement {
                   setCompleted(false);
                 }}
               >
-                {tr('恢复原有默认')}
+                {tr('重置当前模式')}
               </AppButton>
             </div>
           </div>
 
-          {!controlsExpanded && selected !== null && selected.swipe === 'PAGE' ? (
+          {/* Kotlin L340-345 — only while calibrating or after a custom distance exists. */}
+          {!controlsExpanded &&
+          allowCalibration &&
+          selected !== null &&
+          selected.swipe === 'PAGE' &&
+          (calibrating || selected.distanceDp !== null) ? (
             <div className="tze__row tze__range-row">
               <span className="tze__range-caption tze__range-caption--row">
                 {calibrating && sample >= CALIBRATION_MIN_SAMPLE
@@ -843,28 +959,30 @@ function ZoneRect(props: {
   primary: string;
   surface: string;
   reduceMotion: boolean;
+  /** Kotlin L135 `!calibrating` — grips disappear while measuring a swipe. */
+  calibrating: boolean;
+  /** Kotlin L158 `!geometryOnly` — full-screen adjust hides the labels. */
+  geometryOnly: boolean;
+  /** Kotlin L158 `!moving` — labels stand down while the finger is down and moving. */
+  moving: boolean;
   width: number;
   height: number;
 }): ReactElement {
   const { zone, active } = props;
   const label = `${String(props.index + 1)} · ${TOUCH_ACTION_LABELS[zone.tap]}\n${SWIPE_ACTION_LABELS[zone.swipe]}`;
   const zoneWidthPx = (zone.right - zone.left) * props.width;
-  // Kotlin L123 `max(120f * density, min(viewport.width * .8f, (r-l) * viewport.width - 16f * density))`
+  // Kotlin L157 `max(120f * density, min(viewport.width * .8f, (r-l) * viewport.width - 16f * density))`
   const labelWidth = Math.max(LABEL_MIN_WIDTH_DP, Math.min(props.width * 0.8, zoneWidthPx - 16));
   const centerX = ((zone.left + zone.right) / 2) * props.width;
   const labelLeft = Math.min(
     Math.max(centerX - labelWidth / 2, 0),
     Math.max(props.width - labelWidth, 0),
   );
-  // Kotlin L128 `((t+b)*.5*viewport.height) - 80dp`, floored at `t*viewport.height + 12dp`
+  // Kotlin L162 `((t+b)*.5*viewport.height) - 80dp`, floored at `t*viewport.height + 12dp`
   const centerY = ((zone.top + zone.bottom) / 2) * props.height;
   const labelTop = Math.max(zone.top * props.height + LABEL_MIN_TOP_DP, centerY - LABEL_OFFSET_DP);
-  const corners: readonly (readonly [number, number])[] = [
-    [zone.left, zone.top],
-    [zone.right, zone.top],
-    [zone.left, zone.bottom],
-    [zone.right, zone.bottom],
-  ];
+  // Kotlin L136-136 `if (active > .01f && !calibrating)` — all eight handles, inset 15dp.
+  const showGrips = active && !props.calibrating && props.width > 0 && props.height > 0;
 
   return (
     <>
@@ -875,51 +993,76 @@ function ZoneRect(props: {
           top: `${String(zone.top * 100)}%`,
           width: `${String((zone.right - zone.left) * 100)}%`,
           height: `${String((zone.bottom - zone.top) * 100)}%`,
-          // Kotlin L114 `.025f + active * .065f`
+          // Kotlin L132 `.025f + active * .065f`
           background: withAlpha(props.primary, 0.025 + (active ? 0.065 : 0)),
           borderColor: withAlpha('#FFFFFF', 0.42),
           borderWidth: STROKE_STRONG,
-          // Kotlin L116 `primary@(.5f + active * .5f)` hairline, inside the 3dp white ring
+          // Kotlin L134 `primary@(.5f + active * .5f)` hairline, inside the 3dp white ring
           boxShadow: `inset 0 0 0 ${String(HAIRLINE)}px ${withAlpha(props.primary, active ? 1 : 0.5)}`,
           transition: props.reduceMotion ? 'none' : undefined,
         }}
         data-testid={`tze_zone_${String(props.index)}`}
         aria-hidden="true"
       />
-      {active
-        ? corners.map(([x, y], index) => (
-            <span
-              key={`knob-${String(index)}`}
-              className="tze__knob"
-              aria-hidden="true"
-              style={{
-                left: `${String(x * 100)}%`,
-                top: `${String(y * 100)}%`,
-                background: props.surface,
-                borderColor: props.primary,
-                borderWidth: STROKE_STRONG,
-              }}
-            />
-          ))
+      {showGrips
+        ? ZONE_HANDLES.map((handle) => {
+            const point = zoneHandlePoint(
+              handle,
+              zone,
+              { width: props.width, height: props.height },
+              ZONE_HANDLE_INSET_DP,
+            );
+            const [directionX, directionY] = ZONE_HANDLE_AXES[handle];
+            // Kotlin L139-148 — edge handles are 2.5×1.25 pills along that edge; corners are dots.
+            const outer = ZONE_GRIP_RADIUS;
+            const edge = directionX === 0 || directionY === 0;
+            const horizontal = directionX === 0;
+            const width = edge ? (horizontal ? outer * 2.5 : outer * 1.25) : outer * 2;
+            const height = edge ? (horizontal ? outer * 1.25 : outer * 2.5) : outer * 2;
+            return (
+              <span
+                key={`grip-${handle}`}
+                className={edge ? 'tze__grip tze__grip--edge' : 'tze__grip'}
+                aria-hidden="true"
+                data-handle={handle}
+                style={{
+                  left: point.x,
+                  top: point.y,
+                  width,
+                  height,
+                  background: props.surface,
+                  borderColor: props.primary,
+                  borderWidth: 1.5,
+                  borderRadius: edge ? outer : '999px',
+                }}
+              >
+                {edge ? null : (
+                  <span className="tze__grip-core" style={{ background: props.primary }} />
+                )}
+              </span>
+            );
+          })
         : null}
-      {/* Kotlin L124-131 — labels are overlays so narrow edge regions keep their true size.
-          Rendered unconditionally: before the first measurement the layer has no size and the
-          overlay is simply invisible, never removed (that would flash the label away). */}
-      <span
-        className="tze__zone-label"
-        aria-hidden="true"
-        style={{
-          left: labelLeft,
-          top: labelTop,
-          width: labelWidth,
-          fontSize: TYPE_CAPTION,
-          padding: SPACE_COMPACT,
-          color: '#FFFFFF',
-          background: withAlpha('#000000', 0.5),
-        }}
-      >
-        {label}
-      </span>
+      {/* Kotlin L158-165 — `selectedLayer && !moving && !geometryOnly && !calibrating`.
+          Before the first measurement the layer has no size and the overlay is simply
+          invisible, never removed (that would flash the label away). */}
+      {active && !props.calibrating && !props.geometryOnly && !props.moving ? (
+        <span
+          className="tze__zone-label"
+          aria-hidden="true"
+          style={{
+            left: labelLeft,
+            top: labelTop,
+            width: labelWidth,
+            fontSize: TYPE_CAPTION,
+            padding: SPACE_COMPACT,
+            color: '#FFFFFF',
+            background: withAlpha('#000000', 0.5),
+          }}
+        >
+          {label}
+        </span>
+      ) : null}
     </>
   );
 }
@@ -1134,10 +1277,29 @@ function CloseIcon(): ReactElement {
   );
 }
 
-function SwapVertIcon(): ReactElement {
+/** Kotlin `Icons.Default.OpenInFull`（L294）— 全屏调整入口。 */
+function OpenInFullIcon(): ReactElement {
   return (
     <svg viewBox="0 0 24 24" width={24} height={24} fill="currentColor" aria-hidden="true">
-      <path d="M16 17.01V10h-2v7.01h-3L15 21l4-3.99h-3zM9 3L5 6.99h3V14h2V6.99h3L9 3z" />
+      <path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z" />
+    </svg>
+  );
+}
+
+/** Kotlin `Icons.Default.VerticalAlignTop`（L296，`!toolsAtTop` 时显示）。 */
+function VerticalAlignTopIcon(): ReactElement {
+  return (
+    <svg viewBox="0 0 24 24" width={24} height={24} fill="currentColor" aria-hidden="true">
+      <path d="M8 11h3v10h2V11h3l-4-4-4 4zM4 3v2h16V3H4z" />
+    </svg>
+  );
+}
+
+/** Kotlin `Icons.Default.VerticalAlignBottom`（L296，`toolsAtTop` 时显示）。 */
+function VerticalAlignBottomIcon(): ReactElement {
+  return (
+    <svg viewBox="0 0 24 24" width={24} height={24} fill="currentColor" aria-hidden="true">
+      <path d="M16 13h-3V3h-2v10H8l4 4 4-4zM4 19v2h16v-2H4z" />
     </svg>
   );
 }

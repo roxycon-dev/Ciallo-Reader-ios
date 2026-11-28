@@ -6,6 +6,7 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import type { FileSystemApi } from '@platform/interfaces';
 import { ArchiveBudget, zipSlipSafeDestination } from '@core/data/archiveBudget';
+import { compatibleReaderColumns } from '@core/data/formattedBookText';
 import { replaceFilesPath } from './backupArchiveFormat';
 import {
   BACKUP_HEADER,
@@ -30,6 +31,7 @@ const OWNED_NAMES = new Set([
   'fb2_covers',
   'mobi_covers',
   'comic_covers',
+  'download_covers',
   'god_covers',
   'sample_comic',
   'chapter_catalogs',
@@ -276,9 +278,24 @@ export function readBackupArchiveBytes(
   // names through `unzipSync`'s `filter` — which the library invokes once per stored
   // entry, duplicates included — restores the ordered walk.
   const entryNames: string[] = [];
+  // Bounded-memory guard (BackupArchive.kt 97-113 counts bytes with `ArchiveBudget.copyEntry`
+  // *while copying*). `unzipSync` inflates every entry before this module ever sees the
+  // bytes, so a 4 GiB Android archive would be fully materialised in the WKWebView heap
+  // first and only then hit the budget. The central directory already carries the
+  // uncompressed size (`originalSize`; `size` is the *compressed* one), and fflate hands
+  // it to `filter` before inflating that entry — so the cap can be applied *before*
+  // allocation instead of after.
+  let declaredTotal = 0;
   const raw = unzipSync(bytes, {
     filter: (info) => {
       entryNames.push(info.name);
+      declaredTotal += info.originalSize;
+      if (info.originalSize > BACKUP_ENTRY_MAX_BYTES || declaredTotal > BACKUP_TOTAL_MAX_BYTES) {
+        // Same message `ArchiveBudget.copyEntry` emits on the restore path
+        // (`ImportSafety.kt:28`); the export-side wording (「备份内容超过容量限制」,
+        // `BackupArchive.kt:73`) belongs to the writer only.
+        throw new Error('压缩包解压体积超过安全上限');
+      }
       // Always extract, so an entry whose compression method fflate cannot handle still
       // throws here instead of being silently treated as empty bytes.
       return true;
@@ -363,14 +380,16 @@ export function validateRestoredRow(
   }
 
   const names = Object.keys(row);
-  const nameSet = new Set(names);
-  if (nameSet.size !== columns.size) {
+  // Kotlin `BackupArchive.kt:171` is `require(compatibleReaderColumns(table, names.toSet(),
+  // columns.keys))` — that helper (`FormattedBookText.kt:256-263`) allows the *database* to
+  // have columns the archive predates, but only for the five v15 additions
+  // (`chapters.formatting` / `chapters.writingMode`, `highlights.startOffset` /
+  // `endOffset` / `markStyle`). Requiring an exact set match here rejected every archive
+  // written by Android 1.6.6 and earlier (v12/v13/v14 schemas), which Android itself still
+  // restores. Missing columns are simply absent from the INSERT, so SQLite applies Room's
+  // NULL default — exactly what Kotlin does.
+  if (!compatibleReaderColumns(table, new Set(names), new Set(columns.keys()))) {
     throw new Error('备份列与数据库不一致');
-  }
-  for (const name of columns.keys()) {
-    if (!nameSet.has(name)) {
-      throw new Error('备份列与数据库不一致');
-    }
   }
 
   for (const name of names) {

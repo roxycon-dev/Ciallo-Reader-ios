@@ -148,3 +148,15 @@ export function mapping(old: ComicChapter[], fresh: ComicChapter[]): Map<string,
   pair((c) => number(c.title))
   return result
 }
+
+/**
+ * `object ComicChapterMatching` 的 Kotlin 原名出口（`ComicChapterMatching.kt` L9）。
+ *
+ * Kotlin 侧这是一个 `object`：调用点是 `ComicChapterMatching.mapping(old, fresh)`。
+ * 实现在本文件里是自由函数 `mapping`，这里补上与 Kotlin **同名**的对象绑定，
+ * 让两边的调用形状一致，也让「这个 object 有没有被移植」可以按名字对账，
+ * 而不是靠注释里提到过就声称已覆盖。
+ *
+ * 语义没有第二份：`mapping` 就是上面那个函数（同一个引用），不是重新实现。
+ */
+export const ComicChapterMatching = { mapping } as const

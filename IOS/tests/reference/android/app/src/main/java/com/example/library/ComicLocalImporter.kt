@@ -81,7 +81,8 @@ object ComicLocalImporter {
         targetDir: File? = null,
         resolveImage: (suspend (String) -> String?)? = null,
         resolveHeaders: (suspend (String) -> Map<String, String>)? = null,
-        concurrency: Int = 3
+        concurrency: Int = 3,
+        coverHeaders: (suspend (String) -> Map<String, String>)? = null,
     ): Result<Book> = withContext(Dispatchers.IO) {
         var comicDir: File? = null
         var pendingCover: File? = null
@@ -185,8 +186,10 @@ object ComicLocalImporter {
                             try {
                                 val rb = request.newBuilder().url(candidate)
                                     .header("Accept", "image/webp,image/jpeg,image/png,*/*;q=0.8")
-                                val cookie2 = JsCookieJar.cookieHeader(context, candidate)
-                                if (cookie2.isNotBlank()) rb.header("Cookie", cookie2)
+                                if (!com.example.source.js.ImportedComicSources.isImportedId(book.sourceId)) {
+                                    val cookie2 = JsCookieJar.cookieHeader(context, candidate)
+                                    if (cookie2.isNotBlank()) rb.header("Cookie", cookie2)
+                                }
                                 if (!referer.isNullOrBlank()) rb.header("Referer", referer)
                                 client(context).newCall(rb.build()).executeCancellable().use { r2 ->
                                     if (r2.isSuccessful) {
@@ -215,7 +218,9 @@ object ComicLocalImporter {
                     } else {
                         bytes
                     }
-                    bytes = JsImageProcessor.transform(fetchUrl, bytes) ?: bytes
+                    val imageScope = com.example.source.js.ImportedComicSources.mediaScope(
+                        request.header(com.example.source.js.ImportedComicSources.MEDIA_SCOPE_HEADER))
+                    bytes = JsImageProcessor.transform(fetchUrl, bytes, imageScope) ?: bytes
                     if (!hasImageBounds(bytes)) {
                         throw IOException("图片不是可解码的图像 (${fetchUrl.take(80)})")
                     }
@@ -277,7 +282,10 @@ object ComicLocalImporter {
             if (!coverDir.exists()) coverDir.mkdirs()
             val coverFile = File(coverDir, "cover_${java.util.UUID.randomUUID()}.jpg")
             pendingCover = coverFile
-            pageFiles.first().copyTo(coverFile, overwrite = true)
+            val firstPage = pageFiles.first()
+            val sourceCover = DownloadedCover.betterImage(context, book.cover, firstPage, book.sourceId, coverHeaders)
+            if (sourceCover == null) firstPage.copyTo(coverFile, overwrite = true)
+            else coverFile.writeBytes(sourceCover)
 
             val cleanTitle = "${book.title} · ${chapter.title}"
                 .replace(Regex("[\\\\/:*?\"<>|]"), "_")

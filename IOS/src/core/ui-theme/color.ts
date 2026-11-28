@@ -273,3 +273,67 @@ export function glassTitleColor(bgTone: number, surfaceLum: number): string {
   const effective = bgTone * GLASS_TITLE_BG_WEIGHT + surfaceLum * GLASS_TITLE_SURFACE_WEIGHT;
   return effective > GLASS_TITLE_THRESHOLD ? ON_DARK_INK : WHITE;
 }
+
+/* ══════════════════════════════════════════════════════════════════════════════
+ * 补账：`Color.kt` 的 16 个 `val` 的 **Kotlin 原名**
+ *
+ * 为什么还要一份：本文件按 Web 习惯把色板写成 `SCREAMING_SNAKE`（`MINT_GOLD` /
+ * `SEPIA_BG` …），`parityLedger` 只认「导出同名」，于是 `Color.kt` 的 16 条
+ * `MintPrimary` / `MintGold` / … 在账目上一直是 `gap` —— 实现明明在，名字对不上。
+ *
+ * 这里只做**同一份值的第二个名字**（`const` 直接引用上面的常量，不是抄一遍十六进制），
+ * 两个 `@Composable get()` 因为依赖 `MaterialTheme`，只能以「传入 scheme 的函数」形式存在。
+ * 行号对照见上方头注的 `L9-36`；逐行断言见 `tests/parity/colorKotlinNamesParity.test.ts`。
+ * ══════════════════════════════════════════════════════════════════════════════ */
+
+/** Kotlin L9-11 `val MintPrimary`（`@Composable get() = MaterialTheme.colorScheme.primary`）。 */
+export function MintPrimary(scheme: MaterialColorScheme): string {
+  return resolveMintPrimary(scheme);
+}
+
+/** Kotlin L13-15 `val MintSecondary`（`@Composable get() = MaterialTheme.colorScheme.secondary`）。 */
+export function MintSecondary(scheme: MaterialColorScheme): string {
+  return resolveMintSecondary(scheme);
+}
+
+/** Kotlin L17 `val MintGold = Color(0xFFE8C97A)`。 */
+export const MintGold = MINT_GOLD;
+
+/** Kotlin L19 `val DarkCharcoal = Color(0xFF18191C)`。 */
+export const DarkCharcoal = DARK_CHARCOAL;
+
+/** Kotlin L20 `val MediumGray = Color(0xFF61666D)`。 */
+export const MediumGray = MEDIUM_GRAY;
+
+/** Kotlin L21 `val DividerGray = Color(0xFFE3E5E7)`。 */
+export const DividerGray = DIVIDER_GRAY;
+
+/** Kotlin L22 `val LightBg = Color(0xFFFFFFFF) // Pure white background`。 */
+export const LightBg = LIGHT_BG;
+
+/** Kotlin L23 `val PureWhite = Color(0xFFFFFFFF)`。 */
+export const PureWhite = PURE_WHITE;
+
+/** Kotlin L26 `val SepiaBg = Color(0xFFFBF0D9)`。 */
+export const SepiaBg = SEPIA_BG;
+
+/** Kotlin L27 `val SepiaText = Color(0xFF5F4B32)`。 */
+export const SepiaText = SEPIA_TEXT;
+
+/** Kotlin L29 `val EyeGreenBg = Color(0xFFE8F5E9)`。 */
+export const EyeGreenBg = EYE_GREEN_BG;
+
+/** Kotlin L30 `val EyeGreenText = Color(0xFF1B5E20)`。 */
+export const EyeGreenText = EYE_GREEN_TEXT;
+
+/** Kotlin L32 `val NightBg = Color(0xFF18191C)`。 */
+export const NightBg = NIGHT_BG;
+
+/** Kotlin L33 `val NightText = Color(0xFFD4D4D4)`。 */
+export const NightText = NIGHT_TEXT;
+
+/** Kotlin L35 `val OledBg = Color(0xFF000000)`。 */
+export const OledBg = OLED_BG;
+
+/** Kotlin L36 `val OledText = Color(0xFFE0E0E0)`。 */
+export const OledText = OLED_TEXT;

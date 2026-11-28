@@ -38,6 +38,7 @@
  */
 
 import { splitIntoBlocks } from './novelInlineImages';
+import { encodeBookSpans, type BookTextSpan } from '../data/formattedBookText';
 import {
   EAGER_CHAPTER_THRESHOLD,
   LARGE_CHAPTER_THRESHOLD,
@@ -54,6 +55,7 @@ import {
 export {
   EAGER_CHAPTER_THRESHOLD,
   LARGE_CHAPTER_THRESHOLD,
+  MAX_BYTES,
   MAX_ENTRIES,
   PAGINATION_CHUNK_CHARS,
   ReaderPaginationCache,
@@ -82,6 +84,7 @@ export interface PaginationKeyInput {
   /** Kotlin `includeFontPadding` — always `false` in ReaderScreen.kt:122. */
   includeFontPadding: boolean;
   titleReservePx: number;
+  bookSpans?: readonly BookTextSpan[] | undefined;
 }
 
 /** ReaderPagination.kt:58-67 + pagination.ts `paginationCacheKey`. */
@@ -93,7 +96,7 @@ export function chapterPaginationKey(input: PaginationKeyInput): string {
     input.fontSizePx,
     input.lineHeightPx,
     input.titleReservePx,
-  ) + `|${input.fontFamilyKey}|${input.includeFontPadding ? 1 : 0}`;
+  ) + `|${input.fontFamilyKey}|${input.includeFontPadding ? 1 : 0}|${encodeBookSpans(input.bookSpans ?? [])}`;
 }
 
 /** ReaderPagination.kt:97-105 `rememberChapterPages` 的入参. */
@@ -106,6 +109,7 @@ export interface ChapterPaginationRequest {
   fontFamilyKey: string;
   titleReservePx: number;
   isScrollMode: boolean;
+  bookSpans?: readonly BookTextSpan[];
 }
 
 /**
@@ -134,7 +138,7 @@ export function toPaginationParams(request: ChapterPaginationRequest): Paginatio
 }
 
 /** ReaderPagination.kt:337-344 `measurePageHeightPx` 的注入式替身. */
-export type PageHeightMeasure = (text: string) => number;
+export type PageHeightMeasure = (text: string, chapterOffset?: number) => number;
 
 /**
  * ADAPTATION of `measurePageHeightPx`（`ceil(paragraph.height)` / `roundToInt(image)`）：
@@ -144,16 +148,26 @@ export function makeMeasurePageHeight(
   params: PaginationParams,
   measureLines: MeasureLines,
 ): PageHeightMeasure {
-  return (text: string): number => {
+  return (text: string, chapterOffset = 0): number => {
     const blocks = splitIntoBlocks(text, params.widthPx, params.pageHeightPx);
     let total = 0;
+    let offset = chapterOffset;
     for (const block of blocks) {
       if (block.kind === 'image') {
         total += Math.round(block.heightPx);
+        offset += block.raw.length;
         continue;
       }
-      const { lines, lineHeightPx } = measureLines(block.text);
-      total += Math.ceil(lines.length * Math.max(lineHeightPx, 1));
+      const { lines, lineHeightPx, lineHeightsPx } = measureLines(block.text, offset);
+      // A final newline ends the last rendered row without adding an empty one.
+      const hasTrailingEmpty = lines.length > 1 && lines.at(-1) === '' && block.text.endsWith('\n');
+      const lineCount = lines.length - Number(hasTrailingEmpty);
+      let height = 0;
+      for (let index = 0; index < lineCount; index += 1) {
+        height += Math.max(lineHeightsPx?.[index] ?? lineHeightPx, 1);
+      }
+      total += Math.ceil(height);
+      offset += block.text.length;
     }
     return total;
   };
@@ -177,20 +191,20 @@ export function paginateChunkRefined(
   measureLines: MeasureLines,
   reserveTitle: boolean,
   measurePageHeightPx: PageHeightMeasure,
+  chunkOffset = 0,
 ): string[] {
   if (chunk.length === 0) return [];
 
-  const budget = reserveTitle ? params.firstPageHeightPx : params.pageHeightPx;
   const out: string[] = [];
 
   // 深度优先、保持原顺序的细分：把超高页按一半预算重排后再逐页递归，
   // 保证 `out.join('') === chunk`（不丢字、不乱序）。
-  const pushPage = (page: string, pageBudget: number, depth: number): void => {
+  const pushPage = (page: string, pageOffset: number, pageBudget: number, depth: number): void => {
     if (depth >= MAX_REFINE_ROUNDS || pageBudget <= MIN_PAGE_HEIGHT_PX) {
       out.push(page);
       return;
     }
-    if (measurePageHeightPx(page) <= pageBudget) {
+    if (measurePageHeightPx(page, pageOffset) <= pageBudget) {
       out.push(page);
       return;
     }
@@ -200,17 +214,25 @@ export function paginateChunkRefined(
       pageHeightPx: halfBudget,
       firstPageHeightPx: Math.max(halfBudget - params.titleReservePx, MIN_PAGE_HEIGHT_PX),
     };
-    const sub = paginateChunk(page, halved, measureLines, false);
+    const sub = paginateChunk(page, halved, measureLines, false, pageOffset);
     if (sub.length <= 1) {
       // 单项已超过可用高度：仍保留该项，确保不丢字且分页能继续（Kotlin:318-323 同策略）。
       out.push(page);
       return;
     }
-    for (const part of sub) pushPage(part, halfBudget, depth + 1);
+    let offset = pageOffset;
+    for (const part of sub) {
+      pushPage(part, offset, halfBudget, depth + 1);
+      offset += part.length;
+    }
   };
 
-  const measured = paginateChunk(chunk, params, measureLines, reserveTitle);
-  for (const page of measured) pushPage(page, budget, 0);
+  const measured = paginateChunk(chunk, params, measureLines, reserveTitle, chunkOffset);
+  let offset = chunkOffset;
+  measured.forEach((page, index) => {
+    pushPage(page, offset, reserveTitle && index === 0 ? params.firstPageHeightPx : params.pageHeightPx, 0);
+    offset += page.length;
+  });
   return out;
 }
 
@@ -228,6 +250,7 @@ export function paginateChunked(
   }
 
   const allPages: string[] = [];
+  let offset = 0;
   for (let index = 0; index < chunks.length; index += 1) {
     const chunk = chunks[index] ?? '';
     const produced = paginateChunkRefined(
@@ -236,8 +259,10 @@ export function paginateChunked(
       measureLines,
       index === 0,
       measurePageHeightPx,
+      offset,
     );
     for (const page of produced) allPages.push(page);
+    offset += chunk.length;
     if (progressiveSink !== null) progressiveSink([...allPages]);
   }
   return allPages;
@@ -260,6 +285,7 @@ export function paginationCacheKeyFor(request: ChapterPaginationRequest): string
     fontFamilyKey: request.fontFamilyKey,
     includeFontPadding: false,
     titleReservePx: request.titleReservePx,
+    bookSpans: request.bookSpans,
   });
 }
 
@@ -316,7 +342,7 @@ export async function loadChapterPages(
       measurePageHeightPx,
       null,
     );
-    chapterPaginationCache.put(key, computed);
+    chapterPaginationCache.put(key, computed, request.content.length, request.bookSpans?.length ?? 0);
     onPages(computed);
     return computed;
   }
@@ -329,7 +355,7 @@ export async function loadChapterPages(
     measurePageHeightPx,
     (partial) => onPages([...partial]),
   );
-  chapterPaginationCache.put(key, full);
+  chapterPaginationCache.put(key, full, request.content.length, request.bookSpans?.length ?? 0);
   onPages(full);
   return full;
 }

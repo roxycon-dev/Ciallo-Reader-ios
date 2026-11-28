@@ -65,7 +65,8 @@ import { NATIVE_SYNC_OVERRIDE } from './nativeSyncBootstrap';
 export interface JsSourceEngineApi {
   setInitializationCode?(code: string): void;
   call(code: string, signal?: CancellationSignal): Promise<string | null>;
-  setLoggedIn(logged: boolean): void;
+  setLoggedIn(logged: boolean): void | Promise<void>;
+  dispose?(): void;
   isLoggedIn(): boolean;
   fetchImageBytes(url: string, headers: Record<string, string>, signal?: CancellationSignal): Promise<Uint8Array | null>;
   transformImageBlocking(code: string, bytes: Uint8Array): Promise<Uint8Array | null>;
@@ -116,6 +117,7 @@ export class JsSourceEngine {
     private readonly deps: JsSourceEngineDeps,
     /** Kotlin `insecureTls` — forwarded to the message bridge's HTTP client. */
     readonly insecureTls = false,
+    private readonly importedClassName: string | null = null,
   ) {
     // 注册前台 Activity 跟踪：UI.showInputDialog 需要在 Activity 上弹对话框
     // (Kotlin: `JsActivityTracker.register(context)` in `init`).
@@ -327,8 +329,7 @@ export class JsSourceEngine {
     // Venera App 在引擎初始化时注入的模型类（ComicDetails/Chapter 等）
     await runtime.evaluate(PREAMBLE, 'models.js');
     await runtime.evaluate(await this.instrument(this.sourceJs), 'source.js');
-    const match = /class\s+([A-Za-z_$][\w$]*)\s+extends\s+ComicSource/.exec(this.sourceJs);
-    this.className = match?.[1] ?? '';
+    this.className = this.importedClassName ?? /class\s+([A-Za-z_$][\w$]*)\s+extends\s+ComicSource/.exec(this.sourceJs)?.[1] ?? '';
     if (this.className.trim() === '') {
       this.className =
         await runtime.evaluate(

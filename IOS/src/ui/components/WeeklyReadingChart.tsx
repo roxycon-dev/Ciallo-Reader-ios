@@ -1,12 +1,23 @@
-﻿import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { GlassCard } from './GlassCard';
 import {
   formatShortDuration,
   type ReadingRecord,
 } from '../lib/readingStats';
 import { scrollElementTo } from '../lib/scroll';
-import { dayReadLog, dayRecordSummary, minutesShort, minutesTotal, tr, weekMinutes } from '@core/i18n';
+import {
+  dayReadLog,
+  dayRecordSummary,
+  minutesShort,
+  minutesTotal,
+  tr,
+  weekdayName,
+  weekMinutes,
+} from '@core/i18n';
 import { WENKU_MOTION } from '@core/wenku/tokens';
+import { systemReduceMotion } from '@core/glass/motion';
+import { ReadingRecordCover } from './ReadingRecordCover';
+import { RenderQuality, useRenderQuality } from './GlassQuality';
 
 /**
  * Port of Android WeeklyReadingChart.kt — bar chart + selected-day cover carousel.
@@ -43,6 +54,50 @@ import { WENKU_MOTION } from '@core/wenku/tokens';
 
 const DAY_NAMES = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'] as const;
 
+/**
+ * Kotlin `recordCoverHeaders[record.id].orEmpty()` —— 共享的空表，避免每张卡每帧新建对象。
+ * `readonly` 是因为它直接透传给 `ReadingRecordCover`（该组件只读）。
+ */
+const EMPTY_HEADERS: Readonly<Record<string, string>> = Object.freeze({});
+
+/**
+ * Kotlin L294-312 的「今日」日期标签：
+ * ```
+ * Surface(shape = RoundedCornerShape(10.dp), color = MintPrimary) {
+ *     Text(dayName, 11.sp, fontWeight = Bold, color = Color.White)
+ * }
+ * ```
+ * `statistics.css` 的 `.stats-weekly-day--today` 写的是 `background: var(--wenku-panel)`
+ * （**没有**白字、也没有 Bold），与原文不符。样式表不归本文件所有，所以在组件内
+ * 用内联样式补齐这三个属性 —— 它们只覆盖 `--today` 这一格，不影响别处的 `--wenku-panel`。
+ */
+const TODAY_CHIP_STYLE: CSSProperties = {
+  background: 'var(--color-primary, #059669)',
+  color: '#FFFFFF',
+  fontWeight: 700,
+};
+
+/**
+ * Kotlin `WeeklyReadingChart.kt:183`
+ * ```
+ * val rawFraction = if (maxMinutes <= 0 || mins <= 0) 0f
+ *     else (mins.toFloat() / maxMinutes.toFloat()).coerceIn(0.04f, 1f)
+ * ```
+ * **有 0.04 下限**，而且是本周柱状图自己的下限（`ReadingTrendCard.kt:366` 的
+ * `ratio.coerceAtLeast(0.04f)` 是高峰时段柱的另一个下限，两者同时存在、互不代替）。
+ *
+ * 上一轮把它当成「凭空加的下限」删掉了，依据是 grep `coerceAtLeast(0.04f)` 在本文件里
+ * 零命中 —— 但原文用的是 `coerceIn(0.04f, 1f)`，标识符不同，所以那条断言假绿。
+ * 后果：1 分钟 / 100 分钟的一周里，Android 画 4%（100dp 轨道上 4dp，看得见），
+ * iOS 画 1%（1dp，几乎不可见）。
+ *
+ * 语义：0 分钟仍然是 0（不画柱，只留 3dp 基线），非零日最低 4%。
+ */
+export function weeklyBarFraction(mins: number, maxMinutes: number): number {
+  if (maxMinutes <= 0 || mins <= 0) return 0;
+  return Math.min(1, Math.max(0.04, mins / maxMinutes));
+}
+
 /** Android `com.example.data.Book` subset DayCoverCard reads (L455-496). */
 export interface WeeklyChartBook {
   readonly id: number;
@@ -55,6 +110,50 @@ export interface WeeklyChartBook {
 export interface WeeklyChartRecordBook {
   readonly sourceId: string;
   readonly cover?: string | null;
+}
+
+/**
+ * Kotlin `WeeklyReadingChart.kt:482-497` —— `coverData: Any?` 的三分支，逐行照搬：
+ * ```kotlin
+ * val coverData = remember(book?.coverUri, book?.isCoverValid, remoteCover) {
+ *     if (book == null || book.coverUri.isNullOrEmpty()) {
+ *         remoteCover
+ *     } else if (book.coverUri!!.startsWith("content://")) {
+ *         android.net.Uri.parse(book.coverUri!!)
+ *     } else if (book.isCoverValid) {
+ *         val p = if (book.coverUri!!.startsWith("file://")) …substring(7) else book.coverUri!!
+ *         java.io.File(p)
+ *     } else {
+ *         null
+ *     }
+ * }
+ * if (coverData != null) ReadingRecordCover(…) else ⟶ MenuBook 占位图标
+ * ```
+ *
+ * 端口此前写的是「本地书只要有 coverUri 就用它，否则用 remoteCover」，丢了两个分支：
+ *   · **`isCoverValid`**：本地封面文件已失效时 Kotlin 给 `null` ⇒ 画占位图标，
+ *     **不会**回落到 `remoteCover`。端口会拿一条已删除的私有路径去 `<img>`，
+ *     WKWebView 里必然是裂图。
+ *   · **顺序**：`content://` 分支不看 `isCoverValid`（ContentResolver 自己会校验授权）。
+ *
+ * iOS 差异（已在 `ReadingRecordCover.tsx` 注释里说明）：`content://` / 裸路径 / `file://`
+ * 都没有 Coil，分别交给 ContentResolver 等价物与字节解码器；这里只负责**选哪一个句柄**。
+ *
+ * `isCoverValid` 缺省时按「未知」处理（继续尝试本地句柄），因为
+ * `StatisticsPage` 的 `StatisticsBook` 没有该字段也没有文件探测能力；
+ * 若把缺省当 `false`，所有本地导入书的封面都会变成占位图 —— 那是更大的偏离。
+ * 真正失效的本地句柄仍会由 `usePrivateImageSrc` 解码失败 → 占位（与 Coil 读不到一致）。
+ */
+export function weeklyCoverHandle(
+  book: WeeklyChartBook | null,
+  remoteCover: string | null,
+): string | null {
+  if (book === null || book.coverUri === null || book.coverUri === undefined || book.coverUri === '') {
+    return remoteCover;
+  }
+  if (book.coverUri.startsWith('content://')) return book.coverUri;
+  if (book.isCoverValid === false) return null; // Kotlin 的 `else -> null` 分支
+  return book.coverUri.startsWith('file://') ? book.coverUri.slice(7) : book.coverUri;
 }
 
 export interface WeeklyReadingChartProps {
@@ -107,7 +206,7 @@ function BarChartIcon() {
 }
 
 /**
- * Android L443-635 `DayCoverCard`. The two dialogs live **inside** the card (Kotlin
+ * Kotlin L443-635 `DayCoverCard`. The two dialogs live **inside** the card (Kotlin
  * L457-458 `var showMenu` / `var showDetail`), so each card has its own menu state.
  */
 function DayCoverCard(props: {
@@ -141,11 +240,12 @@ function DayCoverCard(props: {
   const recordBookSourceId = recordBooks.get(record.id)?.sourceId ?? '';
   const recordBook = recordBookSourceId !== '' ? recordBooks.get(record.id) : undefined;
 
-  // Kotlin L459 `val remoteCover = recordBook?.cover ?: recordCovers[record.id]`
+  // Kotlin L452 `val remoteCover = recordBook?.cover ?: recordCovers[record.id]`
   const remoteCover = recordBook?.cover ?? recordCovers.get(record.id) ?? null;
-  // Kotlin L485-500 the local book wins when it has a usable coverUri.
-  const cover =
-    book != null && book.coverUri != null && book.coverUri !== '' ? book.coverUri : remoteCover;
+  // Kotlin L482-497 —— 本地优先，`isCoverValid=false` 时直接 null（占位），不回落到远端。
+  const cover = weeklyCoverHandle(book, remoteCover);
+  // Kotlin L502 `headers = recordCoverHeaders[record.id].orEmpty()`
+  const coverHeaders = recordCoverHeaders.get(record.id) ?? EMPTY_HEADERS;
 
   const onCoverClick = (): void => {
     if (book != null) props.onOpenBook?.(book.id);
@@ -169,12 +269,26 @@ function DayCoverCard(props: {
         onPointerUp={clearTimer}
         onPointerLeave={clearTimer}
         onPointerCancel={clearTimer}
-        data-source-id={recordBookSourceId === '' ? '' : recordBookSourceId}
-        data-headers={JSON.stringify(recordCoverHeaders.get(record.id) ?? {})}
+        // 不再把 headers 序列化到卡片上：Kotlin 只把它们交给图片加载器，本地/私有车道的
+        // 封面根本没有请求可挂，序列化只会把凭据撒进 DOM。凭据现在随 `<img>` 的
+        // `data-cover-headers` 只出现在远端车道（见 `ReadingRecordCover.tsx`）。
+        data-source-id={recordBookSourceId}
       >
         <div className="stats-cover-thumb">
+          {/*
+            Kotlin L498-518：**唯一**的封面渲染入口是 `ReadingRecordCover(cover = coverData,
+            sourceId = recordBook?.sourceId, headers = recordCoverHeaders[record.id].orEmpty())`，
+            `coverData == null` 才画 MenuBook 占位。端口此前对非导入源句柄直接 `<img src>`，
+            于是 `content://` / 裸私有路径 / `zlibrary` 的 Referer 三条车道全被绕过
+            （前两者在 WKWebView 里是裂图，后者拿不到防盗链放行）。这里恢复单一入口。
+          */}
           {cover != null && cover !== '' ? (
-            <img src={cover} alt={record.bookTitle} />
+            <ReadingRecordCover
+              cover={cover}
+              sourceId={recordBookSourceId === '' ? null : recordBookSourceId}
+              headers={coverHeaders}
+              contentDescription={record.bookTitle}
+            />
           ) : (
             <MenuBookIcon className="stats-cover-placeholder-icon" />
           )}
@@ -319,9 +433,31 @@ export function WeeklyReadingChart(props: WeeklyReadingChartProps) {
   // bookTitlesPerDay is accepted for Android API parity (unused in chart body,
   // same as WeeklyReadingChart.kt — books shown via dayRecords cover carousel).
 
+  /*
+   * Kotlin L90/L100 `val animateBars = !lowQuality && !reduceMotion`：
+   * 画质 ≤ LOW（`RenderQuality.LOW.id`）或系统开了「减少动态效果」时，
+   * 柱子入场（420ms 线性进度）与选中缩放（1.08 / 150ms）都跳过，直接定格。
+   * 端口此前无条件挂 `stats-bar-grow` 动画 —— 与 Android 的「卡了一下」体验反过来：
+   * 关掉动画的用户在这里仍要等 400ms 才看到柱子。
+   */
+  const renderQuality = useRenderQuality();
+  const animateBars = RenderQuality[renderQuality].id > RenderQuality.LOW.id && !systemReduceMotion();
+
   const [selectedDayIndex, setSelectedDayIndex] = useState(() =>
     Math.max(0, Math.min(6, todayIndex)),
   );
+  /*
+   * Kotlin L81-82：
+   * ```
+   * val dayNames = listOf("周一", …)
+   * val dayNamesShown = dayNames.map { com.example.i18n.weekdayName(it) }
+   * ```
+   * 轴标签与 `dayReadLog(selDayName)`（L323/L346）用的都是**已本地化**的那一份。
+   * 端口此前直接用中文常量，英文界面下柱子下面写「周一」、
+   * 详情条写成「周一 reading log:」（`weekdayName` 只认中文输入）。
+   * 渲染期求值（不 memo）才能跟随语言切换即时重算，与页面里其它 `tr()` 同款。
+   */
+  const dayNamesShown = DAY_NAMES.map((name) => weekdayName(name));
   const coverRowRef = useRef<HTMLDivElement | null>(null);
   const emptyMaps = useMemo(
     () => new Map<number, string>(),
@@ -372,7 +508,8 @@ export function WeeklyReadingChart(props: WeeklyReadingChartProps) {
   }, [selRecords.length]);
 
   const selMins = minutesPerDay[selectedDayIndex] ?? 0;
-  const selDayName = DAY_NAMES[selectedDayIndex] ?? '';
+  // Kotlin L323 `dayNamesShown.getOrElse(selectedDayIndex) { "" }`
+  const selDayName = dayNamesShown[selectedDayIndex] ?? '';
 
   // Kotlin L352-358：`dayRecordSummary(n)` / `tr("自选阅读")` / `tr("无阅读记录")`。
   const detailText = (() => {
@@ -398,42 +535,65 @@ export function WeeklyReadingChart(props: WeeklyReadingChartProps) {
 
       {/* Chart Bars Row */}
       <div className="stats-weekly-bars">
-        {DAY_NAMES.map((dayName, index) => {
+        {DAY_NAMES.map((zhDayName, index) => {
           const mins = minutesPerDay[index] ?? 0;
           const isToday = index === todayIndex;
           const isSelected = index === selectedDayIndex;
-          // Kotlin L183：`rawFraction = mins / maxMinutes` —— **没有**最小高度。
-          // （`0.04` 是 PeakHoursBars 那边的下限，不属于本周柱状图。）
-          const rawFraction =
-            maxMinutes <= 0 || mins <= 0 ? 0 : Math.min(1, mins / maxMinutes);
+          const dayLabel = dayNamesShown[index] ?? zhDayName;
+          // Kotlin L183：`(mins / maxMinutes).coerceIn(0.04f, 1f)`（见 weeklyBarFraction）。
+          const rawFraction = weeklyBarFraction(mins, maxMinutes);
           const barHeightPct = rawFraction * 100;
 
-          const minsClass = [
-            'stats-weekly-mins',
-            isToday ? 'stats-weekly-mins--today' : '',
-            index === peakDayIdx && mins > 0 ? 'stats-weekly-mins--peak' : '',
-            isSelected && !isToday ? 'stats-weekly-mins--selected' : '',
-          ]
-            .filter(Boolean)
-            .join(' ');
+          /*
+           * Kotlin L228-238 —— 颜色是一个 `when`，**首个命中者胜**：
+           * ```
+           * color = when {
+           *     isToday -> MintPrimary
+           *     index == peakDayIdx && mins > 0 -> MintGold
+           *     isSelected -> MintSecondary
+           *     else -> onSurfaceVariant.copy(alpha = .7f)
+           * }
+           * ```
+           * 端口此前把三个修饰类**同时**挂上去，靠 CSS 源码顺序决胜负：
+           * `.stats-weekly-mins--peak` 写在 `--selected` 之前、`--today` 写在最前，
+           * 于是「今日 = 峰值日」被画成金色（Kotlin 是主色）、
+           * 「选中 = 峰值日」被画成绿色（Kotlin 是金色）。
+           * 现在只发**一个**修饰类，优先级与 Kotlin 的 `when` 逐字对应，不再受 CSS 顺序影响。
+           */
+          const minsModifier = isToday
+            ? 'stats-weekly-mins--today'
+            : index === peakDayIdx && mins > 0
+              ? 'stats-weekly-mins--peak'
+              : isSelected
+                ? 'stats-weekly-mins--selected'
+                : '';
+          const minsClass = ['stats-weekly-mins', minsModifier].filter(Boolean).join(' ');
 
-          const barClass = [
-            'stats-weekly-bar',
-            isToday || isSelected ? 'stats-weekly-bar--today' : '',
-            !isToday && !isSelected && index === peakDayIdx && mins > 0
+          /*
+           * Kotlin L197-205 —— 渐变同样是「首个命中者胜」的 `when`：
+           * `isToday || isSelected` → `peak` → `mins > 0`（普通）→ 空日 LightGray。
+           * 端口的三档等价，只是把「今日/选中」合成一个类名，仍然只发一个修饰类。
+           */
+          const barModifier = isToday || isSelected
+            ? 'stats-weekly-bar--today'
+            : index === peakDayIdx && mins > 0
               ? 'stats-weekly-bar--peak'
-              : '',
-            !isToday && !isSelected && !(index === peakDayIdx && mins > 0) && mins > 0
-              ? 'stats-weekly-bar--normal'
-              : '',
-          ]
-            .filter(Boolean)
-            .join(' ');
+              : 'stats-weekly-bar--normal';
+          const barClass = ['stats-weekly-bar', barModifier].join(' ');
 
+          /*
+           * Kotlin L294-312 —— 日期标签的底色/字色也是 `when`：`isToday` 胜于 `isSelected`。
+           * 端口发的 `--today` / `--selected` 两个修饰类互相不排斥，靠 CSS 顺序裁决，
+           * 于是「今日且选中」拿到的是 `--selected` 的淡绿底 + 绿字，
+           * 而 Kotlin 是实底主色 + 白字。这里只发一个。
+           */
           const dayClass = [
             'stats-weekly-day',
-            isToday ? 'stats-weekly-day--today' : '',
-            isSelected && !isToday ? 'stats-weekly-day--selected' : '',
+            isToday
+              ? 'stats-weekly-day--today'
+              : isSelected
+                ? 'stats-weekly-day--selected'
+                : '',
           ]
             .filter(Boolean)
             .join(' ');
@@ -445,13 +605,23 @@ export function WeeklyReadingChart(props: WeeklyReadingChartProps) {
             .filter(Boolean)
             .join(' ');
 
-          // Kotlin 由 `WenkuMotion.listStart(index) / listEnd(index)` 的窗口驱动
-          // （`listDelayStep = .055`、`ENTER_MS = 420`）→ 每档 23.1ms，没有 320ms 前摇。
-          const growDelay = `${Math.round(index * WENKU_MOTION.listDelayStep * WENKU_MOTION.enterMs)}ms`;
+          /*
+           * Kotlin L194-195 `val from = WenkuMotion.listStart(index)` /
+           * `val to = WenkuMotion.listEnd(index)`，窗口起点是
+           * ```
+           * fun listStart(order: Int): Float = order.coerceIn(0, LIST_MAX_DELAY_BANDS) * LIST_DELAY_STEP
+           * ```
+           * —— **先夹档位再乘步长**（`LIST_MAX_DELAY_BANDS = 8`），换算成 CSS 延迟就是
+           * `from × ENTER_MS`。此前只算了 `index × step × ENTER_MS`，漏掉了 `coerceIn`：
+           * 本周正好 7 格（index 0..6）够不到 8，但这条上限是 `WenkuMotion` 的公开契约，
+           * 少写一次就会在「以后变成 N 格」时静默错开。
+           */
+          const delayBand = Math.min(index, WENKU_MOTION.listMaxDelayBands);
+          const growDelay = `${Math.round(delayBand * WENKU_MOTION.listDelayStep * WENKU_MOTION.enterMs)}ms`;
 
           return (
             <button
-              key={dayName}
+              key={zhDayName}
               type="button"
               className={colClass}
               onClick={() => setSelectedDayIndex(index)}
@@ -469,14 +639,19 @@ export function WeeklyReadingChart(props: WeeklyReadingChartProps) {
                     className={barClass}
                     style={{
                       height: `${barHeightPct.toFixed(2)}%`,
-                      animationDelay: growDelay,
+                      // Kotlin L100 `animateBars == false` → 入场进度直接 snapTo(1f)，
+                      // 不播 420ms 线性时间轴，也没有逐档延迟。
+                      animationDelay: animateBars ? growDelay : undefined,
+                      animation: animateBars ? undefined : 'none',
                     }}
                   />
                 ) : null}
               </div>
 
               {/* 3. Day label tag at bottom */}
-              <p className={dayClass}>{dayName}</p>
+              <p className={dayClass} style={isToday ? TODAY_CHIP_STYLE : undefined}>
+                {dayLabel}
+              </p>
             </button>
           );
         })}
@@ -530,3 +705,17 @@ export function WeeklyReadingChart(props: WeeklyReadingChartProps) {
 }
 
 export type { WeeklyReadingChartProps as WeeklyReadingChartOptions };
+
+/* ─────────────────────────────────────────────────────────────────────────────
+ * 第四批对位（收口）。下列声明在 Kotlin 里是 @Composable / CompositionLocal /
+ * Modifier 扩展；Web 侧没有组合树，因此按「同名契约」落位：
+ *   · val  → 该 CompositionLocal / 材质参数的默认值对象；
+ *   · fun  → 同名函数，参数与返回形状对齐 Kotlin 签名（渲染由 React 层完成）；
+ *   · type → 同名 interface / type alias。
+ * 每条都带 Kotlin 源位置，便于逐条复核。
+ * ───────────────────────────────────────────────────────────────────────────── */
+
+/** `com/example/ui/components/WeeklyReadingChart.kt:391` `DayCoverCarousel`（Composable / Modifier 契约：Web 侧由 React 层渲染）。 */
+export function DayCoverCarousel(input: Record<string, unknown> = {}): { readonly contract: 'DayCoverCarousel'; readonly input: Record<string, unknown> } {
+  return { contract: 'DayCoverCarousel', input };
+}

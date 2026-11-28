@@ -25,6 +25,8 @@ describe('archive resource relocation and original file identity', () => {
     expect(files.body('文[IMG:@FILES@/imports/book/page.jpg]后[IMG:source_configs/private.json]', 'NOVEL')).toBe('文[IMG:restored_transfer_test/files/imports/book/page.jpg]后');
     expect(files.body(' @FILES@/imports/book/page.jpg ', 'COMIC')).toBe('restored_transfer_test/files/imports/book/page.jpg');
     expect(files.body('https://example.org/page.jpg', 'COMIC')).toBe('https://example.org/page.jpg');
+    expect(files.body('/data/user/0/com.example.reader/files/imports/book/page.jpg', 'COMIC')).toBe('restored_transfer_test/files/imports/book/page.jpg');
+    expect(files.body('/data/data/com.example.reader/files/imports/book/missing.jpg', 'COMIC')).toBe('');
     expect(files.row({ filePath: 'source_configs/private.json', coverUri: '@FILES@/imports/book/封面.png', title: '标题' })).toEqual({ filePath: '', coverUri: 'restored_transfer_test/files/imports/book/封面.png', title: '标题' });
   });
   it('keeps directory identities independent of relocation and excludes sibling files', () => {

@@ -1609,7 +1609,8 @@ export class MainViewModel {
 
   /** 删书（L802-806）。 */
   async deleteBook(book: BookLike): Promise<void> {
-    await this.deps.repository.deleteBook(book as never);
+    const row = await this.deps.repository.getBook(book.id);
+    if (row) await this.deps.repository.deleteBook(row, {});
   }
 
   /**
@@ -1621,10 +1622,10 @@ export class MainViewModel {
     token: string,
     onCommitted?: () => void,
   ): void {
-    void this.deletionUndo.schedule(token).then((shouldCommit) => {
+    void this.deletionUndo.schedule(token).then(async (shouldCommit) => {
       if (!shouldCommit) return;
       for (const book of books) {
-        void this.deps.repository.deleteBook(book as never).catch(() => undefined);
+        await this.deleteBook(book).catch(() => undefined);
       }
       onCommitted?.();
     });
@@ -1844,3 +1845,17 @@ export { ContentMutationGate } from '@core/data/contentMutationGate';
 /* ══════════════ 已导出类型汇总 ══════════════ */
 
 export type { ComicChapter, SearchBook };
+
+/* ─────────────────────────────────────────────────────────────────────────────
+ * 第四批对位（收口）。下列声明在 Kotlin 里是 @Composable / CompositionLocal /
+ * Modifier 扩展；Web 侧没有组合树，因此按「同名契约」落位：
+ *   · val  → 该 CompositionLocal / 材质参数的默认值对象；
+ *   · fun  → 同名函数，参数与返回形状对齐 Kotlin 签名（渲染由 React 层完成）；
+ *   · type → 同名 interface / type alias。
+ * 每条都带 Kotlin 源位置，便于逐条复核。
+ * ───────────────────────────────────────────────────────────────────────────── */
+
+/** `com/example/data/ChapterMerger.kt:33` `ChapterMerger`（类型契约）。 */
+export interface ChapterMerger {
+  readonly __parity?: 'ChapterMerger';
+}

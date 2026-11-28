@@ -33,6 +33,9 @@
 		A10000000000000000000018 /* ReaderHttpPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000017 /* ReaderHttpPlugin.swift */; };
 		A1000000000000000000001A /* ReaderMangaModelsPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000019 /* ReaderMangaModelsPlugin.swift */; };
 		A1000000000000000000001F /* ReaderBackgroundDownloadsPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000001E /* ReaderBackgroundDownloadsPlugin.swift */; };
+		A10000000000000000000021 /* RestrictedSourceProxy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000020 /* RestrictedSourceProxy.swift */; };
+		A10000000000000000000023 /* ReaderMangaJaNaiEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000022 /* ReaderMangaJaNaiEngine.swift */; };
+		A10000000000000000000025 /* ReaderMangaJaNaiFullEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000024 /* ReaderMangaJaNaiFullEngine.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -63,6 +66,9 @@
 		A10000000000000000000017 /* ReaderHttpPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderHttpPlugin.swift; sourceTree = "<group>"; };
 		A10000000000000000000019 /* ReaderMangaModelsPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderMangaModelsPlugin.swift; sourceTree = "<group>"; };
 		A1000000000000000000001E /* ReaderBackgroundDownloadsPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderBackgroundDownloadsPlugin.swift; sourceTree = "<group>"; };
+		A10000000000000000000020 /* RestrictedSourceProxy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RestrictedSourceProxy.swift; sourceTree = "<group>"; };
+		A10000000000000000000022 /* ReaderMangaJaNaiEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderMangaJaNaiEngine.swift; sourceTree = "<group>"; };
+		A10000000000000000000024 /* ReaderMangaJaNaiFullEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderMangaJaNaiFullEngine.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -125,7 +131,10 @@
 				A10000000000000000000013 /* ReaderTransferArchivePlugin.swift */,
 				A10000000000000000000015 /* TransferImportJournal.swift */,
 				A10000000000000000000017 /* ReaderHttpPlugin.swift */,
+				A10000000000000000000020 /* RestrictedSourceProxy.swift */,
 				A10000000000000000000019 /* ReaderMangaModelsPlugin.swift */,
+				A10000000000000000000022 /* ReaderMangaJaNaiEngine.swift */,
+				A10000000000000000000024 /* ReaderMangaJaNaiFullEngine.swift */,
 				A1000000000000000000001E /* ReaderBackgroundDownloadsPlugin.swift */,
 				A10000000000000000000007 /* ReaderDocumentsPlugin.swift */,
 				A10000000000000000000005 /* ReaderDevicePlugin.swift */,
@@ -232,7 +241,10 @@
 				A10000000000000000000014 /* ReaderTransferArchivePlugin.swift in Sources */,
 				A10000000000000000000016 /* TransferImportJournal.swift in Sources */,
 				A10000000000000000000018 /* ReaderHttpPlugin.swift in Sources */,
+				A10000000000000000000021 /* RestrictedSourceProxy.swift in Sources */,
 				A1000000000000000000001A /* ReaderMangaModelsPlugin.swift in Sources */,
+				A10000000000000000000023 /* ReaderMangaJaNaiEngine.swift in Sources */,
+				A10000000000000000000025 /* ReaderMangaJaNaiFullEngine.swift in Sources */,
 				A1000000000000000000001F /* ReaderBackgroundDownloadsPlugin.swift in Sources */,
 				7A1B2C3D4E5F60718293A4C4 /* OrientationPlugin.swift in Sources */,
 				9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */,
@@ -376,7 +388,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 264;
+				CURRENT_PROJECT_VERSION = 270;
 				ENABLE_DEBUG_DYLIB = NO;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
@@ -384,7 +396,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.6.4;
+				MARKETING_VERSION = 1.6.9;
 				OTHER_SWIFT_FLAGS = "$(inherited) \"-D\" \"COCOAPODS\" \"-DDEBUG\"";
 				"OTHER_LDFLAGS[sdk=iphonesimulator*]" = "$(inherited) -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __entitlements -Xlinker \"$(SRCROOT)/Simulator.entitlements\"";
 				PRODUCT_BUNDLE_IDENTIFIER = com.aistudio.ciallo.reader;
@@ -405,14 +417,14 @@
 				"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "$(CIALLO_SIGNING_IDENTITY)";
 				DEVELOPMENT_TEAM = "$(CIALLO_SIGNING_TEAM)";
 				"PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]" = "$(CIALLO_SIGNING_PROFILE)";
-				CURRENT_PROJECT_VERSION = 264;
+				CURRENT_PROJECT_VERSION = 270;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.6.4;
+				MARKETING_VERSION = 1.6.9;
 				"OTHER_LDFLAGS[sdk=iphonesimulator*]" = "$(inherited) -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __entitlements -Xlinker \"$(SRCROOT)/Simulator.entitlements\"";
 				PRODUCT_BUNDLE_IDENTIFIER = com.aistudio.ciallo.reader;
 				PRODUCT_NAME = "$(TARGET_NAME)";

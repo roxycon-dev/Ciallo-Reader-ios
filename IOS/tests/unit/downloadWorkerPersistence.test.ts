@@ -1,6 +1,6 @@
 import { DownloadManager, withControlLock } from '@core/download/downloadManager';
 import { describe, expect, it, vi } from 'vitest';
-import { performDownloadTask } from '@core/download/downloadWorker';
+import { performDownloadTask, withTaskLock } from '@core/download/downloadWorker';
 import { DownloadProgressBroadcaster } from '@core/download/downloadProgressBroadcaster';
 import { NovelDownloadStore } from '@core/download/novelDownloadStore';
 import type { DownloadTaskRecord, DownloadTaskStore } from '@core/download/downloadTaskRepository';
@@ -40,6 +40,30 @@ describe('download worker durable partial files and cancellation', () => {
     await manager.cancelDownload(scenario.task.id);
     expect(await scenario.dao.getTask(scenario.task.id)).toBeNull();
     expect(await scenario.fs.readFile(scenario.task.filePath)).toEqual(bytes);
+  });
+
+  it('leaves shared comic rows to the comic manager during novel restoration and archive pause', async () => {
+    const scenario = fixture();
+    await scenario.dao.updateState(scenario.task.id, 'PAUSED');
+    const comic: DownloadTaskRecord = {
+      ...scenario.task, id: 'comic-task', format: 'comic', status: 'DOWNLOADING',
+      downloadUrl: '{"chapter":{"id":"1"}}', filePath: 'comics_fixture', progress: 0.5,
+    };
+    await scenario.dao.insertTask(comic);
+    const runWorker = vi.fn(async () => 'skipped' as const);
+    const manager = new DownloadManager({ ...scenario, secrets: scenario.secure, downloadsDir: 'downloads',
+      http: { request: async () => { throw new Error('neither task should fetch a book'); } },
+      books: { getAllBooksSync: async () => [], getBookBySourceResource: async () => null },
+      runWorker,
+    });
+    await manager.whenRestored();
+    await manager.withPausedDownloads(async () => expect(await scenario.dao.getTask(comic.id)).toEqual(comic));
+    await manager.pauseDownload(comic.id);
+    await manager.resumeDownload(comic.id);
+    await manager.cancelDownload(comic.id);
+    expect(await scenario.dao.getTask(comic.id)).toEqual(comic);
+    expect(runWorker).not.toHaveBeenCalled();
+    manager.dispose();
   });
 
   it('keeps the paused prefix and resumes with Range/If-Range without duplicating or losing bytes', async () => {
@@ -119,5 +143,126 @@ describe('download worker durable partial files and cancellation', () => {
     const http: HttpClient = { request: (request) => new Promise((_resolve, reject) => { expect(request.signal).toBe(controller.signal); request.signal!.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true }); started(); }) };
     const downloading = performDownloadTask('fixture', { ...scenario, secrets: scenario.secure, http, downloadsDir: 'downloads', signal: controller.signal }), rejected = expect(downloading).rejects.toMatchObject({ name: 'AbortError' });
     await ready; controller.abort(); await rejected; expect(scenario.rows.get('fixture')).toMatchObject({ status: 'PAUSED', downloadedBytes: 0 });
+  });
+});
+
+describe('shelf deletion stops only the matched novel task', () => {
+  /**
+   * A run that only ends when its worker signal aborts (a real in-flight download)
+   * and holds the companion task lock exactly like `runDownloadWorker` does, so a
+   * stop that awaited that lock before aborting would deadlock this test.
+   */
+  function blockingWorker() {
+    const started: string[] = [], aborted: string[] = [], exited: string[] = [];
+    const runWorker = async (id: string, deps: { signal?: AbortSignal }): Promise<'skipped'> =>
+      withTaskLock<'skipped'>(id, async () => {
+        started.push(id);
+        await new Promise<void>((resolve) => {
+          deps.signal!.addEventListener('abort', () => { aborted.push(id); resolve(); }, { once: true });
+        });
+        exited.push(id);
+        return 'skipped';
+      });
+    return { started, aborted, exited, runWorker };
+  }
+
+  it('aborts the matched run under the caller-held control lock and leaves an unrelated novel run downloading', async () => {
+    const scenario = fixture();
+    await scenario.dao.deleteTask('fixture');
+    const matched: DownloadTaskRecord = { ...scenario.task, id: 'novel-a', sourceId: 'fixture', status: 'PENDING', filePath: 'downloads/novel-a.txt' };
+    const unrelated: DownloadTaskRecord = { ...scenario.task, id: 'novel-b', sourceId: 'fixture', status: 'PENDING', filePath: 'downloads/novel-b.txt' };
+    const comic: DownloadTaskRecord = { ...matched, id: 'comic-task', format: 'comic', status: 'DOWNLOADING', filePath: 'comics_fixture', progress: 0.5 };
+    await scenario.dao.insertTask(matched); await scenario.dao.insertTask(unrelated); await scenario.dao.insertTask(comic);
+    const worker = blockingWorker(), discard = vi.fn(async (_id: string) => {});
+    const manager = new DownloadManager({ ...scenario, secrets: scenario.secure, downloadsDir: 'downloads',
+      http: { request: async () => { throw new Error('fixture worker owns the request'); } },
+      books: { getAllBooksSync: async () => [], getBookBySourceResource: async () => null },
+      runWorker: worker.runWorker,
+      worker: {
+        background: { restorable: async (id) => id === 'novel-a' || id === 'novel-b', discard, consume: async () => null },
+      },
+    });
+    await manager.whenRestored();
+    expect(worker.started.sort()).toEqual(['novel-a', 'novel-b']);
+
+    // The parent (BookRepository.deleteBook) holds the control lock across this call.
+    await withControlLock(async () => {
+      await manager.stopTasksForBookDeletionLocked(['novel-a', 'novel-a', 'missing-task', 'comic-task']);
+    });
+
+    expect(worker.aborted).toEqual(['novel-a']);
+    expect(worker.exited).toEqual(['novel-a']);
+    expect(manager.isRunning('novel-a')).toBe(false);
+    expect(manager.isRunning('novel-b')).toBe(true);
+    expect(discard.mock.calls).toEqual([['novel-a']]);
+    // The task lock was drained: acquiring it now cannot block on a dead worker.
+    await withTaskLock('novel-a', async () => {});
+    expect(scenario.rows.get('novel-a')).toEqual({ ...matched, status: 'PAUSED' });
+    expect(scenario.rows.get('novel-b')).toEqual(unrelated);
+    expect(scenario.rows.get('comic-task')).toEqual(comic);
+    manager.dispose();
+  });
+
+  it('discards the parked native slot so a later restore cannot revive the deleted book', async () => {
+    const scenario = fixture();
+    await scenario.dao.deleteTask('fixture');
+    const matched: DownloadTaskRecord = { ...scenario.task, id: 'novel-a', sourceId: 'fixture', status: 'PENDING', filePath: 'downloads/novel-a.txt' };
+    const history: DownloadTaskRecord = { ...scenario.task, id: 'novel-history', sourceId: 'fixture', status: 'PAUSED', downloadedBytes: 7, totalBytes: 9, filePath: 'downloads/novel-history.txt' };
+    await scenario.dao.insertTask(matched); await scenario.dao.insertTask(history);
+    const worker = blockingWorker(), restorable = new Map([['novel-a', true]]), discarded: string[] = [];
+    const manager = new DownloadManager({ ...scenario, secrets: scenario.secure, downloadsDir: 'downloads',
+      http: { request: async () => { throw new Error('fixture worker owns the request'); } },
+      books: { getAllBooksSync: async () => [], getBookBySourceResource: async () => null },
+      runWorker: worker.runWorker,
+      connectivity: { connected: async () => true, subscribe: async () => () => {} },
+      worker: {
+        background: {
+          restorable: async (id) => restorable.get(id) === true,
+          discard: async (id) => { discarded.push(id); restorable.set(id, false); },
+          consume: async () => null,
+        },
+      },
+    });
+    await manager.whenRestored();
+    expect(worker.started).toEqual(['novel-a']);
+
+    await withControlLock(async () => { await manager.stopTasksForBookDeletionLocked(['novel-a']); });
+    expect(discarded).toEqual(['novel-a']);
+    expect(worker.aborted).toEqual(['novel-a']);
+    expect(manager.isRunning('novel-a')).toBe(false);
+
+    // The same persisted row is paused, so recovery does not requeue it even online.
+    await manager.restoreTasks();
+    expect(worker.started).toEqual(['novel-a']);
+    expect(scenario.rows.get('novel-a')).toMatchObject({ status: 'PAUSED' });
+    expect(scenario.rows.get('novel-history')).toEqual(history);
+    manager.dispose();
+  });
+
+  it('ignores ids with no row, a comic row or a format that never started a worker', async () => {
+    const scenario = fixture();
+    await scenario.dao.deleteTask('fixture');
+    const malformed: DownloadTaskRecord = { ...scenario.task, id: 'bad/format', format: 'not a format', status: 'PENDING' };
+    const comic: DownloadTaskRecord = { ...malformed, id: 'comic-task', format: 'comic' };
+    await scenario.dao.insertTask(malformed); await scenario.dao.insertTask(comic);
+    const discard = vi.fn(async (_id: string) => {});
+    const runWorker = vi.fn(async () => 'skipped' as const);
+    const manager = new DownloadManager({ ...scenario, secrets: scenario.secure, downloadsDir: 'downloads',
+      http: { request: async () => { throw new Error('no run expected'); } },
+      books: { getAllBooksSync: async () => [], getBookBySourceResource: async () => null },
+      runWorker, worker: { background: { restorable: async () => false, discard, consume: async () => null } },
+      log: () => {},
+    });
+    await manager.whenRestored();
+    // Snapshot after restore: restoreTasks itself rewrites generic PENDING rows.
+    const malformedAfterRestore = scenario.rows.get('bad/format'), comicAfterRestore = scenario.rows.get('comic-task');
+    await withControlLock(async () => {
+      await manager.stopTasksForBookDeletionLocked(['missing-task', 'comic-task', 'bad/format', '']);
+    });
+    expect(discard).not.toHaveBeenCalled();
+    expect(runWorker).not.toHaveBeenCalled();
+    expect(scenario.rows.get('comic-task')).toEqual(comicAfterRestore);
+    expect(scenario.rows.get('bad/format')).toEqual(malformedAfterRestore);
+    manager.dispose();
   });
 });

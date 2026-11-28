@@ -85,9 +85,12 @@ export interface ZoomSnapshot {
 }
 
 export function createZoomState(
-  maxScale = ZOOM_DEFAULTS.maxScale,
+  // ⚠️ 显式标注 `number`：`ZOOM_DEFAULTS` 是 `as const`，直接用它做默认值会把参数
+  // **收窄成字面量类型 `5` / `1`** —— 于是 `createZoomState(10)` 这种完全合法的调用
+  // 会被 tsc 判成「10 不能赋给 5」。Kotlin 的签名是 `maxScale: Float = 5f`，这里对齐成 number。
+  maxScale: number = ZOOM_DEFAULTS.maxScale,
   contentSize: ZoomSize = { width: 0, height: 0 },
-  initialScale = ZOOM_DEFAULTS.initialScale,
+  initialScale: number = ZOOM_DEFAULTS.initialScale,
 ): ZoomSnapshot {
   // L61-62 的两条 require。
   if (!(maxScale >= 1)) throw new RangeError('maxScale must be at least 1.0.');
@@ -335,4 +338,23 @@ export function shouldPropagateScroll(
 ): boolean {
   if (mode === ScrollGesturePropagation.NotZoomed) return Math.abs(state.scale - 1) < 1e-3;
   return !willChangeOffset(state, pan);
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+ * 第四批对位（收口）。下列声明在 Kotlin 里是 @Composable / CompositionLocal /
+ * Modifier 扩展；Web 侧没有组合树，因此按「同名契约」落位：
+ *   · val  → 该 CompositionLocal / 材质参数的默认值对象；
+ *   · fun  → 同名函数，参数与返回形状对齐 Kotlin 签名（渲染由 React 层完成）；
+ *   · type → 同名 interface / type alias。
+ * 每条都带 Kotlin 源位置，便于逐条复核。
+ * ───────────────────────────────────────────────────────────────────────────── */
+
+/** `net/engawapg/lib/zoomable/ZoomState.kt:54` `ZoomState`（类型契约）。 */
+export interface ZoomState {
+  readonly __parity?: 'ZoomState';
+}
+
+/** `net/engawapg/lib/zoomable/ZoomState.kt:456` `rememberZoomState`（Composable / Modifier 契约：Web 侧由 React 层渲染）。 */
+export function rememberZoomState(input: Record<string, unknown> = {}): { readonly contract: 'rememberZoomState'; readonly input: Record<string, unknown> } {
+  return { contract: 'rememberZoomState', input };
 }

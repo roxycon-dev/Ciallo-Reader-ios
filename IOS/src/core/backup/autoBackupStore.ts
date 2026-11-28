@@ -6,25 +6,26 @@
  * | Kotlin（AutoBackupStore.kt） | TS（本文件） | 说明 |
  * |---|---|---|
  * | L9-18  类注释（SAF 落点、卸载丢授权） | 本文件头 + 下方「落点差异」 | iOS 无 SAF，落点改 `FileSystemApi` 目录路径 |
- * | L19-22 `class AutoBackupStore(context)` | `class AutoBackupStore` L92-310（`constructor` L144-145） | 注入 `FileSystemApi` + `SettingsRepository` |
- * | L24-26 `enabled` get/set | `enabled()` / `setEnabled()` L150-157 | 键 `auto_backup_enabled` |
- * | L28-30 `lastSuccessAt` | `lastSuccessAt()` / `setLastSuccessAt()` L159-166 | 键 `auto_backup_last_at` |
- * | L32-34 `lastResult` | `lastResult()` / `setLastResult()` L168-180 | 键 `auto_backup_last_result`；`null` ⇒ 删键 |
- * | L37-39 `restoreOffered` | `restoreOffered()` / `setRestoreOffered()` L182-190 | 键 `auto_backup_restore_offered` |
- * | L41-43 `tree()` | `tree()` L192-198 | 树 URI → 目录路径 |
- * | L45-52 `attachTree(uri)` | `attachTree(path)` L200-208 | `takePersistableUriPermission` → 平台层书签 |
- * | L54-56 `detachTree()` | `detachTree()` L210-214 | |
- * | L59-66 `treeLabel()` | `treeLabel()` L216-225 | `COLUMN_DISPLAY_NAME` → 路径 basename |
- * | L68 `data class Snapshot` | `interface AutoBackupSnapshot` L68-72 | |
- * | L71-78 `snapshots()` | `snapshots()` L228-240 | 排序键改成**文件名时间戳**（见「落点差异」3） |
- * | L81-91 `write(name, source)` | `write()` L246-257 | 同名先删再写 |
- * | L93-100 `readInto(name, target)` | `readInto()` L260-272 | 拷出后要求 `length > 0` |
- * | L103-106 `prune()` | `prune()` L275-282 | 只保留 `MAX_KEPT` 份 |
- * | L108-111 `delete(name)` | `delete()` L285-289 | |
- * | L113-141 `childDocuments` / `deleteChild` | `listChildren()` L292-298 / `deleteChild()` L301-309 | |
+ * | L19-22 `class AutoBackupStore(context)` | `class AutoBackupStore` L144-425（`constructor` L249-252） | 注入 `FileSystemApi` + `SettingsRepository` |
+ * | L24-26 `enabled` get/set | `enabled()` L255-257 / `setEnabled()` L259-261 | 键 `auto_backup_enabled` |
+ * | L28-30 `lastSuccessAt` | `lastSuccessAt()` L264-266 / `setLastSuccessAt()` L268-270 | 键 `auto_backup_last_at` |
+ * | L32-34 `lastResult` | `lastResult()` L273-276 / `setLastResult()` L278-284 | 键 `auto_backup_last_result`；`null` ⇒ 删键 |
+ * | L37-39 `restoreOffered` | `restoreOffered()` L287-289 / `setRestoreOffered()` L291-293 | 键 `auto_backup_restore_offered` |
+ * | L41-43 `tree()` | `tree()` L299-302 | 树 URI → 目录路径 |
+ * | L45-52 `attachTree(uri)` | `attachTree(path)` L305-314 | `takePersistableUriPermission` → 平台层书签 |
+ * | L54-56 `detachTree()` | `detachTree()` L317-319 | |
+ * | L59-66 `treeLabel()` | `treeLabel()` L325-330 | `COLUMN_DISPLAY_NAME` → 路径 basename |
+ * | L68 `data class Snapshot` | `interface AutoBackupSnapshot` L87-91 | |
+ * | L71-78 `snapshots()` | `snapshots()` L339-343 + `snapshotEntries()` L223-247 | 排序键 = **真实 mtime**（见「落点差异」3） |
+ * | L81-91 `write(name, source)` | `write()` L349-360 | 同名先删再写（重写会刷新 mtime，与 provider 一致） |
+ * | L93-100 `readInto(name, target)` | `readInto()` L363-375 | 拷出后要求 `length > 0` |
+ * | L103-106 `prune()` | `prune()` L388-397 | 只保留 `MAX_KEPT` 份；时间不可信时整轮跳过（见「落点差异」3） |
+ * | L108-111 `delete(name)` | `delete()` L400-404 | |
+ * | L113-141 `childDocuments` / `deleteChild` | `listChildren()` L407-413 / `deleteChild()` L416-422 | |
+ * | L130 `cursor.getLong(2)`（NULL ⇒ 0） | `UNKNOWN_MODIFIED_AT` L115 | 「时间未知」时报 0，不编造墙钟时间 |
  * | L143-145 `treeDocument(tree)` | —— | 未移植（无 `DocumentsContract`） |
  * | L147-148 `hasPermission(uri)` | —— | 未移植（无持久 URI 授权） |
- * | L150-175 `companion object` | `static readonly` L93-104 + `fileName()` L106-113 + `isDue()` L120-123 + `isSnapshotName()` L125-128 + `snapshotTime()` L130-141 | 常量与文案逐字照抄 |
+ * | L150-175 `companion object` | `static readonly` L146-156 + `fileName()` L165-171 + `isDue()` L178-180 + `isSnapshotName()` L183-185 + `snapshotTime()` L197-209 | 常量与文案逐字照抄 |
  *
  * ## 落点差异（Kotlin 用 SAF，iOS 用注入的文件系统 + 设置表）
  *
@@ -38,9 +39,27 @@
  *    `settings.json` 里，但两端恢复都只应用 `settingType(key) != null` 的键
  *    （BackupArchive.kt L132 `?: return@forEach`、`SettingsRepository.restoreSafeEntries`），
  *    所以它们不会跨设备生效 —— 与 Kotlin「独立 prefs 不进备份」的可观测行为一致。
- * 3. **快照时间**：Kotlin 读 `COLUMN_LAST_MODIFIED`。`FileSystemApi` 不暴露 mtime，
- *    故从文件名 `ciallo-auto-yyyyMMdd-HHmmss.zip` 反解（本应用自己写的文件，两者等价；
- *    用户手工改名/拷贝过的文件会有偏差）。`Date.UTC` 只为稳定排序，不参与显示。
+ * 3. **快照时间**：Kotlin 读 `COLUMN_LAST_MODIFIED`（provider 给的真实 epoch）。
+ *    iOS 侧同样读**真实 mtime**：`FileSystemApi.lastModified()`（iOS =
+ *    `Filesystem.stat().mtime`，毫秒）。**不再**用文件名推算 —— 文件名是
+ *    `SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US)` 的**本地墙钟**，把它当 UTC 解析
+ *    （`Date.UTC`）会产生时区偏移（UTC−5 下旧文件反而「更新」），跨越 DST / 手动改时区
+ *    时 `latest()` 会挑错恢复点、`prune()` 会删掉比保留份更新的备份。详见
+ *    {@link AutoBackupStore.snapshotEntries}。
+ *
+ *    **取不到元数据时的行为（安全优先，均有确定性）**：
+ *    - 宿主**没有** `lastModified` 能力（浏览器 / 老适配器）→ 退回文件名反解
+ *      （`snapshotTime`）。顺序确定，但受「本地墙钟当 UTC」的偏移影响 —— 这是遗留限制，
+ *      已在 `docs/PARITY_EXCEPTIONS.md` 登记；旧备份的名字与内容都不变。
+ *    - 宿主**有**能力但某个文件读不到（stat 失败 / 文件已消失）→ 该条目记为
+ *      「时间未知」：`modifiedAt` 报 **0**，排序时排在有真实时间的条目之后（恢复
+ *      **不会**去猜它），并且**整轮 `prune()` 直接跳过删除** —— 排序不完整时宁可
+ *      不清理，也不拿不可信顺序去删用户的备份。
+ *      报 0 而不是文件名反解的墙钟时间，是为了让 `Snapshot.modifiedAt` 诚实：Kotlin
+ *      的 `COLUMN_LAST_MODIFIED` 读不到时 `cursor.getLong(2)`（AutoBackupStore.kt:130）
+ *      同样给 0，而 MainActivity.kt:580 把这个值直接渲染进恢复对话框
+ *      （`DateUtils.getRelativeTimeSpanString(snapshot.modifiedAt)`）。反解值会被当成
+ *      真实「最后修改时间」显示，是**编造**的元数据。
  * 4. **写盘**：Kotlin `createDocument` 在目录被删时返回 null → `false`；iOS 的
  *    Capacitor `writeFile(recursive: true)` 会把目录重建出来。差别只在「目录被外部删除」。
  */
@@ -81,12 +100,67 @@ export interface AutoBackupDueArgs {
 
 const SNAPSHOT_NAME_RE = /^ciallo-auto-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})\.zip$/;
 
+/** Where a snapshot's `modifiedAt` came from — drives sorting safety and `prune()`. */
+type SnapshotTimeSource = 'mtime' | 'name' | 'unknown';
+
+/**
+ * `modifiedAt` reported for an entry the host could not stat.
+ *
+ * Kotlin `AutoBackupStore.kt:130` reads the column with `cursor.getLong(2)`, which yields
+ * `0` for a NULL `COLUMN_LAST_MODIFIED`, and `MainActivity.kt:580` renders that number
+ * straight into the restore dialog. Reporting the name-derived wall clock instead would
+ * present fabricated metadata as a real modification time, so unknown stays `0`; the
+ * ordering rank is carried separately by {@link SnapshotTimeSource}.
+ */
+const UNKNOWN_MODIFIED_AT = 0;
+
+interface SnapshotEntry extends AutoBackupSnapshot {
+  readonly timeSource: SnapshotTimeSource;
+}
+
 function pad2(value: number): string {
   return value < 10 ? `0${value}` : String(value);
 }
 
 function joinPath(dir: string, name: string): string {
   return dir === '' ? name : `${dir.replace(/\/+$/, '')}/${name}`;
+}
+
+/**
+ * Kotlin L77 `sortedByDescending { it.modifiedAt }` — newest first.
+ *
+ * Entries whose mtime could not be read have no comparable rank: they sort **after**
+ * every dated entry (`Number.NEGATIVE_INFINITY`) instead of at `0`, so an unreadable
+ * stat can never make an old file outrank a newer one.
+ *
+ * ## Tie-break — code-unit order, and the one place Kotlin is deliberately *not* copied
+ *
+ * Kotlin leaves ties alone: `sortedByDescending` is a **stable** sort, so equal
+ * `modifiedAt` keeps the provider's `childDocuments()` query order. iOS has no provider
+ * query order to inherit, so this comparator must impose one — but it has to be
+ * *host-independent*, never the host `locale`.
+ *
+ * `String.prototype.localeCompare` was wrong for exactly that reason: it is
+ * ICU/locale-sensitive, so the same directory could order two ties differently per
+ * device (an `sv-SE` host collates `ciallo-auto-a.zip` before `ciallo-auto-B.zip`, a
+ * codepoint host the other way round). `Locale.US` / `SimpleDateFormat` in
+ * {@link AutoBackupStore.fileName} define how names are *written*, never how they sort.
+ * Comparing with `<` / `>` is UTF-16 code-unit order — the same total order
+ * `java.lang.String.compareTo` gives Kotlin, identical on every host.
+ *
+ * The direction matches the primary key (`newest first`) because the name is itself
+ * chronological: `yyyyMMdd-HHmmss` sorts lexicographically in wall-clock order, so the
+ * larger name is the later snapshot. `latest()` is `snapshots()[0]`, so a tie must
+ * resolve toward the newer name rather than the older one. (Two snapshots written in the
+ * same second cannot coexist — the name would be identical, and `write()` deletes the
+ * previous file before creating the next.)
+ */
+function compareSnapshotsNewestFirst(left: SnapshotEntry, right: SnapshotEntry): number {
+  const leftTime = left.timeSource === 'unknown' ? Number.NEGATIVE_INFINITY : left.modifiedAt;
+  const rightTime = right.timeSource === 'unknown' ? Number.NEGATIVE_INFINITY : right.modifiedAt;
+  if (leftTime !== rightTime) return rightTime - leftTime;
+  if (left.name === right.name) return 0;
+  return left.name < right.name ? 1 : -1;
 }
 
 export class AutoBackupStore {
@@ -103,11 +177,17 @@ export class AutoBackupStore {
   /** Kotlin L165 `INTERVAL_MS = 12 * 60 * 60 * 1000L` —— 「自动备份的最小间隔」。 */
   static readonly INTERVAL_MS = 12 * 60 * 60 * 1000;
 
-  /** Kotlin L167-171 `fileName(now)` —— `SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US)`。 */
+  /**
+   * Kotlin L167-171 `fileName(now)` —— `SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US)`。
+   *
+   * `yyyy` 在 `SimpleDateFormat` 里是**零填充到至少四位**的日历年，所以公元 1000 年以前
+   * 的时钟也要补零（否则名字退化成 `ciallo-auto-999...`，连 {@link snapshotTime} 的
+   * `\d{4}` 都匹配不上）。月/日/时/分/秒本身就是两位定宽。
+   */
   static fileName(now: number): string {
     const date = new Date(now);
     const stamp =
-      `${date.getFullYear()}${pad2(date.getMonth() + 1)}${pad2(date.getDate())}` +
+      `${String(date.getFullYear()).padStart(4, '0')}${pad2(date.getMonth() + 1)}${pad2(date.getDate())}` +
       `-${pad2(date.getHours())}${pad2(date.getMinutes())}${pad2(date.getSeconds())}`;
     return `${AutoBackupStore.FILE_PREFIX}${stamp}${AutoBackupStore.FILE_SUFFIX}`;
   }
@@ -126,7 +206,16 @@ export class AutoBackupStore {
     return name.startsWith(AutoBackupStore.FILE_PREFIX) && name.endsWith(AutoBackupStore.FILE_SUFFIX);
   }
 
-  /** 从文件名反解时间戳；解不出给 0（等价于 Kotlin 读不到 `COLUMN_LAST_MODIFIED`）。 */
+  /**
+   * **遗留回退**：从文件名反解时间戳；解不出给 0。
+   *
+   * 名字里的 `yyyyMMdd-HHmmss` 是**本地墙钟**（{@link fileName} 用
+   * `getFullYear/getHours/…`，对齐 Kotlin 的 `SimpleDateFormat` 默认时区），这里却按
+   * **UTC** 解析 —— 因此结果比真实时刻偏移一个时区量（含 DST）。它**只**用于宿主没有
+   * `FileSystemApi.lastModified` 能力的场景（浏览器 / 老适配器），且只作为**排序的确定性
+   * 兜底**，不代表文件真实修改时间。有 mtime 时一律以 mtime 为准（见
+   * {@link AutoBackupStore.snapshotEntries}），绝不拿它跟 mtime 混排。
+   */
   static snapshotTime(name: string): number {
     const match = SNAPSHOT_NAME_RE.exec(name);
     if (match === null) return 0;
@@ -139,6 +228,44 @@ export class AutoBackupStore {
       Number(minute ?? 0),
       Number(second ?? 0),
     );
+  }
+
+  /**
+   * 目录里属于本应用的备份，按时间从新到旧 —— iOS 版的「目录直接子项」。
+   *
+   * 时间来源逐条判定，三条路径各自确定：
+   * 1. 宿主有 `lastModified` 且读成功 → 真实 mtime（`timeSource: 'mtime'`），
+   *    与 Kotlin `COLUMN_LAST_MODIFIED` 一致，不受时区 / DST 影响。
+   * 2. 宿主有 `lastModified` 但该文件读失败 → `modifiedAt: 0`、`timeSource: 'unknown'`
+   *    （Kotlin `cursor.getLong(2)` 读 NULL 列同样是 0，见 {@link UNKNOWN_MODIFIED_AT}），
+   *    排到最后，`prune()` 会因此放弃整轮删除（见 {@link prune}）。
+   * 3. 宿主没有该能力 → 文件名反解（`timeSource: 'name'`），确定性但有偏移；
+   *    这是遗留限制，不新增任何公开 API / 配置项。
+   */
+  private async snapshotEntries(folder: string): Promise<SnapshotEntry[]> {
+    const children = (await this.listChildren(folder)).filter((name) =>
+      AutoBackupStore.isSnapshotName(name),
+    );
+    const stat = this.fs.lastModified?.bind(this.fs);
+    const entries: SnapshotEntry[] = [];
+    for (const name of children) {
+      if (stat === undefined) {
+        entries.push({ name, modifiedAt: AutoBackupStore.snapshotTime(name), timeSource: 'name' });
+        continue;
+      }
+      try {
+        const modifiedAt = await stat(joinPath(folder, name));
+        if (Number.isFinite(modifiedAt) && modifiedAt > 0) {
+          entries.push({ name, modifiedAt, timeSource: 'mtime' });
+        } else {
+          entries.push({ name, modifiedAt: UNKNOWN_MODIFIED_AT, timeSource: 'unknown' });
+        }
+      } catch {
+        // 文件在这两次调用之间被删 / stat 不可用：不猜时间，标记为未知。
+        entries.push({ name, modifiedAt: UNKNOWN_MODIFIED_AT, timeSource: 'unknown' });
+      }
+    }
+    return entries.sort(compareSnapshotsNewestFirst);
   }
 
   constructor(
@@ -224,19 +351,17 @@ export class AutoBackupStore {
     return base.trim() === '' ? null : base;
   }
 
-  /** Kotlin L71-78 —— 「目录里属于本应用的备份，按时间从新到旧」。 */
+  /**
+   * Kotlin L71-78 —— 「目录里属于本应用的备份，按时间从新到旧」。
+   *
+   * `modifiedAt` 只报宿主给出的东西：真实 mtime，或宿主没有该能力时的文件名反解值
+   * （遗留兜底），或 **0**（读不到元数据，Kotlin `cursor.getLong` 读 NULL 列也是 0 ——
+   * 见 {@link UNKNOWN_MODIFIED_AT}）。绝不把反解值冒充成「读不到时的 mtime」。
+   */
   async snapshots(): Promise<AutoBackupSnapshot[]> {
     const folder = await this.tree();
     if (folder === null) return [];
-    const children = await this.listChildren(folder);
-    return children
-      .filter((name) => AutoBackupStore.isSnapshotName(name))
-      .map((name) => ({ name, modifiedAt: AutoBackupStore.snapshotTime(name) }))
-      .sort((left, right) =>
-        right.modifiedAt - left.modifiedAt === 0
-          ? right.name.localeCompare(left.name)
-          : right.modifiedAt - left.modifiedAt,
-      );
+    return (await this.snapshotEntries(folder)).map(({ name, modifiedAt }) => ({ name, modifiedAt }));
   }
 
   /**
@@ -271,14 +396,26 @@ export class AutoBackupStore {
     }
   }
 
-  /** Kotlin L103-106 —— 「只保留最近 MAX_KEPT 份；排在后面的旧备份删掉」。 */
-  async prune(): Promise<void> {
+  /**
+   * Kotlin L103-106 —— 「只保留最近 MAX_KEPT 份；排在后面的旧备份删掉」。
+   *
+   * **安全阀**：只要有一份备份的时间读不出来（`timeSource: 'unknown'`），本轮**一个
+   * 文件都不删**并返回 `false`。排序里这份排在最后，若照常 `slice(MAX_KEPT)`，它会被
+   * 当成「最旧」删掉 —— 而它可能恰恰是刚写进来、stat 正好失败的**最新**备份。少清理
+   * 一轮的代价只是目录多几个文件；删错一份用户数据则不可恢复。
+   *
+   * 返回值只表示「本轮是否真的按时间做了清理」（`false` = 因时间不可信而整轮跳过）；
+   * `AutoBackup.backupLocked` 不依赖它 —— Kotlin 的 `prune()` 也没有返回值。
+   */
+  async prune(): Promise<boolean> {
     const folder = await this.tree();
-    if (folder === null) return;
-    const stale = (await this.snapshots()).slice(AutoBackupStore.MAX_KEPT);
-    for (const snapshot of stale) {
+    if (folder === null) return false;
+    const entries = await this.snapshotEntries(folder);
+    if (entries.some((entry) => entry.timeSource === 'unknown')) return false;
+    for (const snapshot of entries.slice(AutoBackupStore.MAX_KEPT)) {
       await this.deleteChild(folder, snapshot.name);
     }
+    return true;
   }
 
   /** Kotlin L108-111。 */

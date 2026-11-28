@@ -317,7 +317,13 @@ describe('WenkuSectionHeader（WenkuGlass.kt L733-787）', () => {
 
     // CSS 侧也必须有 `prefers-reduced-motion` 兜底（类名被别的路径带上时同样退化）
     const css = sourceText('src/styles/wenku.css');
-    const block = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce) {\n  .wenku-section-header--reveal'));
+    // 行尾无关定位：wenku.css 在仓库里是 CRLF，写死 '\n' 会在 CRLF 检出上永远匹配不到
+    // （本项目 docs/NEXT_SESSION_PROMPT.md「已知的坑」第 1 条）。
+    const reducedMotionAt = [...css.matchAll(/@media \(prefers-reduced-motion: reduce\) \{/g)]
+      .map((match) => match.index ?? -1)
+      .find((index) => index >= 0 && /^\s*\.wenku-section-header--reveal/.test(css.slice(index + 1).replace(/^[^{]*\{/, '')));
+    expect(reducedMotionAt).toBeDefined();
+    const block = css.slice(reducedMotionAt);
     expect(block.length).toBeGreaterThan(0);
     expect(block).toContain('animation: none;');
   });

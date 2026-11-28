@@ -1,0 +1,738 @@
+﻿{
+ "Orientation": {
+  "lock": {
+   "keys": [
+    "mode:Int"
+   ],
+   "bare": [],
+   "resolve": [],
+   "rejects": true
+  },
+  "getLock": {
+   "keys": [],
+   "bare": [],
+   "resolve": [
+    "\"mode\": OrientationPlugin.currentLock"
+   ],
+   "rejects": false
+  }
+ },
+ "ReaderBackgroundDownloads": {
+  "start": {
+   "keys": [
+    "url:String",
+    "headers:Object"
+   ],
+   "bare": [],
+   "resolve": [],
+   "rejects": true
+  },
+  "status": {
+   "keys": [],
+   "bare": [],
+   "resolve": [],
+   "rejects": false
+  },
+  "stop": {
+   "keys": [
+    "keep:Bool"
+   ],
+   "bare": [],
+   "resolve": [],
+   "rejects": false
+  },
+  "read": {
+   "keys": [
+    "offset:Double",
+    "length:Int"
+   ],
+   "bare": [],
+   "resolve": [],
+   "rejects": true
+  }
+ },
+ "ReaderDevice": {
+  "testConfiguration": {
+   "keys": [],
+   "bare": [],
+   "resolve": [
+    "\"enabled\": ProcessInfo.processInfo.environment[\"CIALLO_NATIVE_TESTS\"",
+    "\"enabled\": false"
+   ],
+   "rejects": false
+  },
+  "reportCapabilities": {
+   "keys": [
+    "checks:Array",
+    "complete:Bool",
+    "expected:Int"
+   ],
+   "bare": [],
+   "resolve": [],
+   "rejects": true
+  },
+  "reportStartup": {
+   "keys": [
+    "phase:String",
+    "detail:String"
+   ],
+   "bare": [],
+   "resolve": [],
+   "rejects": true
+  },
+  "setScreenAwake": {
+   "keys": [
+    "enabled:Bool"
+   ],
+   "bare": [],
+   "resolve": [],
+   "rejects": true
+  },
+  "writeClipboard": {
+   "keys": [
+    "text:String"
+   ],
+   "bare": [],
+   "resolve": [],
+   "rejects": true
+  },
+  "shareText": {
+   "keys": [
+    "text:String",
+    "title:String"
+   ],
+   "bare": [],
+   "resolve": [],
+   "rejects": true
+  },
+  "volumeStats": {
+   "keys": [],
+   "bare": [],
+   "resolve": [
+    "\"freeBytes\": free, \"totalBytes\": total"
+   ],
+   "rejects": true
+  }
+ },
+ "ReaderDocuments": {
+  "openedTransfer": {
+   "keys": [
+    "discard:Bool",
+    "take:Bool"
+   ],
+   "bare": [],
+   "resolve": [
+    "\"file\": NSNull()",
+    "\"file\": file as Any? ?? NSNull()"
+   ],
+   "rejects": true
+  },
+  "pickTransfer": {
+   "keys": [],
+   "bare": [],
+   "resolve": [],
+   "rejects": true
+  },
+  "cancelTransfer": {
+   "keys": [],
+   "bare": [],
+   "resolve": [],
+   "rejects": false
+  },
+  "shareTransfer": {
+   "keys": [
+    "path:String",
+    "name:String"
+   ],
+   "bare": [],
+   "resolve": [
+    "\"completed\": completed"
+   ],
+   "rejects": true
+  },
+  "transferFileSelfTest": {
+   "keys": [],
+   "bare": [],
+   "resolve": [
+    "\"detail\": \"streamed copy, digest, cancellation, limits, OS inbox and symlink rejection verified\""
+   ],
+   "rejects": true
+  },
+  "writeAtomic": {
+   "keys": [
+    "path:String",
+    "data:String"
+   ],
+   "bare": [],
+   "resolve": [],
+   "rejects": true
+  },
+  "shareFile": {
+   "keys": [
+    "paths:Array",
+    "fileNames:Array",
+    "title:String"
+   ],
+   "bare": [],
+   "resolve": [
+    "\"presented\": true, \"completed\": completed"
+   ],
+   "rejects": true
+  },
+  "readRange": {
+   "keys": [
+    "path:String",
+    "offset:Double",
+    "length:Int"
+   ],
+   "bare": [],
+   "resolve": [
+    "\"data\": data.base64EncodedString()"
+   ],
+   "rejects": true
+  },
+  "digest": {
+   "keys": [
+    "path:String"
+   ],
+   "bare": [],
+   "resolve": [
+    "\"sha256\": digest.finalize().map { String(format: \"%02x\", Int($0)) }.joined()"
+   ],
+   "rejects": true
+  },
+  "renderPdf": {
+   "keys": [
+    "path:String"
+   ],
+   "bare": [],
+   "resolve": [
+    "\"pages\": pages, \"title\": attributes[PDFDocumentAttribute.titleAttribute"
+   ],
+   "rejects": true
+  },
+  "pickFile": {
+   "keys": [
+    "accept:String",
+    "multiple:Bool"
+   ],
+   "bare": [],
+   "resolve": [],
+   "rejects": true
+  },
+  "saveFile": {
+   "keys": [
+    "fileName:String",
+    "data:String",
+    "allowPartial:Bool"
+   ],
+   "bare": [],
+   "resolve": [],
+   "rejects": true
+  }
+ },
+ "ReaderHttp": {
+  "fixture": {
+   "keys": [
+    "action:String",
+    "id:String"
+   ],
+   "bare": [],
+   "resolve": [
+    "\"url\": url",
+    "\"cancelledSlowConnections\": self.testServer?.cancelledSlowConnections ?? 0, \"slowStarted\": self.testServer?.slowStarted ",
+    "\"detail\": \"same-origin normalization and cross-origin credential removal verified\"",
+    "\"validatedTunnels\": (self.restrictedSourceProxy as? RestrictedSourceProxy)?.validatedTunnelCount ?? 0",
+    "\"validatedTunnels\": 0"
+   ],
+   "rejects": true
+  },
+  "restrictedSourceCapability": {
+   "keys": [],
+   "bare": [],
+   "resolve": [
+    "\"available\": true",
+    "\"available\": false"
+   ],
+   "rejects": false
+  },
+  "begin": {
+   "keys": [
+    "url:String",
+    "method:String",
+    "timeoutMs:Double",
+    "redirect:String",
+    "restrictedSource:Bool",
+    "insecureTls:Bool",
+    "maxBytes:Double",
+    "headers:Object",
+    "body:String",
+    "progressive:Bool"
+   ],
+   "bare": [],
+   "resolve": [],
+   "rejects": true
+  },
+  "read": {
+   "keys": [
+    "offset:Double",
+    "length:Int"
+   ],
+   "bare": [],
+   "resolve": [
+    "\"data\": data.base64EncodedString()"
+   ],
+   "rejects": true
+  },
+  "cancel": {
+   "keys": [],
+   "bare": [],
+   "resolve": [],
+   "rejects": false
+  },
+  "release": {
+   "keys": [],
+   "bare": [],
+   "resolve": [],
+   "rejects": false
+  }
+ },
+ "ReaderKeychain": {
+  "get": {
+   "keys": [],
+   "bare": [],
+   "resolve": [
+    "\"value\": NSNull()",
+    "\"value\": value"
+   ],
+   "rejects": false
+  },
+  "set": {
+   "keys": [
+    "value:String"
+   ],
+   "bare": [],
+   "resolve": [],
+   "rejects": true
+  },
+  "remove": {
+   "keys": [],
+   "bare": [],
+   "resolve": [],
+   "rejects": false
+  }
+ },
+ "ReaderMangaModels": {
+  "status": {
+   "keys": [],
+   "bare": [],
+   "resolve": [],
+   "rejects": false
+  },
+  "commit": {
+   "keys": [],
+   "bare": [],
+   "resolve": [],
+   "rejects": false
+  },
+  "remove": {
+   "keys": [],
+   "bare": [],
+   "resolve": [],
+   "rejects": false
+  },
+  "infer": {
+   "keys": [
+    "validWidth:Int",
+    "image:String"
+   ],
+   "bare": [],
+   "resolve": [],
+   "rejects": false
+  },
+  "read": {
+   "keys": [
+    "id:String",
+    "index:Int",
+    "offset:Int",
+    "length:Int"
+   ],
+   "bare": [],
+   "resolve": [],
+   "rejects": false
+  },
+  "release": {
+   "keys": [
+    "id:String",
+    "sessions:Bool"
+   ],
+   "bare": [],
+   "resolve": [],
+   "rejects": false
+  },
+  "mangaJaNaiMobileStatus": {
+   "keys": [],
+   "bare": [],
+   "resolve": [],
+   "rejects": false
+  },
+  "enhanceMangaJaNaiMobile": {
+   "keys": [
+    "jobId:String",
+    "width:Int",
+    "height:Int",
+    "strength:Double"
+   ],
+   "bare": [],
+   "resolve": [],
+   "rejects": false
+  },
+  "mangaJaNaiFullStatus": {
+   "keys": [],
+   "bare": [],
+   "resolve": [],
+   "rejects": false
+  },
+  "commitMangaJaNaiFullModel": {
+   "keys": [
+    "jobId:String"
+   ],
+   "bare": [],
+   "resolve": [],
+   "rejects": false
+  },
+  "enhanceMangaJaNaiFull": {
+   "keys": [
+    "jobId:String",
+    "width:Int",
+    "height:Int",
+    "strength:Double"
+   ],
+   "bare": [],
+   "resolve": [],
+   "rejects": false
+  },
+  "mangaJaNaiSelfTest": {
+   "keys": [],
+   "bare": [],
+   "resolve": [],
+   "rejects": true
+  }
+ },
+ "ReaderTransferArchive": {
+  "prepare": {
+   "keys": [],
+   "bare": [],
+   "resolve": [
+    "\"stageId\": id"
+   ],
+   "rejects": true
+  },
+  "write": {
+   "keys": [
+    "stageId:String",
+    "entry:String",
+    "text:String",
+    "reset:Bool"
+   ],
+   "bare": [],
+   "resolve": [],
+   "rejects": true
+  },
+  "pack": {
+   "keys": [
+    "stageId:String",
+    "sessionId:String",
+    "resources:Array",
+    "metadata:Object"
+   ],
+   "bare": [],
+   "resolve": [
+    "\"path\": \"transfer/\\(sessionId).outgoing\", \"manifest\": String(data: bytes, encoding: .utf8)!"
+   ],
+   "rejects": true
+  },
+  "extract": {
+   "keys": [
+    "path:String"
+   ],
+   "bare": [],
+   "resolve": [
+    "\"stageId\": id, \"settings\": settings, \"manifest\": manifest, \"entries\": entries.map { [\"path\": $0.path, \"size\": $0.size, \""
+   ],
+   "rejects": true
+  },
+  "rows": {
+   "keys": [
+    "stageId:String",
+    "cursor:Double"
+   ],
+   "bare": [],
+   "resolve": [
+    "\"lines\": lines, \"cursor\": position, \"done\": position == size"
+   ],
+   "rejects": true
+  },
+  "discard": {
+   "keys": [
+    "stageId:String"
+   ],
+   "bare": [],
+   "resolve": [],
+   "rejects": true
+  },
+  "cancel": {
+   "keys": [],
+   "bare": [],
+   "resolve": [],
+   "rejects": false
+  },
+  "promote": {
+   "keys": [
+    "stageId:String"
+   ],
+   "bare": [],
+   "resolve": [
+    "\"filesRoot\": \"restored_transfer_\\(id)/files\""
+   ],
+   "rejects": true
+  },
+  "resource": {
+   "keys": [
+    "path:String"
+   ],
+   "bare": [],
+   "resolve": [
+    "\"kind\": \"missing\", \"files\": [",
+    "\"kind\": isDirectory.boolValue ? \"directory\" : \"file\", \"path\": String(source.path.dropFirst(root.path.count + 1)), \"files"
+   ],
+   "rejects": true
+  },
+  "undo": {
+   "keys": [
+    "action:String",
+    "operationId:String",
+    "snapshotId:String"
+   ],
+   "bare": [],
+   "resolve": [
+    "\"record\": try JSONSerialization.jsonObject(with: JSONEncoder().encode(record))",
+    "\"record\": NSNull()",
+    "\"record\": try JSONSerialization.jsonObject(with: JSONEncoder().encode(record))",
+    "\"record\": NSNull()",
+    "\"record\": try JSONSerialization.jsonObject(with: JSONEncoder().encode(record))"
+   ],
+   "rejects": true
+  },
+  "journal": {
+   "keys": [
+    "action:String",
+    "record:Object",
+    "id:String"
+   ],
+   "bare": [],
+   "resolve": [
+    "\"record\": try JSONSerialization.jsonObject(with: JSONEncoder().encode(record))",
+    "\"record\": NSNull()"
+   ],
+   "rejects": true
+  },
+  "selfTest": {
+   "keys": [
+    "data:String"
+   ],
+   "bare": [],
+   "resolve": [
+    "\"detail\": \"Android DEFLATE/data descriptors, Unicode filenames, zero-byte entry, CRC rejection and bounded native ZIP ro"
+   ],
+   "rejects": true
+  },
+  "journalSelfTest": {
+   "keys": [],
+   "bare": [],
+   "resolve": [
+    "\"detail\": \"Private source snapshot restore, nullable preferences, interrupted undo rotation, durable undo restore/cleanu"
+   ],
+   "rejects": true
+  }
+ },
+ "ReaderTransfer": {
+  "start": {
+   "keys": [
+    "id:String",
+    "name:String"
+   ],
+   "bare": [],
+   "resolve": [],
+   "rejects": true
+  },
+  "connect": {
+   "keys": [
+    "peerId:String"
+   ],
+   "bare": [],
+   "resolve": [],
+   "rejects": true
+  },
+  "read": {
+   "keys": [
+    "connectionId:String",
+    "maxBytes:Int"
+   ],
+   "bare": [],
+   "resolve": [
+    "\"eof\": true",
+    "\"data\": data.base64EncodedString(), \"eof\": false",
+    "\"eof\": true"
+   ],
+   "rejects": true
+  },
+  "write": {
+   "keys": [
+    "connectionId:String",
+    "data:String"
+   ],
+   "bare": [],
+   "resolve": [],
+   "rejects": true
+  },
+  "close": {
+   "keys": [
+    "connectionId:String"
+   ],
+   "bare": [],
+   "resolve": [],
+   "rejects": true
+  },
+  "stop": {
+   "keys": [],
+   "bare": [],
+   "resolve": [],
+   "rejects": false
+  },
+  "file": {
+   "keys": [
+    "action:String",
+    "path:String",
+    "offset:Double",
+    "length:Int",
+    "length:Double",
+    "data:String"
+   ],
+   "bare": [],
+   "resolve": [
+    "\"size\": (attributes?[.size",
+    "\"sha256\": hash.finalize().map { String(format: \"%02x\", $0) }.joined()",
+    "\"data\": (try handle.read(upToCount: length) ?? Data()).base64EncodedString()"
+   ],
+   "rejects": true
+  },
+  "checkpoint": {
+   "keys": [
+    "direction:String",
+    "remove:Bool",
+    "value:String"
+   ],
+   "bare": [],
+   "resolve": [
+    "\"value\": NSNull()",
+    "\"value\": try String(contentsOf: url, encoding: .utf8)"
+   ],
+   "rejects": true
+  },
+  "selfTest": {
+   "keys": [],
+   "bare": [],
+   "resolve": [],
+   "rejects": true
+  }
+ },
+ "ReaderWebsite": {
+  "verify": {
+   "keys": [
+    "isolatedCookies:Bool",
+    "requestId:String",
+    "url:String",
+    "userAgent:String",
+    "extractPage:Bool"
+   ],
+   "bare": [],
+   "resolve": [
+    "\"verified\": false, \"cookies\": ["
+   ],
+   "rejects": true
+  },
+  "cancelVerify": {
+   "keys": [
+    "requestId:String"
+   ],
+   "bare": [],
+   "resolve": [],
+   "rejects": false
+  },
+  "resolveDownload": {
+   "keys": [
+    "requestId:String",
+    "entryUrl:String",
+    "downloadUrl:String",
+    "cookies:String"
+   ],
+   "bare": [],
+   "resolve": [
+    "\"url\": NSNull(), \"cookies\": NSNull()",
+    "\"url\": NSNull(), \"cookies\": NSNull()",
+    "\"url\": url, \"cookies\": cookies",
+    "\"url\": NSNull(), \"cookies\": NSNull()"
+   ],
+   "rejects": false
+  },
+  "cancelResolveDownload": {
+   "keys": [
+    "requestId:String"
+   ],
+   "bare": [],
+   "resolve": [],
+   "rejects": false
+  }
+ },
+ "Tts": {
+  "speak": {
+   "keys": [
+    "text:String",
+    "voice:String",
+    "lang:String",
+    "rate:Double",
+    "pitch:Double"
+   ],
+   "bare": [],
+   "resolve": [],
+   "rejects": true
+  },
+  "stop": {
+   "keys": [],
+   "bare": [],
+   "resolve": [],
+   "rejects": false
+  },
+  "pause": {
+   "keys": [],
+   "bare": [],
+   "resolve": [],
+   "rejects": false
+  },
+  "resume": {
+   "keys": [],
+   "bare": [],
+   "resolve": [],
+   "rejects": false
+  },
+  "getVoices": {
+   "keys": [],
+   "bare": [],
+   "resolve": [
+    "\"voices\": voices"
+   ],
+   "rejects": true
+  }
+ }
+}

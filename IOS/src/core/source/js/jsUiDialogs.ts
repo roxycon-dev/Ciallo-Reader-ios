@@ -160,6 +160,40 @@ export async function awaitJsInputDialog(
   });
 }
 
+/**
+ * Kotlin `JsUiDialogs.kt:111`
+ * `require(Uri.parse(url).host in setOf("mycomic.com", "nhentai.net", "www.bilimanga.net", "xbookcn.app"))`。
+ *
+ * ⚠️ 白名单必须**四个都在**：少了 bilimanga / xbookcn，这两站的站点验证会直接抛
+ * `Check failed.`（无 message 的 `require` 在 JVM 上就是 IllegalArgumentException("Check failed.")），
+ * 用户点了「验证」永远过不去。
+ */
+export const WEBSITE_VERIFICATION_HOSTS: ReadonlySet<string> = new Set([
+  'mycomic.com',
+  'nhentai.net',
+  'www.bilimanga.net',
+  'xbookcn.app',
+]);
+
+/**
+ * Kotlin `JsUiDialogs.kt:156-160` 的 `selector` 三支。
+ *
+ * 每个站点「验证通过」的判据不同 —— 不能用一条通用 selector 顶替：
+ *   · `www.bilimanga.net` → `a[href*="/detail/"]`（作品详情链接）
+ *   · `xbookcn.app`       → `a[href*="/book/"],article.reading-text,#search-books`（书链 / 阅读区 / 搜索框）
+ *   · 其余（mycomic / nhentai）→ `a[href*="/cn/comics/"],a[href^="/g/"],div.gallery`
+ */
+export function websiteVerificationSelector(host: string): string {
+  switch (host) {
+    case 'www.bilimanga.net':
+      return 'a[href*="/detail/"]';
+    case 'xbookcn.app':
+      return 'a[href*="/book/"],article.reading-text,#search-books';
+    default:
+      return 'a[href*="/cn/comics/"],a[href^="/g/"],div.gallery';
+  }
+}
+
 /** A user-operated site verification, with cookies kept in the app's browser jar. */
 export async function awaitWebsiteVerification(
   webviews: WebViewFactory,
@@ -170,9 +204,9 @@ export async function awaitWebsiteVerification(
   /** Kotlin `CfWebViewSolver.syncToJsCookieJar(context, url)`. */
   syncCookies: (target: string) => void = () => undefined,
 ): Promise<boolean> {
-  // Kotlin `require(Uri.parse(url).host in setOf("mycomic.com", "nhentai.net"))`
+  // Kotlin `require(Uri.parse(url).host in WEBSITE_VERIFICATION_HOSTS)`（4 站）
   // — a message-less `require` throws IllegalArgumentException("Check failed.").
-  if (!new Set(['mycomic.com', 'nhentai.net']).has(new URL(url).host)) {
+  if (!WEBSITE_VERIFICATION_HOSTS.has(new URL(url).host)) {
     throw new Error('Check failed.');
   }
   const activity = jsActivityTracker.currentActivity();
@@ -235,7 +269,7 @@ export async function awaitWebsiteVerification(
       if (currentHost !== new URL(url).host) return;
       void view
         .evaluateJavascript(
-          `Boolean(document.querySelector('a[href*="/cn/comics/"],a[href^="/g/"],div.gallery'))`,
+          `Boolean(document.querySelector('${websiteVerificationSelector(new URL(url).host)}'))`,
         )
         .then((value) => {
           if (value === 'true') complete(true);

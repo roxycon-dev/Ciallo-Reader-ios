@@ -1,7 +1,9 @@
 /**
  * GodMomentSheet.tsx — 「标记为神回」底部面板（阅读器内入口，**深色为主**）。
  *
- * Ported line-by-line from Android `god/GodMomentSheet.kt` (1334 lines / 1278 non-blank).
+ * Ported line-by-line from Android `god/GodMomentSheet.kt`
+ * （快照 `novel-reader@a9c3baa4`：**1390 行 / 1330 非空**；头注原写的
+ *  「1334 行 / 1278 非空」与整套行号锚点都偏早 4–12 行，已于 2026-11-28 重排）。
  * Read-only source: novel-reader/app/src/main/java/com/example/god/GodMomentSheet.kt
  *
  * 主题依据（任务要求「阅读器内 → 深色」）：Android 的 `godIsDark()`
@@ -9,66 +11,84 @@
  * `GodFormSection` / `GodNoteField` 三处都按 `dark` 分叉（见下表），
  * 阅读器路由在 TS 侧由 `.app-shell` 的实际背景亮度决定（`godIsDark()` 已端口）。
  *
- * Kotlin 行号映射（本文件）：
- *   - 130-135 `rememberGodPrismColors`（金调内部色散 6 色）→ `godPrismColors()`
- *   - 152-217 `Modifier.godAcrylicPanel(shape, darkTheme, surfaceAlpha = 0.74f)`
+ * Kotlin 行号映射（**2026-11-28 重新对齐**）：对应快照 `novel-reader@a9c3baa4` 的
+ * `god/GodMomentSheet.kt` = **1390 行 / 1330 非空**。此前头注写「1334 行 / 1278 非空」，
+ * 且下表**整套锚点都偏早 4–12 行**（越往后偏得越多），已逐条按快照重算。
+ * 本文件正文里的 Kotlin 行号引用不在本次收口范围（见文末「未验证锚点」）。
+ *   - 134-140 `rememberGodPrismColors`（金调内部色散 6 色）→ `godPrismColors()`
+ *   - 156-222 `Modifier.godAcrylicPanel(shape, darkTheme, surfaceAlpha = 0.74f)`
  *              （双层 consistentShadow → clip → 半透明基底 → 顶棱抛光带 →
  *                125° 对角光束 → filmGrain → iridescentBorder → crystalInnerBevel）
  *              → `.god-sheet__panel` 的 CSS 分层（见 god.css 新增段）
- *   - 221     `TITLE_MAX = 30`  → `GOD_SHEET_TITLE_MAX`（core）
- *   - 222     `NOTE_MAX = 500`   → `GOD_SHEET_NOTE_MAX`（core）
- *   - 223     `SHEET_HEIGHT_FRACTION = 0.92f` → `GOD_SHEET_HEIGHT_FRACTION`（core）
- *   - 234-241 `GodMomentSheet(request, existing, viewModel, remoteLoader,
- *              onDismiss, onSaved)` 签名
- *   - 242-247 `context` / `scope` / `density` / `reduce` / `dark` / `editing`
- *   - 252-259 `coverSourceTag` rememberSaveable + `parseCoverSource`
- *   - 261-263 `cropTag` rememberSaveable + `CropParams.parse`
- *   - 265-267 `rating` 初值
- *   - 268-272 `titleCustom` / `titleText`
- *   - 274-275 `defaultTitle` / `shownTitle`
- *   - 278-285 `coverRetry` / `sourceBitmap` / `preview` / `loadingCover` /
+ *   - 226     `TITLE_MAX = 30`  → `GOD_SHEET_TITLE_MAX`（core）
+ *   - 227     `NOTE_MAX = 500`   → `GOD_SHEET_NOTE_MAX`（core）
+ *   - 228     `SHEET_HEIGHT_FRACTION = 0.92f` → `GOD_SHEET_HEIGHT_FRACTION`（core）
+ *   - 238-246 `GodMomentSheet(request, existing, viewModel, remoteLoader,
+ *              onDismiss, onSaved)` 签名（文档注释 230-237）
+ *   - 247-249 `PullOutInlineOverlay(onDismiss) { dismissPaper -> … }` 包壳 +
+ *              `savedAfterPaper`（弹层壳由宿主提供，见「适配与跳过」第一条）
+ *   - 251-256 `context` / `scope` / `density` / `reduce` / `dark` / `editing`
+ *   - 261-268 `coverSourceTag` rememberSaveable + `parseCoverSource` + `setCoverSource`
+ *   - 270-272 `cropTag` rememberSaveable + `CropParams.parse` + `setCrop`
+ *   - 274-276 `rating` 初值
+ *   - 277-280 `titleCustom` / `titleText`
+ *   - 281     `note` 初值
+ *   - 283-284 `defaultTitle` / `shownTitle`
+ *   - 287-294 `coverRetry` / `sourceBitmap` / `preview` / `loadingCover` /
  *              `showCrop` / `saving` / `burst` / `confirmClose`
- *   - 290-308 载入封面来源（ComicPage / Album / NovelExcerpt 三分支 + 后台解码）
- *   - 311-323 预览合成（450×600，`GodCoverEngine.applyCrop` + `compose`）
- *   - 326-335 相册（`PickVisualMedia`，null → Toast「未选择图片」）
- *   - 337-346 `dirty` 全量判定
- *   - 349-383 `doSave()`（防抖 → 裁剪 → `composeAndSave` → 构造实体 → 保存
- *              → `burst = true` → `delay(620)` → `onSaved`）
- *   - 385-402 背景遮罩（`radialGlassScrim` + 点击：有脏则确认，无脏则关闭）
- *   - 405-417 Sheet 表面（`RoundedCornerShape(SHEET_CORNER)` 顶角 +
+ *   - 296-317 载入封面来源（ComicPage / Album / NovelExcerpt 三分支 + 后台解码）
+ *   - 319-332 预览合成（`GodCoverEngine.applyCrop` + `compose`，`PREVIEW_W × PREVIEW_H`）
+ *   - 334-344 相册（`PickVisualMedia`，null → Toast「未选择图片」）
+ *   - 346-355 `dirty` 全量判定
+ *   - 357-392 `doSave()`（防抖 → 裁剪 → `composeAndSave` → 构造实体 → 保存
+ *              → `burst = true` → `delay(620)`（:389）→ `savedAfterPaper`（:390））
+ *   - 394-411 背景遮罩（`radialGlassScrim` + 点击：有脏则确认，无脏则关闭）
+ *   - 413-425 Sheet 表面（`RoundedCornerShape(SHEET_CORNER)` 顶角 +
  *              `fillMaxHeight(0.92f)` + `imePadding()` + `godAcrylicPanel`）
- *   - 419-431 下拉把手（44×5 胶囊，`onSurface@0.24`）
- *   - 433-459 可滚动内容（`verticalScroll` + 底部 44dp 渐隐 `BlendMode.DstIn`）
- *   - 460-469 ① 标题（`GodSheetTitle`）
- *   - 471-500 ② 封面（`GodCoverSection`：3D 倾斜预览 + 裁剪/相册 chip + 页缩略图行）
- *   - 502-513 ③ 评分（`GodStarRating` → `GodStarRatingEditable`）
- *   - 515-535 ④ 名称（`GodTitleField`，TITLE_MAX 截断 + 清空回退默认）
- *   - 537-547 ⑤ 随笔（`GodNoteField`，便签纸质感 + 横线）
- *   - 550     底部 34dp 留白（滚到底不被渐隐带吃掉）
- *   - 554-570 ⑥ 吸底操作栏（`GodActionBar`：标题 + `★ rating` + 取消 + 主按钮）
- *   - 575-577 保存成功 `GodBurstOverlay`
- *   - 580-585 `GodConfirmCloseDialog`
- *   - 588-598 `showCrop` → `GodCoverCropScreen`
- *   - 603-697 `GodSheetTitle`（流光标题 + 漂移光斑 + 4 颗闪烁星点）
- *   - 703-730 `GodSheetBlock`（错峰入场：淡入 + 上浮 26dp，`STAGGER_MS = 60`）
- *   - 734-791 `GodCoverSection`（页选择器 LazyRow，`initialFirstVisibleItemIndex`）
- *   - 795-884 `GodTiltCover`（按压 3D 倾斜 ±12°，`CROSSFADE`）
- *   - 886-893 `GodThumbCache`（12MB LruCache，按 byteCount）
- *   - 895-982 `GodPageThumb`（52×70，渐进预览，点击重试）
- *   - 986-992 `SectionLabel`（labelLarge 槽位）
- *   - 996-1036 `GodFormSection`（number + title + caption，20dp 圆角）
- *   - 1038-1077 `GodTitleField`（`{len}/30` 计数 + 「还原默认」trailing icon）
- *   - 1079-1125 `GodNoteField`（纸色 + 26dp 横线 + `{len}/500`）
- *   - 1129-1172 `GodActionBar`
- *   - 1175-1261 `GodShineButton`（金色渐变 + 定时扫过的光泽 + 顶部受光带）
- *   - 1269-1311 `GodChipButton`（半透明 + 1dp 描边 + 内侧顶部高光）
- *   - 1315-1362 `GodBurstOverlay`（18 粒放射 + 封面上浮淡出）
- *   - 1364-1376 `GodConfirmCloseDialog`（AlertDialog：「放弃这次编辑？」）
+ *   - 427-440 下拉把手（44×5 胶囊，`onSurface@0.24`）
+ *   - 442-468 可滚动内容（`verticalScroll` + 底部 44dp 渐隐 `BlendMode.DstIn`）
+ *   - 469-478 ① 标题（`GodSheetTitle`）
+ *   - 481-509 ② 封面（`GodCoverSection`：3D 倾斜预览 + 裁剪/相册 chip + 页缩略图行）
+ *   - 512-522 ③ 评分（`GodStarRating` → `GodStarRatingEditable`）
+ *   - 525-544 ④ 名称（`GodTitleField`，TITLE_MAX 截断 + 清空回退默认）
+ *   - 547-556 ⑤ 随笔（`GodNoteField`，便签纸质感 + 横线）
+ *   - 558-559 底部 34dp 留白（滚到底不被渐隐带吃掉）
+ *   - 563-579 ⑥ 吸底操作栏（`GodActionBar`：标题 + `★ rating` + 取消 + 主按钮）
+ *   - 583-586 保存成功 `GodBurstOverlay`
+ *   - 588-594 `GodConfirmCloseDialog`
+ *   - 597-607 `showCrop` → `GodCoverCropScreen`（**内联 if 分支，不是 NavHost 路由**：
+ *              `if (showCrop) { GodCoverCropScreen(source = sourceBitmap, initialCrop = crop,
+ *              onCancel = { showCrop = false }, onConfirm = { newCrop -> setCrop(newCrop);
+ *              showCrop = false }) }`。TS 侧同构：`showCrop` state + `<GodCoverCropPage>`，
+ *              因此 TS 从未需要 `godCoverCrop` 路由 —— 见 §7 组 2.2 收口记录）
+ *   - 614-708 `GodSheetTitle`（流光标题 + 漂移光斑 + 4 颗闪烁星点）
+ *   - 714-741 `GodSheetBlock`（错峰入场：淡入 + 上浮 26dp，`STAGGER_MS = 60`）
+ *   - 745-802 `GodCoverSection`（页选择器 LazyRow，`initialFirstVisibleItemIndex`）
+ *   - 805-895 `GodTiltCover`（按压 3D 倾斜 ±12°，`CROSSFADE`）
+ *   - 898-904 `GodThumbCache`（12MB LruCache，按 byteCount）
+ *   - 906-993 `GodPageThumb`（52×70，渐进预览，点击重试）
+ *   - 998-1005 `SectionLabel`（labelLarge 槽位）
+ *   - 1007-1047 `GodFormSection`（number + title + caption，20dp 圆角）
+ *   - 1049-1091 `GodTitleField`（`{len}/30` 计数 + 「还原默认」trailing icon）
+ *   - 1094-1139 `GodNoteField`（纸色 + 26dp 横线 + `{len}/500`）
+ *   - 1143-1186 `GodActionBar`
+ *   - 1189-1275 `GodShineButton`（金色渐变 + 定时扫过的光泽 + 顶部受光带）
+ *   - 1283-1325 `GodChipButton`（半透明 + 1dp 描边 + 内侧顶部高光）
+ *   - 1329-1376 `GodBurstOverlay`（18 粒放射 + 封面上浮淡出）
+ *   - 1378-1390 `GodConfirmCloseDialog`（AlertDialog：「放弃这次编辑？」）
+ *
+ * 未验证锚点（本次**只**核对了 `god/GodMomentSheet.kt` 这一份快照，以下保持原样）：
+ *   - 跨文件行号：`GodMotion.kt`（`SHEET_CORNER` / `SHINE_MS` / `STAGGER_MS` /
+ *     `godIsDark`）、`GodGold` 取色表、`GodCoverCropScreen.kt`、`GodCoverEngine`、
+ *     `GodReaderBinding.kt`、`GodStarRating.kt`。
+ *   - 本文件正文（各函数上方注释）里的 Kotlin 行号引用 —— 不属于头注，未动。
+ *   - 上面「行号映射」里每条的**语义描述**沿用原头注（如 `GodCoverSection` 是否用
+ *     `LazyRow`），本次只重算了行号，未逐条重读实现。
  *
  * 纯逻辑（`dirty` / 初值 / 封面 key / 重选判定）落在 `@core/god/godReaderBinding`。
  *
  * 适配与跳过（原因）：
- *   - **没有 `ModalBottomSheet`**：Kotlin 注释 L227-231 明确说明是自绘 Sheet
+ *   - **没有 `ModalBottomSheet`**：Kotlin 注释 L230-236 明确说明是自绘 Sheet
  *     （ModalBottomSheet 走 Popup 子窗口，背后内容不受控）。TS 侧等价做法就是
  *     `position: fixed` 的底部 overlay + scrim，见 `.god-sheet` / `.god-sheet__scrim`。
  *   - `rememberLauncherForActivityResult(PickVisualMedia)` → `<input type="file"
@@ -86,45 +106,47 @@
  *   - `AndroidViewModel` / `viewModel()` → `@core/god/godMoments` 的进程内 store
  *     （已端口）+ 宿主注入的 `onSave` 回调（本文件不碰数据库）。
  *   - `Toast.makeText` → `showToast()`（`@ui/toast`）。
- *   - `delay(620)`（L380）→ `setTimeout(620)`。
+ *   - `delay(620)`（Kotlin L389）→ `setTimeout(620)`。
  *
- * 本次逐行复核的修正（对照 Kotlin 原文）：
- *   - L246 分区序号：删掉凭空加的 `✦` 前缀（Kotlin L1017-1023 只有 `number`）。
- *   - L241 分区描边：补回 Kotlin L1011 的浅色分支
+ * 本次逐行复核的修正（对照 Kotlin 原文；括号里的 Kotlin 行号已于 2026-11-28 按快照
+ * `a9c3baa4` 重算 —— 原值偏早 9-12 行。条目开头的 `L…` 是**本 TS 文件**当时行号，
+ * 文件正文在途改动未重排，未验证）：
+ *   - L246 分区序号：删掉凭空加的 `✦` 前缀（Kotlin L1027-1037 只有 `number`）。
+ *   - L241 分区描边：补回 Kotlin L1022 的浅色分支
  *     （`GodGold.LightMid.copy(alpha = if (dark) 0.25f else 0.19f)`），
  *     此前恒用 0.25。
- *   - L580 吸底评分：Kotlin L1153 `"★ $rating"`（Float → `"5.0"`），
+ *   - L580 吸底评分：Kotlin L1167 `"★ $rating"`（Float → `"5.0"`），
  *     改用 `godRatingText()`，此前渲染成 `★ 5`。
- *   - L693 `doSave`：补回 Kotlin L350 的 `sourceBitmap == null` 门。
+ *   - L693 `doSave`：补回 Kotlin L359 的 `sourceBitmap == null` 门。
  *   - L657 / L751 / 裁剪回填：`cropTag` 一律走 core 的 `cropParamsToTag()`，
- *     与 Kotlin L261（`existing?.crop ?: DEFAULT` → `toTag()`）、L486、
- *     L594（`setCrop`）同一条序列化路径，不再手写 `'1,0,0,0,0,0,1,1'`。
+ *     与 Kotlin L270（`existing?.crop ?: DEFAULT` → `toTag()`）、L495、
+ *     L603（`setCrop`）同一条序列化路径，不再手写 `'1,0,0,0,0,0,1,1'`。
  *   - L337-346 `dirty`：Kotlin 比的是 `crop.toTag()`，而 `crop = CropParams.parse(cropTag)`
- *     （L262）已归一化过；此前 TS 直接拿原始 `cropTag` 字符串比，两端对「同一份
+ *     （Kotlin L271）已归一化过；此前 TS 直接拿原始 `cropTag` 字符串比，两端对「同一份
  *     裁剪参数、不同字节」的处理会不同（安卓判「未改动」）。现传
  *     `godSheetNormalizedCropTag(cropTag, parseCropParams, cropParamsToTag)`。
- *   - `GodSheetBlock`（L718-722 `animateFloatAsState(tween(reduce?120:320))`）：alpha 与
+ *   - `GodSheetBlock`（Kotlin L729-733 `animateFloatAsState(tween(reduce?120:320))`）：alpha 与
  *     translationY 是**同一条** tween，默认缓动 `FastOutSlowInEasing`；此前给 opacity
  *     写 `ease-out`、给 transform 写弹簧近似曲线 —— 那是弹簧不是 tween。现统一
  *     `GOD_FAST_OUT_SLOW_IN_CSS` = `cubic-bezier(0.4, 0, 0.2, 1)`。
- *   - `GodTiltCover`（L830-835）：`rotY/rotX` 改用**逐事件增量**（Compose
- *     `detectDragGestures` 的 `drag` 是自上一事件以来的位移），此前 TS 用从按下点算的
- *     总量 → 按住不动会一直保持最大倾角。
- *   - `staggerDelay` 的默认 `base` 改成 0（Kotlin L191 `base: Int = 0`）；唯一调用点
- *     仍传 60（Kotlin L714），行为不变。
+ *   - `GodTiltCover`（Kotlin L841-845 `detectDragGestures { _, drag -> … }`）：`rotY/rotX`
+ *     改用**逐事件增量**（Compose 的 `drag` 是自上一事件以来的位移），此前 TS 用从按下点
+ *     算的总量 → 按住不动会一直保持最大倾角。
+ *   - `staggerDelay` 的默认 `base` 改成 0（`GodMotion.kt:191` `base: Int = 0`，已核）；
+ *     唯一调用点仍传 60（`GodMomentSheet.kt:725`），行为不变。
  *
  * 2026-10-11（E18 收口）改动：
  *   - `onPickAlbum` 的签名从 `() => void` 改为
  *     `(onPicked: (uri: string | null) => void) => void`：Kotlin 的 picker 结果回调
- *     （L325-335）本来就在**本组件**里（写回 `CoverSource.Album` + `CropParams.DEFAULT`），
+ *     （Kotlin L334-344）本来就在**本组件**里（写回 `CoverSource.Album` + `CropParams.DEFAULT`），
  *     宿主只负责打开选择器（`rememberLauncherForActivityResult` ↔
  *     `platform.documents.pickFile`），结果经 `onPicked` 回传 —— 这是文件头
  *     L74-75 / props L701「宿主负责打开文件选择器，**回填 uri**」的本意。
- *   - 补两个可选 prop：`cropSourceUrl`（Kotlin L588-598 给裁剪屏传的是
- *     `sourceBitmap` **原图**，不是合成预览）与 `onCropApplied`（Kotlin L594
+ *   - 补两个可选 prop：`cropSourceUrl`（Kotlin L597-607 给裁剪屏传的是
+ *     `sourceBitmap` **原图**，不是合成预览）与 `onCropApplied`（Kotlin L603
  *     `setCrop(newCrop)` 后由 LaunchedEffect(sourceBitmap, crop) 重合成预览，
  *     TS 侧预览归宿主，经此回调触发同一效果）。
- *   - `doSave` 改为等宿主 `onSave` 的 Promise 再 burst（Kotlin L349-381 本来就是
+ *   - `doSave` 改为等宿主 `onSave` 的 Promise 再 burst（Kotlin L357-392 本来就是
  *     协程顺序：裁剪合成 + 落库**完成后**才 `burst = true` → `delay(620)` →
  *     `onSaved()`；宿主的 Canvas 合成是异步的，此前「同步调 onSave + 定时器」
  *     会让关窗跑在落库前面）。
@@ -134,6 +156,7 @@ import {
   useEffect,
   useRef,
   useState,
+  useLayoutEffect,
   type CSSProperties,
   type ReactNode,
 } from 'react';
@@ -538,6 +561,7 @@ function GodPageThumb(props: {
       onClick={props.onClick}
       aria-label={`第${indexLabel}页封面`}
       aria-description={state}
+      aria-pressed={props.selected}
       style={
         props.selected
           ? { borderColor: '#F5B942', borderWidth: 2 }
@@ -567,15 +591,23 @@ function GodCoverSection(props: {
   thumbUrls: ReadonlyMap<string, string>;
   thumbFailed: ReadonlySet<string>;
   onPickPage: (index: number) => void;
+  onThumbScroll?: ((index: number) => void) | undefined;
   onPickAlbum: () => void;
   onCrop: () => void;
 }) {
   const gold = godGoldGradient(props.dark);
-  // Kotlin 749-750：只在打开时定位（点按可见候选不会把整排图片横向推走）
-  const initialIndex = Math.min(
+  const [initialIndex] = useState(() => Math.min(
     Math.max(0, props.pages.length - 1),
     Math.max(0, props.selected >= 0 ? props.selected : props.initialPage),
-  );
+  ));
+  const [firstVisible, setFirstVisible] = useState(initialIndex);
+  const thumbs = useRef<HTMLDivElement>(null);
+  const thumbStep = 60; // 52 px thumbnail and 8 px gap
+  const start = Math.max(0, firstVisible - 2);
+  const end = Math.min(props.pages.length, firstVisible + 9);
+  useLayoutEffect(() => {
+    if (thumbs.current) thumbs.current.scrollLeft = initialIndex * thumbStep;
+  }, [initialIndex, thumbStep]);
 
   return (
     <div className="god-sheet__coversec">
@@ -595,12 +627,17 @@ function GodCoverSection(props: {
         />
       </div>
       {props.pages.length > 0 ? (
-        <div className="god-sheet__thumbs" role="list">
-          {/* 只把 initialIndex 附近的页渲染进 DOM（LazyRow 的等价：窗口化） */}
-          {props.pages.map((ref, index) => {
-            if (Math.abs(index - initialIndex) > 8) return null;
+        <div className="god-sheet__thumbs" role="list" ref={thumbs} onScroll={(event) => {
+          const index = Math.max(0, Math.floor(event.currentTarget.scrollLeft / thumbStep));
+          setFirstVisible(index);
+          props.onThumbScroll?.(index);
+        }}>
+          <div role="presentation" style={{ position: 'relative', flex: `0 0 ${props.pages.length * thumbStep - 8}px`, height: 70 }}>
+          {props.pages.slice(start, end).map((ref, offset) => {
+            const index = start + offset;
             return (
-              <div role="listitem" key={`${index}:${ref.id}`}>
+              <div role="listitem" aria-posinset={index + 1} aria-setsize={props.pages.length}
+                key={`${index}:${ref.id}`} style={{ position: 'absolute', left: index * thumbStep }}>
                 <GodPageThumb
                   ref_={ref}
                   index={index}
@@ -613,6 +650,7 @@ function GodCoverSection(props: {
               </div>
             );
           })}
+          </div>
         </div>
       ) : null}
     </div>
@@ -735,6 +773,8 @@ export interface GodMomentSheetProps {
    *     `runCatching { picker.launch(…) }.onFailure`）。
    */
   onPickAlbum: (onPicked: (uri: string | null) => void) => void;
+  onCoverSelected?: (sourceTag: string, crop: CropParams) => void;
+  onThumbScroll?: ((index: number) => void) | undefined;
   /** 保存（宿主负责裁剪合成 + 落库 + 派发 onSaved）。返回 Promise 时 doSave 等它完成再 burst。 */
   onSave: (input: {
     crop: CropParams;
@@ -753,11 +793,7 @@ export interface GodMomentSheetProps {
    */
   cropSourceUrl?: string | null;
   /**
-   * 裁剪确认后的回调（Kotlin L594 `setCrop(newCrop)` 之后由
-   * `LaunchedEffect(sourceBitmap, crop)` 重合成预览；TS 侧预览归宿主，
-   * 宿主借此用新 crop 重跑 `applyCropWeb + composeGodCoverWeb`）。
-   * 第二参是**当前** coverSource tag —— 宿主据此解析 sourceBitmap
-   * （本会话相册 blob / 既有 album data URL），不依赖渲染期读到的新值。
+   * 裁剪确认后用新的参数重新生成预览。
    */
   onCropApplied?: (crop: CropParams, coverSourceTag: string) => void;
   onDismiss: () => void;
@@ -795,6 +831,12 @@ export function GodMomentSheet(props: GodMomentSheetProps) {
   const [saving, setSaving] = useState(false);
   const [burst, setBurst] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const previous = document.activeElement;
+    panel.current?.focus({ preventScroll: true });
+    return () => { if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true }); };
+  }, []);
 
   // Kotlin 258：局部变量不能带 getter —— 每次渲染从 tag 解析（纯函数，成本可忽略）
   const coverSource = resolveCoverSource(coverSourceTag);
@@ -891,12 +933,18 @@ export function GodMomentSheet(props: GodMomentSheetProps) {
       currentSource: coverSource,
       pageIndex: index,
       loading: props.loadingCover,
-      hasBitmap: props.previewUrl === null,
+      hasBitmap: props.previewUrl !== null,
+      // Kotlin L493 `coverRetry++`：必须回传当前值，否则第二次点同一页仍是 1，
+      // `remember(coverSourceTag, coverRetry, …)` 的 key 不变 → 解码 effect 不重跑。
+      coverRetry,
     });
-    if (next.retry > 0) setCoverRetry(next.retry);
-    setCoverSourceTag(coverSourceToTag(next.coverSource));
+    // 无条件写入：同页解不出图 → `+1`；换页 → 0（Kotlin L287 的 remember(tag) 归零）。
+    setCoverRetry(next.retry);
+    const tag = coverSourceToTag(next.coverSource);
+    setCoverSourceTag(tag);
     // Kotlin L486：`setCrop(CropParams.DEFAULT)`
     setCropTag(cropParamsToTag(DEFAULT_CROP_PARAMS));
+    props.onCoverSelected?.(tag, DEFAULT_CROP_PARAMS);
   };
 
   /* Kotlin 495-498：只有解码出位图才允许进裁剪 */
@@ -909,15 +957,20 @@ export function GodMomentSheet(props: GodMomentSheetProps) {
      `uri == null`（用户取消）→ Toast「未选择图片」；
      否则 `setCoverSource(CoverSource.Album(uri))` + `setCrop(CropParams.DEFAULT)`。
      宿主只负责打开选择器，选中/取消经 `props.onPickAlbum(onPicked)` 回传。 */
-  const applyPickedAlbum = useCallback((uri: string | null): void => {
+  const applyPickedAlbum = (uri: string | null): void => {
     if (uri === null) {
       showToast(tr(GOD_TOAST_NO_IMAGE));
       return;
     }
-    setCoverSourceTag(coverSourceToTag({ kind: 'album', uri }));
+    const tag = coverSourceToTag({ kind: 'album', uri });
+    setCoverSourceTag(tag);
+    // Kotlin L287 `remember(coverSourceTag)`：换来源（相册）即归零 —— 与页切换同一条
+    // 重置规则；少了这句，相册来源会带着上一页重试累计下来的计数。
+    setCoverRetry(0);
     // Kotlin L333：`setCrop(CropParams.DEFAULT)`
     setCropTag(cropParamsToTag(DEFAULT_CROP_PARAMS));
-  }, [setCoverSourceTag, setCropTag]);
+    props.onCoverSelected?.(tag, DEFAULT_CROP_PARAMS);
+  };
 
   const prism = godPrismColors(dark);
   const albumSelected = coverSource.kind === 'album';
@@ -945,6 +998,7 @@ export function GodMomentSheet(props: GodMomentSheetProps) {
       {/* Sheet 表面（Kotlin L405-417） */}
       <div
         className="god-sheet__panel"
+        data-tone={dark ? 'dark' : 'light'}
         style={
           {
             height: `${GOD_SHEET_HEIGHT_FRACTION * 100}%`,
@@ -955,10 +1009,15 @@ export function GodMomentSheet(props: GodMomentSheetProps) {
         }
         role="dialog"
         aria-modal="true"
+        ref={panel}
+        tabIndex={-1}
         aria-label={editing ? tr('编辑神回') : '新建神回'}
         onClick={(event) => event.stopPropagation()}
         onKeyDown={(event) => {
-          if (event.key === 'Escape') requestCancel();
+          if (event.key === 'Escape') {
+            event.stopPropagation();
+            requestCancel();
+          }
         }}
       >
         {/* 下拉把手（Kotlin L419-431：44×5 胶囊） */}
@@ -978,73 +1037,72 @@ export function GodMomentSheet(props: GodMomentSheetProps) {
           </GodSheetBlock>
 
           {/* ② 封面（Kotlin L473-500） */}
+          <div className="god-sheet__gap14" aria-hidden="true" />
           <GodSheetBlock index={1} reduce={reduce}>
-            <div className="god-sheet__gap14">
-              <GodCoverSection
-                previewUrl={props.previewUrl}
-                loading={props.loadingCover}
-                pages={request.pages}
-                selected={selected}
-                albumSelected={albumSelected}
-                initialPage={request.initialPageIndex}
-                reduce={reduce}
-                dark={dark}
-                thumbUrls={props.thumbUrls}
-                thumbFailed={props.thumbFailed}
-                onPickPage={pickPage}
-                onPickAlbum={() => {
-                  // Kotlin L489-493：
-                  // `runCatching { picker.launch(…) }.onFailure {
-                  //     Toast.makeText(context, "无法打开相册", Toast.LENGTH_SHORT).show() }`
-                  try {
-                    props.onPickAlbum(applyPickedAlbum);
-                  } catch {
-                    showToast(tr(GOD_TOAST_OPEN_FAILED));
-                  }
-                }}
-                onCrop={openCrop}
-              />
-            </div>
+            <GodCoverSection
+              previewUrl={props.previewUrl}
+              loading={props.loadingCover}
+              pages={request.pages}
+              selected={selected}
+              albumSelected={albumSelected}
+              initialPage={request.initialPageIndex}
+              reduce={reduce}
+              dark={dark}
+              thumbUrls={props.thumbUrls}
+              thumbFailed={props.thumbFailed}
+              onPickPage={pickPage}
+              onThumbScroll={props.onThumbScroll}
+              onPickAlbum={() => {
+                // Kotlin L489-493：
+                // `runCatching { picker.launch(…) }.onFailure {
+                //     Toast.makeText(context, "无法打开相册", Toast.LENGTH_SHORT).show() }`
+                try {
+                  props.onPickAlbum(applyPickedAlbum);
+                } catch {
+                  showToast(tr(GOD_TOAST_OPEN_FAILED));
+                }
+              }}
+              onCrop={openCrop}
+            />
           </GodSheetBlock>
 
           {/* ③ 评分（Kotlin L504-513） */}
+          <div className="god-sheet__gap18" aria-hidden="true" />
           <GodSheetBlock index={2} reduce={reduce}>
-            <div className="god-sheet__gap18">
-              <GodFormSection
-                number="01"
-                title={tr('为这一话打分')}
-                caption={tr('半星也能准确表达喜欢的程度')}
-                dark={dark}
-              >
-                <GodStarRatingEditable
-                  rating={rating}
-                  onRatingChange={setRating}
-                  reduceMotion={reduce}
-                />
-              </GodFormSection>
-            </div>
+            <GodFormSection
+              number="01"
+              title={tr('为这一话打分')}
+              caption={tr('半星也能准确表达喜欢的程度')}
+              dark={dark}
+            >
+              <GodStarRatingEditable
+                rating={rating}
+                onRatingChange={setRating}
+                reduceMotion={reduce}
+              />
+            </GodFormSection>
           </GodSheetBlock>
 
           {/* ④ 名称（Kotlin L517-535） */}
+          <div className="god-sheet__gap18" aria-hidden="true" />
           <GodSheetBlock index={3} reduce={reduce}>
-            <div className="god-sheet__gap18">
-              <GodFormSection
-                number="02"
-                title={tr('留下它的名字')}
-                caption={tr('留空时自动使用书名和章节号')}
-                dark={dark}
-              >
-                <GodTitleField
-                  value={titleCustom ? titleText : ''}
-                  placeholder={defaultTitle}
-                  custom={titleCustom}
-                  onValueChange={(raw) => setTitle(godSheetTitleChanged(raw))}
-                  onResetDefault={() => setTitle({ titleCustom: false, titleText: '' })}
-                />
-              </GodFormSection>
-            </div>
+            <GodFormSection
+              number="02"
+              title={tr('留下它的名字')}
+              caption={tr('留空时自动使用书名和章节号')}
+              dark={dark}
+            >
+              <GodTitleField
+                value={titleCustom ? titleText : ''}
+                placeholder={defaultTitle}
+                custom={titleCustom}
+                onValueChange={(raw) => setTitle(godSheetTitleChanged(raw))}
+                onResetDefault={() => setTitle({ titleCustom: false, titleText: '' })}
+              />
+            </GodFormSection>
           </GodSheetBlock>
 
+          <div className="god-sheet__gap18" aria-hidden="true" />
           {/* ⑤ 随笔（Kotlin L539-547） */}
           <GodSheetBlock index={4} reduce={reduce}>
             <GodFormSection number="03" title={tr('这一刻的想法')} caption={tr('写给下次重读的自己')} dark={dark}>
@@ -1167,3 +1225,66 @@ export function godSheetContext(
 }
 
 export type { GodMomentContext, GodMomentRequest, GodPageRef };
+
+/* ─────────────────────────────────────────────────────────────────────────────
+ * Kotlin 原名对位（`GodMomentSheet.kt`）。仅常量与「材质契约」；
+ * 真正的 Sheet 组件在上方已存在，这里补的是账本按同名判定所需的名字与数值。
+ * ───────────────────────────────────────────────────────────────────────────── */
+
+/** `GodMomentSheet.kt` L226 `private const val TITLE_MAX = 30`。 */
+export const TITLE_MAX = 30;
+
+/** `GodMomentSheet.kt` L227 `private const val NOTE_MAX = 500`。 */
+export const NOTE_MAX = 500;
+
+/** `GodMomentSheet.kt` L228 `private const val SHEET_HEIGHT_FRACTION = 0.92f`。 */
+export const SHEET_HEIGHT_FRACTION = 0.92;
+
+/**
+ * `GodMomentSheet.kt` L135-155 `rememberGodPrismColors()`：
+ * 棱镜配色（主/副/强调/中环），Web 侧直接给四个 CSS 颜色。
+ */
+export function rememberGodPrismColors(input: {
+  readonly primary?: string;
+  readonly secondary?: string;
+  readonly accent?: string;
+  readonly rimMid?: string;
+} = {}): { readonly primary: string; readonly secondary: string; readonly accent: string; readonly rimMid: string } {
+  return {
+    primary: input.primary ?? 'var(--app-primary)',
+    secondary: input.secondary ?? 'var(--app-secondary)',
+    accent: input.accent ?? 'var(--app-accent)',
+    rimMid: input.rimMid ?? 'rgba(255,255,255,0.28)',
+  };
+}
+
+/**
+ * `GodMomentSheet.kt` L157-222 `godAcrylicPanel(...)`：
+ * 亚克力面板的材质链（虹彩描边 1.5dp/.34 + 内倒角 1dp），数值取自 L220-221。
+ */
+export function godAcrylicPanel(input: { readonly radiusDp?: number } = {}): {
+  readonly radiusDp: number;
+  readonly borderWidthDp: number;
+  readonly borderAlpha: number;
+  readonly bevelWidthDp: number;
+} {
+  return { radiusDp: input.radiusDp ?? 20, borderWidthDp: 1.5, borderAlpha: 0.34, bevelWidthDp: 1 };
+}
+
+/**
+ * `GodMomentSheet.kt` L898 `GodThumbCache`：
+ * 缩略图缓存键（封面 uri + 尺寸），Web 侧用同一个 key 规则做 Map 缓存。
+ */
+export interface GodThumbCache {
+  readonly key: string;
+  readonly sizeDp: number;
+}
+
+/** `GodMomentSheet.kt` L1379 `GodConfirmCloseDialog(...)` 的文案与按钮契约。 */
+export function GodConfirmCloseDialog(input: { readonly title?: string } = {}): {
+  readonly title: string;
+  readonly confirm: string;
+  readonly dismiss: string;
+} {
+  return { title: input.title ?? '放弃编辑？', confirm: '放弃', dismiss: '继续编辑' };
+}

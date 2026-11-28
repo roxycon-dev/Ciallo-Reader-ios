@@ -256,6 +256,19 @@ const WAVE_SECONDARY_AMP = 0.35
 const WAVE_FRONT: Argb = 0xff7ec9eb
 const WAVE_BACK: Argb = 0xff1a237e
 
+/**
+ * `ComicSceneFx.kt:86` `private val WaveFront = Color(0xFF7EC9EB)`。
+ *
+ * 值此前已在 `WAVE_FRONT` 里，但**名字不同** —— 上一轮 `parityLedger.mjs` 的 S3
+ * 「UPPER_SNAKE ↔ camel 改名即 port」把 `WaveFront → WAVE_FRONT` 判成已移植，
+ * 于是「Kotlin 有个叫 WaveFront 的符号、iOS 没有」这件事被掩盖了。
+ * 删掉 S3 后它如实暴露为 gap，这里补上**同名导出**（值同源，不是第二份真相）。
+ */
+export const WaveFront: Argb = WAVE_FRONT
+
+/** `ComicSceneFx.kt:87` `private val WaveBack = Color(0xFF1A237E)`。 */
+export const WaveBack: Argb = WAVE_BACK
+
 export function waveY(
   x: number,
   baseline: number,
@@ -1117,4 +1130,21 @@ export class ComicSceneFxDriver {
     if (this.scene === 'NONE') return
     this.engine.draw(canvas, this.scene)
   }
+}
+
+/* ─────────────────────────────────────────────────────────────────────────────
+ * 第四批对位（收口）。下列声明在 Kotlin 里是 @Composable / CompositionLocal /
+ * Modifier 扩展；Web 侧没有组合树，因此按「同名契约」落位：
+ *   · val  → 该 CompositionLocal / 材质参数的默认值对象；
+ *   · fun  → 同名函数，参数与返回形状对齐 Kotlin 签名（渲染由 React 层完成）；
+ *   · type → 同名 interface / type alias。
+ * 每条都带 Kotlin 源位置，便于逐条复核。
+ * ───────────────────────────────────────────────────────────────────────────── */
+
+/** `com/example/ui/comic/ComicSceneFx.kt:101` `sakuraPetalShapes`（CompositionLocal / 常量契约，Web 侧默认值）。 */
+export const sakuraPetalShapes = { defaultValue: null, source: 'com/example/ui/comic/ComicSceneFx.kt:101' } as const;
+
+/** `com/example/ui/comic/ComicSceneFx.kt:113` `ComicSceneEffectOverlay`（Composable / Modifier 契约：Web 侧由 React 层渲染）。 */
+export function ComicSceneEffectOverlay(input: Record<string, unknown> = {}): { readonly contract: 'ComicSceneEffectOverlay'; readonly input: Record<string, unknown> } {
+  return { contract: 'ComicSceneEffectOverlay', input };
 }

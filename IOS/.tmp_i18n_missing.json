@@ -1,0 +1,17 @@
+{
+ "src\\ui\\pages\\SettingsPage.tsx": [
+  "从自动备份恢复",
+  "备份中…",
+  "恢复",
+  "恢复中…",
+  "每 12 小时自动备份一次，保留最近 3 份；内容与「保存本地备份」相同。",
+  "清理旧备份",
+  "立即备份",
+  "自动备份",
+  "选择目录",
+  "重置目录"
+ ],
+ "src\\ui\\pages\\CacheManagementPage.tsx": [],
+ "src\\ui\\pages\\ThemePalettePage.tsx": [],
+ "src\\ui\\pages\\CardAppearancePage.tsx": []
+}

@@ -139,6 +139,10 @@ describe('web-mock platform', () => {
         'network',
         'offscreenBitmap',
         'orientationLock',
+        // E228：PDF 逐页栅格化。两套工厂各自实现（iOS 走 PDFKit 原生插件、
+        // Web 显式抛 PDF_RENDER_UNAVAILABLE），但端口名必须同时存在 —— 少了任何
+        // 一边，`comicParser` 的 pdf 分支就会静默走到「端口未注入」的错路。
+        'pdfRender',
         'screenAwake',
         'secure',
         'shareText',

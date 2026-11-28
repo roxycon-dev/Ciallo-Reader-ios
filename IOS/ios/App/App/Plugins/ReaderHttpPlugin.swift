@@ -16,11 +16,13 @@ public class ReaderHttpPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "read", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "cancel", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "release", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "restrictedSourceCapability", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "fixture", returnType: CAPPluginReturnPromise)
     ]
     private let queue = DispatchQueue(label: "ciallo.http.requests", qos: .utility)
     private var requests: [String: NativeByteRequest] = [:]
     private var cancelled: [String: Date] = [:]
+    private var restrictedSourceProxy: AnyObject?
     private static let insecureCredentialHeaders: Set<String> = [
         "authorization", "cookie", "cookie2", "set-cookie", "proxy-authorization", "proxy-authenticate",
         "api-key", "x-api-key", "x-auth-token", "x-access-token", "x-client-secret"
@@ -55,6 +57,12 @@ public class ReaderHttpPlugin: CAPPlugin, CAPBridgedPlugin {
                 let cross = Self.redirectRequest(request, from: URL(string: "https://other.example/start"))
                 guard same.value(forHTTPHeaderField: "Authorization") == "isolated-test", ["Authorization", "Proxy-Authorization", "Cookie", "X-Api-Key"].allSatisfy({ cross.value(forHTTPHeaderField: $0) == nil }) else { call.reject("Native redirect credential policy differs"); return }
                 call.resolve(["detail": "same-origin normalization and cross-origin credential removal verified"])
+            case "restricted-policy":
+                if #available(iOS 17.0, *) {
+                    let failures = RestrictedSourceProxy.selfTest()
+                    guard failures.isEmpty else { call.reject(failures.joined(separator: ", ")); return }
+                    call.resolve(["validatedTunnels": (self.restrictedSourceProxy as? RestrictedSourceProxy)?.validatedTunnelCount ?? 0])
+                } else { call.resolve(["validatedTunnels": 0]) }
             case "stop": self.testServer?.stop(); self.testServer = nil; call.resolve()
             default: call.reject("Unknown HTTP test action")
             }
@@ -66,17 +74,27 @@ public class ReaderHttpPlugin: CAPPlugin, CAPBridgedPlugin {
     private func id(_ call: CAPPluginCall) -> String? {
         guard let id = call.getString("id"), UUID(uuidString: id)?.uuidString.lowercased() == id else { call.reject("HTTP 请求身份无效"); return nil }; return id
     }
+    @objc func restrictedSourceCapability(_ call: CAPPluginCall) {
+        if #available(iOS 17.0, *) { call.resolve(["available": true]) }
+        else { call.resolve(["available": false]) }
+    }
     @objc func begin(_ call: CAPPluginCall) {
         guard let id = id(call), let raw = call.getString("url"), raw.utf8.count <= 16384,
               let url = URL(string: raw), Self.remote(url), let method = call.getString("method"),
               ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"].contains(method) else { call.reject("HTTP 请求参数无效"); return }
         let timeout = call.getDouble("timeoutMs") ?? 30000
         let requestedPolicy = call.getString("redirect") ?? "follow"
+        let restrictedSource = call.getBool("restrictedSource") == true
         let insecureTls = call.getBool("insecureTls") == true
         let policy = insecureTls ? "error" : requestedPolicy
         let maximum = call.getDouble("maxBytes") ?? 512 * 1024 * 1024
         guard timeout.isFinite, timeout >= 1, timeout <= 3600000, maximum.isFinite, maximum >= 1, maximum <= 512 * 1024 * 1024, maximum.rounded(.down) == maximum, ["follow", "manual", "error"].contains(requestedPolicy) else { call.reject("HTTP 超时、大小或重定向设置无效"); return }
         let headers = call.getObject("headers") ?? [:]
+        if restrictedSource {
+            guard !insecureTls else { call.reject("本地漫画源必须校验 TLS 证书"); return }
+            do { try Self.validateRestrictedURL(url) }
+            catch { call.reject(error.localizedDescription); return }
+        }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout / 1000)
         request.httpMethod = method
         guard headers.count <= 256 else { call.reject("HTTP 请求头过多"); return }
@@ -90,7 +108,14 @@ public class ReaderHttpPlugin: CAPPlugin, CAPBridgedPlugin {
                   !value.contains("\r"), !value.contains("\n"), !value.contains("\0") else { call.reject("HTTP 请求头无效"); return }
             headerBytes += key.utf8.count + value.utf8.count
             guard headerBytes <= 65536 else { call.reject("HTTP 请求头过大"); return }
+            let field = key.lowercased()
+            if field == "x-ciallo-imported-source" || restrictedSource && (field.hasPrefix("proxy-") ||
+                ["host", "connection", "upgrade", "transfer-encoding", "content-length", "te", "trailer"].contains(field)) { continue }
             request.setValue(value, forHTTPHeaderField: key)
+        }
+        if restrictedSource {
+            do { try Self.validateRestrictedCredentials(request) }
+            catch { call.reject(error.localizedDescription); return }
         }
         if let encoded = call.getString("body") {
             guard encoded.utf8.count <= 44739244, let body = Data(base64Encoded: encoded), body.count <= 32 * 1024 * 1024 else { call.reject("HTTP 请求体过大或编码无效"); return }; request.httpBody = body
@@ -107,6 +132,7 @@ public class ReaderHttpPlugin: CAPPlugin, CAPBridgedPlugin {
                 let operation = try NativeByteRequest(request: request, file: file, queue: self.queue, timeout: timeout / 1000,
                                                       maximum: Int64(maximum), redirect: policy,
                                                       insecureTlsHost: insecureTls ? url.host?.lowercased() : nil,
+                                                      restrictedSource: restrictedSource,
                                                       progressive: call.getBool("progressive") == true,
                                                       resolve: { result in
                     switch result {
@@ -120,7 +146,26 @@ public class ReaderHttpPlugin: CAPPlugin, CAPBridgedPlugin {
                         self?.requests.removeValue(forKey: id)?.dispose()
                     }
                 })
-                self.requests[id] = operation; operation.start()
+                self.requests[id] = operation
+                if restrictedSource {
+                    if #available(iOS 17.0, *) {
+                        let proxy = self.restrictedSourceProxy as? RestrictedSourceProxy ?? RestrictedSourceProxy(queue: self.queue)
+                        self.restrictedSourceProxy = proxy
+                        proxy.configuration { [weak self, weak operation, weak proxy] result in
+                            guard let operation = operation, self?.requests[id] === operation else { return }
+                            switch result {
+                            case .success(let proxy): operation.start { $0.proxyConfigurations = [proxy] }
+                            case .failure(let error):
+                                if let proxy = proxy, self?.restrictedSourceProxy === proxy { self?.restrictedSourceProxy = nil }
+                                operation.abort(error)
+                            }
+                        }
+                    } else {
+                        operation.abort(httpFailure("本地漫画源联网需要 iOS 17 或更新版本"))
+                    }
+                } else {
+                    operation.start()
+                }
             } catch { call.reject(error.localizedDescription) }
         }
     }
@@ -149,14 +194,29 @@ public class ReaderHttpPlugin: CAPPlugin, CAPBridgedPlugin {
         queue.async { self.requests.removeValue(forKey: id)?.dispose(); self.cancelled.removeValue(forKey: id); call.resolve() }
     }
     fileprivate static func remote(_ url: URL) -> Bool { ["http", "https"].contains(url.scheme?.lowercased() ?? "") && url.host != nil && url.user == nil && url.password == nil }
-    fileprivate static func redirectRequest(_ request: URLRequest, from previous: URL?) -> URLRequest {
+    fileprivate static func validateRestrictedURL(_ url: URL) throws {
+        guard remote(url), let host = url.host, url.port.map({ (1...65535).contains($0) }) ?? true else {
+            throw httpFailure("导入源不允许访问该地址")
+        }
+        if #available(iOS 17.0, *) { try RestrictedSourceProxy.validateHost(host) }
+        else { throw httpFailure("本地漫画源联网需要 iOS 17 或更新版本") }
+    }
+    fileprivate static func validateRestrictedCredentials(_ request: URLRequest) throws {
+        if request.url?.scheme?.lowercased() == "https" { return }
+        let fields = ["Cookie", "Authorization", "Proxy-Authorization"]
+        guard !fields.contains(where: { !(request.value(forHTTPHeaderField: $0) ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else {
+            throw httpFailure("非 HTTPS 图片或书源地址不能携带登录凭据")
+        }
+    }
+    fileprivate static func redirectRequest(_ request: URLRequest, from previous: URL?, restricted: Bool = false) -> URLRequest {
         func origin(_ value: URL?) -> String {
             guard let value = value else { return "" }; let scheme = value.scheme?.lowercased() ?? ""
             return "\(scheme)://\(value.host?.lowercased() ?? ""):\(value.port ?? (scheme == "https" ? 443 : 80))"
         }
         var next = request
         if origin(request.url) != origin(previous) {
-            for field in ["Authorization", "Proxy-Authorization", "Cookie", "X-Api-Key"] { next.setValue(nil, forHTTPHeaderField: field) }
+            let credentials: Set<String> = restricted ? insecureCredentialHeaders : ["authorization", "proxy-authorization", "cookie", "x-api-key"]
+            for field in credentials { next.setValue(nil, forHTTPHeaderField: field) }
         }
         return next
     }
@@ -273,6 +333,7 @@ private final class NativeByteRequest: NSObject, URLSessionDataDelegate, @unchec
     private var output: FileHandle?
     private let request: URLRequest, queue: DispatchQueue, timeout: TimeInterval, redirect: String
     private let insecureTlsHost: String?
+    private let restrictedSource: Bool
     private let progressive: Bool
     private var resolve: ((Result<[String: Any], Error>) -> Void)?
     private let terminal: () -> Void
@@ -281,20 +342,24 @@ private final class NativeByteRequest: NSObject, URLSessionDataDelegate, @unchec
     private var redirects = 0
     private let maximum: Int64
     init(request: URLRequest, file: URL, queue: DispatchQueue, timeout: TimeInterval, maximum: Int64, redirect: String,
-         insecureTlsHost: String?, progressive: Bool,
+         insecureTlsHost: String?, restrictedSource: Bool, progressive: Bool,
          resolve: @escaping (Result<[String: Any], Error>) -> Void, terminal: @escaping () -> Void) throws {
         self.maximum = maximum
         self.request = request; self.file = file; self.queue = queue; self.timeout = timeout; self.redirect = redirect
         self.insecureTlsHost = insecureTlsHost
+        self.restrictedSource = restrictedSource
         self.progressive = progressive; self.resolve = resolve; self.terminal = terminal
         super.init()
         guard FileManager.default.createFile(atPath: file.path, contents: nil, attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication]) else { throw httpFailure("无法创建 HTTP 缓存") }
         do { output = try FileHandle(forWritingTo: file) } catch { try? FileManager.default.removeItem(at: file); throw error }
     }
-    func start() {
-        let configuration = URLSessionConfiguration.default
+    func start(configure: ((URLSessionConfiguration) -> Void)? = nil) {
+        guard !completed else { return }
+        guard !restrictedSource || configure != nil else { abort(httpFailure("本地漫画源安全传输不可用")); return }
+        let configuration = restrictedSource ? URLSessionConfiguration.ephemeral : URLSessionConfiguration.default
+        configure?(configuration)
         configuration.timeoutIntervalForRequest = timeout; configuration.timeoutIntervalForResource = timeout
-        if insecureTlsHost != nil {
+        if insecureTlsHost != nil || restrictedSource {
             configuration.httpCookieStorage = nil
             configuration.httpShouldSetCookies = false
             configuration.httpCookieAcceptPolicy = .never
@@ -416,6 +481,14 @@ private final class NativeByteRequest: NSObject, URLSessionDataDelegate, @unchec
         guard !completed else { completionHandler(nil); return }
         if redirect == "manual" { completionHandler(nil); return }
         guard redirect != "error", let url = request.url, ReaderHttpPlugin.remote(url), redirects < 20 else { completionHandler(nil); abort(httpFailure("HTTP 重定向被拒绝或次数过多")); return }
-        redirects += 1; completionHandler(ReaderHttpPlugin.redirectRequest(request, from: response.url))
+        let next = ReaderHttpPlugin.redirectRequest(request, from: response.url, restricted: restrictedSource)
+        if restrictedSource {
+            do {
+                try ReaderHttpPlugin.validateRestrictedURL(url)
+                try ReaderHttpPlugin.validateRestrictedCredentials(next)
+            }
+            catch { completionHandler(nil); abort(error); return }
+        }
+        redirects += 1; completionHandler(next)
     }
 }

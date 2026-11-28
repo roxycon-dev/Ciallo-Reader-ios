@@ -151,7 +151,17 @@ function scoreText(text: string): number {
   return common / n + (kana / n) * 2 + (hangul / n) * 1.5 - (bad / n) * 5;
 }
 
-export function detect(data: Uint8Array): CharsetName {
+/**
+ * Kotlin `CharsetSniffer.detect(data, complete = true)`.
+ *
+ * `complete` is Kotlin's *second* argument, not "the whole buffer was passed": its only
+ * effect is `decoder.decode(…, complete && sample.size == data.size)`. `MarkupBookImporter.kt:26`
+ * calls `detect(bytes.copyOf(minOf(bytes.size, 262_144)), bytes.size <= 262_144)`, i.e. it
+ * pre-truncates the sample AND tells the sniffer the bytes are incomplete — a caller that
+ * only pre-truncates would silently claim `endOfInput = true` and reject a trailing
+ * half-finished multi-byte sequence that Java tolerates.
+ */
+export function detect(data: Uint8Array, complete = true): CharsetName {
   if (data.length >= 3 && data[0] === 0xef && data[1] === 0xbb && data[2] === 0xbf) {
     return 'utf-8';
   }
@@ -173,13 +183,13 @@ export function detect(data: Uint8Array): CharsetName {
     if (odd > pairs / 4 && even < pairs / 10) return 'utf-16le';
     if (even > pairs / 4 && odd < pairs / 10) return 'utf-16be';
   }
-  const complete = sample.length === data.length;
-  if (decodeStrict('utf-8', sample, complete) !== null) {
+  const endOfInput = complete && sample.length === data.length;
+  if (decodeStrict('utf-8', sample, endOfInput) !== null) {
     return 'utf-8';
   }
   const candidates: Array<{ name: CharsetName; score: number }> = [];
   for (const name of ['gb18030', 'big5', 'shift_jis', 'euc-kr'] as const) {
-    const text = decodeStrict(name, sample, complete);
+    const text = decodeStrict(name, sample, endOfInput);
     if (text !== null) candidates.push({ name, score: scoreText(text) });
   }
   if (candidates.length === 0) {
@@ -198,4 +208,78 @@ export function detect(data: Uint8Array): CharsetName {
 export function decodeTextWithCharsetDetection(data: Uint8Array): string {
   const charset = detect(data);
   return new TextDecoder(charset).decode(data);
+}
+
+/**
+ * Kotlin `String(bytes, charset)` — a **non-fatal** decode: bytes the charset cannot
+ * represent become U+FFFD instead of throwing.
+ *
+ * `MarkupBookImporter.kt:26-27` sniffs the charset from a 256 KiB *sample* and then
+ * decodes the whole file with it (`String(bytes, charset)`), so the caller must be
+ * able to reuse the sniffer's answer instead of sniffing the full buffer again.
+ */
+export function decodeWithCharset(data: Uint8Array, charset: string): string {
+  return new TextDecoder(charset).decode(data);
+}
+
+/**
+ * Kotlin `Charset.forName(name)` aliases → WHATWG `TextDecoder` labels.
+ *
+ * Java resolves the full IANA alias table, which `TextDecoder` does not: `GB2312`,
+ * `CP936`, `SJIS`, `MS_KANJI`, `EUC_CN`, `csbig5` … are all valid Java charsets but
+ * are not WHATWG labels. These are the names that actually appear in EPUB `content.opf`
+ * / XHTML `<?xml encoding=…?>` / FB2 headers.
+ */
+const JAVA_CHARSET_LABELS: Record<string, string> = {
+  'utf-8': 'utf-8',
+  utf8: 'utf-8',
+  'unicode-1-1-utf-8': 'utf-8',
+  'utf-16': 'utf-16',
+  'utf-16le': 'utf-16le',
+  'utf-16be': 'utf-16be',
+  'x-utf-16le': 'utf-16le',
+  'x-utf-16be': 'utf-16be',
+  gbk: 'gbk',
+  cp936: 'gbk',
+  'windows-936': 'gbk',
+  gb2312: 'gbk',
+  'euc-cn': 'gbk',
+  'x-euc-cn': 'gbk',
+  'iso-ir-58': 'gbk',
+  gb18030: 'gb18030',
+  'gb18030-2000': 'gb18030',
+  big5: 'big5',
+  'big5-hkscs': 'big5',
+  'cn-big5': 'big5',
+  csbig5: 'big5',
+  shift_jis: 'shift_jis',
+  sjis: 'shift_jis',
+  ms_kanji: 'shift_jis',
+  'ms-kanji': 'shift_jis',
+  'windows-31j': 'shift_jis',
+  csshiftjis: 'shift_jis',
+  'x-sjis': 'shift_jis',
+  'euc-jp': 'euc-jp',
+  'euc-kr': 'euc-kr',
+  euc_kr: 'euc-kr',
+  korean: 'euc-kr',
+  ks_c_5601_1987: 'euc-kr',
+  'ks_c_5601-1987': 'euc-kr',
+  'windows-949': 'euc-kr',
+  'x-euc-kr': 'euc-kr',
+  ibm949: 'euc-kr',
+};
+
+/** `null` when Java would throw `UnsupportedCharsetException`. */
+export function javaCharsetLabel(name: string): string | null {
+  const key = name.toLowerCase().replace(/_/g, '-');
+  const mapped = JAVA_CHARSET_LABELS[key];
+  if (mapped !== undefined) return mapped;
+  try {
+    // WhatWG Encoding Standard labels (iso-8859-*, windows-125x, koi8-*, ...).
+    new TextDecoder(name);
+    return name;
+  } catch {
+    return null;
+  }
 }

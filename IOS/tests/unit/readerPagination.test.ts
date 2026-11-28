@@ -33,6 +33,9 @@ import {
   type PaginationParams,
 } from '../../src/core/reader/readerPagination';
 import { LARGE_CHAPTER_THRESHOLD } from '../../src/core/reader/pagination';
+import { BookTextStyle } from '../../src/core/data/formattedBookText';
+import { createCanvasMeasureLines } from '../../src/platform/web/webTextLayout';
+import { bookSpanCanvasFont } from '../../src/ui/reader/bookSpanCss';
 
 const baseRequest: ChapterPaginationRequest = {
   content: '第一章正文内容。',
@@ -136,6 +139,13 @@ describe('chapterPaginationKey (ReaderPagination.kt:58-67)', () => {
       }),
     );
   });
+
+  it('gives the same text a different cache entry after formatting changes', () => {
+    expect(paginationCacheKeyFor(baseRequest)).not.toBe(paginationCacheKeyFor({
+      ...baseRequest,
+      bookSpans: [{ start: 0, end: 4, style: BookTextStyle.Heading }],
+    }));
+  });
 });
 
 describe('makeMeasurePageHeight (ReaderPagination.kt:337-344)', () => {
@@ -157,6 +167,39 @@ describe('makeMeasurePageHeight (ReaderPagination.kt:337-344)', () => {
 });
 
 describe('paginateChunked (ReaderPagination.kt:191-208)', () => {
+  it('measures styled text after an image and splits a long paragraph without losing text', () => {
+    const params = makeParams({
+      widthPx: 60, pageHeightPx: 80, firstPageHeightPx: 80, lineHeightPx: 19,
+    });
+    const token = '[IMG:/x/a.png|12|8]';
+    const paragraph = 'a'.repeat(44);
+    const font = '16px serif';
+    const fontsUsed = new Set<string>();
+    const canvas = {
+      getContext: () => ({
+        font,
+        measureText(text: string) {
+          fontsUsed.add(this.font);
+          return { width: text.length * (this.font.startsWith('bold') ? 12 : 8) };
+        },
+      }),
+    } as unknown as HTMLCanvasElement;
+    const measure = createCanvasMeasureLines(canvas, {
+      ...params,
+      font,
+      bookSpans: [{ start: token.length, end: token.length + paragraph.length, style: BookTextStyle.Bold }],
+      fontForBookStyle: (style) => bookSpanCanvasFont(font, style),
+    });
+    expect(measure(paragraph, token.length).lines[0]).toHaveLength(5);
+    expect(measure(paragraph, 0).lines[0]).toHaveLength(7);
+    fontsUsed.clear();
+    const content = token + paragraph;
+    const pages = paginateChunked(content, params, measure, makeMeasurePageHeight(params, measure), null);
+    expect(pages.length).toBeGreaterThan(2);
+    expect(pages.join('')).toBe(content);
+    expect(fontsUsed).toEqual(new Set(['bold 16px serif']));
+  });
+
   it('preserves the exact content when concatenating pages', () => {
     const params = makeParams();
     const measure = makeDefaultMeasureLines(params);

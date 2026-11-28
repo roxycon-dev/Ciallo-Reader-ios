@@ -13,7 +13,13 @@
  * 关键：注释 L5「A ranking's meaning takes precedence over a leftover status selection.」
  * 与 L29「Negative labels such as 未完结 / uncompleted must never become completed feeds.」
  * 是两条必须逐字保留的语义。
+ *
+ * `hint` / `effectiveStatus` 的返回值**必须本地化**（Kotlin 三条都包了 `tr()`）；
+ * 此前写的是裸中文，英文界面下「仅显示已确认完结的作品」与「全部」都还是中文 ——
+ * 而 `effectiveStatus("全部")` 又被 `status.ts` 的 `filterWorkStatus` 当作「不筛选」哨兵比较，
+ * 不本地化会让英文界面的状态筛选整条链路失效。
  */
+import { tr } from '@core/i18n';
 
 export type DiscoverDimensionName = 'UPDATES' | 'DISCUSSION' | 'CLICKS' | 'RANKING';
 
@@ -29,17 +35,17 @@ export class DiscoverStatusScope {
     return !this.completedOnly && !this.newWorks;
   }
 
-  /** L8-12 `hint`：完结 / 新作 / null。 */
+  /** L8-12 `hint`：完结 / 新作 / null（Kotlin 三条都走 `tr()`）。 */
   get hint(): string | null {
-    if (this.completedOnly) return '仅显示已确认完结的作品';
-    if (this.newWorks) return '按原站新上架排序，作品可能仍在连载';
+    if (this.completedOnly) return tr('仅显示已确认完结的作品');
+    if (this.newWorks) return tr('按原站新上架排序，作品可能仍在连载');
     return null;
   }
 
   /** L13-17 `effectiveStatus(selection)`。 */
   effectiveStatus(selection: string): string {
-    if (this.completedOnly) return '完结';
-    if (this.newWorks) return '全部';
+    if (this.completedOnly) return tr('完结');
+    if (this.newWorks) return tr('全部');
     return selection;
   }
 }

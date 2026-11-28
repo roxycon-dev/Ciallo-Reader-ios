@@ -424,7 +424,12 @@ describe('P0 · ComicSettingsSheet（Kotlin L151-278，七个 Tab）', () => {
     expect(m.host.querySelector('.cmcs-cropsheet')).not.toBeNull();
     expect(texts(m, '.cmcs-cropsheet__title')).toEqual(['手动裁边']);
     expect(texts(m, '.cmcs-cropsheet__btn')).toEqual(['重置', '取消', '保存']);
-    expect(texts(m, '.cmcs-cropsheet__hint')).toEqual(['拖动四角调整裁剪区域（不修改原文件）']);
+    // 提示语 = Kotlin `ComicReaderSheets.kt:1972` 原文（包 `tr()`，见 `ComicCropSheet.tsx`）。
+    // 旧串「拖动四角调整裁剪区域（不修改原文件）」是本仓自造的，既没 `tr()` 又漏了
+    // 「拖动框内移动选区」—— 这里**显式禁止**，不是「不再提到」而已。
+    const hint = texts(m, '.cmcs-cropsheet__hint');
+    expect(hint).toEqual(['拖动角与边调整范围，拖动框内移动选区。']);
+    expect(hint.join('\u0000')).not.toContain('拖动四角调整裁剪区域（不修改原文件）');
     await unmount(m);
   });
 
@@ -552,8 +557,8 @@ describe('P0 · ComicPresetSheet（Kotlin L1395-1608）', () => {
   });
 });
 
-describe('P0 · ComicCropSheet（Kotlin L1645-1728）', () => {
-  it('顶部「手动裁边」+ 读数 + 裁剪画布，保存写回 manualCrop（Kotlin L1836-1930 / Chrome L324-327）', async () => {
+describe('P0 · ComicCropSheet（Kotlin 1906-1994）', () => {
+  it('顶部「手动裁边」+ 读数 + 裁剪画布，保存写回 manualCrop（Kotlin 1986-1991 / Chrome L324-327）', async () => {
     const store = realStore();
     const m = await mount(
       <ComicReaderPage pages={localPages(2)} bookKey={null} loader={fastLoader()} store={store} />,
@@ -567,8 +572,9 @@ describe('P0 · ComicCropSheet（Kotlin L1645-1728）', () => {
     await act(async () => {
       (m.host.querySelector('.cmcs-navrow') as HTMLButtonElement).click();
     });
-    // 读数默认 L6% · T6% · R6% · B6%（Kotlin L1913-1917 `L %.0f%% · T %.0f%% …`）
-    expect(texts(m, '.cmcs-cropsheet__readout')).toEqual(['L 6% · T 6% · R 6% · B 6%']);
+    // 读数默认 L0% · T0% · R0% · B0% —— 未设置手动裁边时是整幅（Kotlin 1926 `floatArrayOf(0f,0f,1f,1f)`），
+    // 与 Kotlin 1986-1991 的 `L %.0f%% · T %.0f%% …` 格式一致。旧实现的 6% 是错的。
+    expect(texts(m, '.cmcs-cropsheet__readout')).toEqual(['L 0% · T 0% · R 0% · B 0%']);
     await act(async () => {
       const save = [...m.host.querySelectorAll('.cmcs-cropsheet__btn')].find(
         (el) => el.textContent === '保存',
@@ -584,7 +590,8 @@ describe('P0 · ComicCropSheet（Kotlin L1645-1728）', () => {
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 320));
     });
-    expect(store.loadGlobalConfig().manualCrop).toEqual([0.06, 0.06, 0.94, 0.94]);
+    // 「打开 → 直接保存」落库的是恒等矩形，管线裁不出任何像素（不会误裁 6%）。
+    expect(store.loadGlobalConfig().manualCrop).toEqual([0, 0, 1, 1]);
     await unmount(m);
   });
 });

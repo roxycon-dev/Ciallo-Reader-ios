@@ -90,7 +90,10 @@ describe('JsImageProcessor.kt：图片后处理注册表', () => {
 
   it('register：code 为空即撤销登记（而不是登记一个空变换）', () => {
     expect(KT).toContain('if (code.isNullOrBlank()) {');
-    expect(KT).toContain('entries.remove(url)');
+    // 1.6.9 L21-27：key 从 `url` 改成 `ImageKey(url, sourceScope)`
+    expect(KT).toContain('private data class ImageKey(val url: String, val sourceScope: String?)');
+    expect(KT).toContain('val key = ImageKey(url, sourceScope)');
+    expect(KT).toContain('entries.remove(key)');
     const engine = { transformImageBlocking: async () => new Uint8Array([1]) };
     register('u1', engine, 'code');
     expect(hasTransform('u1')).toBe(true);
@@ -100,9 +103,32 @@ describe('JsImageProcessor.kt：图片后处理注册表', () => {
     expect(hasTransform('u1')).toBe(false);
   });
 
+  it('1.6.9 的 sourceScope 维度：同 url 不同源互不覆盖', () => {
+    expect(KT).toContain('fun register(url: String, engine: JsSourceEngine, code: String?, sourceScope: String? = null)');
+    const engineA = { transformImageBlocking: async () => new Uint8Array([1]) };
+    const engineB = { transformImageBlocking: async () => new Uint8Array([2]) };
+    register('same', engineA, 'codeA', 'sourceA');
+    register('same', engineB, 'codeB', 'sourceB');
+    // 两个源各自登记成功，互不覆盖
+    expect(hasTransform('same', 'sourceA')).toBe(true);
+    expect(hasTransform('same', 'sourceB')).toBe(true);
+    // 默认 scope（null）是独立的一格
+    expect(hasTransform('same')).toBe(false);
+    // 撤销一个不影响另一个
+    register('same', engineA, null, 'sourceA');
+    expect(hasTransform('same', 'sourceA')).toBe(false);
+    expect(hasTransform('same', 'sourceB')).toBe(true);
+    unregister('same', 'sourceB');
+    expect(hasTransform('same', 'sourceB')).toBe(false);
+  });
+
   it('transform：未登记 → null（保持原图，不报错）', async () => {
-    expect(KT).toContain('val entry = entries[url] ?: return null');
+    expect(KT).toContain('val entry = entries[ImageKey(url, sourceScope)] ?: return null');
     await expect(transform('missing', new Uint8Array([1]))).resolves.toBeNull();
+    // 有登记但 scope 不符 → 同样 null（不会误用别的源的变换）
+    register('scoped', { transformImageBlocking: async () => new Uint8Array([9]) }, 'code', 'sourceA');
+    await expect(transform('scoped', new Uint8Array([1]))).resolves.toBeNull();
+    await expect(transform('scoped', new Uint8Array([1]), 'sourceA')).resolves.toEqual(new Uint8Array([9]));
   });
 
   it('transform：已登记 → 交引擎处理；引擎抛错 → null 并记 warn', async () => {
@@ -136,7 +162,7 @@ describe('JsImageProcessor.kt：图片后处理注册表', () => {
     expect(hasTransform('u4')).toBe(false);
   });
 
-  it('clear 清空全部；命名空间五个成员', () => {
+  it('clears the entire transform registry and keeps per-source cleanup available', () => {
     expect(KT).toContain('fun clear() {');
     const engine = { transformImageBlocking: async () => null };
     register('a', engine, 'c');
@@ -147,6 +173,7 @@ describe('JsImageProcessor.kt：图片后处理注册表', () => {
     expect(Object.keys(JsImageProcessor)).toEqual([
       'register',
       'unregister',
+      'unregisterScope',
       'hasTransform',
       'transform',
       'clear',

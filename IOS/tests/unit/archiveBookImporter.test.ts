@@ -63,12 +63,25 @@ describe('real SQLite archive book and chapter import', () => {
     ]);
     await run(); expect(importer.books.get(1)).toBe(importer.books.get(2)); expect(importer.books.get(3)).not.toBe(importer.books.get(1)); expect(await db.query('SELECT * FROM books')).toHaveLength(2);
   });
-  it('preserves the source boundary for online books and upgrades merged privacy categories', async () => {
-    const source = { ...book(1, { sourceId: 'a', comicId: 'comic', category: '保护' }) };
+  it('preserves the source boundary for online books and never re-files the receiver book', async () => {
+    // `ArchiveImporter.kt:117-122` — a matched book may only advance progress (and only
+    // with HISTORY selected). `category` / `totalChapters` on the receiver's row are
+    // never touched; the one-way protection upgrade lives on the `categories` table
+    // (`ArchiveImporter.kt:84`, covered by `archiveDatabaseRows.test.ts`). The previous
+    // expectation here (`category: '保护'`) pinned an invented `UPDATE books SET
+    // category=?` that silently moved the user's existing book into the sender's
+    // protected category on every merge.
+    const source = { ...book(1, { sourceId: 'a', comicId: 'comic', category: '保护', totalChapters: 9 }) };
     const { db, writer, importer, run } = await setup([source]);
     await writer.insert('categories', { id: 1, name: '保护', isProtected: 1 });
     await writer.insert('books', { ...base, id: 50, sourceId: 'a', comicId: 'comic' }); await writer.insert('books', { ...base, id: 51, sourceId: 'b', comicId: 'comic' });
     await run(); expect(importer.books.get(1)).toBe(50);
-    expect(await db.query('SELECT id,category FROM books ORDER BY id')).toEqual([{ id: 50, category: '保护' }, { id: 51, category: '默认' }]);
+    // The receiver's own filing and chapter count win; only identity matching happened.
+    expect(await db.query('SELECT id,category,totalChapters FROM books ORDER BY id')).toEqual([
+      { id: 50, category: '默认', totalChapters: 2 },
+      { id: 51, category: '默认', totalChapters: 2 },
+    ]);
+    // The protection upgrade still applies to the *category*, one-way only.
+    expect(await db.query('SELECT name,isProtected FROM categories')).toEqual([{ name: '保护', isProtected: 1 }]);
   });
 });

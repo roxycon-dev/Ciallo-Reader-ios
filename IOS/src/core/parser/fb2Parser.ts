@@ -14,10 +14,20 @@
  *   CancellationException rethrow → errors propagate; no coroutine scope
  */
 
-import { MAX_CHAPTER_LENGTH, splitChapterText } from '@core/data/splitChapterText';
+import {
+  createFormattedBookText,
+  decodeBookSpans,
+  encodeBookSpans,
+  formattedBookChapters,
+  readBookHtml,
+  StyledTextBuilder,
+  type BookTextSpan,
+} from '@core/data/formattedBookText';
+import { MAX_CHAPTER_LENGTH } from '@core/data/splitChapterText';
 import type { BookRow, ChapterRow } from '@core/library/bookTypes';
 import type { FileSystemApi } from '@platform/interfaces';
 import { decodeBase64ToBytes, detectImageExt, probeImageSize } from './imageBytes';
+import { BLOCK_TAGS } from './legadoRule';
 
 /**
  * Kotlin `Charset.forName(name)` → WHATWG `TextDecoder` label (Fb2Parser.kt L194).
@@ -118,38 +128,33 @@ export interface Fb2ChapterDraft {
   chapterOrder: number;
   title: string;
   content: string;
+  /** `chapters.formatting` — span encoding (`start,end,style;…`), null when plain. */
+  formatting: string | null;
+  /** `chapters.writingMode` — `vertical-rl` / `vertical-lr` / `horizontal-tb` / null. */
+  writingMode: string | null;
 }
 
+/**
+ * Android `FormattedBookText.chapters(...)` over one draft body: splits at
+ * `MAX_CHAPTER_LENGTH` (image-token aware) and renumbers from `startOrder`.
+ */
 export function addChaptersWithSplit(
   chapters: Fb2ChapterDraft[],
   startOrder: number,
   title: string,
   content: string,
+  spans: readonly BookTextSpan[] = [],
+  writingMode: string | null = null,
 ): void {
-  if (content.length <= MAX_CHAPTER_LENGTH) {
-    chapters.push({ chapterOrder: startOrder, title, content });
-    return;
-  }
-  // 拆分点优先取换行，避免把 [IMG:...] 内嵌图片占位符从中间截断
-  let start = 0;
-  while (start < content.length) {
-    const end = Math.min(content.length, start + MAX_CHAPTER_LENGTH);
-    if (end >= content.length) {
-      chapters.push({
-        chapterOrder: startOrder + chapters.length,
-        title,
-        content: content.slice(start),
-      });
-      break;
-    }
-    const nl = content.lastIndexOf('\n', end);
-    const cut = nl > start + MAX_CHAPTER_LENGTH / 2 ? nl + 1 : end;
+  const formatted = createFormattedBookText(content, spans, writingMode);
+  for (const part of formattedBookChapters(formatted, 0, startOrder, title)) {
     chapters.push({
-      chapterOrder: startOrder + chapters.length,
-      title: start === 0 ? title : `${title} (续${chapters.length - startOrder + 1})`,
-      content: content.slice(start, cut),
+      chapterOrder: part.chapterOrder,
+      title: part.title,
+      content: part.content,
+      formatting: part.formatting ?? null,
+      writingMode: part.writingMode ?? null,
     });
-    start = cut;
   }
 }
 
@@ -157,11 +162,28 @@ export function addChaptersWithSplit(
 // DOM helpers
 // ---------------------------------------------------------------------------
 
+/**
+ * Android parses with `jsoup.parser.Parser.xmlParser()` (L45), which never throws: an
+ * unescaped `&`, a stray `<`, or an HTML-only entity such as `&nbsp;` (very common in
+ * converted FB2s) is repaired or kept as text. `DOMParser('application/xml')` fails the
+ * whole document on any of those — one `&` and the book was rejected as
+ * "不是有效的 FB2 文件", which Android imports happily.
+ *
+ * The repair below covers the single most common cause: an ampersand that does not start
+ * a well-formed XML reference. Everything else keeps jsoup's "best effort" outcome of
+ * parsing what it can.
+ */
+function repairXmlEntities(text: string): string {
+  return text.replace(/&(?![a-zA-Z][a-zA-Z0-9]*;|#\d+;|#x[0-9a-fA-F]+;)/g, '&amp;');
+}
+
 function parseXmlDocument(text: string): Document | null {
-  const doc = new DOMParser().parseFromString(text, 'application/xml');
-  const err = doc.querySelector('parsererror');
-  if (err) return null;
-  return doc.documentElement ? doc : null;
+  for (const candidate of [text, repairXmlEntities(text)]) {
+    const doc = new DOMParser().parseFromString(candidate, 'application/xml');
+    const err = doc.querySelector('parsererror');
+    if (!err && doc.documentElement) return doc;
+  }
+  return null;
 }
 
 function walkElements(root: Element | Document, out: Element[] = []): Element[] {
@@ -178,20 +200,99 @@ function walkElements(root: Element | Document, out: Element[] = []): Element[] 
   return out;
 }
 
+/**
+ * jsoup `Element.attr(name)` — `Attributes.getIgnoreCase`, so the attribute name is
+ * matched case-insensitively (verified on the pinned jsoup 1.18.3: `attr("ID")` reads
+ * `Id="x"`, and it does so under `xmlParser()` too). `getAttribute` alone is exact-case,
+ * which is not what `bin.attr("id")` / `element.attr("href")` do on Android.
+ */
+function attrIgnoreCase(element: Element, name: string): string {
+  const direct = element.getAttribute(name);
+  if (direct !== null) return direct;
+  const wanted = name.toLowerCase();
+  for (const attribute of Array.from(element.attributes)) {
+    if (attribute.name.toLowerCase() === wanted) return attribute.value;
+  }
+  return '';
+}
+
+/** jsoup `select("tag")` matches the tag name case-insensitively. */
+function isTag(element: Element, tag: string): boolean {
+  return element.tagName.toLowerCase() === tag;
+}
+
 function firstByTag(root: Element | Document, tag: string): Element | null {
-  const all = walkElements(root);
-  for (const el of all) {
-    if (el.tagName === tag) return el;
+  for (const el of walkElements(root)) {
+    if (isTag(el, tag)) return el;
   }
   return null;
 }
 
 function allByTag(root: Element | Document, tag: string): Element[] {
-  return walkElements(root).filter((el) => el.tagName === tag);
+  return walkElements(root).filter((el) => isTag(el, tag));
 }
 
+/**
+ * jsoup `Element.text()` — `StringUtil.normaliseWhitespace` over the concatenated text,
+ * with a space inserted where a block-level element (jsoup `Tags.isBlock`) starts and
+ * ends. `textContent` alone keeps the source newlines, so `<title><p>第一\n章</p></title>`
+ * would become "第一\n章" here while Android stores "第一 章" and the reader renders the
+ * chapter title on one line.
+ */
 function elementText(el: Element | null): string {
-  return (el?.textContent ?? '').trim();
+  if (el === null) return '';
+  let acc = '';
+  const walk = (node: Node): void => {
+    if (node.nodeType === 3) {
+      acc += node.textContent ?? '';
+      return;
+    }
+    if (node.nodeType !== 1) return;
+    const element = node as Element;
+    const block = BLOCK_TAGS.has(element.tagName.toLowerCase());
+    if (block) acc += ' ';
+    for (const child of Array.from(element.childNodes)) walk(child);
+    if (block) acc += ' ';
+  };
+  walk(el);
+  return acc.replace(/[\t\n\f\r ]+/g, ' ').trim();
+}
+
+/** Kotlin L98-99 `element.attr("l:href").ifBlank { element.attr("href") }.trimStart('#')`. */
+function imageReference(element: Element): string {
+  // `ifBlank`, not `?:` — an empty `l:href=""` must fall through to the plain `href`,
+  // which is what Kotlin's `ifBlank` does. `??` would stop at the empty string.
+  // Both lookups are jsoup `attr()` calls, i.e. case-insensitive attribute names.
+  const qualified = attrIgnoreCase(element, 'l:href');
+  const raw = qualified.trim() !== '' ? qualified : attrIgnoreCase(element, 'href');
+  // Kotlin `trimStart('#')` drops leading '#' characters only (no whitespace trimming).
+  return raw.replace(/^#+/, '');
+}
+
+/**
+ * Kotlin L94 `section.select("p, image, subtitle, v, text-author")` — the tags the
+ * FB2 body walk renders (plus `image` for inline illustrations).
+ */
+const SECTION_TEXT_TAGS: ReadonlySet<string> = new Set(['p', 'image', 'subtitle', 'v', 'text-author']);
+
+/** Kotlin L95 `element.parents().firstOrNull { it.normalName() == "section" }`. */
+function nearestSectionAncestor(el: Element): Element | null {
+  let node = el.parentElement;
+  while (node !== null) {
+    if (node.tagName.toLowerCase() === 'section') return node;
+    node = node.parentElement;
+  }
+  return null;
+}
+
+/** Kotlin L96 `element.parents().any { it.normalName() == "title" }`. */
+function hasAncestorTag(el: Element, tag: string): boolean {
+  let node = el.parentElement;
+  while (node !== null) {
+    if (node.tagName.toLowerCase() === tag) return true;
+    node = node.parentElement;
+  }
+  return false;
 }
 
 // ---------------------------------------------------------------------------
@@ -207,6 +308,7 @@ export function parseFb2(bytes: Uint8Array, fileName: string): ParsedFb2 {
   if (!text.toLowerCase().includes('<fictionbook')) {
     throw new Error('不是有效的 FB2 文件');
   }
+  // 裸 `&` 会让 XML 解析器整篇失败；Android 的 jsoup xmlParser 会容错（见 repairXmlEntities）。
   const doc = parseXmlDocument(text);
   if (!doc) {
     throw new Error('不是有效的 FB2 文件');
@@ -225,7 +327,7 @@ export function parseFb2(bytes: Uint8Array, fileName: string): ParsedFb2 {
   const binaryImages: ParsedFb2Image[] = [];
   const binaryById = new Map<string, ParsedFb2Image>();
   for (const bin of allByTag(doc, 'binary')) {
-    const binId = (bin.getAttribute('id') ?? '').trim();
+    const binId = attrIgnoreCase(bin, 'id').trim();
     const base64 = (bin.textContent ?? '').replace(/\s/g, '');
     if (binId === '' || base64 === '') continue;
     const binBytes = decodeBase64ToBytes(base64);
@@ -251,46 +353,50 @@ export function parseFb2(bytes: Uint8Array, fileName: string): ParsedFb2 {
   let order = 0;
 
   if (sections.length > 0) {
+    // Kotlin L88-109 — 每个 section 用 StyledTextBuilder 逐元素累积，img 占位符与
+    // 正文段落按文档顺序交错；`readBookHtml` 给每个块元素带回 span。
     sections.forEach((section, index) => {
       const sectionTitle =
         elementText(firstByTag(section, 'title')) || `第 ${index + 1} 章`;
-      // 按文档顺序遍历 p 与 image：文本与内嵌图片占位符交错排列
-      const contentParts: string[] = [];
-      const descendants = walkElements(section);
-      for (const el of descendants) {
-        const tag = el.tagName;
+      const builder = new StyledTextBuilder();
+      for (const el of walkElements(section)) {
+        const tag = el.tagName.toLowerCase();
+        if (!SECTION_TEXT_TAGS.has(tag)) continue;
+        if (nearestSectionAncestor(el) !== section) continue;
+        if (hasAncestorTag(el, 'title')) continue;
+        builder.breakLine(tag !== 'v');
         if (tag === 'image') {
-          const rawHref = el.getAttribute('l:href') ?? el.getAttribute('href') ?? '';
-          const href = rawHref.replace(/^#/, '').trim();
-          const img = binaryById.get(href);
+          const img = binaryById.get(imageReference(el));
           if (img) {
-            contentParts.push(`[IMG:${img.id}|${img.width}|${img.height}]`);
+            builder.append(`[IMG:${img.id}|${img.width}|${img.height}]`, 0);
           }
-        } else if (tag === 'p') {
-          if (el.parentElement?.tagName !== 'title') {
-            const t = (el.textContent ?? '').trim();
-            if (t.length > 0) contentParts.push(t);
-          }
+        } else {
+          builder.appendFormatted(readBookHtml(el.outerHTML));
         }
       }
-      const contentText = contentParts.join('\n\n').trim();
-      if (contentText !== '') {
-        addChaptersWithSplit(chapters, order, sectionTitle, contentText);
-        order = chapters.length;
+      const sectionText = builder.build();
+      if (sectionText.text.trim() === '') return;
+      for (const part of formattedBookChapters(sectionText, 0, order, sectionTitle)) {
+        chapters.push({
+          chapterOrder: part.chapterOrder,
+          title: part.title,
+          content: part.content,
+          formatting: part.formatting ?? null,
+          writingMode: part.writingMode ?? null,
+        });
       }
+      order = chapters.length;
     });
-  } else {
-    // 无 section 结构：整书文本按固定长度兜底分章
-    const flatText = body
-      ? walkElements(body)
-          .filter((el) => el.tagName === 'p')
-          .map((el) => (el.textContent ?? '').trim())
-          .join('\n\n')
-          .trim()
-      : '';
-    if (flatText !== '') {
-      splitChapterText(flatText, FALLBACK_SPLIT_LENGTH).forEach((part, index) => {
-        chapters.push({ chapterOrder: index, title: `第 ${index + 1} 部分`, content: part });
+  } else if (body) {
+    // Kotlin L110-112 — 无 section：整本书体按 readBookHtml 转换后固定 5000 字兜底分章
+    const flatText = readBookHtml(body.outerHTML);
+    for (const part of formattedBookChapters(flatText, 0, 0, title, FALLBACK_SPLIT_LENGTH)) {
+      chapters.push({
+        chapterOrder: part.chapterOrder,
+        title: part.title,
+        content: part.content,
+        formatting: part.formatting ?? null,
+        writingMode: part.writingMode ?? null,
       });
     }
   }
@@ -300,9 +406,19 @@ export function parseFb2(bytes: Uint8Array, fileName: string): ParsedFb2 {
   try {
     const coverpage = firstByTag(doc, 'coverpage');
     const coverImage = coverpage ? firstByTag(coverpage, 'image') : null;
-    const coverRef = (coverImage?.getAttribute('href') ?? '').replace(/^#/, '').trim();
+    // Kotlin L122 `doc.selectFirst("coverpage image")?.attr("href")?.trimStart('#')` —
+    // plain `href` only (no `l:href` fallback here, unlike the inline-image path).
+    const coverRef = (coverImage === null ? '' : attrIgnoreCase(coverImage, 'href')).replace(/^#/, '').trim();
     if (coverRef !== '') {
-      const binaryEl = allByTag(doc, 'binary').find((b) => (b.getAttribute('id') ?? '') === coverRef);
+      // Kotlin L124 `doc.selectFirst("binary[id=\"$ref\"]")`. jsoup's `[attr=value]`
+      // matches the **value** case-insensitively too (verified on jsoup 1.18.3, XML
+      // parser: `select("binary[id=abc]")` also returns `<binary id='ABC'>`), and
+      // `selectFirst` takes the first hit in document order. An exact `===` would miss a
+      // cover whose `href` case differs from the `binary` id, which Android accepts.
+      const lowerRef = coverRef.toLowerCase();
+      const binaryEl = allByTag(doc, 'binary').find(
+        (b) => attrIgnoreCase(b, 'id').toLowerCase() === lowerRef,
+      );
       const base64 = (binaryEl?.textContent ?? '').replace(/\s/g, '');
       if (base64 !== '') {
         const coverBytes = decodeBase64ToBytes(base64);
@@ -341,15 +457,61 @@ async function deleteDirFiles(fs: FileSystemApi, dir: string): Promise<void> {
   }
 }
 
-/** Rewrite `[IMG:id|w|h]` tokens to on-disk paths (Android post-write content). */
+/**
+ * Rewrite `[IMG:id|w|h]` tokens to on-disk paths (Android writes the final path
+ * straight into the token). Because the path is longer/shorter than the id, the
+ * returned `mapOffset` lets the caller shift the encoded spans that were computed
+ * against the tokenised text.
+ *
+ * A token whose image never reached disk is **removed**, not left as `[IMG:<id>|w|h]`:
+ * Kotlin L100-102 only appends a placeholder when `binaryImages[reference]` exists, and
+ * that map is filled inside the same `runCatching` as `f.writeBytes` (L69-79) — a failed
+ * write means the `<image>` element produces no text at all. Keeping the raw binary id
+ * would hand the reader a path that cannot be opened.
+ */
 function bindImagePaths(
   text: string,
   pathById: Map<string, string>,
-): string {
-  return text.replace(/\[IMG:([^|\]]+)\|(\d+)\|(\d+)]/g, (m: string, id: string, w: string, h: string) => {
+): { text: string; mapOffset: (offset: number) => number } {
+  const segments: Array<{ oldEnd: number; delta: number }> = [];
+  let out = '';
+  let offset = 0;
+  let delta = 0;
+  const re = /\[IMG:([^|\]]+)\|(\d+)\|(\d+)]/g;
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(text)) !== null) {
+    const id = match[1] as string;
     const p = pathById.get(id);
-    return p ? `[IMG:${p}|${w}|${h}]` : m;
-  });
+    const replacement = p ? `[IMG:${p}|${match[2] as string}|${match[3] as string}]` : '';
+    out += text.slice(offset, match.index) + replacement;
+    delta += replacement.length - match[0].length;
+    segments.push({ oldEnd: match.index + match[0].length, delta });
+    offset = match.index + match[0].length;
+  }
+  out += text.slice(offset);
+  const mapOffset = (value: number): number => {
+    let shift = 0;
+    for (const segment of segments) {
+      if (segment.oldEnd <= value) shift = segment.delta;
+      else break;
+    }
+    return value + shift;
+  };
+  return { text: out, mapOffset };
+}
+
+/** Shift `start,end,style;…` through `mapOffset`, dropping spans that collapse. */
+function remapFormatting(
+  formatting: string | null,
+  mapOffset: (offset: number) => number,
+): string | null {
+  if (formatting === null) return null;
+  const spans = decodeBookSpans(formatting);
+  return encodeBookSpans(
+    spans
+      .map((span) => ({ start: mapOffset(span.start), end: mapOffset(span.end), style: span.style }))
+      .filter((span) => span.end > span.start),
+  );
 }
 
 /**
@@ -384,27 +546,36 @@ export async function importFb2(
     };
     const bookId = targetBookId ?? (await deps.bookDao.insertBook(initialBook));
 
-    // 内嵌图片落盘：fb2_images/<bookId>/<id>.<ext>
+    // 内嵌图片落盘：Kotlin L63/L76 `fb2_images/<bookId>` + `inline_<n>_<nanoTime>.<ext>`.
+    // The Android name comes from `binaryImages.size` + `System.nanoTime()`, not from the
+    // binary id, so the port keeps that shape (an id is not a safe file name and re-imports
+    // must not silently reuse the same target).
     const fb2ImageDir = joinPath(deps.filesDir, `fb2_images/${bookId}`);
     const pathById = new Map<string, string>();
+    const baseTime = Date.now();
     for (const img of parsed.binaryImages) {
-      const path = joinPath(fb2ImageDir, `${img.id}.${img.ext}`);
+      const path = joinPath(fb2ImageDir, `inline_${pathById.size}_${baseTime}.${img.ext}`);
       try {
         await deps.fs.writeFile(path, img.bytes);
         pathById.set(img.id, path);
       } catch {
-        // runCatching around write — skip failed image
+        // runCatching around write — the `<image>` element then emits no token
       }
     }
 
-    const chapters: Array<Omit<ChapterRow, 'id'>> = parsed.chapters.map((ch) => ({
-      bookId,
-      chapterOrder: ch.chapterOrder,
-      title: ch.title,
-      content: bindImagePaths(ch.content, pathById),
-      startCharIndex: 0,
-      endCharIndex: 0,
-    }));
+    const chapters: Array<Omit<ChapterRow, 'id'>> = parsed.chapters.map((ch) => {
+      const bound = bindImagePaths(ch.content, pathById);
+      return {
+        bookId,
+        chapterOrder: ch.chapterOrder,
+        title: ch.title,
+        content: bound.text,
+        startCharIndex: 0,
+        endCharIndex: 0,
+        formatting: remapFormatting(ch.formatting, bound.mapOffset),
+        writingMode: ch.writingMode,
+      };
+    });
     if (chapters.length === 0) {
       if (targetBookId === null) {
         await deps.bookDao.deleteBook({ ...initialBook, id: bookId });

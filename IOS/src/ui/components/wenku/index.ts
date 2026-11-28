@@ -7,6 +7,7 @@
  *   WenkuMenuHost.tsx   → `WenkuMenuHost.kt`（L195-1120）+ `shelf/ShelfSelectionHost.kt` L442-560
  *   WenkuGlass.tsx      → `WenkuGlass.kt` L85-232（玻璃面）
  *   WenkuActionSheet.tsx→ `WenkuActionSheet.kt` + `WenkuMenuHost.kt` L379-1092（玻璃面板）
+ *   WenkuReaderProgressSlider.tsx → `WenkuMotion.kt` L493-525（阅读器进度滑杆：拖拽预览 / 松手提交）
  *   `src/styles/wenku.css` ← `WenkuTokens.kt` / `WenkuGlass.kt` / `WenkuMenuHost.kt` 的视觉常量
  *
  * 几何一律来自 `src/core/wenku/**`，本层不重算布局：
@@ -126,6 +127,21 @@ export type {
   WenkuSearchFieldProps,
   WenkuTextButtonProps,
 } from './WenkuGlass';
+
+export {
+  WENKU_READER_SLIDER_DEFAULT_RANGE,
+  WENKU_READER_SLIDER_INACTIVE_ALPHA,
+  WENKU_READER_SLIDER_KEYBOARD_FRACTION,
+  WENKU_READER_SLIDER_TICKS,
+  WenkuReaderProgressSlider,
+  clampSliderValue,
+  sliderFraction,
+  sliderValueAtFraction,
+} from './WenkuReaderProgressSlider';
+export type {
+  WenkuReaderProgressRange,
+  WenkuReaderProgressSliderProps,
+} from './WenkuReaderProgressSlider';
 
 export {
   WENKU_SHEET_DISMISS_FRACTION,

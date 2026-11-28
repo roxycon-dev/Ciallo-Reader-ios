@@ -167,19 +167,28 @@ describe('ThemePalettePage（ThemePaletteScreen.kt）', () => {
       'theme_palette_preview_3',
       'theme_palette_preview_4',
     ]);
+    /**
+     * `ThemePaletteScreen.kt:111-113`（1.6.6）：
+     *   lerp(colors.surface, colors.primary, .22f)
+     *   lerp(colors.surface, colors.secondary, .16f)
+     *   colors.surfaceContainerHighest
+     * `colors.surface` = WenkuTokens.kt:33 PanelLight #FDFCFA（Theme.kt:83），
+     * `surfaceContainerHighest` = Theme.kt:95 #E5E1D7 —— 都不是 1.6.5 的 M3 默认值。
+     */
     const expected = [
       '#059669',
       '#10B981',
-      mixHex('#FFFFFF', '#059669', 0.22),
-      mixHex('#FFFFFF', '#10B981', 0.16),
-      '#E6E0E9',
+      mixHex('#FDFCFA', '#059669', 0.22),
+      mixHex('#FDFCFA', '#10B981', 0.16),
+      '#E5E1D7',
     ];
     expect(tones.map((el) => el.style.background.toUpperCase().startsWith('#') ? el.style.background.toUpperCase() : el.getAttribute('title'))).toEqual(
       expected.map((hex) => hex.toUpperCase()),
     );
     expect(palettePreviewSwatches(0, 0, false)[0]).toBe('#2563EB');
     expect(palettePreviewSwatches(0, 0, false)[1]).toBe('#3B82F6');
-    expect(palettePreviewSwatches(0, 0, true)[4]).toBe('#36343B');
+    // Theme.kt:115 surfaceContainerHighest = Color(0xFF3A3A3A)（1.6.6）
+    expect(palettePreviewSwatches(0, 0, true)[4]).toBe('#3A3A3A');
   });
 
   it('十个单选块：标签逐字、默认选中第 3 个、点击回调索引', async () => {
@@ -489,7 +498,7 @@ describe('TouchZoneEditor — 模型纯函数（TouchZones.kt 固定向量）', 
     expect(decoded?.[0]?.left).toBeCloseTo(0.15, 6);
     // 未知枚举 → NONE（不是丢弃整条）
     const unknown = decodeZones('[{"id":"x","l":0,"t":0,"r":1,"b":1,"tap":"?","swipe":"?"}]');
-    expect(unknown?.[0]).toMatchObject({ tap: 'NONE', swipe: 'NONE' });
+    expect(unknown?.[0]).toMatchObject({ tap: 'NONE', swipe: 'PAGE' });
     // 缺失数值 → 整条解析失败
     expect(decodeZones('[{"id":"x","t":0,"r":1,"b":1}]')).toBeNull();
     expect(decodeZones('not json')).toBeNull();
@@ -515,14 +524,14 @@ describe('TouchZoneEditor — 渲染与交互', () => {
       '原尺寸阅读画面 · 拖动移动 / 四角缩放',
     );
     expect(host.querySelector('.tze__zone-label')?.textContent).toBe(
-      '1 · 呼出 / 收起状态栏\n滑动翻页',
+      '1 · 呼出 / 收起状态栏\n跟随阅读模式',
     );
     const actions = texts(host, '.tze__bar-row--actions button').map((text) => text.trim());
-    expect(actions).toEqual(['添加分区', '设置功能', '试读', '工具移到另一侧']);
+    expect(actions).toEqual(['添加分区', '分区动作', '试读', '全屏调整', '工具移到另一侧']);
     expect(buttonByText(host, '保存')).toBeTruthy();
   });
 
-  it('设置功能展开后显示分区、行为选择与距离滑杆（12…360）', async () => {
+  it('分区动作可手动启用距离滑杆（12…360）', async () => {
     const { host } = await mount(
       <TouchZoneEditor
         zones={null}
@@ -532,13 +541,12 @@ describe('TouchZoneEditor — 渲染与交互', () => {
         onDismiss={() => undefined}
       />,
     );
-    await click(buttonByText(host, '设置功能'));
+    await click(buttonByText(host, '分区动作'));
     expect(buttonByText(host, '收起工具')).toBeTruthy();
     expect(host.querySelector('.tze__section-title')?.textContent).toBe('分区 1');
     expect(texts(host, '.tze__label')).toEqual(['点击行为', '滑动行为']);
-    expect(host.querySelector('[data-testid="tze_range_caption"]')?.textContent).toBe(
-      '沿用原有阅读器判定 · 校准快速完成距离',
-    );
+    expect(host.querySelector('[data-testid="tze_range_caption"]')).toBeNull();
+    await click(buttonByText(host, '手动调整'));
     const range = rangeByLabel(host, '触发距离');
     expect(range.min).toBe('12');
     expect(range.max).toBe('360');
@@ -550,7 +558,7 @@ describe('TouchZoneEditor — 渲染与交互', () => {
     expect(
       host.querySelector('.tze__hint')?.textContent,
     ).toContain('仅调整快速翻页的完成距离；慢速拖角、卷起与回退保持原样，滑动不限方向。');
-    expect(buttonByText(host, '恢复原有默认')).toBeTruthy();
+    expect(buttonByText(host, '重置当前模式')).toBeTruthy();
   });
 
   it('切换点击行为会改写区域标签（Kotlin `edit(selected.copy(tap = it))`）', async () => {
@@ -563,10 +571,10 @@ describe('TouchZoneEditor — 渲染与交互', () => {
         onDismiss={() => undefined}
       />,
     );
-    await click(buttonByText(host, '设置功能'));
+    await click(buttonByText(host, '分区动作'));
     await click(buttonByText(host, '下一页'));
     expect(host.querySelector('.tze__zone-label')?.textContent).toBe(
-      '1 · 下一页\n滑动翻页',
+      '1 · 下一页\n跟随阅读模式',
     );
   });
 
@@ -580,7 +588,7 @@ describe('TouchZoneEditor — 渲染与交互', () => {
         onDismiss={() => undefined}
       />,
     );
-    await click(buttonByText(reader.host, '设置功能'));
+    await click(buttonByText(reader.host, '分区动作'));
     expect(texts(reader.host, '.category-pill').some((text) => text.includes('听书'))).toBe(true);
 
     const comic = await mount(
@@ -593,9 +601,10 @@ describe('TouchZoneEditor — 渲染与交互', () => {
         onDismiss={() => undefined}
       />,
     );
-    await click(buttonByText(comic.host, '设置功能'));
+    await click(buttonByText(comic.host, '分区动作'));
     expect(texts(comic.host, '.category-pill').some((text) => text.includes('听书'))).toBe(false);
     // 其余点击行为仍在（Kotlin 只过滤 LISTEN）
+    // 第 8 条来自 swipe 列表的 `SwipeAction.NONE` —— 1.6.9 把它从「不执行操作」改成「禁用此区滑动」
     expect(texts(comic.host, '.category-pill').slice(0, 8)).toEqual([
       '不执行操作',
       '上一页',
@@ -604,7 +613,7 @@ describe('TouchZoneEditor — 渲染与交互', () => {
       '打开设置',
       '打开目录',
       '退出阅读',
-      '不执行操作',
+      '禁用此区滑动',
     ]);
   });
 
@@ -626,10 +635,8 @@ describe('TouchZoneEditor — 渲染与交互', () => {
     expect(onPreview).toHaveBeenLastCalledWith(null, false);
 
     await click(buttonByText(host, '试读'));
-    expect(host.querySelector('.tze__bar-title')?.textContent).toBe('正在真实试读');
-    expect(host.querySelector('.tze__bar-subtitle')?.textContent).toBe(
-      '使用未保存的分区，可直接翻页',
-    );
+    expect(host.querySelector('.tze__bar')).toBeNull();
+    expect(host.querySelector('.tze__done-caption')?.textContent).toBe('正在真实试读');
     expect(host.querySelector('[data-testid="tze_layer"]')).toBeNull();
     // Kotlin L240：试读态的按钮文案是「返回编辑」，回到编辑后才出现「保存」
     await click(buttonByText(host, '返回编辑'));
@@ -654,13 +661,11 @@ describe('TouchZoneEditor — 渲染与交互', () => {
       />,
     );
     await click(buttonByText(host, '添加分区'));
+    expect(host.querySelectorAll('[data-testid^="tze_zone_"]')).toHaveLength(2);
     expect(texts(host, '.tze__zone-label')).toEqual([
-      '1 · 呼出 / 收起状态栏\n滑动翻页',
-      '2 · 呼出 / 收起状态栏\n滑动翻页',
+      '2 · 呼出 / 收起状态栏\n跟随阅读模式',
     ]);
-    // Kotlin L249 `selectedId = added.id; startCalibration()` —— 新分区即选中项且工具收起
-    expect(host.querySelector('.tze__controls--open')).toBeNull();
-    await click(buttonByText(host, '设置功能'));
+    // A new zone is selected and its actions become editable.
     expect(host.querySelector('.tze__controls--open .tze__section-title')?.textContent).toBe(
       '分区 2',
     );

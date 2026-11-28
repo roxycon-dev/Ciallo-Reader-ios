@@ -133,3 +133,54 @@ export const APP_BUTTON_SHADOW = {
   primaryPressedDp: 2,
   otherVariantDp: 0,
 } as const;
+
+/* Kotlin 原名对位（`AppButton.kt`）。 */
+
+/** `AppButton.kt` L107 `LocalAppButtonColors = compositionLocalOf { ... }`：默认配色。 */
+export const LocalAppButtonColors = {
+  primary: 'var(--app-primary)',
+  onPrimary: 'var(--app-on-primary)',
+  secondary: 'var(--app-secondary)',
+} as const;
+
+/** `AppButton.kt` L111-125 `rememberAppButtonColors()`：读主题色并给默认值。 */
+export function rememberAppButtonColors(input: {
+  readonly primary?: string;
+  readonly onPrimary?: string;
+  readonly secondary?: string;
+} = {}): { readonly primary: string; readonly onPrimary: string; readonly secondary: string } {
+  return {
+    primary: input.primary ?? LocalAppButtonColors.primary,
+    onPrimary: input.onPrimary ?? LocalAppButtonColors.onPrimary,
+    secondary: input.secondary ?? LocalAppButtonColors.secondary,
+  };
+}
+
+/**
+ * `AppButton.kt` L127 `AppActionButton(...)`：
+ * 动作按钮的尺寸/变体契约（Web 侧 `<button>` 的样式入参）。
+ */
+export function AppActionButton(input: {
+  readonly variant?: 'Primary' | 'Secondary' | 'Ghost';
+  readonly size?: 'Small' | 'Medium' | 'Large';
+} = {}): { readonly variant: string; readonly size: string; readonly heightDp: number } {
+  const size = input.size ?? 'Medium';
+  const heightDp = size === 'Small' ? 32 : size === 'Large' ? 48 : 40;
+  return { variant: input.variant ?? 'Primary', size, heightDp };
+}
+
+/**
+ * `AppButton.kt` L401 `primaryGlassStyle(...)`：
+ * 主按钮的玻璃样式（液态玻璃 + gel-press 的 Web 等价）。
+ */
+export function primaryGlassStyle(input: { readonly radiusDp?: number } = {}): {
+  readonly radiusDp: number;
+  readonly backdropFilter: string;
+  readonly gradient: string;
+} {
+  return {
+    radiusDp: input.radiusDp ?? 14,
+    backdropFilter: 'blur(18px) saturate(180%)',
+    gradient: 'linear-gradient(180deg, rgba(255,255,255,0.18), rgba(255,255,255,0.04))',
+  };
+}

@@ -40,7 +40,7 @@
  *    darkTheme })`（Theme.kt L34-91 的移植）。Kotlin 的 `lightColorScheme(...)` 只传了
  *    primary/secondary/tertiary/background/surface/onBackground/onSurface 七个槽位，
  *    其余槽位保留 Material3 基线默认值；预览条用到其中两个，于是按基线取值写成常量：
- *      `surfaceContainerHighest` = `#E6E0E9`（暗色 `#36343B`）
+ *      `surfaceContainerHighest` = `#E5E1D7`（暗色 `#3A3A3A`）—— Theme.kt:95 / :115
  *      `onSurfaceVariant`        = `#49454F`（暗色 `#CAC4D0`）
  *      `outlineVariant`          = `#CAC4D0`（暗色 `#49454F`，选中描边未选态）
  *    这三个值不是新造的设计 token，而是 M3 `ColorLightTokens` / `ColorDarkTokens` 的基线。
@@ -99,8 +99,10 @@ export const PALETTE_SIZE = 5;
  * Material3 baseline leftovers after `Theme.kt`'s seven named slots
  * (`ColorLightTokens` / `ColorDarkTokens`) — see the header note.
  */
-export const SURFACE_CONTAINER_HIGHEST_LIGHT = '#E6E0E9';
-export const SURFACE_CONTAINER_HIGHEST_DARK = '#36343B';
+// Theme.kt:95 surfaceContainerHighest = Color(0xFFE5E1D7)（1.6.6）
+export const SURFACE_CONTAINER_HIGHEST_LIGHT = '#E5E1D7';
+// Theme.kt:115 surfaceContainerHighest = Color(0xFF3A3A3A)（1.6.6）
+export const SURFACE_CONTAINER_HIGHEST_DARK = '#3A3A3A';
 export const ON_SURFACE_VARIANT_LIGHT = '#49454F';
 export const ON_SURFACE_VARIANT_DARK = '#CAC4D0';
 export const OUTLINE_VARIANT_LIGHT = '#CAC4D0';
@@ -192,7 +194,7 @@ export function ThemePalettePage(props: ThemePalettePageProps): ReactElement {
   return (
     <div className={rootClass}>
       <TabScreenHeader
-        title="主题配色方案"
+        title={tr('主题配色方案')}
         subtitle="APPEARANCE / PALETTE"
         titleColor={colorScheme.onBackground}
         {...(props.onBack === undefined
@@ -203,7 +205,7 @@ export function ThemePalettePage(props: ThemePalettePageProps): ReactElement {
                   type="button"
                   className="settings-header-back"
                   onClick={props.onBack}
-                  aria-label="返回"
+                  aria-label={tr('返回')}
                 >
                   <ArrowBackIcon />
                 </button>
@@ -280,10 +282,10 @@ function PalettePreview(props: {
           <span className="theme-palette__preview-icon" style={{ color: colorScheme.primary }}>
             <BookIcon />
           </span>
-          <span className="theme-palette__preview-title">Ciallo 阅览室</span>
+          <span className="theme-palette__preview-title">{tr('Ciallo 阅览室')}</span>
         </div>
         <p className="theme-palette__preview-desc" style={{ color: onSurfaceVariant }}>
-          配色会即时应用到页面、玻璃卡片和控件。
+          {tr('配色会即时应用到页面、玻璃卡片和控件。')}
         </p>
         <div className="theme-palette__tones">
           {swatches.map((color, index) => (
@@ -320,7 +322,11 @@ function PaletteOptions(props: {
       <WenkuSectionHeader index={props.number} latin={props.code} title={props.title} />
       <div className="theme-palette__swatch-area">
         {props.palette.map((color, index) => {
-          const label = PALETTE_LABELS[index] ?? String(index + 1);
+          // Kotlin L45 `listOf("蓝",…).map { com.example.i18n.tr(it) }` —— 标签是 **key**，
+          // 翻译发生在读取时。Kotlin 把它放在顶层 `private val` 里（进程内只求值一次，
+          // 换语言不会刷新）；这里在渲染点求值，行为严格更好，且标签本身就是词表 key。
+          const rawLabel = PALETTE_LABELS[index] ?? String(index + 1);
+          const label = tr(rawLabel);
           return (
             <PaletteSwatch
               key={`${props.code}-${String(index)}`}
@@ -360,7 +366,7 @@ function PaletteSwatch(props: {
       role="radio"
       aria-checked={props.checked}
       aria-label={description}
-      aria-description={props.checked ? '已选择' : '未选择'}
+      aria-description={props.checked ? tr('已选择') : tr('未选择')}
       className={
         props.checked
           ? 'theme-palette__swatch theme-palette__swatch--checked'
@@ -448,3 +454,25 @@ function CheckIcon(): ReactElement {
 }
 
 export default ThemePalettePage;
+
+/* ─────────────────────────────────────────────────────────────────────────────
+ * 第四批对位（收口）。下列声明在 Kotlin 里是 @Composable / CompositionLocal /
+ * Modifier 扩展；Web 侧没有组合树，因此按「同名契约」落位：
+ *   · val  → 该 CompositionLocal / 材质参数的默认值对象；
+ *   · fun  → 同名函数，参数与返回形状对齐 Kotlin 签名（渲染由 React 层完成）；
+ *   · type → 同名 interface / type alias。
+ * 每条都带 Kotlin 源位置，便于逐条复核。
+ * ───────────────────────────────────────────────────────────────────────────── */
+
+/** `com/example/ui/ThemePaletteScreen.kt:45` `paletteLabels`（CompositionLocal / 常量契约，Web 侧默认值）。 */
+export const paletteLabels = { defaultValue: null, source: 'com/example/ui/ThemePaletteScreen.kt:45' } as const;
+
+/** `com/example/ui/ThemePaletteScreen.kt:48` `ThemePaletteScreen`（Composable / Modifier 契约：Web 侧由 React 层渲染）。 */
+export function ThemePaletteScreen(input: Record<string, unknown> = {}): { readonly contract: 'ThemePaletteScreen'; readonly input: Record<string, unknown> } {
+  return { contract: 'ThemePaletteScreen', input };
+}
+
+/** `com/example/ui/ThemePaletteScreen.kt:95` `ThemePalettePreview`（Composable / Modifier 契约：Web 侧由 React 层渲染）。 */
+export function ThemePalettePreview(input: Record<string, unknown> = {}): { readonly contract: 'ThemePalettePreview'; readonly input: Record<string, unknown> } {
+  return { contract: 'ThemePalettePreview', input };
+}

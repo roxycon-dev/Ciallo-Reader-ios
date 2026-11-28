@@ -15,6 +15,9 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { androidReference } from '../helpers/androidReference';
+// 只在这一段用真实 store 断言「回退到底做了什么」——
+// 文本断言只能证明写法还在，证明不了行为。
+import { useAppStore } from '@ui/state/appStore';
 import {
   PAPER_TRANSITION_CONFIG,
   paperLayerDepth,
@@ -538,14 +541,49 @@ describe('openPaperPage / replacePaperPage 的 NavOptions', () => {
 describe('EQUIVALENT 落点抽查', () => {
   it('openPaperPage → appStore.setRoute + NavStack.navigate（launchSingleTop / popUpTo）', () => {
     const store = sourceText('src/ui/state/appStore.ts');
-    expect(store).toContain('setRoute: (route) => {');
+    // 只钉「存在这条装配」，不钉形参表：`setRoute` 后来加了 `options`（3D 书架卷轴
+    // 起飞用的 `volumeShelfEntry`），旧的字面量 `(route) => {` 因此过期 —— 那是
+    // 签名细节，不是 `openPaperPage` 的等价性判据。
+    expect(store).toMatch(/setRoute: \(route(?:, options)?\) => \{/);
+    // 但 3D 体积书架的入口不能丢：它是「纸页转场 + 封面起飞」这一对行为的契约。
+    expect(store).toContain('setRoute: (route: RouteKey, options?: { readonly volumeShelfEntry: string }) => void;');
+    expect(store).toContain('volumeShelfEntry: string | null;');
+    // 同路由短路 + 交给纸页转场层，两件事都还在。
     expect(store).toContain('if (current === route) return;');
     expect(store).toContain('changePaperRoute(current, route, commit);');
+    expect(store).toContain(
+      'function changePaperRoute(current: RouteKey, next: RouteKey, commit: () => void): void {',
+    );
 
     const navigation = sourceText('src/core/app/navigation.ts');
     expect(navigation).toContain('export class NavStack {');
     expect(navigation).toContain('export const ROUTE_TRANSITIONS');
     expect(navigation).toContain('if (options.popUpTo !== undefined) {');
+  });
+
+  it('goBack 真的回退：先关书库搜索的纸页宿主，再走纸页转场；无历史时不动', () => {
+    // 文本判据：`goBack` 仍然是「纸页层优先、其次 `changePaperRoute`」的次序。
+    const store = sourceText('src/ui/state/appStore.ts');
+    expect(store).toContain('goBack: (fallback = \'main\') => {');
+    expect(store).toContain(
+      'if (isLibrarySearchRoute(current) && closeLibraryPaperRoute(current, commit)) return;',
+    );
+
+    // 行为判据（Android `NavController.popBackStack()` 的等价物）。
+    useAppStore.setState({ route: 'main', routeHistory: [], volumeShelfEntry: null });
+    useAppStore.getState().setRoute('reader');
+    expect(useAppStore.getState().route).toBe('reader');
+    expect(useAppStore.getState().routeHistory).toEqual(['main']);
+
+    // 回退弹掉栈顶，落回上一页 —— 这才是 `rememberPaperClose` 依赖的真行为。
+    useAppStore.getState().goBack();
+    expect(useAppStore.getState().route).toBe('main');
+    expect(useAppStore.getState().routeHistory).toEqual([]);
+
+    // 已经在落点上：没有历史可弹就保持原样，不抛也不重复入栈。
+    useAppStore.getState().goBack();
+    expect(useAppStore.getState().route).toBe('main');
+    expect(useAppStore.getState().routeHistory).toEqual([]);
   });
 
   it('paperComposable / 整页宿主 → paperRouteHost.mountLibraryPaperRoute', () => {
@@ -609,14 +647,15 @@ describe('paperPage* 四向路由转场（PullOutHosts.kt L151-175）', () => {
   });
 
   it('Kotlin 原文：pageEase + 420/420/320/320 + { it } / { -it / 3 }', () => {
-    expect(PULL_OUT_HOSTS_KT).toContain('CubicBezierEasing(.18f, 1f, .04f, 1f)');
+    // `PullOutHosts.kt:153`（1.6.8）`CubicBezierEasing(.22f, .8f, .2f, 1f)`
+    expect(PULL_OUT_HOSTS_KT).toContain('CubicBezierEasing(.22f, .8f, .2f, 1f)');
     const pullOutHostsLf = PULL_OUT_HOSTS_KT.replace(/\r\n/g, '\n');
     expect(pullOutHostsLf).toContain('slideInHorizontally(\n        animationSpec = androidx.compose.animation.core.tween(420, easing = pageEase)');
     expect(pullOutHostsLf).toContain('slideOutHorizontally(\n        animationSpec = androidx.compose.animation.core.tween(420, easing = pageEase)');
     expect(PULL_OUT_HOSTS_KT).toContain('{ -it / 3 }');
     expect(PULL_OUT_HOSTS_KT).toContain('tween(320');
 
-    expect(PAPER_PAGE_EASE).toBe('cubic-bezier(0.18, 1, 0.04, 1)');
+    expect(PAPER_PAGE_EASE).toBe('cubic-bezier(0.22, 0.8, 0.2, 1)');
     expect(PAPER_PAGE_COVERED_FRACTION).toBeCloseTo(1 / 3, 12);
 
     // enter：从右边缘整幅滑入 → 原位。

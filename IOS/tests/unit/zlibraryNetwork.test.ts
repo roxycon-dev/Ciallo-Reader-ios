@@ -795,6 +795,8 @@ describe('EndpointHealthChecker', () => {
 // ---------------------------------------------------------------------------
 
 describe('ZLibraryEndpointProvider', () => {
+  /** Kotlin `isZLibraryPage(peekBody(256 * 1024))` —— 4 个标记串之一即可。 */
+  const ZLIBRARY_PROBE_HOME = '<html><body><z-bookcard></z-bookcard><script src="/js/zlibrary.js"></script></body></html>';
   const nodeConfig = (domain: string | (() => string)) => ({
     nodeDomain: () => (typeof domain === 'function' ? domain() : domain),
     setNodeDomain: vi.fn(),
@@ -802,12 +804,17 @@ describe('ZLibraryEndpointProvider', () => {
 
   const build = async (opts: {
     selected?: string | (() => string);
+    /** `ZLibraryNodeManager.getPinnedNode()` —— 用户手动「使用」过的节点（Kotlin L173）。 */
+    pinned?: string | null | (() => string | null);
     health?: (domain: string) => { isAvailable: boolean; searchAvailable: boolean; isCloudflare: boolean; error: string | null };
     remote?: string[] | null;
-    /** Hosts whose TCP/HTTP stack does not answer at all (a thrown transport error, which is
-     *  exactly what `it.code > 0` in the Kotlin quick check is testing for). A 503 would NOT
-     *  count as unreachable — challenge codes are deliberately "alive". */
+    /** Hosts whose TCP/HTTP stack does not answer at all (a thrown transport error — the Kotlin
+     *  快速体检 catches it and reports false). Challenge codes (403/503/513) are NOT reachable:
+     *  `isSuccessful && isZLibraryPage(...)` rejects them, exactly like the Kotlin probe. */
     deadHosts?: string[];
+    /** 快速体检看到的主页 HTML。默认是带 `z-bookcard` 的 Z-Library 首页（Kotlin
+     *  `isZLibraryPage(peekBody(256KB))`），换成别的就等价于「探到了但不是 Z-Library」。 */
+    probeBody?: (domain: string) => string;
   }): Promise<{
     provider: ZLibraryEndpointProvider;
     prefs: MemoryPrefsStore;
@@ -820,7 +827,9 @@ describe('ZLibraryEndpointProvider', () => {
     const dead = new Set(opts.deadHosts ?? []);
     const transport = new FakeTransport((spec) => {
       if (dead.has(new URL(spec.url).hostname)) throw new Error('connect timeout');
-      return { code: 200 };
+      // Kotlin `isSuccessful && isZLibraryPage(it.peekBody(256 * 1024).string())`
+      const body = opts.probeBody?.(new URL(spec.url).hostname) ?? ZLIBRARY_PROBE_HOME;
+      return { code: 200, body };
     });
     const healthChecker = new EndpointHealthChecker(transport, { lookup: async () => ['1.2.3.4'] });
     const spy = opts.health ?? (() => ({ isAvailable: true, searchAvailable: true, isCloudflare: false, error: null }));
@@ -848,7 +857,13 @@ describe('ZLibraryEndpointProvider', () => {
     const provider = new ZLibraryEndpointProvider(
       prefs,
       config,
-      { defaultNode: 'z-lib.sk', getScrapedNodes: () => [], getCustomNodes: () => [] },
+      {
+        defaultNode: 'z-lib.sk',
+        getScrapedNodes: () => [],
+        getCustomNodes: () => [],
+        getPinnedNode: () =>
+          typeof opts.pinned === 'function' ? opts.pinned() : (opts.pinned ?? null),
+      },
       healthChecker,
       remote,
       transport,
@@ -882,6 +897,47 @@ describe('ZLibraryEndpointProvider', () => {
     expect(await provider.getEndpoint()).toBe('z-lib.by');
     // adoptLiveNode() also follows the failover with the in-memory node choice
     expect(config.setNodeDomain).toHaveBeenCalledWith('z-lib.by');
+  });
+
+  it('returns to the pinned node as soon as it is reachable again（Kotlin L181-186）', async () => {
+    // 场景：用户手动选了 z-lib.sk，一次波动被容灾换到 1lib.sk（selected_node 现在指着它）。
+    // pinned_node 仍是用户的 z-lib.sk，且已恢复 → 必须立即切回，而不是继续走临时节点。
+    const { provider, config, prefs } = await build({
+      selected: '1lib.sk',
+      pinned: 'z-lib.sk',
+      deadHosts: [],
+    });
+    expect(await provider.getEndpoint()).toBe('z-lib.sk');
+    // Kotlin L182-184：写回运行时路由 + 固化缓存 + 刷新探测结果
+    expect(config.setNodeDomain).toHaveBeenCalledWith('z-lib.sk');
+    expect(await prefs.getString('cached_domain')).toBe('z-lib.sk');
+  });
+
+  it('stays on the selected node while the pinned one is still dead', async () => {
+    const { provider, config } = await build({
+      selected: '1lib.sk',
+      pinned: 'z-lib.sk',
+      deadHosts: ['z-lib.sk'],
+    });
+    expect(await provider.getEndpoint()).toBe('1lib.sk');
+    expect(config.setNodeDomain).not.toHaveBeenCalledWith('z-lib.sk');
+  });
+
+  it('treats an unreadable pinned node as “never pinned” (`runCatching` 语义)', async () => {
+    const { provider } = await build({
+      selected: '1lib.sk',
+      pinned: () => {
+        throw new Error('prefs unavailable');
+      },
+    });
+    // Kotlin L173-178 `runCatching { … }.getOrNull()` —— 抛错退化，不阻断选节点
+    expect(await provider.getEndpoint()).toBe('1lib.sk');
+  });
+
+  it('ignores a pinned node that equals the selected one (no redundant probe)', async () => {
+    const { provider, config } = await build({ selected: '1lib.sk', pinned: '1lib.sk' });
+    expect(await provider.getEndpoint()).toBe('1lib.sk');
+    expect(config.setNodeDomain).not.toHaveBeenCalled();
   });
 
   it('keeps the selected node when nothing in the pool is reachable', async () => {

@@ -1,6 +1,5 @@
 import type { DatabaseLike } from '@core/library/bookRepository';
-import { BACKUP_TABLES } from '@core/db/schemaV14';
-import { PortableRowsInspector, parsePortableRow, type PortableEnvelope, type PortableManifest } from './portableFormat';
+import { BACKUP_TABLES, PortableRowsInspector, parsePortableRow, type PortableEnvelope, type PortableManifest } from './portableFormat';
 import { isTransferSessionId, requireTransfer } from './transferWire';
 import { boundedTransferBatch } from './rowBatch';
 

@@ -36,6 +36,7 @@ export const ROUTES = {
 
 export type RouteName = (typeof ROUTES)[keyof typeof ROUTES];
 
+
 /** Compose `NavHost` 的 `AnimatedContentTransitionScope` 默认时长 —— 只在 parts 为空时兜底。 */
 export const NAV_FADE_MS = 250;
 
@@ -55,11 +56,14 @@ export const FAST_OUT_SLOW_IN_CSS = 'cubic-bezier(0.4, 0, 0.2, 1)';
  */
 export const EASE_OUT_CSS = 'cubic-bezier(0, 0, 0.58, 1)';
 /**
- * `PullOutHosts.kt:152` `pageEase = CubicBezierEasing(.18f, 1f, .04f, 1f)`
+ * `PullOutHosts.kt:153`（1.6.8）`pageEase = CubicBezierEasing(.22f, .8f, .2f, 1f)`
  * —— 注释原文「Cupertino push/pop timing from app_ui.dart; the covered page moves one third」。
  * 这是 `NavHost` 四个默认转场共用的缓动，不只是「某一屏的入场」。
+ *
+ * 1.6.7 → 1.6.8 把 (.18, 1, .04, 1) 改成了 (.22, .8, .2, 1)：中段减速更缓，
+ * 起步没有那么「弹」，进出各 1/3 覆盖位移保持不变。
  */
-export const PAGE_EASE_CSS = 'cubic-bezier(0.18, 1, 0.04, 1)';
+export const PAGE_EASE_CSS = 'cubic-bezier(0.22, 0.8, 0.2, 1)';
 
 /** Kotlin `slideInHorizontally(initialOffsetX = …)` / `slideInHorizontally { … }` 的横向位移。 */
 export const SLIDE_IN_KIND = 'slide-x';
@@ -224,11 +228,24 @@ export function routeEnterOptions(parts: readonly RouteTransitionPart[]): {
 }
 
 /**
- * ── 与 `appStore.RouteKey` 的对应关系（2026-10-06 补注） ──────────────────────
+ * ── 与 `appStore.RouteKey` 的对应关系（2026-10-06 补注，2026-11-28 复核） ────
  * `ROUTES.home === 'home'`，而 `appStore.RouteKey` 里同一个目的地叫 `'main'`
  * （因为 Compose 侧是 `composable("home")` 包着 MainShell，Web 侧直接就是主壳）。
- * `ROUTES` 里多出的 `cache_management` 与 `appStore` 多出的 `downloadManager` /
- * `godCoverCrop` 都没有 Kotlin NavHost 路由对应物 —— 见 `docs/PARITY_EXCEPTIONS.md`。
+ * 除这一处异名外，`ROUTES` 的 16 个名字与 `src/App.tsx` 的 `ROUTE_NAME_BY_KEY`
+ * 的 16 个键**一一对应、没有多余项**（`cache_management` 在 `MainActivity.kt:2044`
+ * 有 `paperComposable` 对应物）。历史上多出来的两个键都已删除：`downloadManager`
+ * 随组 1 删除（Android 无此界面）、`godCoverCrop` 于 2026-11-28 删除 —— Kotlin 的
+ * `GodCoverCropScreen` 由 `god/GodMomentSheet.kt:597-607` 的 `if (showCrop)` 内联
+ * 渲染，从来不是 NavHost 目的地；TS 侧同样是 `GodMomentSheet.tsx` 的 `showCrop`
+ * 分支直接挂 `<GodCoverCropPage>`。随该路由一起删掉的还有它专用的跨路由信标
+ * （`GodCropTarget` 与 `setGodCropTarget` / `getGodCropTarget` /
+ * `clearGodCropTarget` / `setGodCropResult` / `takeGodCropResult` 五个访问器；
+ * 它们当时零调用，所以那条路由的分支恒走「无 target → 渲染 null」）。
+ * `appStore.RouteKey` 另有两条带会话 id 的模板成员（`librarySearch/${string}`、
+ * `comicChapters/${string}`）：它们不是独立目的地，而是复用 Kotlin 的
+ * `library_search/{sessionId}` 与 `comic_chapters?…` 两条带参路由的同一屏。
+ * 这条「没有多余键」的不变量由 `tests/unit/noDeadRouteRefs.test.ts` 钉住。
+ * 详见 `docs/PARITY_EXCEPTIONS.md` 与 `docs/REACHABILITY_AUDIT.md` 组 2.2 收口记录。
  * ⚠️ `NavStack` 目前**不是** appStore 的栈：store 只有一个扁平的 `route` 字段，
  * 各页面的「返回」是写死的 `setRoute('main')` / `setRoute('comicChapters')`，
  * 所以系统返回键 / 手势返回目前无处可接。同样登记在 PARITY_EXCEPTIONS。

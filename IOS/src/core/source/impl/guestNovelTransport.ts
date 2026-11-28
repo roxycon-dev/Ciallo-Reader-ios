@@ -4,12 +4,23 @@ import { ParseError, NetworkError, BookNotFound } from '../sourceException';
 import { executeSourceRequest, decodeCharset, headerOf, SourceNetworkError } from './sourceHttp';
 import { parseHtmlDocument } from './jsoup';
 
+const CHALLENGE_PROBLEM = '源站返回验证或拦截页面，请在书源管理完成站点验证或稍后重试';
+/** The site answered with a challenge page: a held Cookie is no longer accepted. */
+export class SourceChallengeError extends ParseError {
+  constructor() { super(CHALLENGE_PROBLEM); this.name = 'SourceChallengeError'; }
+}
+/** Cloudflare managed challenge / block page: the same markers `sourceResponseProblem` reports. */
+export function isSourceChallengePage(html: string): boolean {
+  const body = html.replace(/^[\s\uFEFF]+/u, '');
+  if (!body.startsWith('<')) return false;
+  const sample = body.slice(0, 32768);
+  return /<title[^>]*>\s*(Just a moment|Attention Required|Access denied|Forbidden|Service Unavailable)/i.test(sample) || /\/cdn-cgi\/challenge-platform\//i.test(sample);
+}
 export function sourceResponseProblem(text: string, expectJson = false): string | null {
   const body = text.replace(/^[\s\uFEFF]+/u, '');
   if (!body) return '源站返回空响应，请稍后重试';
   if (!body.startsWith('<')) return null;
-  const sample = body.slice(0, 32768);
-  if (/<title[^>]*>\s*(Just a moment|Attention Required|Access denied|Forbidden|Service Unavailable)/i.test(sample) || /\/cdn-cgi\/challenge-platform\//i.test(sample)) return '源站返回验证或拦截页面，请在书源管理完成站点验证或稍后重试';
+  if (isSourceChallengePage(body)) return CHALLENGE_PROBLEM;
   return expectJson ? '源站返回网页而非接口数据，请稍后重试或切换该源线路' : null;
 }
 export function sourceResponseText(bytes: Uint8Array, headers: Record<string, string>): string {
@@ -26,29 +37,57 @@ export function sourceResponseText(bytes: Uint8Array, headers: Record<string, st
 }
 export interface GuestVerification { (url: string, userAgent: string, signal?: AbortSignal): Promise<{ cookie?: string; html?: string }> }
 export class GuestNovelTransport {
+  /**
+   * Confirmed session applied to every navigation — the Kotlin `JsCookieJar` role.
+   * The owning source sets it after a successful verification and clears it on logout.
+   */
+  auth: { cookie: string; userAgent: string } | null = null;
   constructor(private readonly http: HttpClient, readonly home: string, readonly name: string,
-    private readonly hosts: Set<string> = new Set([new URL(home).host]), private readonly verify?: GuestVerification) {}
-  async html(url: string, xbook = false, signal?: AbortSignal): Promise<string> {
+    private readonly hosts: Set<string> = new Set([new URL(home).host]), private readonly verify?: GuestVerification,
+    private readonly xbookUserAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36') {}
+  private async request(url: string, cookie: string, userAgent: string, maxBytes: number, signal?: AbortSignal): Promise<{ status: number; html: string }> {
     const parsed = new URL(url), base = new URL(this.home);
     if (!this.hosts.has(parsed.host) || parsed.protocol !== base.protocol || parsed.username || parsed.password) throw new ParseError('源站页面地址异常');
-    const userAgent = xbook ? 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36' : 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/119.0.0.0 Mobile Safari/537.36';
-    let cookie = '';
+    if (cookie && parsed.protocol !== 'https:') throw new ParseError('非 HTTPS 图片或书源地址不能携带登录凭据');
+    const response = await executeSourceRequest(this.http, url, { headers: { 'User-Agent': userAgent, Referer: this.home, Accept: 'text/html', ...(cookie ? { Cookie: cookie } : {}) }, maxBytes, timeoutMs: 40_000, ...(signal ? { signal } : {}) });
+    const final = new URL(response.url ?? url);
+    if (!this.hosts.has(final.host) || final.protocol !== parsed.protocol || final.username || final.password) throw new ParseError('源站跳转到了其他网站');
+    return { status: response.status, html: sourceResponseText(response.body, response.headers) };
+  }
+  /**
+   * Kotlin `fetchHtmlOnce(path)` with caller-supplied Cookie/UA: **no** implicit
+   * `verify()`, single attempt. Credential validation needs the raw outcome — a
+   * challenge page is a failure, not an invitation to reopen the sheet.
+   */
+  async htmlWithCookie(url: string, cookie: string, userAgent: string, signal?: AbortSignal): Promise<string | null> {
+    const { status, html } = await this.request(url, cookie, userAgent, 8 * 1024 * 1024, signal);
+    return status >= 200 && status < 300 && !html.includes('\uFFFD') ? html : null;
+  }
+  async html(url: string, xbook = false, signal?: AbortSignal): Promise<string> {
+    const userAgent = this.auth?.userAgent || (xbook ? this.xbookUserAgent : 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/119.0.0.0 Mobile Safari/537.36');
+    let cookie = this.auth?.cookie ?? '';
     const wait = (ms: number) => abortable(new Promise<void>((resolve) => setTimeout(resolve, ms)), signal);
     for (let attempt = 0; attempt < 3; attempt++) {
       throwIfAborted(signal);
       let response;
-      try { response = await executeSourceRequest(this.http, url, { headers: { 'User-Agent': userAgent, Referer: this.home, Accept: 'text/html', ...(cookie ? { Cookie: cookie } : {}) }, maxBytes: xbook ? 8 * 1024 * 1024 : 6 * 1024 * 1024, timeoutMs: 40_000, ...(signal ? { signal } : {}) }); }
-      catch (error) { if (attempt === 2 || signal?.aborted || error instanceof Error && error.name === 'AbortError') throw error; await wait((attempt + 1) * 800); continue; }
-      if (response.status === 404) throw new BookNotFound();
-      if ((response.status === 429 || response.status >= 500) && attempt < 2) { await wait((attempt + 1) * 800); continue; }
-      if (response.status < 200 || response.status >= 300) throw new NetworkError(`${this.name} 暂时无法免登录访问（HTTP ${response.status}）`);
-      const final = new URL(response.url ?? url);
-      if (!this.hosts.has(final.host) || final.protocol !== parsed.protocol || final.username || final.password) throw new ParseError('源站跳转到了其他网站');
-      const html = sourceResponseText(response.body, response.headers);
+      try { response = await this.request(url, cookie, userAgent, xbook ? 8 * 1024 * 1024 : 6 * 1024 * 1024, signal); }
+      catch (error) { if (attempt === 2 || signal?.aborted || error instanceof ParseError || error instanceof Error && error.name === 'AbortError') throw error; await wait((attempt + 1) * 800); continue; }
+      const { status, html } = response;
+      if (status === 404) throw new BookNotFound();
+      const challengeStatus = xbook && (status === 403 || status === 503) && isSourceChallengePage(html);
+      if (!challengeStatus) {
+        if ((status === 429 || status >= 500) && attempt < 2) { await wait((attempt + 1) * 800); continue; }
+        if (status < 200 || status >= 300) throw new NetworkError(`${this.name} 暂时无法免登录访问（HTTP ${status}）`);
+      }
       const content = xbook && parseHtmlDocument(html).selectFirst('article.reading-text, #search-books, main header h1, section ol li a[href*="/book/"]');
-      const problem = content ? null : sourceResponseProblem(html);
-      if (problem && xbook && this.verify && attempt === 0) { const solved = await abortable(this.verify(url, userAgent, signal), signal); cookie = solved.cookie ?? ''; if (cookie) continue; }
-      if (problem) throw new ParseError(problem);
+      const problem = challengeStatus ? CHALLENGE_PROBLEM : content ? null : sourceResponseProblem(html);
+      // Anonymous only: a confirmed session must never silently reopen verification.
+      if (problem && xbook && this.verify && attempt === 0 && !this.auth) { const solved = await abortable(this.verify(url, userAgent, signal), signal); cookie = solved.cookie ?? ''; if (cookie) continue; }
+      if (problem) {
+        // A challenge while a Cookie is held means that Cookie is no longer accepted;
+        // the owner drops it (this class stays passive, no back-link).
+        throw isSourceChallengePage(html) ? new SourceChallengeError() : new ParseError(problem);
+      }
       if (html.includes('\uFFFD')) throw new ParseError('源站文字编码异常，未导入不完整文本');
       return html;
     }

@@ -35,7 +35,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from 'react';
-import { isComicSource, isNovelSource, type SourceCapabilities } from '@core/source/sourceCapabilities';
+import { isComicSource, isNovelSource, sourceRequiresLogin } from '@core/source/sourceCapabilities';
 import type { BookSource } from '@core/source/bookSource';
 import { tr } from '@core/i18n';
 import '../../../styles/sources.css';
@@ -543,10 +543,33 @@ function ActiveDot() {
   return <span className="source-row__active-dot" aria-hidden="true" />;
 }
 
-/** 名称后面的小标签（「需登录」）：primary 12% 底 + 加深 20% 的主色文字，11sp。 — L1470–1487 */
-function SourceMiniLabel(props: { text: string }) {
-  return <span className="source-row__label" style={{ color: accentText() }}>{props.text}</span>;
+/**
+ * 名称后面的小标签（「需登录 / 已登录」）：primary 12% 底 + 加深 20% 的主色文字，11sp；
+ * `success=true` 时改用 tertiary 成功色调，一眼区分已登录。 — L1470–1487
+ *
+ * ADAPTATION：iOS 令牌表没有 M3 的 tertiaryContainer / onTertiaryContainer，
+ * 这里用与 `SOURCE_ACCENT_CONTAINER` 同结构的成功色淡染 + 同色系文字（暗色主题下
+ * CSS 的 `.source-row__label` 会自动换成 #10B981 底/字，内联色只覆盖成功态）。
+ */
+function SourceMiniLabel(props: { text: string; success?: boolean }) {
+  return (
+    <span
+      className="source-row__label"
+      style={
+        props.success === true
+          ? { background: SOURCE_SUCCESS_CONTAINER, color: SOURCE_SUCCESS_TEXT }
+          : { color: accentText() }
+      }
+    >
+      {props.text}
+    </span>
+  );
 }
+
+/** M3 `tertiaryContainer` 的成功色等价物（Kotlin L1419）。 */
+export const SOURCE_SUCCESS_CONTAINER = 'rgba(16, 185, 129, 0.18)';
+/** M3 `onTertiaryContainer` 的成功色等价物。 */
+export const SOURCE_SUCCESS_TEXT = '#047857';
 
 /** 开关左侧的淡色小胶囊（登录 / 节点）：高 26、水平内边距 12、字号 12。 — L1489–1512 */
 function SourceMiniActionChip(props: { text: string; onClick: () => void }) {
@@ -625,6 +648,57 @@ export function SourceAvatar(props: {
   );
 }
 
+/** `source.id in setOf("js_mycomic", "js_bilimanga", "xbookcn")`（Kotlin L1301 / L1118）。 */
+const SITE_VERIFICATION_SOURCE_IDS: ReadonlySet<string> = new Set([
+  'js_mycomic',
+  'js_bilimanga',
+  'xbookcn',
+]);
+
+/**
+ * Kotlin L1299-1301 `needsAuth`：
+ *
+ * ```kotlin
+ * source.capabilities.requiresLogin ||
+ *     (source as? JsComicSource)?.supportsImportedLogin == true ||
+ *     source.id in setOf("js_mycomic", "js_bilimanga", "xbookcn")
+ * ```
+ *
+ * 三段并集：静态能力位 + 导入脚本的 `account` 段（导入 JS 账号源）+ 三个「验证型」源。
+ * 导入 JS 账号源在 iOS 侧没有任何静态能力位可读 —— `JsComicSource.capabilities`
+ * 只在 `loginRequired` 时置 `downloadRequiresLogin`，而 `supportsImportedLogin`
+ * 是 `JsComicSource` 自己的 getter，`BookSource` 接口上不存在 —— 所以这里做结构化读取
+ * （`instanceof` 会拖进整个 JS 引擎模块，行渲染不该有那条依赖）。
+ */
+function sourceNeedsAuth(source: BookSource): boolean {
+  // Kotlin L1299 `source.capabilities.requiresLogin`（getter == `downloadRequiresLogin`）。
+  if (sourceRequiresLogin(source.capabilities)) return true;
+  return sourceSupportsImportedLogin(source) || SITE_VERIFICATION_SOURCE_IDS.has(source.id);
+}
+
+/** `(source as? JsComicSource)?.supportsImportedLogin == true`。 */
+function sourceSupportsImportedLogin(source: BookSource): boolean {
+  return (source as { supportsImportedLogin?: unknown }).supportsImportedLogin === true;
+}
+
+/** Kotlin L1344 `val verifySource = source.id == "xbookcn"`。 */
+export function isSiteVerificationSourceId(id: string): boolean {
+  return id === 'xbookcn';
+}
+
+/** Kotlin L1377 `if (source.id in setOf("js_mycomic", "js_bilimanga", "xbookcn")) tr("验证")`。 */
+export function sourceLoginChipText(id: string): string {
+  return SITE_VERIFICATION_SOURCE_IDS.has(id) ? tr('验证') : tr('登录');
+}
+
+/**
+ * Kotlin L1115-1121 的行内「登录 / 验证」胶囊出现条件（`source.id != "zlibrary"`）。
+ * 导出以便页面与测试共用同一判据。
+ */
+export function sourceShowsLoginChip(source: BookSource): boolean {
+  return source.id !== 'zlibrary' && sourceNeedsAuth(source);
+}
+
 /**
  * 一行书源：36×36 圆角方形头像（圆角 12）+ 12 间距 + 文字块 + [可选] 小胶囊 + 8 + 开关。
  *
@@ -634,12 +708,18 @@ export function SourceAvatar(props: {
  *   禁用时再叠一层 [desaturate]；
  * - 禁用态：整行 0.55 透明 + 头像去饱和。
  * — L1344–1457
+ *
+ * 登录态（Kotlin L1297-1305）：**必须反映真实异步登录态**，不能只看静态能力位 ——
+ * 登录成功后 `capabilities.requiresLogin` 不变，旧实现因此永远显示「需登录」。
+ * `authEpoch` 是页面持有的「凭据已变」代数（Kotlin `sourceAuthEpoch`），登录 / 注册 /
+ * 验证成功后 +1，驱动本行重新查询 `source.isLoggedIn()`。
  */
 function SourceRow(props: {
   source: BookSource;
   isActive: boolean;
   isEnabled: boolean;
   isCustom: boolean;
+  authEpoch: number;
   onToggleEnable: (enabled: boolean) => void;
   onOpenLogin: (() => void) | null;
   onOpenNodeManager: (() => void) | null;
@@ -648,6 +728,32 @@ function SourceRow(props: {
 }) {
   const source = props.source;
   const enabled = props.isEnabled;
+  const needsAuth = sourceNeedsAuth(source);
+  // `var authed by remember(source.id) { mutableStateOf<Boolean?>(null) }` — 三态，
+  // null = 还没查完（此时沿用「需登录 / 需验证」，与 Kotlin 的初值一致）。
+  const [authed, setAuthed] = useState<boolean | null>(null);
+  const authEpoch = props.authEpoch;
+  useEffect(() => {
+    // Kotlin L1303 `if (needsAuth) …` —— 不需要登录的行一次也不查。
+    if (!needsAuth) return;
+    let cancelled = false;
+    // 只在真正需要登录的行上求值 —— 无关书源绝不触发引擎 / 脚本（导入源的
+    // `isLoggedIn()` 读的是运行期登录快照，普通源一律不碰）。
+    void Promise.resolve()
+      .then(() => source.isLoggedIn())
+      .then(
+        (value) => {
+          if (!cancelled) setAuthed(value === true);
+        },
+        () => {
+          // Kotlin `runCatching { … }.getOrDefault(false)`
+          if (!cancelled) setAuthed(false);
+        },
+      );
+    return () => {
+      cancelled = true;
+    };
+  }, [source, needsAuth, authEpoch]);
   return (
     <div className="source-row" style={{ opacity: enabled ? 1 : 0.55 }}>
       <SourceAvatar
@@ -660,8 +766,20 @@ function SourceRow(props: {
         <div className="source-row__title-row">
           <span className="source-row__name">{source.name}</span>
           {props.isActive && enabled ? <ActiveDot /> : null}
-          {sourceRequiresLoginLabel(source.capabilities) ? (
-            <SourceMiniLabel text={tr('需登录')} />
+          {needsAuth ? (
+            <SourceMiniLabel
+              // Kotlin L1344-1350: 书阁是 Cloudflare 站点验证而非账号登录 → 需验证 / 已验证
+              text={
+                authed === true
+                  ? isSiteVerificationSourceId(source.id)
+                    ? tr('已验证')
+                    : tr('已登录')
+                  : isSiteVerificationSourceId(source.id)
+                    ? tr('需验证')
+                    : tr('需登录')
+              }
+              success={authed === true}
+            />
           ) : null}
         </div>
         <p className="source-row__id">{source.id}</p>
@@ -673,7 +791,7 @@ function SourceRow(props: {
       </div>
       <div className="source-row__actions">
         {props.onOpenLogin !== null ? (
-          <SourceMiniActionChip text={tr('登录')} onClick={props.onOpenLogin} />
+          <SourceMiniActionChip text={sourceLoginChipText(source.id)} onClick={props.onOpenLogin} />
         ) : null}
         {props.onOpenNodeManager !== null ? (
           <SourceMiniActionChip text={tr('节点')} onClick={props.onOpenNodeManager} />
@@ -705,11 +823,6 @@ function SourceRow(props: {
   );
 }
 
-/** Kotlin L1204: `source.capabilities.requiresLogin` (== `downloadRequiresLogin`). */
-function sourceRequiresLoginLabel(caps: SourceCapabilities): boolean {
-  return caps.downloadRequiresLogin;
-}
-
 /**
  * 一组书源的主体玻璃卡：**头部 + 行列表**。
  *
@@ -728,6 +841,8 @@ export function SourceGroupCard(props: {
   onToggleShowAll: () => void;
   activeSourceId: string | null;
   enabledStates: ReadonlyMap<string, boolean>;
+  /** Kotlin `sourceAuthEpoch.intValue` — 登录 / 注册成功后 +1，驱动行重新求值。 */
+  authEpoch?: number;
   onToggleEnable: (source: BookSource, enabled: boolean) => void;
   onOpenLogin: (source: BookSource) => void;
   onOpenNodeManager: () => void;
@@ -763,11 +878,10 @@ export function SourceGroupCard(props: {
                 isActive={props.activeSourceId === source.id}
                 isEnabled={props.enabledStates.get(source.id) ?? true}
                 isCustom={group.kind === SourceGroupKind.CUSTOM}
+                authEpoch={props.authEpoch ?? 0}
                 onToggleEnable={(next) => props.onToggleEnable(source, next)}
                 onOpenLogin={
-                  sourceRequiresLoginLabel(source.capabilities) && source.id !== 'zlibrary'
-                    ? () => props.onOpenLogin(source)
-                    : null
+                  sourceShowsLoginChip(source) ? () => props.onOpenLogin(source) : null
                 }
                 onOpenNodeManager={source.id === 'zlibrary' ? props.onOpenNodeManager : null}
                 onDelete={() => props.onDelete(source)}
@@ -812,8 +926,35 @@ export function buildSourceGroups(
   if (novels.length > 0) groups.push({ title: tr('小说'), kind: SourceGroupKind.NOVEL, sources: novels });
   if (comics.length > 0) groups.push({ title: tr('漫画'), kind: SourceGroupKind.COMIC, sources: comics });
   if (others.length > 0) groups.push({ title: tr('其他'), kind: SourceGroupKind.OTHER, sources: others });
-  if (customSources.length > 0) {
-    groups.push({ title: tr('自定义'), kind: SourceGroupKind.CUSTOM, sources: [...customSources] });
+  /**
+   * Kotlin L371-374：自定义源**按漫画 / 小说再拆两张卡**，顺序固定（漫画在前）。
+   *
+   * ```kotlin
+   * val customComics = customSources.filter { it.isComicSource }
+   * val customNovels = customSources.filterNot { it.isComicSource }
+   * if (customComics.isNotEmpty()) add(SourceGroup(tr("自定义漫画源"), SourceGroupKind.CUSTOM, customComics))
+   * if (customNovels.isNotEmpty()) add(SourceGroup(tr("自定义小说源"), SourceGroupKind.CUSTOM, customNovels))
+   * ```
+   *
+   * 单张「自定义」卡与原文不符：卡头标题、卡的数量徽标、以及「哪一类源」都会混在一起
+   * （导入的小说 JSON 与漫画 JS 排在同一张卡里）。空组不出现；`kind` 仍是 `CUSTOM`
+   * —— 它决定行里是否画删除按钮、以及 `isCustom`，两张卡相同。
+   */
+  const customComics = customSources.filter((s) => isComicSource(s));
+  const customNovels = customSources.filter((s) => !isComicSource(s));
+  if (customComics.length > 0) {
+    groups.push({
+      title: tr('自定义漫画源'),
+      kind: SourceGroupKind.CUSTOM,
+      sources: [...customComics],
+    });
+  }
+  if (customNovels.length > 0) {
+    groups.push({
+      title: tr('自定义小说源'),
+      kind: SourceGroupKind.CUSTOM,
+      sources: [...customNovels],
+    });
   }
   return groups;
 }

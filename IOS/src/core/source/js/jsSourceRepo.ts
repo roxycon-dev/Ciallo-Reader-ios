@@ -21,8 +21,8 @@
  * - `RegexOption.DOT_MATCHES_ALL` → JS `RegExp` with `[\s\S]` / the `s` flag.
  */
 
-import { JS_SOURCE_PATCH_VERSION, patchScript, patchCachedScript, patchJm, patchMxsReader, patchWnacgSearch } from './jsSourcePatches49';
-export { patchScript, patchJm, patchMxsReader, patchWnacgSearch } from './jsSourcePatches49';
+import { JS_SOURCE_PATCH_VERSION, patchScript, patchCachedScript, patchJm, patchMxsReader, patchWnacgSearch } from './jsSourcePatches51';
+export { patchScript, patchJm, patchMxsReader, patchWnacgSearch } from './jsSourcePatches51';
 import { validateJson } from '../../parser/ruleBudget';
 import { VeneraRuntime } from './jsComicSource';
 import type { JsComicSource } from './jsComicSource';
@@ -33,23 +33,24 @@ import { sha256 } from '@noble/hashes/sha2.js';
 
 /** 本地补丁版本：升级后尝试更新源脚本，失败时仍可使用旧缓存。 */
 /**
- * 本端补丁载荷对应的 Android 基线版本（49）。
+ * 本端补丁载荷对应的 Android 基线版本（**51**，`JsSourceRepo.kt:78`）。
  *
- * ⚠️ 上游 `JsSourceRepo.kt:78` 现为 **51**，比这里多两处补丁体改动：
- *   - `patchJm`：`init()` 先恢复 `jm_api_routes`，并用 try/catch 包住
- *     `refreshApiDomains`（Kotlin `JsSourceRepo.kt:495`）；
+ * 49 → 51 的差异已逐条核对并同步（2026-11-25，E218 结案）：
  *   - 新增 `patchWnacgInit`：`refreshDomainsOnStart` 前加 `originReady` 守卫
- *     （Kotlin `JsSourceRepo.kt:826`）。
- * 两者都会改变「源脚本被修补后的形状」，因此**不能**把版本号直接改成 51
- * （JSON 载荷的行号索引也会随之位移）。差异登记在 `PARITY_EXCEPTIONS.md` E218。
+ *     （Kotlin `JsSourceRepo.kt:826-836`，`wnacg` 分支先过它再走详情正则）；
+ *   - 其余七个补丁函数（`patchWnacgSearch` / `patchMxsReader` / `patchJm` /
+ *     `patchWnacgDiscovery` / `patchDiscoverSource` / `patchCopyInit` / `patchScript`）
+ *     **源码逐字节未变** —— 用 kotlinc 2.0.21 实编译两版函数跑同一批 15 个上游脚本，
+ *     输出哈希只有 `wnacg` 一个键不同（其余 14 个完全相同），证据在
+ *     `tests/fixtures/source-patches-5{1}/oracle.json`。
  *
  * 名字故意不叫 `IOS_PATCH_BASELINE`：`constNameBinding` 按同名符号绑定，改名后它会被
- * 计入 unbound（诚实反映「与上游同名常量对不上」），而不是假装 51。
+ * 计入 unbound（诚实反映「与上游同名常量对不上」）。
  */
-const IOS_PATCH_BASELINE = 49;
+const IOS_PATCH_BASELINE = 51;
 
 /**
- * 载荷版本自检：`jsSourcePatchLiterals49.json` 的 `androidPatchVersion` 必须等于
+ * 载荷版本自检：`jsSourcePatchLiterals51.json` 的 `androidPatchVersion` 必须等于
  * 上面的基线。两者若漂移，说明有人重新跑了 `sync-js-source-patches.py` 却没同步
  * 补丁控制流 —— 那会让行号索引对不上真实的 Kotlin 文本。
  */
@@ -145,6 +146,13 @@ export interface JsSourceRepoDeps {
     script: string;
     insecureTls: boolean;
     loginRequired: boolean;
+    /**
+     * Kotlin `importedClassName` / `importedAccount` / `importedSearch`
+     * （`ImportedComicSources.kt:52-55`）。仓库源不传 —— 缺省即「非导入源」。
+     */
+    importedClassName?: string | null;
+    importedAccount?: boolean;
+    importedSearch?: boolean;
   }) => JsComicSource;
   /** Kotlin `Dns.SYSTEM` for the pinned image-host candidate fallback. */
   readonly systemDns: DnsResolver;

@@ -21,6 +21,7 @@
  */
 import { useCallback, useState, useSyncExternalStore } from 'react';
 import {
+  COMIC_TRANSLATION_SETTINGS_TAB,
   SETTINGS_TABS,
   SHEET_HEIGHT_LANDSCAPE,
   SHEET_HEIGHT_PORTRAIT,
@@ -88,15 +89,8 @@ export interface ComicSettingsSheetProps {
   currentRawPage: number;
   bookState: ComicSheetsBookState;
   onBookStateChange: (next: ComicSheetsBookState) => void;
-  /**
-   * 漫画翻译平台桥（Kotlin L282-503 依赖的 `TranslateModelManager` /
-   * `TranslationCache` / `LlmBubbleTranslator` / `OnlineFallbackTranslator`）。
-   *
-   * iOS 侧 ONNX 推理不可用（见 docs/PARITY_EXCEPTIONS.md E1），
-   * 所以宿主应传 `UNSUPPORTED_TRANSLATION_BRIDGE`，让「翻译」Tab 显示
-   * 「漫画翻译在 iOS 上不可用」而不是静默消失。
-   */
   translationBridge: TranslationBridge;
+  initialTab?: number;
   /**
    * Kotlin `ComicReaderChrome.kt` L107-116 `comicPanelGlass(backdrop, shape)`：
    * 宿主传 `panelGlassSamplingActive(...)`。`false`（CURL 的 GL 层采不到 backdrop）
@@ -112,7 +106,7 @@ export interface ComicPreviewLoader {
 }
 
 export function ComicSettingsSheet(props: ComicSettingsSheetProps) {
-  const [tab, setTab] = useState(0);
+  const [tab, setTab] = useState(props.initialTab ?? 0);
   const landscape = useSyncExternalStore(subscribeOrientation, readLandscape, () => false);
 
   // Kotlin 169 `val update: ((ComicReaderConfig) -> ComicReaderConfig) -> Unit = { onConfigChange(it(config)) }`
@@ -162,7 +156,7 @@ export function ComicSettingsSheet(props: ComicSettingsSheetProps) {
             onBookStateChange={props.onBookStateChange}
           />
         ) : null}
-        {tab === 3 ? (
+        {tab === COMIC_TRANSLATION_SETTINGS_TAB ? (
           <TranslationTab
             config={props.config}
             update={update}

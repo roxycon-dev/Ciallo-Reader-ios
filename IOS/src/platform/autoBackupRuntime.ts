@@ -15,12 +15,29 @@
  * | Kotlin | 本文件 |
  * |---|---|
  * | `MainViewModel.kt` L552 `autoBackup by lazy { AutoBackup(application, backupManager) }` | `getAutoBackupRuntime()` 单例 |
- * | `MainViewModel.kt` L798-807 `offerRestoreIfNeeded()`：`runCatching { runIfDue() }` → `shouldOfferRestore()` → `latest()` → `markRestoreOffered()` | `runIfDue()` / `shouldOfferRestore()` / `latest()` / `markRestoreOffered()`（调用点在 `App.tsx`） |
- * | `MainViewModel.kt` L815-831 `acceptRestore()`：`autoBackup.restore(snapshot.name)` | `restoreLatest()` |
+ * | `MainViewModel.kt` L479-481 `launchStartupTask("auto-backup") { offerRestoreIfNeeded() }` —— **唯一的自动触发点** | `App.tsx` 启动水合完成后的 `runAutoBackupIfDue()` |
+ * | `MainViewModel.kt` L828-837 `offerRestoreIfNeeded()`：`runCatching { runIfDue() }` → `shouldOfferRestore()` → `latest()` → `markRestoreOffered()` | `runIfDue()` / `shouldOfferRestore()` / `latest()` / `markRestoreOffered()`（调用点在 `App.tsx`） |
+ * | `MainViewModel.kt` L845-861 `acceptRestore()`：`autoBackup.restore(snapshot.name)` | `restoreLatest()` |
  * | `TransferScreen.kt` L186-193 `AutoBackupStore(context)` + `AutoBackup(context, backup)`；`pickAutoFolder` 成功即 `autoStore.enabled = true` | `attachFolder()` / `attachDefaultFolder()` |
- * | `TransferScreen.kt` L418-430 开关写 `autoStore.enabled`、`立即备份` 走 `autoBackup.backupNow()` | `setEnabled()` / `backupNow()` |
+ * | `TransferScreen.kt` L404-431 开关写 `autoStore.enabled`、`立即备份` 走 `autoBackup.backupNow()` | `setEnabled()` / `backupNow()` |
  * | `BackupManager.exportArchive(target, ExportSelection())`（`BackupManager.kt` L29-34） | `createNativeAutoBackupArchivePort().exportArchive` = 全部分类 + `protectedAuthorized=false` |
  * | `BackupManager.importArchive(target, ImportMode.REPLACE)`（L41-64） | `importArchive(target, 'REPLACE')` = `importNativeArchive(..., 'REPLACE', signal, progress)` |
+ *
+ * ## 触发规则：on launch（Kotlin 唯一触发点）+ 12h 间隔，**没有** on exit、没有定时器
+ *
+ * Kotlin 只在 `MainViewModel.init` 的启动任务里跑一次 `runIfDue()`（L479-481）；`isDue`
+ * 自己用 `now - lastSuccessAt >= INTERVAL_MS`（`AutoBackupStore.kt:173-174`，12h）节流。
+ * 全仓没有 `ON_STOP` / `onDestroy` / `onTerminate` 里的 `autoBackup` 调用，也没有
+ * `WorkManager` / `AlarmManager` / `setPeriodic` 参与的周期任务 —— 所以定时器
+ * 与「退出时备份」都不该出现在这边（`tests/unit/autoBackupKotlinParity.test.ts` 锁住）。
+ *
+ * **已知差异（比 Kotlin 更积极，不是等价）**：iOS 在 `App.tsx` 的
+ * `appLifecycle.subscribe` 里对**回前台**也补跑一次 `runIfDue()`。Android 的
+ * `MainViewModel` 在 Activity 回到前台时**不会**重跑 `init`（ViewModel 跨配置/前后台存活），
+ * 所以同一进程内「后台放 13 小时再回前台」：iOS 会备份，Android 要等到下一次冷启动。
+ * 差异被 12h 节流限制在「每 12 小时最多多一份」，恢复点与 `prune()` 的语义不受影响；
+ * 但它是**真实**的可观测差异，已在本轮报告里登记为缺口（`docs/PARITY_EXCEPTIONS.md`
+ * 尚无对应行 —— 该文件不在本模块的改动范围内）。
  *
  * ## 目录：iOS 没有 SAF
  *
@@ -47,6 +64,18 @@
  * 浏览器 / 非原生构建下没有 `ReaderTransferArchive` 插件。此时 `createNativeAutoBackupArchivePort()`
  * 产出的端口**一用就抛** `AUTO_BACKUP_NATIVE_UNAVAILABLE`，由 `backupNow()` 折成
  * `Outcome(false, message)` 显示在设置卡片上 —— 绝不返回「成功」假象。
+ *
+ * ## 适配器不许抢 `AutoBackup` 的分支（两条，均以 Kotlin 为准）
+ *
+ * 1. **空产物**：`AutoBackup.kt:60` 的 `if (temp.length() <= 0L)` 是唯一的空备份闸门，
+ *    返回 `Outcome(false, "备份内容为空，已保留上一份")`，且**不写** `lastResult`。适配器
+ *    以前在这里 `requireTransfer(bytes.length > 0, …)` 抛错，结果是落进 L69-72 的 `catch`
+ *    —— 文案变成自己的、`lastResult` 被写脏，多出一条 Kotlin 没有的错误路径。现在空文件
+ *    照常搬过去，交给 `AutoBackup` 判。
+ * 2. **取消**：`AutoBackup.kt:70` 是 `if (e is CancellationException) throw e`，调用方
+ *    （`TransferScreen.kt:427`）也只把非取消异常折进 `localError`。所以
+ *    {@link AutoBackupRuntime.backupNow} 对 `AbortError` / 已 abort 的 signal **原样重抛**，
+ *    不折成 `Outcome(false, …)`。
  */
 
 import { AutoBackup, type AutoBackupArchivePort, type AutoBackupOutcome } from '@core/backup/autoBackup';
@@ -115,6 +144,11 @@ function messageOf(error: unknown, fallback = '备份失败'): string {
 export class AutoBackupRuntime {
   readonly auto: AutoBackup;
   readonly store: AutoBackupStore;
+  /**
+   * 正在跑的自动触发（`runIfDue`）。见 {@link runIfDue} —— iOS 有两个触发点，
+   * 同一毫秒内并发到达时第二个直接搭第一个的车，不再重复写一份。
+   */
+  private pendingAutoRun: Promise<AutoBackupOutcome | null> | null = null;
 
   constructor(options: AutoBackupRuntimeOptions) {
     this.store = new AutoBackupStore(options.fs, options.settings);
@@ -179,19 +213,50 @@ export class AutoBackupRuntime {
   /**
    * Kotlin L42-50。**故意不吞异常**：启动/回前台那两处调用点用 `runCatching` 语义
    * 捕获（`App.tsx` 的 `runAutoBackupIfDue`），这里再吞一次会让「失败」无从观测。
+   *
+   * ## 为什么这里要串行化（Kotlin 不需要，iOS 需要）
+   *
+   * Kotlin 全仓只有**一处** `runIfDue()` 调用（`MainViewModel.kt:829`，启动任务里），
+   * 天然不会并发。iOS 有**两处**：启动水合之后（`App.tsx` 的 `.then(() => runAutoBackupIfDue())`）
+   * 与回前台（`appLifecycle.subscribe`）。`appLifecyclePort` 在首次订阅时会立刻补发一次
+   * 当前状态，所以「冷启动 + 首帧就在前台」会让两条路径**同时**进到这里。
+   *
+   * 并发时 `isDue` 是各自独立求值的：两个都读到 `lastSuccessAt = 0` ⇒ 都判定到期 ⇒
+   * 排进 `AutoBackup` 的私有锁排队各写一份。`AutoBackupStore.write` 的「同名先删再写」
+   * 让两次落在**同一个** `ciallo-auto-<yyyyMMdd-HHmmss>.zip` 上（`fileName` 只到秒），
+   * 结果不是多一份备份，而是**完整导出两遍**（含打包与 `prune()` 前的 IO）却只留下
+   * 一份 —— 冷启动最卡的那几秒白白翻倍，`lastSuccessAt` 也写得毫无意义。
+   *
+   * 所以：本轮还没跑完时，第二个调用**直接等第一个的结果**（同一份 `Outcome`），
+   * 不重复进 `AutoBackup`。这不会削弱 12h 节流语义 —— 搭车拿到的是「刚刚真的备份成功」
+   * 的结果，而下一个真正独立的调用仍要重新过 `isDue`。
    */
   runIfDue(signal?: AbortSignal): Promise<AutoBackupOutcome | null> {
-    return this.auto.runIfDue(signal);
+    if (this.pendingAutoRun !== null) return this.pendingAutoRun;
+    const run = this.auto.runIfDue(signal).finally(() => {
+      // 只清自己这一笔：若期间已被置空/替换，别把后来者的句柄抹掉。
+      if (this.pendingAutoRun === run) this.pendingAutoRun = null;
+    });
+    this.pendingAutoRun = run;
+    return run;
   }
 
   /**
    * 设置卡片的「立即备份」。`AutoBackup.backupNow` 已经把归档异常折成
-   * `Outcome(false, …)`；剩下的抛出只有取消（`AbortError`）与并发锁，这里一并折成文案。
+   * `Outcome(false, …)`；能从这里抛出的只剩**取消**（`AbortError`）与并发锁。
+   *
+   * 取消必须原样重抛：Kotlin `AutoBackup.kt:70` 是
+   * `if (e is CancellationException) throw e`，调用方（`TransferScreen.kt:427`）也只把
+   * 非取消异常折成 `localError`。把取消折成 `Outcome(false, "自动备份已取消")` 会让 UI 把
+   * 用户主动中止显示成失败，并可能写入 `lastResult`。
    */
   async backupNow(signal?: AbortSignal): Promise<AutoBackupOutcome> {
     try {
       return await this.auto.backupNow(signal);
     } catch (error) {
+      if (signal?.aborted === true || (error instanceof Error && error.name === 'AbortError')) {
+        throw error;
+      }
       return { ok: false, message: messageOf(error) };
     }
   }
@@ -221,15 +286,41 @@ export class AutoBackupRuntime {
     return before - after;
   }
 
-  /** 卡片一次性取齐所有只读状态（任一失败不拖垮整张卡）。 */
+  /**
+   * 卡片一次性取齐所有只读状态。
+   *
+   * **`Promise.all` 做不到「任一失败不拖垮整张卡」** —— 它只要有一个 reject 就整体
+   * reject，其余五个已经读到的好值全被丢掉。调用点 `SettingsPage.refreshAutoBackup`
+   * 的 `catch` 只是留痕、保留上一轮渲染值，于是「`latest()` 里某份备份 stat 抛错」
+   * 会让 `enabled` / `label` / `lastSuccessAt` 一并停在旧值上（比如用户刚关掉开关，
+   * 卡片还是「已开启」），而且这种半旧半新的渲染没有任何提示。
+   *
+   * 改成逐项兜底：每一项独立 `runCatching` 语义，失败就落安全默认值（都取「看起来
+   * 像没配置」的一侧，绝不虚构成功状态）。恢复提示 `restorable` 失败按 `false`
+   * 处理 —— 宁可少提示一次，也不在状态不明时弹覆盖恢复。
+   *
+   * 实现上刻意**不**用 `Promise.allSettled`：那会把六个异质结果塞进一个联合类型数组，
+   * 取值要按下标 + 类型断言，读起来比六个 `orElse` 更难核对（`noUncheckedIndexedAccess`
+   * 下还要额外处理 `undefined`）。这里的 `orElse` 把「读 + 兜底」绑成一项，类型与
+   * 字段一一对应。
+   */
   async cardState(): Promise<AutoBackupCardState> {
+    /** 单项兜底：失败落 `fallback`，**不**把整张卡拖垮。 */
+    const orElse = async <T>(read: () => Promise<T>, fallback: T): Promise<T> => {
+      try {
+        return await read();
+      } catch {
+        return fallback;
+      }
+    };
+    // 六个读互不依赖，仍然并发（`Promise.all` 现在只会看到已 resolve 的值）。
     const [enabled, label, lastResult, lastSuccessAt, latest, restorable] = await Promise.all([
-      this.enabled(),
-      this.treeLabel(),
-      this.lastResult(),
-      this.lastSuccessAt(),
-      this.latest(),
-      this.shouldOfferRestore(),
+      orElse(() => this.enabled(), false),
+      orElse(() => this.treeLabel(), null),
+      orElse(() => this.lastResult(), null),
+      orElse(() => this.lastSuccessAt(), 0),
+      orElse(() => this.latest(), null),
+      orElse(() => this.shouldOfferRestore(), false),
     ]);
     return { enabled, label, lastResult, lastSuccessAt, latest, restorable };
   }
@@ -266,7 +357,10 @@ async function moveOrCopy(fs: FileSystemApi, from: string, to: string): Promise<
     }
   }
   const bytes = await fs.readFile(from);
-  requireTransfer(bytes.length > 0, '自动备份内容为空');
+  // 空产物**不**在这里抛：Kotlin `AutoBackup.kt:60` 的 `if (temp.length() <= 0L)` 是唯一
+  // 的空备份闸门，它返回 `Outcome(false, "备份内容为空，已保留上一份")` 且**不动**
+  // `lastResult`。在这里抛会落进 `catch`（L69-72），把文案换成异常消息并写入
+  // `lastResult`，等于多出一条 Kotlin 没有的错误路径。
   await fs.writeFile(to, bytes);
 }
 

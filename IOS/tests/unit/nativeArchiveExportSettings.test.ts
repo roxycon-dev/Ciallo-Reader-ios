@@ -28,6 +28,23 @@ describe('native portable settings export from actual stores', () => {
     const output = await exportNativeArchiveSettings(db, { categories: ['SETTINGS'], protectedAuthorized: false }, context);
     expect(output.comic_reader_store).toEqual({ book_cfg_1: { type: 'string', value: '{}' }, 'resume_source::comic_chapter': { type: 'string', value: '{}' } }); expect(JSON.stringify(output)).not.toMatch(/credential|private book/);
   });
+  it('exports the three resume_<bookKey>_… shapes only, not a bare resume_<bookKey>', async () => {
+    const { db, context } = await setup();
+    localStorage.setItem('comic_reader_store:book_cfg_1', '{}'); localStorage.setItem('comic_reader_store:book_state_1', '{}');
+    localStorage.setItem('comic_reader_store:resume_1', '{"bare":true}'); localStorage.setItem('comic_reader_store:resume_1_ch2', '{"chapter":2}');
+    const output = await exportNativeArchiveSettings(db, { categories: ['SETTINGS'], protectedAuthorized: false }, context);
+    // PortableSettings.kt L49 —— 续读键的形状是 `resume_${it}_`，裸 `resume_1` 从不导出。
+    expect(Object.keys(output.comic_reader_store!).sort()).toEqual(['book_cfg_1', 'book_state_1', 'resume_1_ch2']);
+  });
+  it('splits the novel store across SETTINGS and RESOURCES exactly like the sender', async () => {
+    const { db, context } = await setup();
+    await new SettingsRepository(db).setFloat('line_height', 30);
+    const both = await exportNativeArchiveSettings(db, { categories: ['SETTINGS', 'RESOURCES'], protectedAuthorized: false }, context);
+    expect(Object.keys(both.novel_reader_prefs!).sort()).toEqual(['custom_font_path', 'font_size', 'line_height']);
+    // 只看 SETTINGS：资源键不出现；只看 RESOURCES：只有三个资源键。
+    expect((await exportNativeArchiveSettings(db, { categories: ['SETTINGS'], protectedAuthorized: false }, context)).novel_reader_prefs).not.toHaveProperty('custom_font_path');
+    expect((await exportNativeArchiveSettings(db, { categories: ['RESOURCES'], protectedAuthorized: false }, context)).novel_reader_prefs).toEqual({ custom_font_path: { type: 'string', value: '@FILES@/font.ttf' } });
+  });
   it('skips an entire source containing credentials without reading account or Worker stores', async () => {
     const { db, secure, context } = await setup();
     await context.sources.saveCustomSourceJson('public', '{"id":"public","name":"公开源"}'); await context.sources.saveCustomSourceJson('private', '{"id":"private","headers":{"Authorization":"secret"}}'); await context.sources.saveSourceState('builtin', false);

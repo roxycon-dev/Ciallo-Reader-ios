@@ -168,15 +168,22 @@ export class GodMomentRepository {
   }
 
   find(bookId: string, chapterId: string): Promise<GodMoment | null> {
-    return guarded(
-      this.all().then((list) => {
-        const match = list.find(
-          (item) => item.bookId === bookId && item.chapterId === chapterId,
-        );
-        return match ?? null;
-      }),
-      null,
+    return guarded(this.readChapter(bookId, chapterId), null);
+  }
+
+  async readChapter(bookId: string, chapterId: string): Promise<GodMoment | null> {
+    const [row] = await this.db.query<GodMomentRow>(
+      `SELECT ${MOMENT_COLUMNS} FROM god_moments WHERE "bookId" = ? AND "chapterId" = ? LIMIT 1`,
+      [bookId, chapterId],
     );
+    return row ? rowToGodMoment(row) : null;
+  }
+
+  async hasLocalComic(bookId: number): Promise<boolean> {
+    const rows = await this.db.query<{ id: number }>(
+      `SELECT "id" FROM books WHERE "id" = ? AND "contentType" = 'COMIC' LIMIT 1`, [bookId],
+    );
+    return rows.length > 0;
   }
 
   byId(id: number): Promise<GodMoment | null> {
@@ -227,11 +234,7 @@ export class GodMomentRepository {
   }
 
   upsert(moment: GodMoment): Promise<GodMoment> {
-    return this.all().then(async (list) => {
-      const existing =
-        list.find(
-          (item) => item.bookId === moment.bookId && item.chapterId === moment.chapterId,
-        ) ?? null;
+    return this.readChapter(moment.bookId, moment.chapterId).then(async (existing) => {
       const now = Date.now();
       const saved = emptyMoment({
         ...moment,

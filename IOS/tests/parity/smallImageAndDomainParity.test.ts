@@ -208,6 +208,7 @@ describe('BookImportBatch.kt：串行导入', () => {
 describe('DiscoverNovelDetails.kt：详情页三态', () => {
   const KT = kt('discover/DiscoverNovelDetails.kt');
   const TSX = readFileSync('src/ui/components/discover/DiscoverNovelDetails.tsx', 'utf8');
+  const SHEET = readFileSync('src/ui/pages/LibraryPage.tsx', 'utf8');
 
   it('book 为 null 直接返回；loading 初始 true；两个兜底文案逐字', () => {
     expect(KT).toContain('if (book == null) return');
@@ -217,10 +218,42 @@ describe('DiscoverNovelDetails.kt：详情页三态', () => {
     expect(KT).toContain('catch (e: Exception) { error = e.message ?: "详情暂时无法加载" }');
     expect(KT).toContain('finally { loading = false }');
     expect(TSX).toContain('详情暂时无法加载');
-    // ⚠️ Kotlin 传了 `flightKey = local?.id?.toString()`（共享封面飞入动画的 key），
-    // TS 的 `NovelDetailSheet` 没有这个 prop —— 已登记 E173。
+    // E173 已闭合：Kotlin 的 `flightKey = local?.id?.toString()` 与 TS 的 `String(local.id)` 同语义 ——
+    // 键取**本地书 id**（同一本已下载的书刷新多少次都是同一个键），未下载（`local === null`）时为 `null`。
     expect(KT).toContain('flightKey = local?.id?.toString()');
-    expect(TSX).not.toContain('flightKey');
+    expect(TSX).toContain('const flightKey = local === null ? null : String(local.id);');
+    expect(TSX).toContain('flightKey={flightKey}');
+    // 键不可退化成 taskId / book.id / 每次渲染新建的对象（换键 = 重新登记矩形与贴图 = 重放飞入）。
+    expect(TSX).not.toMatch(/flightKey = .*taskId\(/);
+    expect(TSX).not.toMatch(/flightKey = .*book\.id/);
+  });
+
+  it('登记有 Kotlin 的 `flightKey != null` 守卫；起飞有 `flightKey != null && bounds != null` 守卫', () => {
+    // Kotlin 两处守卫都在 `NovelBookUi.kt`：一处登记（L80-82）、一处起飞（L312-321）。
+    const BOOK_KT = kt('library/NovelBookUi.kt');
+    expect(BOOK_KT).toContain('.then(if (flightKey != null) Modifier.onGloballyPositioned {');
+    expect(BOOK_KT).toContain('WenkuFlightSources.put(flightKey, it.boundsInRoot())');
+    expect(BOOK_KT).toContain('val bounds = flightKey?.let(com.example.ui.wenku.WenkuFlightSources::get)');
+    expect(BOOK_KT).toContain('if (flightKey != null && bounds != null) {');
+    expect(BOOK_KT).toContain('radius = 12.dp');
+    // iOS 同两道守卫：`null` 键不登记矩形、不挂 ref、不登记贴图。
+    expect(SHEET).toContain('if (flightKey !== null) WenkuFlightSources.register(flightKey, rect);');
+    expect(SHEET).toContain('ref={flightKey === null ? undefined : anchor.ref}');
+    expect(SHEET).toContain('snapshotKey={flightKey}');
+    // 起飞：先取 bounds，`bounds === null`（封面还没测量/未下载）时不 begin，直接 onRead —— 与 Kotlin 同分支。
+    expect(SHEET).toContain('const bounds = WenkuFlightSources.take(flightKey);');
+    expect(SHEET).toContain('if (bounds !== null) {');
+    expect(SHEET).toContain('radiusPx: NOVEL_DETAIL_FLIGHT_RADIUS_PX');
+    expect(SHEET).toContain('const NOVEL_DETAIL_FLIGHT_RADIUS_PX = 12;');
+    // 先 begin、后 onRead（Kotlin `close { if (…) begin(…); onRead() }` 的顺序）。
+    const readBody = SHEET.slice(
+      SHEET.indexOf('const read = useCallback('),
+      SHEET.indexOf('}, [flightKey, onReadProp]);'),
+    );
+    expect(readBody.indexOf('wenkuFlightBridge.begin({')).toBeGreaterThan(0);
+    expect(readBody.indexOf('wenkuFlightBridge.begin({')).toBeLessThan(
+      readBody.indexOf('onReadProp();'),
+    );
   });
 
   it('下载任务 id = DownloadManager.taskId(sourceId, id)；缺失时 Idle', () => {
@@ -233,6 +266,11 @@ describe('DiscoverNovelDetails.kt：详情页三态', () => {
     expect(KT).toContain('LaunchedEffect(book.sourceId, book.id, state is DownloadState.Success) { local = model.localNovel(book) }');
     expect(KT).toContain('onRead = { local?.let(onRead) }');
     expect(KT).toContain('flightKey = local?.id?.toString()');
+    // iOS 同一分支：重查依赖下载状态，读入口在 `local` 为空时直接返回（Kotlin 的 `local?.let`）。
+    expect(TSX).toContain('void vm.localNovel(book).then((local) => { if (!cancelled) setLocal(local); });');
+    expect(TSX).toContain('}, [vm, book, state.kind]);');
+    expect(TSX).toContain('if (!local) return;');
+    expect(TSX).toContain('hasLocal={local !== null}');
   });
 });
 

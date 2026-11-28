@@ -37,10 +37,11 @@ const PAGE = readFileSync('src/ui/pages/CacheManagementPage.tsx', 'utf8');
 const CSS = readFileSync('src/styles/statistics.css', 'utf8');
 
 describe('CacheManagementScreen.kt：目录与分区模型', () => {
-  it('四类封面目录逐字（漫画 / EPUB / FB2 / MOBI）', () => {
-    expect(KT).toContain('private val COVER_DIRS = listOf("comic_covers", "epub_covers", "fb2_covers", "mobi_covers")');
-    expect([...COVER_DIRS]).toEqual(['comic_covers', 'epub_covers', 'fb2_covers', 'mobi_covers']);
-    expect(COVER_DIRS).toHaveLength(4);
+  it('五类封面目录逐字（漫画 / EPUB / FB2 / MOBI / 下载封面）', () => {
+    // `CacheManagementScreen.kt:86`（1.6.8 新增第 5 个 `download_covers`）
+    expect(KT).toContain('private val COVER_DIRS = listOf("comic_covers", "epub_covers", "fb2_covers", "mobi_covers", "download_covers")');
+    expect([...COVER_DIRS]).toEqual(['comic_covers', 'epub_covers', 'fb2_covers', 'mobi_covers', 'download_covers']);
+    expect(COVER_DIRS).toHaveLength(5);
   });
 
   it('受管子目录：ehimg / image_cache / comic_image_cache / comic_processed_v1 / manga_translate_v1', () => {
@@ -198,7 +199,16 @@ describe('CacheManagementScreen.kt：动效参数', () => {
     expect(KT).toContain('spotColor = Color.Black.copy(alpha = 0.16f)');
 
     const badge = CSS.slice(CSS.indexOf('.cache-badge {'), CSS.indexOf('.cache-badge__circle {'));
-    expect(badge).toContain('color-mix(in srgb, var(--cache-surface, #FFFFFF) 96%, transparent)');
+    /**
+     * `CacheManagementScreen.kt:789` `color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)`。
+     *
+     * `colorScheme.surface` 在 1.6.6 是 `WenkuTokens.kt:33 PanelLight(#FDFCFA)`
+     * （`Theme.kt:83`），**不是纯白** —— 兜底值必须是 `var(--wenku-panel)`。
+     * 断言此前写死 `#FFFFFF`，那是 1.6.5 的 `Color.kt PureWhite`，已不在链路里。
+     */
+    expect(badge).toContain(
+      'color-mix(in srgb, var(--cache-surface, var(--wenku-panel)) 96%, transparent)',
+    );
     expect(badge).not.toContain('rgba(255, 255, 255, 0.96)');
     // 有效 alpha：.12 × .10 = .012、.16 × .10 = .016
     expect(badge).toContain('rgba(0, 0, 0, 0.012)');

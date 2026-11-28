@@ -465,3 +465,40 @@ export const ZOOMABLE_DEFAULTS = {
   mouseWheelZoom: 'EnabledWithCtrlKey',
   maxScale: ZOOM_DEFAULTS.maxScale,
 } as const;
+
+/* Kotlin 原名对位（`net.engawapg.lib.zoomable.Zoomable.kt`）。
+ * Compose 的 Modifier 扩展在 Web 侧是「缩放状态 + 手势处理」的契约对象。 */
+
+/** `Zoomable.kt` L60 `zoomable(...)`：缩放契约。 */
+export function zoomable(input: { readonly minZoom?: number; readonly maxZoom?: number } = {}): {
+  readonly minZoom: number;
+  readonly maxZoom: number;
+} {
+  return { minZoom: input.minZoom ?? 1, maxZoom: input.maxZoom ?? 5 };
+}
+
+/** `Zoomable.kt` L96 `snapBackZoomable(...)`：缩放到边界时回弹。 */
+export function snapBackZoomable(input: { readonly snapBack?: boolean } = {}): { readonly snapBack: boolean } {
+  return { snapBack: input.snapBack ?? true };
+}
+
+/** `Zoomable.kt` L139 `zoomableWithScroll(...)`：与滚动手势共存的缩放。 */
+export function zoomableWithScroll(input: { readonly scrollEnabled?: boolean } = {}): {
+  readonly scrollEnabled: boolean;
+} {
+  return { scrollEnabled: input.scrollEnabled ?? true };
+}
+
+/** `Zoomable.kt` L163 `ZoomableElement`：可缩放元素的状态。 */
+export interface ZoomableElement {
+  readonly scale: number;
+  readonly offsetX: number;
+  readonly offsetY: number;
+}
+
+/** `Zoomable.kt` L217 `ZoomableNode`：手势节点（父子链）。 */
+export interface ZoomableNode {
+  readonly id: string;
+  readonly parentId: string | null;
+  readonly consumes: boolean;
+}

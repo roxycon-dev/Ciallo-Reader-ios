@@ -55,18 +55,18 @@
   max-width: min(92vw, 420px);
   padding: 12px 16px;
   border-radius: 14px;
-  background: rgba(24, 25, 28, 0.92);
+  background: color-mix(in srgb, var(--wenku-ink) 92%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
   color: #f9f2e2;
   font-size: 13.5px;
   line-height: 18px;
-  box-shadow: 0 8px 24px rgba(24, 25, 28, 0.28);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--wenku-ink) 28%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
 }
 .toast--error {
   background: #b3261e;
-  color: #ffffff;
+  color: #ffffff;   /* Kotlin: 错误 Toast = danger 底 + 白字 */
 }
 .toast--ok {
-  background: rgba(24, 25, 28, 0.92);
+  background: color-mix(in srgb, var(--wenku-ink) 92%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
 }
 .toast__text {
   flex: 1;
@@ -99,3 +99,32 @@
      过对比，且对应 AppErrorSnackbar 的 error 语义，不动。
    · `.toast__action` 的 `--color-mint-gold`：金色高亮在深色底上
      对比更好，不需要变体。
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   StarryNightBackground 光晕层（Kotlin: ui/components/StarryNightBackground.kt:50-60）
+
+   Compose 侧结构是 Box(background(bgColor)) { Canvas { drawCircle(radialGradient) }; content() }
+   —— 光晕画在**底色之上、内容之下**。Web 侧用根的 ::before 复现同一层级：
+   position fixed、inset 0、pointer-events none、z-index 0。
+
+   为什么不能省：Android 实测玻璃卡内部 #EEF3EE ≠ panel #FDFCFA，
+   差的那 8~15 正是这层 5% 主色光晕。省掉它页面就「太白」。
+   ═══════════════════════════════════════════════════════════════════════════ */
+.app-shell {
+  position: relative;
+  isolation: isolate;
+}
+
+.app-shell::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  background: var(--wenku-halo);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.app-shell > .app-route {
+  position: relative;
+  z-index: 1;
+}

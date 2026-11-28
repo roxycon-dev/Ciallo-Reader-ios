@@ -1,0 +1,134 @@
+/**
+ * comicSourceImport.css — 「导入漫画源」预览面板（`ComicSourceImportSheet.tsx`）专用样式。
+ *
+ * 只服务这一张面板，所以文件很小；外观全部沿用 `sources.css` / `wenku.css` 的既有变量
+ * （`--wenku-ink` / `--wenku-ink-secondary` / `--wenku-outline` / `--color-primary` /
+ * `--color-danger`），不引入新的设计令牌 —— 否则暗色模式要再维护一套。
+ *
+ * Kotlin → CSS 对照（`ComicSourceImportSheet.kt`）：
+ *   L46  `Arrangement.spacedBy(12.dp)`（忙态 Row）          → `.comic-import__busy` 的 gap
+ *   L51  `Arrangement.spacedBy(8.dp)`（列表 Column）        → `.comic-import__list` 的 gap
+ *   L52  `bodySmall` + `onSurfaceVariant`（信任提示）        → `.comic-import__notice`
+ *   L56  `HorizontalDivider(color = outlineVariant)`        → `.comic-import__divider`
+ *   L58  `Column(weight(1f).padding(vertical = 5.dp))`      → `.comic-import__row-main`
+ *   L59  `titleSmall` + `maxLines = 1, TextOverflow.Ellipsis`
+ *                                                          → `.comic-import__name`
+ *   L68  `bodySmall` + `onSurfaceVariant` / `error`         → `.comic-import__detail(--error)`
+ *   L82  `bodySmall`（溢出提示）                             → `.comic-import__overflow`
+ *   L89  `WenkuTextButton(fillMaxWidth())`                  → `.comic-import__submit`
+ */
+
+.comic-import__busy {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 0;
+}
+
+.comic-import__busy-text {
+  font-size: 14px;
+  color: var(--wenku-ink);
+}
+
+.comic-import__notice {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--wenku-ink-secondary);
+}
+
+/* 候选列表可能很长（一次最多 20 行）：面板内滚动，标题与底部按钮保持可见。 */
+.comic-import__list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: min(52vh, 460px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.comic-import__row-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Kotlin `HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)`。 */
+.comic-import__divider {
+  height: 0.5px;
+  background: var(--wenku-outline);
+}
+
+.comic-import__row {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 8px;
+}
+
+.comic-import__row-main {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 5px 0; /* Kotlin L58 `padding(vertical = 5.dp)` */
+}
+
+/* Kotlin L59 `titleSmall` + `maxLines = 1` + `TextOverflow.Ellipsis`。 */
+.comic-import__name {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--wenku-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Kotlin L68-69 `bodySmall`，`definition == null` 时换成 `colorScheme.error`。 */
+.comic-import__detail {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--wenku-ink-secondary);
+  word-break: break-word;
+}
+
+.comic-import__detail--error {
+  color: var(--color-danger, #dc2626);
+}
+
+/* Kotlin `Checkbox`：44×44 可点区、20×20 的勾选面，主色勾。 */
+.comic-import__checkbox {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  margin: 0 6px;
+  padding: 0;
+  accent-color: var(--color-primary, #059669);
+  cursor: pointer;
+}
+
+.comic-import__overflow {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--wenku-ink-secondary);
+}
+
+/* Kotlin L89-90 `WenkuTextButton(modifier = Modifier.fillMaxWidth())`。 */
+.comic-import__submit {
+  display: inline-flex;
+  width: 100%;
+}
+
+/*
+ * 导入方式面板里的「导入漫画源 JS 文件」（`SourceManagementPage.tsx`，Kotlin L568-574）。
+ *
+ * Kotlin 给这一行 `selected = true` + `WenkuSymbol.FolderOpen` —— 即「主推路径」：
+ * 主色、加粗，与下面三条中性路径区分开。样式落在本文件（而不是 `sources.css`），
+ * 是为了让这次改动只碰新文件。
+ */
+.source-mgmt-modal-option--comic {
+  font-weight: 700;
+}

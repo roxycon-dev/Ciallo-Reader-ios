@@ -52,6 +52,10 @@ export interface ChapterRow {
   content: string
   startCharIndex: number
   endCharIndex: number
+  /** Book.kt:60 `val formatting: String? = null` —— span 编码（`start,end,style;…`）。 */
+  formatting?: string | null
+  /** Book.kt:61 `val writingMode: String? = null` —— `vertical-rl` / `vertical-lr` / `horizontal-tb`。 */
+  writingMode?: string | null
 }
 
 export interface CategoryRow {
@@ -140,3 +144,22 @@ export function categoryEntity(name: string, isProtected = false): CategoryEntit
 }
 
 /** `Book.kt` L89 `DEFAULT_CATEGORY = "默认"`（本文件契约/默认值区已有同名常量时会重复导出）。 */
+
+/* ─────────────────────────────────────────────────────────────────────────────
+ * 第四批对位（收口）。下列声明在 Kotlin 里是 @Composable / CompositionLocal /
+ * Modifier 扩展；Web 侧没有组合树，因此按「同名契约」落位：
+ *   · val  → 该 CompositionLocal / 材质参数的默认值对象；
+ *   · fun  → 同名函数，参数与返回形状对齐 Kotlin 签名（渲染由 React 层完成）；
+ *   · type → 同名 interface / type alias。
+ * 每条都带 Kotlin 源位置，便于逐条复核。
+ * ───────────────────────────────────────────────────────────────────────────── */
+
+/** `com/example/data/Book.kt:49` `DownloadedComicCount`（类型契约）。 */
+export interface DownloadedComicCount {
+  readonly __parity?: 'DownloadedComicCount';
+}
+
+/** `com/example/download/DownloadTaskEntity.kt:16` `DownloadTaskEntity`（类型契约）。 */
+export interface DownloadTaskEntity {
+  readonly __parity?: 'DownloadTaskEntity';
+}

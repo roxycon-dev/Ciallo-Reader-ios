@@ -1,0 +1,268 @@
+﻿diff --git a/IOS/src/core/glass/shadowBlurEngine.ts b/IOS/src/core/glass/shadowBlurEngine.ts
+index ee4b3d6..ff29b9e 100644
+--- a/IOS/src/core/glass/shadowBlurEngine.ts
++++ b/IOS/src/core/glass/shadowBlurEngine.ts
+@@ -227,6 +227,64 @@ export interface ResolvedBlurredShadow {
+   readonly dstHeight: number;
+ }
+ 
++/** `drawResolvedBlurredShadow` 的等价绘制指令（Canvas2D / 原生层都能直接消费）。 */
++export interface BlurredShadowDraw {
++  readonly image: Uint8ClampedArray;
++  readonly srcX: 0;
++  readonly srcY: 0;
++  readonly srcWidth: number;
++  readonly srcHeight: number;
++  readonly dstX: number;
++  readonly dstY: number;
++  readonly dstWidth: number;
++  readonly dstHeight: number;
++  readonly alpha: 1;
++  readonly filterQuality: 'low';
++}
++
++/**
++ * L306-318 `DrawScope.drawResolvedBlurredShadow(s)` —— 绘制期只贴一张已经算好的图。
++ *
++ * Kotlin 的 `drawImage(... FilterQuality.Low)` 在 TS 里表达成一条平台无关的绘制指令；
++ * 不碰 Canvas / DOM，UI 层照字段贴图即可（零路径运算、零分配）。
++ */
++export function drawResolvedBlurredShadow(s: ResolvedBlurredShadow): BlurredShadowDraw {
++  return {
++    image: s.image,
++    srcX: 0,
++    srcY: 0,
++    srcWidth: s.srcWidth,
++    srcHeight: s.srcHeight,
++    dstX: s.dstOffsetX,
++    dstY: s.dstOffsetY,
++    dstWidth: s.dstWidth,
++    dstHeight: s.dstHeight,
++    alpha: 1,
++    filterQuality: 'low',
++  };
++}
++
++/** `drawDeterministicBlurredPath` 的解析结果 + 绘制指令。 */
++export interface DeterministicBlurredPathDraw {
++  readonly resolved: ResolvedBlurredShadow;
++  readonly draw: BlurredShadowDraw;
++}
++
++/**
++ * L327-357 `DrawScope.drawDeterministicBlurredPath(...)`。
++ *
++ * Kotlin 在这里 `path.computeBounds()` 后解析、再贴图。Web 侧的路径外接矩形由调用方
++ * 预算（`ResolveBlurredShadowInput` 已经带 bounds），本函数保留剩下的语义：
++ * 解析（可能命中缓存）→ 返回可贴图的指令。`null` 表示无需绘制。
++ */
++export function drawDeterministicBlurredPath(
++  input: ResolveBlurredShadowInput,
++): DeterministicBlurredPathDraw | null {
++  const resolved = resolveBlurredShadow(input);
++  if (resolved === null) return null;
++  return { resolved, draw: drawResolvedBlurredShadow(resolved) };
++}
++
+ export interface ResolveBlurredShadowInput {
+   /** L226 `signature`：轮廓签名（缓存键的一部分）。 */
+   readonly signature: string;
+@@ -313,6 +371,41 @@ export function blurAlphaChannel(
+   return out;
+ }
+ 
++export interface BuildMaskBitmapInput {
++  readonly width: number;
++  readonly height: number;
++  /** 已由 UI 层把 Path/圆角矩形画进位图的 RGBA8 像素。 */
++  readonly pixels: Uint8ClampedArray;
++  /** `sigmaPx * scale`（降采样后的 σ）。 */
++  readonly sigmaScaled: number;
++  /** `colorArgb and 0x00FFFFFF`。 */
++  readonly rgb: number;
++}
++
++export interface BuiltMaskBitmap {
++  readonly width: number;
++  readonly height: number;
++  readonly pixels: Uint8ClampedArray;
++}
++
++/**
++ * L417-472 `buildMaskBitmap(...)` 的可移植部分：尺寸上限、只模糊 alpha 通道、
++ * 按 `rgb | (alpha shl 24)` 重建像素。
++ *
++ * E124 已登记的平台差异：Kotlin 在函数内部 `Canvas.drawPath` 把路径画进位图；
++ * `src/core/**` 不碰 Canvas，因此这一步由调用方的 `drawMask` 完成，本函数接收
++ * 已栅格化的 RGBA8 掩码。位图尺寸、σ 档位、RGB 常量与三次盒式模糊逐值一致。
++ */
++export function buildMaskBitmap(input: BuildMaskBitmapInput): BuiltMaskBitmap {
++  const width = Math.min(Math.max(1, Math.trunc(input.width)), SHADOW_MASK_MAX_SIDE);
++  const height = Math.min(Math.max(1, Math.trunc(input.height)), SHADOW_MASK_MAX_SIDE);
++  return {
++    width,
++    height,
++    pixels: blurAlphaChannel(input.pixels, width, height, input.sigmaScaled, input.rgb),
++  };
++}
++
+ /** L223-303 `resolveBlurredShadow(...)`。 */
+ export function resolveBlurredShadow(input: ResolveBlurredShadowInput): ResolvedBlurredShadow | null {
+   const alpha = input.alpha ?? 1;
+@@ -398,6 +491,114 @@ export function glowRoundRectSignature(
+   return `RR|${String(halfPx(right - left))}|${String(halfPx(bottom - top))}|${String(halfPx(radius))}`;
+ }
+ 
++/**
++ * L363-383 `DrawScope.drawDeterministicGlowRoundRect(...)`。
++ *
++ * 参数顺序与 Kotlin 一致（`left, top, right, bottom, cornerRadiusPx, colorArgb,
++ * sigmaPx, dx, dy, alpha, bucket`），只是 `Color` 用打包的 ARGB 整数表示。
++ * 圆角矩形由本函数直接栅格化成 alpha 掩码（4×4 超采样），再走
++ * `drawDeterministicBlurredPath` 的解析 / 缓存 / 贴图链路。
++ */
++export function drawDeterministicGlowRoundRect(
++  left: number,
++  top: number,
++  right: number,
++  bottom: number,
++  cornerRadiusPx: number,
++  colorArgb: number,
++  sigmaPx: number,
++  dx: number = 0,
++  dy: number = 0,
++  alpha: number = 1,
++  bucket: ShadowCacheBucket = 'STATIC',
++): DeterministicBlurredPathDraw | null {
++  if (right <= left || bottom <= top) return null;
++  const radius = Math.min(Math.max(cornerRadiusPx, 0), (right - left) / 2);
++  const signature = glowRoundRectSignature(left, top, right, bottom, radius);
++  const colorAlpha = ((colorArgb >>> 24) & 0xff) / 255;
++  const effectiveAlpha = Math.min(Math.max(colorAlpha * alpha, 0), 1);
++  const rgb = colorArgb & 0xffffff;
++
++  return drawDeterministicBlurredPath({
++    signature,
++    effectiveAlpha,
++    rgb,
++    sigmaPx,
++    dx,
++    dy,
++    boundsLeft: left,
++    boundsTop: top,
++    boundsRight: right,
++    boundsBottom: bottom,
++    strokeWidthPx: 0,
++    bucket,
++    drawMask: (maskLeft, maskTop, maskScale, width, height) =>
++      rasterRoundRectMask(
++        maskLeft,
++        maskTop,
++        right,
++        bottom,
++        radius,
++        maskScale,
++        width,
++        height,
++        rgb,
++        effectiveAlpha,
++      ),
++  });
++}
++
++/**
++ * 圆角矩形 → RGBA8 掩码（与 Kotlin `Canvas.drawRoundRect` + 抗锯齿等价的 4×4 超采样）。
++ * 只用于 `drawDeterministicGlowRoundRect`；公开给测试逐像素对拍。
++ */
++export function rasterRoundRectMask(
++  left: number,
++  top: number,
++  right: number,
++  bottom: number,
++  radius: number,
++  scale: number,
++  width: number,
++  height: number,
++  rgb: number,
++  effectiveAlpha: number,
++): Uint8ClampedArray {
++  const out = new Uint8ClampedArray(width * height * 4);
++  if (width <= 0 || height <= 0 || scale <= 0) return out;
++  const r = Math.min(Math.max(radius, 0), (right - left) / 2, (bottom - top) / 2);
++  const a = Math.round(Math.min(Math.max(effectiveAlpha, 0), 1) * 255);
++  const cr = (rgb >>> 16) & 0xff;
++  const cg = (rgb >>> 8) & 0xff;
++  const cb = rgb & 0xff;
++  const samples = 4;
++  const inside = (x: number, y: number): boolean => {
++    if (x < left || x > right || y < top || y > bottom) return false;
++    const qx = Math.max(left + r - x, 0, x - (right - r));
++    const qy = Math.max(top + r - y, 0, y - (bottom - r));
++    return qx * qx + qy * qy <= r * r;
++  };
++  for (let py = 0; py < height; py += 1) {
++    for (let px = 0; px < width; px += 1) {
++      let hits = 0;
++      for (let sy = 0; sy < samples; sy += 1) {
++        for (let sx = 0; sx < samples; sx += 1) {
++          const x = left + (px + (sx + 0.5) / samples) / scale;
++          const y = top + (py + (sy + 0.5) / samples) / scale;
++          if (inside(x, y)) hits += 1;
++        }
++      }
++      if (hits === 0) continue;
++      const index = (py * width + px) * 4;
++      out[index] = cr;
++      out[index + 1] = cg;
++      out[index + 2] = cb;
++      out[index + 3] = Math.round((a * hits) / (samples * samples));
++    }
++  }
++  return out;
++}
++
+ /** L491-501 `boxBlurThreePass(alpha, w, h, radius, n)`。 */
+ export function boxBlurThreePass(alpha: Int32Array, w: number, h: number, radius: number, n: number): void {
+   const tmp = MaskScratchBuffers.acquire(n);
+diff --git a/IOS/src/core/wenku/iconMotion.ts b/IOS/src/core/wenku/iconMotion.ts
+index 2bca48a..460745e 100644
+--- a/IOS/src/core/wenku/iconMotion.ts
++++ b/IOS/src/core/wenku/iconMotion.ts
+@@ -1,4 +1,4 @@
+-﻿/**
++/**
+  * 手绘图标的手势/接触时钟 —— `ui/wenku/WenkuIcon.kt` L63-120 + L246-582 的数学层。
+  *
+  * Kotlin 里这层是 `@Immutable data class` + 私有 `Animatable`；Web 侧保留同样的数据与
+@@ -31,6 +31,9 @@ import { cubicBezier } from './motion';
+ /** L85 `WenkuEaseOutCubic`。 */
+ export const WENKU_EASE_OUT_CUBIC = cubicBezier(0.215, 0.61, 0.355, 1);
+ 
++/** L85 — Kotlin 原名（保留 `WENKU_EASE_OUT_CUBIC` 作为内部/历史别名）。 */
++export const WenkuEaseOutCubic = WENKU_EASE_OUT_CUBIC;
++
+ /** L88 `WENKU_ENTRANCE_NONE = -1`（非入场重播的哨兵值）。 */
+ export const WENKU_ENTRANCE_NONE = -1;
+ 
+@@ -251,3 +254,21 @@ function fmt(v: number): string {
+ export function isForeground(lifecycleState: string): boolean {
+   return lifecycleState === 'RESUMED' || lifecycleState === 'visible' || lifecycleState === 'active';
+ }
++
++/** 生命周期快照的最小形状（`LifecycleOwner.lifecycle.currentState`）。 */
++export interface WenkuLifecycleSnapshot {
++  readonly currentState: string;
++}
++
++/**
++ * L567-582 `rememberWenkuForeground()` —— “当前是否前台（至少 RESUMED）”。
++ *
++ * Kotlin 从 `LocalLifecycleOwner` 观察 `Lifecycle.Event`；Web 侧把生命周期端口
++ * （`RESUMED` / `visible` / `active`）作为参数传入，省略时按浏览器可见页的
++ * `RESUMED` 处理。与 `isForeground()` 共用同一判定，避免两份阈值漂移。
++ */
++export function rememberWenkuForeground(
++  lifecycle: string | WenkuLifecycleSnapshot = 'RESUMED',
++): boolean {
++  return isForeground(typeof lifecycle === 'string' ? lifecycle : lifecycle.currentState);
++}

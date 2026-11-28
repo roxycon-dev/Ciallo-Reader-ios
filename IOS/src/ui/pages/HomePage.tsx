@@ -1,4 +1,4 @@
-import { tr } from '@core/i18n';
+import { rememberStrings, tr } from '@core/i18n';
 import { PrivacyPinOverlay as ActualPinOverlay } from '@ui/components/privacy/PrivacyWindows';
 import { getPrivacyService } from '@platform/privacyRuntime';
 import { flushReadingStatistics } from '@platform/readingStatisticsRuntime';
@@ -144,6 +144,7 @@ import { flushReadingStatistics } from '@platform/readingStatisticsRuntime';
 
 import {
   type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
   type ReactElement,
   useCallback,
   useEffect,
@@ -194,7 +195,6 @@ import {
   SHELF_CATEGORY_DIALOG_TITLE,
   SHELF_HEAL_LOG_TAG,
   SHELF_KEY_FAV_PREFIX,
-  SORT_LABELS,
   type HomeBook,
   type HomeCategory,
   type Rect,
@@ -214,6 +214,8 @@ import {
   createShelfSelection,
   favKeyOfBook,
   currentlyReading,
+  dropBranchOf,
+  dropExitsSelection,
   dropTargetOfCategory,
   dropTargetOfFavoriteCategory,
   endDrag,
@@ -246,7 +248,6 @@ import {
   resolveCoverSrc,
   resolveShelfCategory,
   selectAllKeys,
-  selectedCategoryLocked,
   selectableKeys,
   shelfAliveKeys,
   shelfHealLogMessage,
@@ -254,18 +255,73 @@ import {
   sortShelfBooks,
   splitShelfKeys,
   streakDaysText,
-  todayReadTimeText,
+  todayReadMinutes,
   toggleKey,
 } from '@core/home/homeViewModel';
 import { getPlatform } from '@platform/index';
 import { createSearchBook } from '@core/library/comicSourceTypes';
+import {
+  ShelfSearchBackHandler,
+  ShelfSearchPlane,
+  useShelfSearchState,
+} from '@ui/components/shelf/ShelfSearch';
+import type { ShelfSearchBook, ShelfSearchField } from '@core/wenku/shelfSearch';
 import { ActionChip } from '@ui/components/Chips';
 import { ArchiveShelf, type ArchiveShelfBook } from '@ui/components/wenku/ArchiveShelf';
 import { WenkuIcon } from '@ui/components/wenku/WenkuIcon';
+import { WenkuPillButton, WenkuTextButton } from '@ui/components/wenku/WenkuGlass';
+import { WenkuCountUp } from '@ui/components/wenku/WenkuTextMotion';
+import { WenkuCoverSnapshot, type WenkuCoverImageSource } from '@ui/components/wenku/WenkuCoverSnapshots';
+import { wenkuFlightBridge } from '@ui/components/wenku/WenkuFlightBridge';
+import { wenkuVolumeFlightBridge } from '@ui/components/wenku/WenkuVolumeFlightBridge';
+import { wenkuCoverSnapshots } from '@ui/components/wenku/WenkuCoverSnapshots';
+
+/* ═══════════════════════════════════════════════════════════════════
+   封面元素登记表（`WenkuCoverSnapshot` 的光栅化来源）
+
+   Kotlin 的 `coverPainter` 是 `rememberAsyncImagePainter(model = imageRequest)` 的产物 ——
+   它本身就是「已解码的图」，直接交给 `WenkuCoverSnapshot` 光栅化。
+   Web 侧没有 painter 这种东西，实际的像素在 `<img>` 元素里，所以这里按 book id
+   维护一张 `HTMLImageElement` 登记表：封面挂载时写入、卸载时删除。
+
+   为什么不做成 React state：这张表只在「光栅化」与「点击起飞」两个时刻被读，
+   写 state 会让每张封面多一次重渲染（书架一次铺 30+ 张卡），而它不驱动任何渲染。
+   ═══════════════════════════════════════════════════════════════════ */
+/** Kotlin `shelfCardRadius`（书架卡片封面圆角；`WenkuFlightBridge.begin(radius = …)` 的入参）。 */
+const SHELF_CARD_RADIUS_PX = 12;
+
+/**
+ * `AppMotion.RETURN_MS = 560` —— 归位飞行时长。幽灵卡与真实卡片完全重合的**那一刻**
+ * 才能交班（`endReturnFlight`），提前交班就会出现「原位已经站好的书 + 还在半空飞的书」。
+ */
+const RETURN_FLIGHT_MS = 560;
+
+/**
+ * `ViewConfiguration.touchSlop` 的 web 等价物（`ShelfSelectionHost` 侧同为 8px）。
+ * `ShelfMultiSelect.kt L565–581 gestureMove`：移动超过它就是滚动，长按必须作废 ——
+ * 否则「手指按下去滑一下列表」也会被判成长按、直接进多选。
+ */
+const TOUCH_SLOP_PX = 8;
+
+const coverElements = new Map<number, HTMLImageElement>();
+
+function registerCoverElement(bookId: number, element: HTMLImageElement | null): void {
+  if (element === null) coverElements.delete(bookId);
+  else coverElements.set(bookId, element);
+}
+
+/** 交给 `WenkuCoverSnapshot` 的图像来源；元素还没挂上时返回 `null`（= Kotlin 的 State 非 Success）。 */
+function coverImageSource(bookId: number): WenkuCoverImageSource | null {
+  const element = coverElements.get(bookId);
+  if (element === undefined || element.complete !== true || element.naturalWidth <= 0) return null;
+  return { kind: 'element', element };
+}
+
 import {
   CategoryPill as ShelfCategoryPill,
   ShelfSelectBadge,
 } from '@ui/components/shelf/CategoryPill';
+import { ShelfRegionHeading } from '@ui/components/shelf/ShelfRegionHeading';
 import { EmptyState } from '@ui/components/EmptyState';
 import { GlassCard } from '@ui/components/GlassCard';
 import { useRenderQuality } from '@ui/components/GlassQuality';
@@ -280,7 +336,6 @@ import { openOnlineBook } from '@ui/lib/openOnlineBook';
 import { createSearchBook as createSourceSearchBook } from '@core/source/searchBook';
 import { COLORS } from '@ui/theme/tokens';
 import { StarryNightBackground } from '@ui/components/StarryNightBackground';
-import { WenkuSectionHeader } from '@ui/components/wenku/WenkuSectionHeader';
 import { playMascotEvent } from '@ui/components/mascot/MascotAnimationController';
 import { DeletionUndoWindow } from '@core/app/mainViewModel';
 import { formatShelfBytes } from '@core/app/navigation';
@@ -289,14 +344,6 @@ import '../../styles/homePage.css';
 /* ═══════════════════════════════════════════════════════════════════
    Material icon SVG (HomeScreen.kt imports 24–43)
    ═══════════════════════════════════════════════════════════════════ */
-
-function SortIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true">
-      <path d="M3 18h6v-2H3v2zM3 6v2h18V6H3zm0 7h12v-2H3v2z" />
-    </svg>
-  );
-}
 
 function AddIcon() {
   return (
@@ -1138,6 +1185,7 @@ function HeroCover(props: { book: HomeBook }) {
 
 function HeroSection(props: { book: HomeBook; onOpen: (book: HomeBook) => void }) {
   const progress = heroProgressPercent(props.book);
+  const strings = rememberStrings();
   return (
     <section className="home-hero">
       <h2 className="home-section-title home-hero__title">{tr('正在阅读')}</h2>
@@ -1146,7 +1194,7 @@ function HeroSection(props: { book: HomeBook; onOpen: (book: HomeBook) => void }
           <HeroCover book={props.book} />
           <div className="home-hero__meta">
             <p className="home-hero__book-title">{props.book.title}</p>
-            <p className="home-hero__author">著&nbsp;&nbsp;{props.book.author}</p>
+            <p className="home-hero__author">{strings.byAuthor(props.book.author)}</p>
             <div className="home-hero__progress-row">
               <div
                 className="home-progress"
@@ -1160,13 +1208,10 @@ function HeroSection(props: { book: HomeBook; onOpen: (book: HomeBook) => void }
               <span className="home-hero__progress-label">{tr('已读')} {String(progress)}%</span>
             </div>
             <div className="home-hero__actions">
-              <button
-                type="button"
-                className="hp-btn-continue"
+              <WenkuPillButton
+                text={tr('继续阅读')}
                 onClick={() => props.onOpen(props.book)}
-              >
-                {tr('继续阅读')}
-              </button>
+              />
             </div>
           </div>
         </div>
@@ -1209,6 +1254,11 @@ function BookCoverInner(props: { book: HomeBook }) {
         className="hp-book-card__cover-img"
         src={src}
         alt={book.title}
+        ref={(element) => {
+          // Kotlin 侧 `coverPainter` 就是这张已解码的图（Coil `AsyncImagePainter`）；
+          // Web 侧由 `<img>` 元素自己承担，挂载/卸载时登记，供 `WenkuCoverSnapshot` 光栅化。
+          registerCoverElement(book.id, element);
+        }}
         onError={() => setFailed(true)}
       />
       <span className="hp-book-card__cover-sheen" aria-hidden="true" />
@@ -1222,7 +1272,14 @@ function BookCoverInner(props: { book: HomeBook }) {
  * scale 0.7 —— 改用 ui/components/shelf 的逐行移植件。 */
 
 interface CardPointerHandlers {
-  onPointerDown: (key: string, x: number, y: number) => void;
+  /**
+   * 按下。**必须带上那个 DOM 事件**：`ShelfSelectionHost` 的 `onPointerDown` 里有一条
+   * `ev.currentTarget.setPointerCapture(ev.pointerId)`（Kotlin 侧宿主是
+   * `Box(fillMaxSize)` 上的 `Modifier.pointerInput`，整屏都是它的命中区，天然不会丢事件）。
+   * 移植版把手势挂在**卡片**上，不 capture 的话：手指（尤其是鼠标）一离开这张卡，
+   * pointermove / pointerup 就再也收不到 ⇒ 拖起来之后再也不能移动、抬手也没有落点判定。
+   */
+  onPointerDown: (key: string, event: ReactPointerEvent<HTMLElement>) => void;
   onPointerMove: (x: number, y: number) => void;
   onPointerUp: () => void;
 }
@@ -1252,7 +1309,7 @@ function ShelfBookCard(props: {
       hidden={props.hidden}
       aria-label={book.title}
       aria-pressed={props.selected}
-      onPointerDown={(e) => props.handlers.onPointerDown(key, e.clientX, e.clientY)}
+      onPointerDown={(e) => props.handlers.onPointerDown(key, e)}
       onPointerMove={(e) => props.handlers.onPointerMove(e.clientX, e.clientY)}
       onPointerUp={props.handlers.onPointerUp}
       onPointerCancel={props.handlers.onPointerUp}
@@ -1278,8 +1335,13 @@ function ShelfBookCard(props: {
           animationDelay: `${String(props.breathDelayMs)}ms`,
         }}
       >
-        <div className="hp-book-card__cover">
+        <div className="hp-book-card__cover" data-cover-key={'${String(book.id)}'}>
           <BookCoverInner book={book} />
+          {/* HomeScreen.kt:1535-1538 `com.example.ui.wenku.WenkuCoverSnapshot(key = book.id.toString(), painter = coverPainter)`
+              —— 把这张已解码封面登记成飞行贴图（一次光栅化）。点击时
+              `WenkuFlightBridge.begin` 直接取用，不在点击路径上解码。
+              副作用组件，不产出 DOM。 */}
+          <WenkuCoverSnapshot coverKey={String(book.id)} source={coverImageSource(book.id)} />
           <span className="hp-book-card__spine" aria-hidden="true" />
           {props.favKeyed ? (
             <span className="hp-book-card__fav" role="img" aria-label={tr('已加入我喜欢的')}>
@@ -1365,7 +1427,7 @@ function FavoriteGridCard(props: {
       /* FavoritesPanel.kt L296–300 `pressAnim = if (pressed) 0.97f else 1f` ——
        * Web 侧由 homePage.css 的 `.hp-fav-card:active { transform: scale(0.97) }`
        * 承担（同一个 0.97）。这里不再叠一层内联缩放，否则会平方成 0.9409。 */
-      onPointerDown={(e) => props.handlers.onPointerDown(props.shelfKey, e.clientX, e.clientY)}
+      onPointerDown={(e) => props.handlers.onPointerDown(props.shelfKey, e)}
       onPointerMove={(e) => props.handlers.onPointerMove(e.clientX, e.clientY)}
       onPointerUp={props.handlers.onPointerUp}
       onPointerCancel={props.handlers.onPointerUp}
@@ -1549,7 +1611,21 @@ function ReadingStatsCard(props: {
       >
         <div className="home-stats__row">
           <div className="home-stats__copy">
-            <p className="home-stats__today">{todayReadTimeText(props.todayReadSeconds)}</p>
+            {/* HomeScreen.kt:2266-2274 —— `tr("今日已阅读 ") + WenkuCountUp(value = minutes.toFloat(),
+                format = { v -> v.toInt().toString() }) + " 分钟"`。
+                尾段 `" 分钟"` 在 Kotlin 原文里**没有** `tr(...)` 包裹（是裸字符串模板），
+                所以这里也直写中文，不进 strings.ts 词表（词表 key 数必须与 Strings.kt 逐条相等）。 */}
+            <p className="home-stats__today">
+              {tr('今日已阅读 ')}
+              {/* HomeScreen.kt:2266-2274 —— `WenkuCountUp(value = minutes.toFloat(), format = { v -> v.toInt().toString() })`
+                  嵌在 `tr("今日已阅读 ") … " 分钟"` 中间，所以三段拼在同一个 `<p>` 里。
+                  不能整段交给 `todayReadTimeText()`：那会把数字写死成静态文本，340ms settle 滚动就丢了。 */}
+              <WenkuCountUp
+                value={todayReadMinutes(props.todayReadSeconds)}
+                format={(v) => String(Math.trunc(v))}
+              />
+              {' 分钟'}
+            </p>
             <p className="home-stats__subtitle">{tr('保持阅读，遇见更好的自己。')}</p>
           </div>
           <div className="home-stats__streak">
@@ -1664,12 +1740,46 @@ export function HomePage() {
     new Set<number>(),
   );
 
-  /* ── Android: 197–199 search state ── */
-  const [searchQuery, setSearchQuery] = useState('');
-  const [debouncedQuery, setDebouncedQuery] = useState('');
-  const [isSearchExpanded, setIsSearchExpanded] = useState(false);
-  /* ── Android: 209 selectedCategory (held by MainActivity in Kotlin) ── */
-  const [shelfCategory, setShelfCategory] = useState(DEFAULT_CATEGORY);
+  /* ── Android: 197–199 / 212 `search: ShelfSearchState = rememberShelfSearchState()` ──
+     Kotlin 的搜索**不是**本页就地过滤，而是 `ShelfSearchPlane`（`ui/shelf/ShelfSearch.kt`
+     L126-179）盖住书架的独立面板：`expanded / query / field / motion / mounted / covered`
+     全部活在这份保留态里。之前这里只有 `searchQuery`/`debouncedQuery`/`isSearchExpanded`
+     三个本页 useState，面板（`src/ui/components/shelf/ShelfSearch.tsx`）从未被挂载，
+     于是「全部/书名/作者」字段、双分组（我的书架 / 我喜欢的）、`N 项` 计数、
+     覆盖式面板与错峰入场全部不可达。现在直接用移植好的原语，
+     `HomeScreen.kt:867-875` 的入参逐项照搬（见下方 `<ShelfSearchPlane>`）。 */
+  const shelfSearch = useShelfSearchState();
+  const isSearchExpanded = shelfSearch.expanded;
+
+  /** `HomeScreen.kt:242-246 dismissSearchKeyboard()`：收起时清焦点（Web 的键盘就是焦点）。 */
+  const dismissSearchKeyboard = useCallback((): void => {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement) active.blur();
+  }, []);
+
+  /**
+   * `WenkuExpandableSearch(requestKeyboard = search.requestKeyboard,
+   *  onKeyboardRequested = { search.requestKeyboard = false })`（HomeScreen.kt:861-862）：
+   * `open()` 把 `requestKeyboard` 置 true，展开后由搜索框请求一次焦点并立刻消费该标志。
+   */
+  const searchRequestKeyboard = shelfSearch.requestKeyboard;
+  const clearSearchKeyboardRequest = shelfSearch.clearKeyboardRequest;
+  useEffect(() => {
+    if (!searchRequestKeyboard) return;
+    searchInputRef.current?.focus();
+    clearSearchKeyboardRequest?.();
+  }, [searchRequestKeyboard, clearSearchKeyboardRequest]);
+  /* ── Android: 209 selectedCategory (held by MainActivity in Kotlin) ──
+     AMENDMENT: `var shelfCategory by rememberSaveable { mutableStateOf(DEFAULT_CATEGORY) }`
+     lives at `MainActivity.kt:629`, i.e. **above** HomeScreen, precisely because
+     opening a book navigates to another destination and HomeScreen leaves the
+     composition. A page-local `useState` reset to 「默认」 on every tab switch /
+     reader round-trip, so the selection now lives in `appStore` (app lifetime,
+     same as the Activity-held Kotlin value; `rememberSaveable`'s process-death
+     restore has no counterpart here, so no new persistence is introduced). */
+  const shelfCategory = useAppStore((s) => s.shelfCategory);
+  const setShelfCategory = useAppStore((s) => s.setShelfCategory);
+  const reconcileShelfCategory = useAppStore((s) => s.reconcileShelfCategory);
   /* ── Android: 222–250 dialog / sheet / selection state ── */
   const [sortBy, setSortBy] = useState(0);
   const [selection, setSelection] = useState<ShelfSelectionState>(() => createShelfSelection());
@@ -1728,10 +1838,25 @@ export function HomePage() {
   const undoTimerRef = useRef<number | null>(null);
   const longPressTimerRef = useRef<number | null>(null);
   const pointerKeyRef = useRef<string | null>(null);
+  /** `WenkuExpandableSearch(focusRequester = searchFocusRequester)` 的 Web 等价物。 */
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
   const targetRectsRef = useRef(new Map<string, Rect>());
   const targetElsRef = useRef(new Map<string, HTMLElement>());
   const selectionRef = useRef(selection);
   const hoverRef = useRef<string | null>(null);
+  /**
+   * 长按手势的起点 + 「已滑走」标记（`ShelfMultiSelect.kt L565–581 gestureMove` 的
+   * `aborted` / `moved`）。宿主把这两者放在手势记录对象里，页面没有那个对象，
+   * 用两个 ref 承载同样的语义。
+   */
+  const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
+  const gestureAbortedRef = useRef(false);
+  /** 长按已经派发过 ⇒ 紧随其后的 `click` 不算一次点击（Kotlin 抬手分支只对短按调 onTapItem）。 */
+  const longPressFiredRef = useRef(false);
+  /** 一次长按之后紧跟的那个 click 必须被吞掉（否则拖完就"顺手打开"了那本书）。 */
+  const suppressTapRef = useRef(false);
+  /** 归位飞行的批次号（Kotlin `flightSeq`：只有**最新**那一批的 onDone 才能交班）。 */
+  const returnFlightSeqRef = useRef(0);
   /** Android 264 `var dragHintShown by remember { mutableIntStateOf(prefs.shelfDragHintShown) }` */
   const dragHintShownRef = useRef(0);
 
@@ -1760,15 +1885,21 @@ export function HomePage() {
   /* ═══════════════ 209 selectedCategory = shelfCategory ═══════════════ */
 
   /**
-   * 212–221 `LaunchedEffect(categories) { … onShelfCategoryChange(fallback) }`
-   * 的**派生式**写法：Android 那边是因为 shelfCategory 由 MainActivity 持有才需要
-   * 写回；本页自己持有，所以直接在渲染期解析（同一逻辑，见 `resolveShelfCategory`）。
-   * 避免 setState-in-effect 级联渲染。
+   * 212–221 `LaunchedEffect(categories) { … onShelfCategoryChange(fallback) }`：
+   * 分类列表**非空**才代表它已经到达、可以当权威（Kotlin 同样先 `names.isNotEmpty()`
+   * 才回退），否则「还没加载完」会把用户选的分类误重置成默认。
+   * 渲染期再解析一次只是为了避免「列表已变、store 还没写回」的那一帧闪到已删除分类；
+   * 写 store 的动作放在下面的 effect（Android 也是 `onShelfCategoryChange` 回写）。
    */
   const selectedCategory = useMemo(() => {
     const names = categories.map((c) => c.name);
     return resolveShelfCategory(shelfCategory, names) ?? shelfCategory;
   }, [categories, shelfCategory]);
+
+  useEffect(() => {
+    if (categories.length === 0) return;
+    reconcileShelfCategory(categories.map((c) => c.name));
+  }, [categories, reconcileShelfCategory]);
 
   /* ═══════════════ data loading (Room Flow → async getter + listener) ═══════════════ */
 
@@ -1884,11 +2015,12 @@ export function HomePage() {
     void reloadShelf();
   }, [storeBooks, storeLoaded, reloadShelf]);
 
-  /* ═══════════════ 201–205 search debounce 300 ms ═══════════════ */
-  useEffect(() => {
-    const timer = window.setTimeout(() => setDebouncedQuery(searchQuery), 300);
-    return () => window.clearTimeout(timer);
-  }, [searchQuery]);
+  /* ═══════════════ 201–205 search debounce 300 ms ═══════════════
+     ⚠️ 已删除。Android 的搜索**不改**书架本体：`filteredBooks`（L347-350）只按
+     `selectedCategory` 过滤，关键词过滤只发生在 `ShelfSearchResults` 内部（250 ms
+     防抖，`ui/shelf/ShelfSearch.kt` L219-223）。这一页原本的 300 ms 就地过滤会
+     把「面板结果」和「网格内容」混成同一份数据 —— 面板打开时点分类、点返回都会
+     看到被关键词裁过的书架，与安卓不同。现由 `shelfSearch` 的保留态承担。 */
 
   /* ═══════════════ 255–260 favorite update probe (1500 ms) ═══════════════ */
   const favoriteProbeDoneRef = useRef(false);
@@ -1985,22 +2117,24 @@ export function HomePage() {
     () => new Set(categories.filter((c) => c.isProtected).map((c) => c.name)),
     [categories],
   );
+  /**
+   * `HomeScreen.kt:334-343` —— `inaccessibleCategories`：隐私模式开启时，
+   * 「受保护分类」减去「本进程已用 PIN 解锁的分类」，正是搜索面板要排除的集合
+   * （L871 `inaccessibleCategories = inaccessibleCategories`）。
+   * Kotlin 的 `remember` 依赖里还带 `pinVerifyFor?.id`（正在验证的那个分类先算作
+   * 已解锁，验证通过后才落进 `unlockedCategoryIds`）；iOS 的 PIN 覆盖层在
+   * `unlockedCategoryIds` 写入后立即关闭，所以这里不需要那条额外依赖。
+   */
+  const inaccessibleCategories = useMemo<ReadonlySet<string>>(() => {
+    if (!privacyModeEnabled) return new Set<string>();
+    const unlockedNames = new Set(
+      categories.filter((c) => unlockedCategoryIds.has(c.id)).map((c) => c.name),
+    );
+    return new Set([...protectedCategoryNames].filter((name) => !unlockedNames.has(name)));
+  }, [privacyModeEnabled, protectedCategoryNames, unlockedCategoryIds, categories]);
   const catLocked = useMemo(
-    () =>
-      selectedCategoryLocked({
-        privacyModeEnabled,
-        protectedCategoryNames,
-        unlockedCategoryIds,
-        categories,
-        categoryName: selectedCategory,
-      }),
-    [
-      privacyModeEnabled,
-      protectedCategoryNames,
-      unlockedCategoryIds,
-      categories,
-      selectedCategory,
-    ],
+    () => selectedCategory in inaccessibleCategories,
+    [inaccessibleCategories, selectedCategory],
   );
 
   /** 188–195 */
@@ -2019,7 +2153,7 @@ export function HomePage() {
     [hero.category, privacyModeEnabled, protectedCategoryNames, unlockedCategoryIds, categories],
   );
 
-  /** 314–322 + 327–333 */
+  /** 314–322 + 327–333 —— 只有分类过滤 + 排序；关键词过滤留在搜索面板内部（L347-350）。 */
   const sortedBooks = useMemo(
     () =>
       sortShelfBooks(
@@ -2027,11 +2161,11 @@ export function HomePage() {
           books,
           selectedCategory,
           selectedCategoryLocked: catLocked,
-          debouncedQuery,
+          debouncedQuery: '',
         }),
         sortBy,
       ),
-    [books, selectedCategory, catLocked, debouncedQuery, sortBy],
+    [books, selectedCategory, catLocked, sortBy],
   );
 
   /** 337–339 */
@@ -2045,6 +2179,25 @@ export function HomePage() {
 
   /** 243 */
   const favsLocked = favoritesLocked(favoritesProtected, privacyModeEnabled, favoritesUnlocked);
+
+  /**
+   * `HomeScreen.kt:869 books = books` —— 面板拿的是**全部本地书**（所有可访问分类），
+   * 不是当前分类的 `sortedBooks`，也不吃页头关键词：关键词与字段过滤只发生在
+   * `ShelfSearchResults` 内部（`filterShelfBooks` L224-226）。
+   * 受保护分类由 `inaccessibleCategories` 在面板内剔除（与安卓同一处判定）。
+   */
+  const searchBookRows = useMemo<ShelfSearchBook[]>(
+    () =>
+      books.map((book) => ({
+        id: book.id,
+        title: book.title,
+        author: book.author,
+        coverUri: book.coverUri,
+        category: book.category,
+        isComic: book.contentType === 'COMIC',
+      })),
+    [books],
+  );
 
   /* ═══════════════ 1289–1299 / 1876–1884 —— 什么时候交给 3D 书架 ═══════════════
      书架（Kotlin L1289）：`sortedBooks.isNotEmpty() && !selectedCategoryLocked &&
@@ -2190,36 +2343,38 @@ export function HomePage() {
 
   /* ═══════════════ E96 · 删除 = 先隐藏 + 8 秒撤销窗口 → 到期才落库 ═══════════════ */
 
-  /**
-   * 窗口到期后真正落库（Kotlin `MainViewModel.kt:890-901` 的 `books.forEach { repository.deleteBook(it) }`）。
-   *
-   * 删成功后才播 DeleteSad —— Kotlin `MainActivity.kt:960-962` 是「`viewModel.deleteBook(book)`
-   * 之后立刻 `MascotAnimationController.play(MascotEvent.DeleteBook)`」；iOS 的删除被
-   * 推迟了 8 秒，所以同一对动作落在**提交成功之后**。
-   */
+  /** Commit an expired deletion batch through the shelf repository. */
   const commitBookDeletion = useCallback(
-    async (token: string, ids: readonly number[]): Promise<void> => {
+    async (ids: readonly number[], token: string): Promise<void> => {
       const repo = getBookRepository();
-      if (repo !== null) {
+      let deleted = 0;
+      let failed = 0;
+      try {
+        if (!repo) { failed = ids.length; return; }
         for (const id of ids) {
-          const row = await repo.getBook(id);
-          if (row === null) continue;
-          // E96 × 差异④：`deleteBookDb` 只清 DB（Kotlin 里那是 `bookDao.deleteBook`），
-          // 磁盘文件与神回封面留在原地。传空 deps 选中 `BookRepository.deleteBook`
-          // 的完整版（Kotlin `BookRepository.kt:618-656`），端口由装配/宿主动态登记。
-          await repo.deleteBook(row, {});
+          try {
+            const row = await repo.getBook(id);
+            if (!row) continue;
+            await repo.deleteBook(row, {});
+            deleted += 1;
+          } catch {
+            failed += 1;
+          }
+        }
+        if (deleted > 0) playMascotEvent('DeleteBook');
+        if (aliveRef.current) await reloadShelf();
+      } finally {
+        setPendingDeletions((prev) => prev.filter((batch) => batch.token !== token));
+        if (failed > 0 && aliveRef.current) {
+          void showToast(tr(deleted > 0 ? '部分书籍删除失败，请重试' : '删除失败，请重试'));
         }
       }
-      playMascotEvent('DeleteBook');
-      setPendingDeletions((prev) => prev.filter((batch) => batch.token !== token));
-      if (!aliveRef.current) return;
-      await reloadShelf();
     },
     [reloadShelf],
   );
 
   /**
-   * 删除入口（单本 + 多选「删除下载」共用同一个窗口）。
+   * 多选「删除下载」的撤销窗口。
    *
    * Kotlin 依据：
    *   · `MainActivity.kt:1037-1057` `onDeleteDownloads`：
@@ -2229,8 +2384,6 @@ export function HomePage() {
    *     ⇒ 10000ms，即本页 `UNDO_WINDOW_MS`），而真正落盘是 `delay(8_000)`
    *     （`MainViewModel.kt:893`）—— 两个数本来就不同，撤销按钮比提交窗口多活 2 秒，
    *     超过 8 秒再点「撤销」在 Android 上同样是空操作，这里保持同一时序。
-   *   · `MainActivity.kt:960-962` 的单本删除（`onDeleteBook`）在 Kotlin 侧是立即落库；
-   *     按 E96 要求并入同一窗口 —— 已知差异，见交付报告。
    */
   const scheduleBookDeletion = useCallback(
     (targets: readonly HomeBook[]): void => {
@@ -2240,7 +2393,7 @@ export function HomePage() {
       setPendingDeletions((prev) => [...prev, { token, ids }]);
       void deletionUndoWindow.schedule(token).then((shouldCommit) => {
         if (!shouldCommit) return;
-        void commitBookDeletion(token, ids);
+        void commitBookDeletion(ids, token);
       });
       void (async () => {
         const repo = getBookRepository();
@@ -2269,12 +2422,26 @@ export function HomePage() {
   );
 
   const openBookToReader = useCallback(
-    (book: HomeBook): void => {
+    async (book: HomeBook, from3dShelf = false): Promise<void> => {
       if (book.id < 0) return;
+      const key = String(book.id);
+      const volumeRequest = from3dShelf && wenkuVolumeFlightBridge.isOpening(key)
+        ? wenkuVolumeFlightBridge.request : null;
       setCurrentBookId(book.id);
-      void openBook(book.id).then(() => {
-        setRoute(book.contentType === 'COMIC' ? 'comicReader' : 'reader');
-      });
+      try {
+        await openBook(book.id);
+      } catch {
+        void showToast(tr('章节加载失败'));
+        return;
+      }
+      const state = useAppStore.getState();
+      if (state.currentBookId !== book.id) return;
+      if (volumeRequest !== null && (state.route !== 'main' || state.activeTab !== 'bookshelf' ||
+          wenkuVolumeFlightBridge.request !== volumeRequest)) return;
+      setRoute(
+        book.contentType === 'COMIC' ? 'comicReader' : 'reader',
+        volumeRequest === null ? undefined : { volumeShelfEntry: key },
+      );
     },
     [openBook, setCurrentBookId, setRoute],
   );
@@ -2286,9 +2453,9 @@ export function HomePage() {
 
   /** 3D 书架的点击回查：`ArchiveShelfBook` 只是 `HomeBook` 的渲染投影，打开的是原书。 */
   const openShelfArchiveBook = useCallback(
-    (picked: ArchiveShelfBook): void => {
+    (picked: ArchiveShelfBook): Promise<void> | undefined => {
       const target = sortedBooks.find((book) => book.id === picked.id);
-      if (target !== undefined) openBookToReader(target);
+      return target === undefined ? undefined : openBookToReader(target, true);
     },
     [sortedBooks, openBookToReader],
   );
@@ -2338,10 +2505,16 @@ export function HomePage() {
     void prefs.setFavoritesUse3dView(next).catch(() => undefined);
   }, [use3dFavorites, prefs, resetShelfGestureState]);
 
+  /**
+   * `onImportClick = { category -> selectedCategoryForImport = category; fileLauncher.launch(…) }`
+   * （MainActivity.kt:948-951）—— 导入落在**当前选中分类**下，不是默认分类。
+   * 因此回调必须带上 `selectedCategory` 依赖：分类切换后旧闭包会把书导进上一个分类。
+   */
   const handleImport = useCallback((): void => {
-    void import('@ui/lib/pickAndImportBooks').then(({ pickAndImportBooks }) => pickAndImportBooks())
+    void import('@ui/lib/pickAndImportBooks')
+      .then(({ pickAndImportBooks }) => pickAndImportBooks(selectedCategory))
       .catch((error: unknown) => showToast(error instanceof Error ? error.message : '导入失败，请重试'));
-  }, []);
+  }, [selectedCategory]);
 
   const shareFavoriteWorks = useCallback((items: readonly FavoriteItem[]): void => {
     void import('@ui/lib/shareFavorites').then(({ shareFavorites }) => shareFavorites(items.map((item) => item.favorite)))
@@ -2370,12 +2543,19 @@ export function HomePage() {
       }
       setShelfCategory(cat.name);
     },
-    [privacyModeEnabled, protectedCategoryNames, unlockedCategoryIds],
+    [privacyModeEnabled, protectedCategoryNames, unlockedCategoryIds, setShelfCategory],
   );
 
   /** 857–884 onTapItem */
   const onTapItem = useCallback(
     (key: string): void => {
+      /* Kotlin 的抬手分支（`ShelfMultiSelect.kt L591–599` / 宿主 `onPointerUp`）只把
+         **短按**当点击；长按（进多选 / 拿起拖拽）之后的那次 pointerup 绝不打开书。
+         浏览器里 pointerup 之后还会补一个 click —— 不吞掉就会「拖到分类后顺手打开」。 */
+      if (suppressTapRef.current) {
+        suppressTapRef.current = false;
+        return;
+      }
       if (isRecentAutoSelect(selection, Date.now()) && selection.autoSelectKey === key) {
         setSelection((prev) => ({ ...prev, autoSelectKey: null }));
         return;
@@ -2390,7 +2570,40 @@ export function HomePage() {
         return;
       }
       const tapped = sortedBooks.find((b) => String(b.id) === key);
-      if (tapped !== undefined) openBookToReader(tapped);
+      if (tapped !== undefined) {
+        /*
+         * HomeScreen.kt:781-791：
+         * ```kotlin
+         * // R14：封面飞行入口（仅小说；漫画走 comic_reader，没有落点）。
+         * // 几何直接读封面登记表，贴图读 WenkuCoverSnapshots 里已光栅化的那一张；
+         * // 覆盖层等到阅读器 arrive() 之后才真正开画。
+         * if (!tapped.isComic) {
+         *     val cover = shelfSelection.coverRect(key)
+         *     if (cover != null) {
+         *         WenkuFlightBridge.begin(bookKey = key, bounds = cover,
+         *             image = WenkuCoverSnapshots.get(key), radius = shelfCardRadius)
+         *     }
+         * }
+         * ```
+         * 漫画**不起飞**（没有落点），所以这里也按 `contentType === 'COMIC'` 挡掉。
+         */
+        if (tapped.contentType !== 'COMIC') {
+          const element = coverElements.get(tapped.id);
+          const cover = element === undefined ? null : element.getBoundingClientRect();
+          if (cover !== null && cover.width > 0 && cover.height > 0) {
+            const snapshot = wenkuCoverSnapshots.get(key);
+            wenkuFlightBridge.begin({
+              bookKey: key,
+              bounds: { left: cover.left, top: cover.top, right: cover.right, bottom: cover.bottom },
+              image: snapshot === null || snapshot === undefined
+                ? null
+                : { width: snapshot.width, height: snapshot.height },
+              radiusPx: SHELF_CARD_RADIUS_PX,
+            });
+          }
+        }
+        openBookToReader(tapped);
+      }
     },
     [selection, favSorted, sortedBooks, openFavorite, openBookToReader],
   );
@@ -2527,7 +2740,31 @@ export function HomePage() {
     setShowAddCategoryDialog(true);
   }, []);
 
-  /* ═══════════════ pointer drag host (ShelfSelectionHost stand-in) ═══════════════ */
+  /* ═══════════════ pointer drag host (ShelfSelectionHost stand-in) ═══════════════
+   *
+   * 为什么仍然是 stand-in 而不是挂真的 `ShelfSelectionHost`：
+   * --------------------------------------------
+   * 宿主用的是 `@ui/components/shelf/ShelfSelectionState` 的**可变状态对象**
+   * （`state.phase` / `state.selected` 直接赋值、宿主自己 `setPhase`），并且自己画
+   * 整套覆盖层（DragStack 幽灵卡、PlaceholderBox、DragFlightLayer、HeartBurst），
+   * 而本页的多选是 React state（`setSelection`）＋ 页面自己的覆盖层
+   * （`MultiSelectTopBar` / `MultiSelectActionBar` / `hp-drag-dock` / `hp-drag-ghost`），
+   * 两者是**两套状态模型 + 两套覆盖层**。整块换宿主等于把多选/拖拽/底部操作栏/
+   * 拖拽提示/覆盖层一起重写（单文件 3900 行的页面里没有任何一处能小步替换），
+   * 风险远大于收益。所以这里走"把宿主这一轮修好的语义逐条搬过来"：
+   *
+   *   ① 长按在**计时器到时**派发（不是 pointerup）＋ `gestureMove` 的 slop 作废
+   *      → `onPointerDown` 的 setTimeout / `onPointerMove` 顶部的 TOUCH_SLOP_PX 判定；
+   *   ② `flyingHome` 交班必须**认批次**（宿主 `launch()` 里那条 `pendingFlight` 坑）
+   *      → `startReturnFlight` + `returnFlightSeqRef`；
+   *   ③ 落点注册规则：几何表只写不删 ⇒ 按 `aliveTargets` 裁剪 + 命中当场过滤
+   *      → `aliveDropTargets` + `pickDropTarget({ aliveTargets })`。
+   *
+   * 没有搬的只有 `gesturesEnabled`：宿主那个 prop 是为了「3D 书架接管手势时父级
+   * pointerInput 让位」。本页的手势挂在**卡片**上，而 3D 分支（`shelfUses3d`）
+   * 根本不渲染网格卡，没有"父级截获子级"的问题 —— 补一个恒为 true 的 prop 只会是
+   * 死参数，所以只在 3D 切换时复位挂起的手势（`resetShelfGestureState`）。
+   */
 
   const registerTarget = useCallback((id: string, el: HTMLElement | null): void => {
     if (el === null) {
@@ -2558,26 +2795,99 @@ export function HomePage() {
     }
   }, []);
 
+  /* ── ShelfSelectionHost.kt L682–698：落点几何表按「真实存在的名单」裁剪 ──────
+   * Kotlin 的 `aliveTargets` = 书架分类（**去掉当前分类**）+ 收藏自建分类
+   * （**去掉伪分类「全部」**）+ {♡, ＋新建}。页面里那两颗芯片只在 DRAGGING 时渲染，
+   * 所以它们只在拖拽期间算「存在」。
+   *
+   * ⚠️ 为什么必须有这一条：几何表是"只写不删"的。分类被删 / 改名之后旧矩形还留着，
+   * 那块区域就是幽灵热区 —— 手指划过空白也命中一个已经不存在的分类，
+   * 于是 `planDropToCategory` 收到一个非法名字（或者更糟：命中一个刚被删掉的行）。
+   */
+  const aliveDropTargets = useMemo<ReadonlySet<string>>(() => {
+    const set = new Set<string>();
+    for (const cat of categories) {
+      if (cat.name !== selectedCategory) set.add(dropTargetOfCategory(cat.name));
+    }
+    for (const name of favCustom) set.add(dropTargetOfFavoriteCategory(name));
+    if (selection.phase === 'DRAGGING') {
+      set.add(DROP_TARGET_FAVORITE);
+      set.add(DROP_TARGET_NEW);
+    }
+    return set;
+  }, [categories, selectedCategory, favCustom, selection.phase]);
+
+  /** `LaunchedEffect(aliveKeys, aliveTargets) { state.pruneGeometry(…) }` 的等价物。 */
+  useEffect(() => {
+    for (const id of [...targetElsRef.current.keys()]) {
+      if (aliveDropTargets.has(id)) continue;
+      targetElsRef.current.delete(id);
+      targetRectsRef.current.delete(id);
+    }
+  }, [aliveDropTargets]);
+
+  /**
+   * 归位飞行 → [RETURN_FLIGHT_MS] 之后交班（Kotlin `DragFlightLayer` 的 `onDone`
+   * → `endReturnFlight()`）。
+   *
+   * ⚠️ BUG FIXED（与宿主 `launch()` 里那条同一个坑）：以前是裸
+   * `setTimeout(() => flyingHome = [])`。上一次飞行还没落位就又拖了一次时，
+   * **旧**定时器会把**新**那一批的 flyingHome 抹掉 ⇒ 真实卡片提前显形，
+   * 而它自己的幽灵卡还在半空（屏幕上两份不对齐的书）。宿主用 `flightSeq`
+   * 只让最新那一批交班，这里补上同一个批次号。
+   */
+  const startReturnFlight = useCallback((keys: readonly string[]): void => {
+    if (keys.length === 0) return;
+    returnFlightSeqRef.current += 1;
+    const seq = returnFlightSeqRef.current;
+    window.setTimeout(() => {
+      if (returnFlightSeqRef.current !== seq) return;
+      setSelection((s) => (s.flyingHome.length === 0 ? s : { ...s, flyingHome: [] }));
+    }, RETURN_FLIGHT_MS);
+  }, []);
+
   /* 530–669 shelfGestures 的事件侧移植
    * ⚠️ ShelfMultiSelect.kt L561–563：`withTimeout(if (phase == SELECTING) PICK_UP_MS
    * else LONG_PRESS_MS)` —— 浏览态 350ms 进入多选，多选态 250ms 才拿起。之前这里
    * 无论什么 phase 都用 350ms，并且浏览态长按直接 `enterSelection + beginDrag`
-   * （把"进入多选"和"拿起"两步并成了一步）。 */
+   * （把"进入多选"和"拿起"两步并成了一步）。
+   *
+   * ⚠️ 长按在**计时器到时那一刻**派发（宿主的 `dispatchLongPress` 同一个顺序）：
+   * 派发里含 `beginDrag()`（phase → DRAGGING），之后才有 move 喂给 moveDrag、
+   * 抬手才有落点可言。放在 pointerup 里派发的话 DRAGGING 只存在于同一个 up 调用栈
+   * 的一瞬间 —— 整条拖拽链路（hoverTarget / drop::cat:: / ♡ / ＋新建）全是死代码。
+   */
   const onPointerDown = useCallback(
-    (key: string, x: number, y: number): void => {
+    (key: string, event: ReactPointerEvent<HTMLElement>): void => {
+      const x = event.clientX;
+      const y = event.clientY;
       pointerKeyRef.current = key;
+      pointerStartRef.current = { x, y };
+      gestureAbortedRef.current = false;
       const wasSelecting = selectionRef.current.phase === 'SELECTING';
       setSelection((prev) => ({ ...prev, pressedKey: key, pointer: { x, y } }));
+      /* Kotlin 的宿主是整屏 `Box(fillMaxSize)` + `Modifier.pointerInput`，事件永远
+         收得到；移植版把手势挂在**卡片**上，必须自己 capture —— 否则鼠标/触控笔一离开
+         这张卡，pointermove / pointerup 就再也收不到（拖起来之后不能移动，抬手也没落点）。 */
+      const element = event.currentTarget;
+      if (typeof element.setPointerCapture === 'function') {
+        try {
+          element.setPointerCapture(event.pointerId);
+        } catch {
+          /* pointerId 已失效（合成事件）—— 不影响触摸端的隐式捕获 */
+        }
+      }
       if (longPressTimerRef.current !== null) window.clearTimeout(longPressTimerRef.current);
       longPressTimerRef.current = window.setTimeout(
         () => {
+          longPressTimerRef.current = null;
+          /* Kotlin L610 `if (!timedOut || aborted || key == null) return` */
+          if (gestureAbortedRef.current) return;
           pointerKeyRef.current = null;
+          longPressFiredRef.current = true;
           measureTargets();
           bumpDragHint();
-          setSelection((prev) => {
-            const result = longPressAction(prev, key, Date.now());
-            return result.state;
-          });
+          setSelection((prev) => longPressAction(prev, key, Date.now()).state);
         },
         wasSelecting ? PICK_UP_MS : LONG_PRESS_MS,
       );
@@ -2587,6 +2897,19 @@ export function HomePage() {
 
   const onPointerMove = useCallback(
     (x: number, y: number): void => {
+      /* ShelfMultiSelect.kt L565–581 `gestureMove`：移动超过 touchSlop ⇒ 这次是滚动，
+         长按作废（宿主里由 `gestureMove` 置 aborted/moved，这里用同样的判定）。
+         不做这一步的话「按住列表往上滑」也会在 350ms 后进入多选。 */
+      const start = pointerStartRef.current;
+      if (start !== null && longPressTimerRef.current !== null) {
+        if (Math.hypot(x - start.x, y - start.y) > TOUCH_SLOP_PX) {
+          gestureAbortedRef.current = true;
+          window.clearTimeout(longPressTimerRef.current);
+          longPressTimerRef.current = null;
+          pointerKeyRef.current = null;
+          setSelection((prev) => (prev.pressedKey === null ? prev : { ...prev, pressedKey: null }));
+        }
+      }
       if (selectionRef.current.phase !== 'DRAGGING') return;
       measureTargets();
       const hit = pickDropTarget({
@@ -2600,6 +2923,8 @@ export function HomePage() {
            避免"分类栏滚到一半、只从顶部露出半截时手指停在空白处也命中"。 */
         hostTop: 0,
         hostBottom: window.innerHeight,
+        /* 命中当场也要按名单过滤（Kotlin L695–698 的注释：后台裁剪要等下一帧） */
+        aliveTargets: aliveDropTargets,
       });
       if (hit !== hoverRef.current) setHoverTarget(hit);
       hoverRef.current = hit;
@@ -2609,18 +2934,17 @@ export function HomePage() {
           : prev,
       );
     },
-    [measureTargets],
+    [aliveDropTargets, measureTargets],
   );
 
-  /* 760–822 ShelfSelectionHost 的 DropSink.onDrop 分派
-   * ⚠️ 之前这一段有两处行为偏差：
-   *   ① 落到 ♡ 时 Kotlin 是「飞回原位 + 心形迸发，**保持选中**」，这里却把
-   *      phase 判成 BROWSE（等于退出了多选），并且没有把真实卡片藏进
-   *      flyingHome（幽灵卡还在半空，卡片就先冒出来了）。
-   *   ② 落到 ＋新建 / 分类 / 收藏分类时 Kotlin 的宿主分支**显式 exitSelection()**
-   *      （"书已经不在当前分类里了"，见 L782–786 注释）。这里只翻了 phase，
-   *      `selected` 里留着已经搬走的 key —— 正是那条注释点名要修的
-   *      "打不开书籍了，而且选中不了"。
+  /* 739–801 ShelfSelectionHost 的 DropSink.onDrop 分派（⑤ 支前是 Kotlin 的 `when`）
+   *
+   * ⚠️ BUG FIXED this round：这里以前把「是否退出多选」判成
+   * `target === null || target === DROP_TARGET_FAVORITE` 之外**任何命中都退出**，
+   * 于是 ④b（落到**当前所处的分类**）被错判成 ④a —— 书弹回来了、多选却退掉了。
+   * 现在与宿主/`homeViewModel.dropBranchOf` 共用同一份分支判定：
+   *   ① 非放置区 / ② ♡ / ④b 当前分类 → 保持 SELECTING + 归位飞行
+   *   ③ ＋新建 / ④a 其它分类 / ⑤ 收藏分类 → exitSelection + 派业务
    */
   const onPointerUp = useCallback((): void => {
     if (longPressTimerRef.current !== null) {
@@ -2628,40 +2952,35 @@ export function HomePage() {
       longPressTimerRef.current = null;
     }
     pointerKeyRef.current = null;
+    pointerStartRef.current = null;
+    /* 长按之后紧跟的 click 不算点击（见 onTapItem 顶部那条） */
+    suppressTapRef.current = longPressFiredRef.current;
+    longPressFiredRef.current = false;
     const cur = selectionRef.current;
     if (cur.phase !== 'DRAGGING') {
-      setSelection((prev) => ({ ...prev, pressedKey: null }));
+      setSelection((prev) => (prev.pressedKey === null ? prev : { ...prev, pressedKey: null }));
       return;
     }
     const target = hoverRef.current;
     const keys = cur.dragging;
     hoverRef.current = null;
     setHoverTarget(null);
-    /* ② ♡ / 落在非放置区：Kotlin 的 endDrag() 无条件把 phase 收回 SELECTING，
-     *    真实卡片在归位飞行期间必须继续藏着（beginReturnFlight）。
-     *    （④ 里"name == currentCategory"那一支在本移植里同样不可达：当前分类的
-     *      胶囊按 1327–1333 不注册落点，hoverTarget 永远拿不到它。） */
-    const keepsSelection = target === null || target === DROP_TARGET_FAVORITE;
-    setSelection(endDrag(cur, keepsSelection ? null : target));
-    if (target === null) {
-      if (keys.length > 0) {
-        window.setTimeout(() => setSelection((s) => ({ ...s, flyingHome: [] })), 560);
-      }
+    const branch = dropBranchOf(target, selectedCategory);
+    /* endDrag = `ShelfMultiSelect.endDrag()` + 宿主 `when` 的终态：
+       ③④a⑤ 直接 exitSelection（名单一起清空），①②④b 保持 SELECTING + flyingHome。 */
+    setSelection(endDrag(cur, target, selectedCategory));
+    if (!dropExitsSelection(branch)) {
+      /* ①②④b：书没搬走（或只是飞回去）⇒ 归位飞行期间真实卡片继续藏着 */
+      startReturnFlight(keys);
+      if (branch === 'favorite') dispatchDropToFavorite(keys);
       return;
     }
-    if (target === DROP_TARGET_FAVORITE) {
-      /* ② beginReturnFlight + FAVORITE 飞行 → 归位期间也藏着，560ms 后交班 */
-      dispatchDropToFavorite(keys);
-      window.setTimeout(() => setSelection((s) => ({ ...s, flyingHome: [] })), 560);
-      return;
-    }
-    /* ③④⑤ 三支 Kotlin 都 exitSelection() */
-    setSelection(exitSelection());
-    if (target === DROP_TARGET_NEW) {
+    /* ③④a⑤：条目已经离开当前列表 —— 只剩派业务 */
+    if (branch === 'newCategory') {
       dispatchCreateCategoryThenDrop(keys);
-    } else if (target.startsWith(DROP_PREFIX_FAV_CATEGORY)) {
+    } else if (target !== null && branch === 'favoriteCategory') {
       dispatchDropToFavoriteCategory(keys, target.substring(DROP_PREFIX_FAV_CATEGORY.length));
-    } else if (target.startsWith(DROP_PREFIX_CATEGORY)) {
+    } else if (target !== null && branch === 'category') {
       dispatchDropToCategory(keys, target.substring(DROP_PREFIX_CATEGORY.length));
     }
   }, [
@@ -2669,6 +2988,8 @@ export function HomePage() {
     dispatchDropToCategory,
     dispatchDropToFavorite,
     dispatchDropToFavoriteCategory,
+    selectedCategory,
+    startReturnFlight,
   ]);
 
   const pointerHandlers = useMemo<CardPointerHandlers>(
@@ -2796,7 +3117,6 @@ export function HomePage() {
     if (bookToDelete === null) return;
     const target = bookToDelete;
     setBookToDelete(null);
-    // E96：单本也走 8 秒窗口（先隐藏卡片，到期才 `deleteBookDb`）
     scheduleBookDeletion([target]);
   }, [bookToDelete, scheduleBookDeletion]);
 
@@ -2808,7 +3128,7 @@ export function HomePage() {
       setShelfCategory(cat.name);
     }
     return ok;
-  }, []);
+  }, [setShelfCategory]);
 
   /* ═══════════════ 665–672 favorites PIN ═══════════════ */
   const onVerifyFavoritesPin = useCallback(async (pin: string): Promise<boolean> => {
@@ -2836,10 +3156,12 @@ export function HomePage() {
         isProtected: target.isProtected ? 1 : 0,
       });
       if (!deleted) showToast(tr(DEFAULT_CATEGORY_DELETE_TOAST));
+      // 分类已删除：随它一起作废该分类的一次性解锁授权（其余分类/收藏不动）。
+      else await getPrivacyService().revokeCategoryAccess(target.id).catch(() => undefined);
       if (selectedCategory === target.name) setShelfCategory(DEFAULT_CATEGORY);
       await reloadShelf();
     })();
-  }, [categoryToDelete, selectedCategory, reloadShelf]);
+  }, [categoryToDelete, selectedCategory, reloadShelf, setShelfCategory]);
 
   /* ═══════════════ 2178–2180 toggle category protected ═══════════════ */
   const onToggleCategoryProtected = useCallback(
@@ -2851,9 +3173,12 @@ export function HomePage() {
         if (repo === null) return;
         const stored = await repo.getCategoryByName(cat.name);
         if (!getPrivacyService().canAccessCategory({ id: cat.id, isProtected: stored?.isProtected === 1 })) { setCategorySheetFor(null); setPinVerifyFor(cat); return; }
-        await repo.setCategoryProtectedFlag(cat.id, next);
+        // 先落库、成功后才丢弃该分类的一次性解锁授权（Android MainViewModel
+        // L1246-1254）。授权清理走 PrivacyService，页面的 `unlockedCategoryIds`
+        // 与搜索面板的 `inaccessibleCategories` 由既有订阅同步刷新。
+        await getPrivacyService().setCategoryProtected(cat.id, () => repo.setCategoryProtectedFlag(cat.id, next));
         await reloadShelf();
-      })();
+      })().catch((error: unknown) => showToast(error instanceof Error ? error.message : '分类保护保存失败'));
     },
     [categorySheetFor, reloadShelf],
   );
@@ -2865,8 +3190,18 @@ export function HomePage() {
       : (categories.find((c) => c.id === categorySheetFor.id) ?? categorySheetFor);
 
   /* ═══════════════ 906–2145 markup ═══════════════ */
+  /* `data-shelf-phase` = 宿主 `state.phase` 的 DOM 出口（BROWSE / SELECTING / DRAGGING）。
+     页面自己的三块 UI 只"部分"体现它（顶栏 = 非 BROWSE、操作栏 = SELECTING、
+     放置坞/幽灵卡 = DRAGGING），而且有一支关键差异没法从 DOM 反推：
+     **④b 落到当前分类**与 ① 落到空白处都是「保持 SELECTING」，③④a⑤ 才是 BROWSE。
+     测试与现场排查都需要一个权威读数，所以显式挂出来。 */
   return (
-    <div ref={scrollTiltHostRef} className="home-page" style={rootStyle}>
+    <div
+      ref={scrollTiltHostRef}
+      className="home-page"
+      data-shelf-phase={selection.phase}
+      style={rootStyle}
+    >
       {/* E103 · Kotlin HomeScreen.kt:666 `StarryNightBackground(showLamp = true)` ——
           整页的底层（绝对定位、z-index 0、pointer-events:none，不参与布局与滚动）。
           `backgroundActive`：`.home-page` 已经画了 `--home-bg`（Kotlin 侧同一位置的
@@ -2878,29 +3213,40 @@ export function HomePage() {
         className="home-page__starfield"
         style={{ pointerEvents: 'none' }}
       />
-      {/* 921–967 TabScreenHeader */}
+      {/* 921–967 TabScreenHeader + `WenkuExpandableSearch` 的等价入口。
+          ⚠️ 这里刻意保留 `.hp-search*` 的既有 DOM（同一条输入框、同一个「搜索」/
+          「Clear」语义），只把它的**数据源**换成 Kotlin 的保留态 `search`：
+          `value = search.query`、`onOpen = search.open`、`onClose = search.close`、
+          placeholder 按 `search.field` 三支（HomeScreen.kt:853-857）。
+          于是「页头搜索框」与「覆盖式结果面板」共用同一份 expanded/query/field，
+          不再是两个互不相干的状态。 */}
       <TabScreenHeader
-        title={tr('我的书架')}
+        title={tr('书架')}
         subtitle="BOOKSHELF & READING"
         collapsed={false}
         titleVisible={!isSearchExpanded}
         trailing={
           isSearchExpanded ? (
             <div className="hp-search">
+              {/* Kotlin `focusRequester.requestFocus()` 的等价物：requestKeyboard 为 true 时聚焦。
+                  placeholder 按 `search.field` 三支（HomeScreen.kt:853-857）：
+                  `Any → 输入书名或作者` / `Title → 输入书名` / `Author → 输入作者`。 */}
               <input
+                ref={searchInputRef}
                 className="hp-search__input"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={tr('输入书名或作者')}
-                autoFocus
+                value={shelfSearch.query}
+                onChange={(e) => shelfSearch.setQuery(e.target.value)}
+                placeholder={tr(shelfSearchHint(shelfSearch.field))}
+                aria-label={tr(shelfSearchHint(shelfSearch.field))}
               />
               <button
                 type="button"
                 className="hp-search__close"
                 aria-label="Clear"
                 onClick={() => {
-                  setSearchQuery('');
-                  setIsSearchExpanded(false);
+                  shelfSearch.setQuery('');
+                  shelfSearch.close();
+                  dismissSearchKeyboard();
                 }}
               >
                 <CloseIcon />
@@ -2911,7 +3257,7 @@ export function HomePage() {
               type="button"
               className="hp-search__expand"
               aria-label={tr('搜索')}
-              onClick={() => setIsSearchExpanded(true)}
+              onClick={() => shelfSearch.open()}
             >
               <SearchIcon />
             </button>
@@ -2921,50 +3267,80 @@ export function HomePage() {
 
       <div className="home-page__gap-12" />
 
-      {pageEmpty ? (
-        <EmptyShelf onImport={handleImport} onGoLibrary={() => setTab('library')} />
-      ) : (
-        <>
-          {/* 1068 hero_section */}
-          {!heroLocked && books.length > 0 ? (
-            <HeroSection book={hero} onOpen={openBookToReader} />
-          ) : null}
+      {/* `HomeScreen.kt:867-875` —— ShelfSearchPlane 盖住书架本体：
+            `books = books`（**全部本地书**，不受当前分类或旧关键词限制）、
+            `favorites = favoriteItems`、`inaccessibleCategories`（受保护且未解锁的分类）、
+            `favoritesLocked`（收藏锁）、点书 / 点收藏先收键盘再导航。
+          书架本体作为 `shelf` 子节点原样传入 —— 分类浏览、网格、3D 书架、多选与拖拽
+          全部留在原位（面板未展开时它只是普通内容；展开后降透明度并阻断指针）。 */}
+      <ShelfSearchBackHandler state={shelfSearch} active />
+      <ShelfSearchPlane
+        state={shelfSearch}
+        books={searchBookRows}
+        favorites={favoriteItems}
+        inaccessibleCategories={inaccessibleCategories}
+        favoritesLocked={favsLocked}
+        onBookClick={(picked) => {
+          dismissSearchKeyboard();
+          const target = books.find((book) => book.id === picked.id);
+          if (target !== undefined) openBookToReader(target);
+        }}
+        onFavoriteClick={(item) => {
+          dismissSearchKeyboard();
+          openFavorite(item);
+        }}
+        className="home-page__search-plane"
+        shelf={
+          pageEmpty ? (
+            <EmptyShelf onImport={handleImport} onGoLibrary={() => setTab('library')} />
+          ) : (
+            <>
+              {/* 1068 hero_section */}
+              {!heroLocked && books.length > 0 ? (
+                <HeroSection book={hero} onOpen={openBookToReader} />
+              ) : null}
 
           {/* 1258 bookshelf_header + 1307 category pills */}
           <section className="home-shelf" ref={shelfTiltRef}>
             <div className="home-shelf-header">
-              {/* Kotlin `HomeScreen.kt:1181-1189` `ShelfRegionHeading("01","PERSONAL COLLECTION",…)` */}
-              <WenkuSectionHeader
+              {/* 1180–1189 ShelfRegionHeading("01", "PERSONAL COLLECTION", 我的书架,
+                  str.books(sortedBooks.size)) { ShelfViewControl } —— 玻璃卡与计数槽在
+                  `ShelfRegionHeading` 里，调用点只给 index/code/title/count/actions。 */}
+              <ShelfRegionHeading
                 index="01"
-                latin="PERSONAL COLLECTION"
+                code="PERSONAL COLLECTION"
                 title={tr('我的书架')}
-                className="home-shelf-header__title-block"
+                count={rememberStrings().books(sortedBooks.length)}
+                actions={
+                  <WenkuTextButton
+                    compact
+                    symbol={use3dShelf ? 'Grid' : 'Shelf'}
+                    text={use3dShelf ? tr('切换列表') : tr('切换 3D')}
+                    onClick={toggleShelf3d}
+                  />
+                }
               />
+
               <div className="home-shelf-header__actions">
-                <ActionChip
-                  icon={<SortIcon />}
-                  label={tr(SORT_LABELS[sortBy] ?? '默认')}
-                  emphasized={sortBy > 0}
+                <WenkuTextButton
+                  compact
+                  symbol="Filter"
+                  text={tr(sortBy === 1 ? '按字母' : sortBy === 2 ? '最近阅读' : '默认排序')}
+                  selected={sortBy > 0}
                   onClick={cycleSort}
                 />
-                <ActionChip
-                  icon={<AddIcon />}
-                  label={tr('导入新书')}
-                  emphasized
+                <WenkuTextButton
+                  compact
+                  symbol="ImportFile"
+                  text={tr('导入新书')}
+                  selected
                   onClick={handleImport}
                 />
-                <ActionChip
-                  icon={<CategoryIcon />}
-                  label={tr('新建分类')}
-                  emphasized={false}
+                <WenkuTextButton
+                  compact
+                  symbol="FolderAdd"
+                  text={tr('新建分类')}
                   onClick={() => setShowAddCategoryDialog(true)}
-                />
-                {/* 1185–1188 / 2348–2355 ShelfViewControl：3D ↔ 列表 */}
-                <ActionChip
-                  icon={<WenkuIcon symbol={use3dShelf ? 'Grid' : 'Shelf'} size={14} />}
-                  label={use3dShelf ? tr('切换列表') : tr('切换 3D')}
-                  emphasized={false}
-                  onClick={toggleShelf3d}
                 />
               </div>
             </div>
@@ -3060,15 +3436,29 @@ export function HomePage() {
             </div>
           )}
 
-          {/* 1759 fav_section_header */}
+          {/* 1735 fav_section_header */}
           <div className="hp-fav-header">
-            {/* Kotlin `HomeScreen.kt:1749-1758` 收藏区同款区块头（编号 02）。 */}
-            <WenkuSectionHeader
+            {/* Kotlin `HomeScreen.kt:1735-1745` 收藏区同款区块头（编号 02）：
+                count 在锁定态是 `str.t("已锁定")`，否则 `str.books(favSorted.size)`；
+                trailing 的 actions 只有 3D ↔ 列表切换（且非锁定 + 收藏非空才出现）。 */}
+            <ShelfRegionHeading
               index="02"
-              latin="FAVOURITE COLLECTION"
+              code="FAVOURITE COLLECTION"
               title={tr('我喜欢的')}
-              className="hp-fav-header__title-block"
+              count={favsLocked ? tr('已锁定') : rememberStrings().books(favSorted.length)}
+              actions={
+                !favsLocked && favoriteItems.length > 0 ? (
+                  <ActionChip
+                    icon={<WenkuIcon symbol={use3dFavorites ? 'Grid' : 'Shelf'} size={14} />}
+                    label={use3dFavorites ? tr('切换列表') : tr('切换 3D')}
+                    emphasized={false}
+                    onClick={toggleFavorites3d}
+                  />
+                ) : undefined
+              }
             />
+            {/* 1746–1779 FlowRow：锁定态只有一把锁（点了验证密码），
+                未锁定态是「检查更新 / 新建分类」两枚 chip。 */}
             <div className="hp-fav-actions">
               {favsLocked ? (
                 <ActionChip
@@ -3079,15 +3469,6 @@ export function HomePage() {
                 />
               ) : (
                 <>
-                  {/* 1741–1746：收藏非空且未锁定时才有 3D ↔ 列表切换 */}
-                  {favoriteItems.length > 0 ? (
-                    <ActionChip
-                      icon={<WenkuIcon symbol={use3dFavorites ? 'Grid' : 'Shelf'} size={14} />}
-                      label={use3dFavorites ? tr('切换列表') : tr('切换 3D')}
-                      emphasized={false}
-                      onClick={toggleFavorites3d}
-                    />
-                  ) : null}
                   <ActionChip
                     icon={<RefreshIcon />}
                     label={favoriteRefreshing ? tr('检查中…') : tr('检查更新')}
@@ -3240,8 +3621,10 @@ export function HomePage() {
 
           {/* 2094–2096 浏览态才有的 24.dp 收尾呼吸位 */}
           {selection.phase === 'BROWSE' ? <div className="home-tail-spacer" /> : null}
-        </>
-      )}
+            </>
+          )
+        }
+      />
 
       {/* 2100–2144 MultiSelectTopBar 浮层 */}
       {selection.phase !== 'BROWSE' ? (
@@ -3534,9 +3917,26 @@ export function HomePage() {
    small pure helpers
    ═══════════════════════════════════════════════════════════════════ */
 
-/** HomeScreen.kt 1902 — favShelfKey(item.key) */
+/** `HomeScreen.kt 1902 — favShelfKey(item.key)` */
 function shelfKeyOf(item: FavoriteItem): string {
   return `${SHELF_KEY_FAV_PREFIX}${item.favorite.sourceId}::${item.favorite.comicId}`;
+}
+
+/**
+ * HomeScreen.kt:853-857 —— 页头搜索框的 placeholder 跟**字段**走：
+ * ```kotlin
+ * hint = when (search.field) {
+ *     ShelfSearchField.Any -> str.t("输入书名或作者")
+ *     ShelfSearchField.Title -> str.t("输入书名")
+ *     ShelfSearchField.Author -> str.t("输入作者")
+ * }
+ * ```
+ * 三个 key 都在 `Strings.kt` 词表里（`strings.ts:198-200`），故走 `tr()`。
+ */
+function shelfSearchHint(field: ShelfSearchField): string {
+  if (field === 'Title') return '输入书名';
+  if (field === 'Author') return '输入作者';
+  return '输入书名或作者';
 }
 
 /**
@@ -3558,8 +3958,7 @@ function breathDelayMsOf(bookId: number): number {
   return -Math.round((bookBreathPhase(bookId) / (2 * Math.PI)) * 4000);
 }
 
-/** HomeScreen.kt 1640–1644 — 书架卡右下角小心形判定 */
-function favKeyedOf(book: HomeBook, favoriteKeys: ReadonlySet<string>): boolean {
+/** HomeScreen.kt 1640–1644 — 书架卡右下角小心形判定 */function favKeyedOf(book: HomeBook, favoriteKeys: ReadonlySet<string>): boolean {
   const sourceId = book.sourceId ?? '';
   const comicId = book.comicId ?? '';
   if (sourceId.trim() === '' || comicId.trim() === '') return false;

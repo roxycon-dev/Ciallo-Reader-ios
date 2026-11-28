@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 发现页卡片 —— `discover/DiscoverCards.kt` L47-338 的 React 版。
  *
  * Kotlin → TS 映射
@@ -17,7 +17,7 @@
  */
 import type { CSSProperties, ReactNode } from 'react';
 
-import { cardCompact, cardDataLine, dateLabel, discoverCardRadiusDp, type DiscoverDimension, type DiscoverWorkLike } from '@core/discover/cards';
+import { DISCOVER_GRID_COVER, DISCOVER_LARGE_COVER, DISCOVER_SKELETON, cardCompact, cardDataLine, dateLabel, discoverCardRadiusDp, type DiscoverDimension, type DiscoverWorkLike } from '@core/discover/cards';
 import { DISCOVER_FALL, DISCOVER_RISE, DISCOVER_STOPPED, DISCOVER_WARNING, discoverHex } from '@core/discover/design';
 import '../../../styles/discover.css';
 
@@ -207,13 +207,51 @@ export function Trend(props: { readonly work: DiscoverCardWork; readonly dimensi
   );
 }
 
-/** L323+ `DiscoverSkeleton(layout)`。 */
-export function DiscoverSkeleton(props: { readonly layout: DiscoverLayout }): ReactNode {
-  const rows = props.layout === 'list' ? 5 : 6;
+/**
+ * L323-338 `DiscoverSkeleton(layout)`。
+ *
+ * Kotlin 的骨架**不是**「按布局固定条数」：
+ *   · 条数由调用点给 —— `DiscoverScreen.kt:381` `items(if (rows.isEmpty()) 6 else 2)`；
+ *   · 布局由调用点给 —— `:382` `if (dimension == RANKING) DiscoverLayout.LIST else layout`。
+ * 此前这里写死 `list ? 5 : 6`，两个数都与 Kotlin 无关。
+ *
+ * LIST 分支：72×96dp 圆角 12 的封面占位 + 右侧 3 行 16dp 圆高、行距 12dp；
+ * 其它分支：`aspectRatio(GRID 3/4 · LARGE 4/3)` 的封面块 + 8dp 间隔 + 一行 16dp 圆高。
+ * 透明度 `.12 × alpha`（`alpha` 在 0.4~0.8 之间呼吸，减少动效时固定 0.6 ——
+ * 这里只输出静态值，动画由 `useReducedMotion` 的消费方决定）。
+ */
+export function DiscoverSkeleton(props: {
+  readonly layout: DiscoverLayout;
+  /** 调用点给的条数；缺省按 Kotlin 首次加载的 6。 */
+  readonly count?: number;
+}): ReactNode {
+  const rows = props.count ?? 6;
+  /*
+   * `discoverInk().copy(alpha = alpha * .12f)`（Kotlin L331-335）：底色是**墨色**、
+   * 透明度 = 呼吸值 × 0.12。`styles/discover.css` 里没有任何 `.discover-skeleton*` 规则
+   * （本轮不拥有那个文件），所以形状与底色全部内联给出。
+   */
+  const block: CSSProperties = {
+    background: `color-mix(in srgb, var(--wenku-ink) ${String(DISCOVER_SKELETON.reducedAlpha * 0.12 * 100)}%, transparent)`,
+    borderRadius: 16,
+  };
   return (
-    <div className={['discover-skeleton', `discover-skeleton--${props.layout}`].join(' ')} aria-hidden>
+    <div
+      className={['discover-skeleton', `discover-skeleton--${props.layout}`].join(' ')}
+      data-skeleton-alpha={String(DISCOVER_SKELETON.reducedAlpha * 0.12)}
+      style={{ display: 'grid', gridTemplateColumns: props.layout === 'list' ? 'minmax(0, 1fr)' : 'repeat(2, minmax(0, 1fr))', gap: 10, padding: DISCOVER_SKELETON.paddingDp }}
+      aria-hidden
+    >
       {Array.from({ length: rows }, (_, i) => (
-        <div key={String(i)} className="discover-skeleton__card" />
+        <div
+          key={String(i)}
+          className="discover-skeleton__card"
+          style={
+            props.layout === 'list'
+              ? { ...block, display: 'grid', gridTemplateColumns: `${String(DISCOVER_SKELETON.listCoverWidthDp)}px minmax(0, 1fr)`, gap: DISCOVER_SKELETON.listLineGapDp, height: DISCOVER_SKELETON.listCoverHeightDp }
+              : { ...block, aspectRatio: String(props.layout === 'large' ? DISCOVER_LARGE_COVER.aspectRatio : DISCOVER_GRID_COVER.aspectRatio) }
+          }
+        />
       ))}
     </div>
   );

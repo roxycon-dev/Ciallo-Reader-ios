@@ -1,0 +1,57 @@
+{
+  "totalAnchors": 46,
+  "failures": [
+    {
+      "key": "com/example/data/DocxParser.kt::DocxParser",
+      "target": "src/core/parser/docxParser.ts",
+      "line": 432,
+      "symbol": "importDocx",
+      "why": "not a code line (raw: \"// importDocx\")",
+      "symbolAt": [
+        449
+      ]
+    },
+    {
+      "key": "com/example/data/EpubParser.kt::EpubParser",
+      "target": "src/core/parser/epubParser.ts",
+      "line": 1097,
+      "symbol": "parseEpubFromZip",
+      "why": "not a code line (raw: \"* non-writing-mode metas **and** values that do not normalize, and `lastOrNull`\")",
+      "symbolAt": [
+        1130
+      ]
+    },
+    {
+      "key": "com/example/data/Fb2Parser.kt::Fb2Parser",
+      "target": "src/core/parser/fb2Parser.ts",
+      "line": 285,
+      "symbol": "parseFb2",
+      "why": "symbol not within ±3 lines",
+      "symbolAt": [
+        299,
+        306,
+        529
+      ]
+    },
+    {
+      "key": "com/example/transfer/TransferScreen.kt::TransferScreen",
+      "target": "src/ui/pages/DeviceTransferPage.tsx",
+      "line": 62,
+      "symbol": "DeviceTransferPage",
+      "why": "not a code line (raw: \"*/\")",
+      "symbolAt": [
+        71
+      ]
+    },
+    {
+      "key": "com/example/ui/CacheManagementScreen.kt::CacheManagementScreen",
+      "target": "src/ui/pages/CacheManagementPage.tsx",
+      "line": 684,
+      "symbol": "CacheManagementPage",
+      "why": "not a code line (raw: \"* val desc: String get() = com.example.i18n.tr(rawDesc)\")",
+      "symbolAt": [
+        718
+      ]
+    }
+  ]
+}

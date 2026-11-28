@@ -1,4 +1,6 @@
 import {
+  createContext,
+  useContext,
   useEffect,
   useMemo,
   useId,
@@ -12,6 +14,7 @@ import {
   crystalPrismColors,
   strokeTintOf,
   themedTint,
+  withAlpha,
 } from '../../core/glass/color';
 import {
   auroraSecondary,
@@ -41,6 +44,25 @@ import { useCardTweaks } from './CardTweaks';
 import { RenderQuality, useRenderQuality } from './GlassQuality';
 import { MaxCardLayers } from './MaxFx';
 import { SCROLL_TILT_CSS_VAR, SCROLL_TILT_MAX_DEG } from './ScrollTilt';
+import { WenkuGlass } from './wenku/WenkuGlass';
+
+/**
+ * `GlassCard.kt:265` 的 tint 基底 = `MaterialTheme.colorScheme.surface`。
+ *
+ * Compose 侧由 `Theme.kt:83`（亮）/`:103`（暗）绑到 `WenkuTokens.kt:33 PanelLight(#FDFCFA)`
+ * / `:39 PanelDark(#242424)`；Web 侧同值由 `theme.css` 的 `--wenku-panel` 提供
+ * （由 `src/core/wenku/themeCssVars.ts` 的 `WENKU_CSS_LIGHT/DARK` 单点导出）。
+ *
+ * 从 CSS 变量读而不是硬编码，是为了「改 tokens.ts → 全局跟随」这条单点链路不断：
+ * 主题色切换 / 夜间模式都会同时改写该变量。
+ *
+ * 兜底值取 token 常量本身（非纯白），ssr/jsdom 下也正确。
+ */
+function readWenkuPanel(): string {
+  if (typeof document === 'undefined') return '#fdfcfa';
+  const raw = getComputedStyle(document.documentElement).getPropertyValue('--wenku-panel').trim();
+  return raw === '' ? '#fdfcfa' : raw;
+}
 
 /**
  * Interactive GlassCard port, backed by `GlassCardLayers.tsx` and Android
@@ -53,14 +75,61 @@ import { SCROLL_TILT_CSS_VAR, SCROLL_TILT_MAX_DEG } from './ScrollTilt';
  * (`maxCardAura` → `glassSheen` → `shimmerPearl`) share ONE module-level
  * `requestAnimationFrame` clock (`maxFxFrame.ts`), never a per-card loop.
  */
-export function GlassCard(props: {
+type GlassCardProps = {
   children: ReactNode;
   className?: string;
   radius?: number;
   padding?: number;
   style?: CSSProperties;
   onClick?: () => void;
-}) {
+};
+
+/** GlassCard.kt:283 — main routes use the paper surface and reader routes use optical glass. */
+export const WenkuCardSurface = createContext(false);
+
+export function GlassCard(props: GlassCardProps) {
+  return useContext(WenkuCardSurface) ? <WenkuMainCard {...props} /> : <OpticalGlassCard {...props} />;
+}
+
+function WenkuMainCard(props: GlassCardProps) {
+  const tweaks = useCardTweaks();
+  const quality = useRenderQuality();
+  const primaryIndex = useAppStore((state) => state.primaryIndex);
+  const primary = COLORS.primaryPalette[primaryIndex] ?? COLORS.primaryPalette[2] ?? '#059669';
+  const minimum = quality === 'MINIMAL';
+  const reducedTransparency = prefersReducedTransparency();
+  const blur = Math.max(0, tweaks.blurRadiusDp);
+  const realtime = !minimum && !reducedTransparency && blur > 0 && supportsRealtimeBlur();
+  const radius = rescaleCornerRadius(props.radius ?? null, tweaks.cornerRadiusDp);
+  const panel = readWenkuPanel();
+  const tint = themedTint(panel, primary, tweaks.tintMix);
+  const alpha = minimum ? tweaks.cardAlpha : (0.82 + 0.18 * tweaks.tintMix) * tweaks.cardAlpha;
+  const contrast = typeof window !== 'undefined' && window.matchMedia?.('(prefers-contrast: more)').matches;
+  const edge = contrast ? 'var(--wenku-outline)' : 'var(--wenku-glass-border)';
+  return (
+    <WenkuGlass
+      className={['glass-card', 'glass-card--wenku', props.className].filter(Boolean).join(' ')}
+      radius={radius}
+      tint={contrast ? panel : withAlpha(tint, alpha)}
+      blur={realtime ? blur : 0}
+      solid={!realtime}
+      flat={minimum || realtime || contrast}
+      {...(props.onClick === undefined ? {} : { onClick: props.onClick })}
+      style={{
+        padding: props.padding ?? 16,
+        border: minimum ? 'none' : `0.7px solid ${edge}`,
+        boxShadow: minimum || realtime || contrast ? 'none' : '0 1px 2px rgb(0 0 0 / 5%), 0 4px 14px rgb(0 0 0 / 10%)',
+        backdropFilter: realtime ? `blur(${blur}px)` : 'none',
+        WebkitBackdropFilter: realtime ? `blur(${blur}px)` : 'none',
+        ...props.style,
+      }}
+    >
+      {props.children}
+    </WenkuGlass>
+  );
+}
+
+function OpticalGlassCard(props: GlassCardProps) {
   const tweaks = useCardTweaks();
   const quality = useRenderQuality();
   const qualityId = RenderQuality[quality].id;
@@ -174,10 +243,21 @@ export function GlassCard(props: {
     qualityId >= RenderQuality.HIGH.id &&
     supportsRealtimeBlur() &&
     !reducedTransparency;
-  const tintBase =
-    typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark'
-      ? '#222428'
-      : '#FFFFFF';
+  /**
+   * `GlassCard.kt:265` `tint: Color = MaterialTheme.colorScheme.surface.copy(alpha = 0.82f)`
+   * —— tint 的**基底是 `colorScheme.surface`**，即 `WenkuTokens.kt:33 PanelLight(#FDFCFA)`
+   * 亮色 / `:39 PanelDark(#242424)` 暗色（`Theme.kt:83` / `:103`），
+   * **不是纯白**。
+   *
+   * 上一版写的是 `dark ? '#222428' : '#FFFFFF'`：
+   *   · 亮色 `#FFFFFF` → 经 `themedTint(white, primary, .08)` 再 `withAlpha(…, .7)`
+   *     得到 `rgba(235,247,243,.7)`（偏青的白）—— 这就是「iOS 卡片发绿」的最后一处；
+   *   · 暗色 `#222428` 是旧 `Color.kt` 的 surface，1.6.6 已换成 `PanelDark #242424`。
+   *
+   * 现在从 CSS 变量 `--wenku-panel` 读（`theme.css` 亮/暗各一份），
+   * 与 `.glass-card` 的 CSS 兜底值、`--wenku-halo` 三者同源。
+   */
+  const tintBase = readWenkuPanel();
   const tint = themedTint(tintBase, primary, tweaks.tintMix);
   const strokeTint = strokeTintOf(primary);
   const surface = glassSurfaceCss({

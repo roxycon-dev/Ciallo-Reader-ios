@@ -1,9 +1,8 @@
-import { BACKUP_TABLES } from '@core/db/schemaV14';
 import type { SqliteExecutor } from '@platform/interfaces';
 import { ArchiveBookImporter, type ArchiveBookImportOptions } from './archiveBookImporter';
 import { ArchiveDatabaseRows, RelatedArchiveRows, type ImportRowOutcome } from './archiveDatabaseRows';
 import { TransferChapterIndex } from './chapterIndex';
-import { PORTABLE_TABLE_CATEGORY, type PortableArchivePreview } from './portableFormat';
+import { BACKUP_TABLES, PORTABLE_TABLE_CATEGORY, type PortableArchivePreview } from './portableFormat';
 import type { PortableSettings } from './portableSettings';
 import { ReadingHistoryMerge } from './readingHistoryMerge';
 import { isTransferSessionId, requireTransfer } from './transferWire';

@@ -24,26 +24,17 @@
  */
 import { useEffect, useState } from 'react';
 import { GlassCard } from '@ui/components/GlassCard';
-import { showToast } from '@ui/toast';
 import { useAppStore } from '@ui/state/appStore';
-import { getPlatform } from '@platform/index';
-import { openAppDatabase } from '@core/db/openDatabase';
-import { GodMomentRepository } from '@core/god/godMomentRepository';
-import {
-  attachGodMomentRepository,
-  deleteGodMoment,
-  hydrateGodMomentsFromDb,
-  listGodMoments,
-  seedGodMomentsIfEmpty,
-  setGodEditTarget,
-} from '@core/god/godMoments';
+import { setGodEditTarget } from '@core/god/godMoments';
+import { removeRankedGodMoment, useGodMoments } from '@ui/hooks/useGodMoments';
 import { rankGodMoments, type GodMoment } from '@core/god/godTypes';
+import { tr } from '@core/i18n';
 import {
   getGodGyroParallaxEnabled,
   getGodRankingStyle,
   godRankingStyleDef,
   setGodStyleSettingsJumpPending,
-  setGodJumpChapterId,
+  setGodRankingJump,
 } from '@core/god/godRankingSettings';
 import {
   GodCountPill,
@@ -75,38 +66,14 @@ function usePrefersReducedMotion(): boolean {
   return reduced;
 }
 
-async function bootstrapGodDb(): Promise<void> {
-  try {
-    const platform = getPlatform();
-    await openAppDatabase({ db: platform.db });
-    attachGodMomentRepository(new GodMomentRepository(platform.db));
-    await hydrateGodMomentsFromDb();
-  } catch {
-    // in-memory fallback
-  }
-}
-
 export function GodRankingPage() {
   const setRoute = useAppStore((s) => s.setRoute);
-  // 设置页是 tab（MainShell 内），不是 route
-  const setTab = useAppStore((s) => s.setTab);
-  const [dbReady, setDbReady] = useState(false);
+  const goBack = useAppStore((s) => s.goBack);
+  const { moments, ready: dbReady } = useGodMoments();
   const reduceMotion = usePrefersReducedMotion();
 
-  // 启动：种子数据 + DB 水合（与旧版一致；Android 由 ViewModel 承担）
-  useEffect(() => {
-    seedGodMomentsIfEmpty();
-    let cancelled = false;
-    void bootstrapGodDb().then(() => {
-      if (!cancelled) setDbReady(true);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
   // 固定按评分排序（GodRankingScreen L192-194：与统计页卡一致）
-  const ranked = rankGodMoments(listGodMoments(), 'rating');
+  const ranked = rankGodMoments(moments, 'rating');
   const count = ranked.length;
   const leader = ranked[0]?.entity;
   const style = getGodRankingStyle();
@@ -119,7 +86,7 @@ export function GodRankingPage() {
     const sourceId = parts[0] ?? '';
     const comicId = parts[1] ?? '';
     if (sourceId.trim() !== '' && comicId.trim() !== '') {
-      setGodJumpChapterId(moment.chapterId);
+      setGodRankingJump(moment.bookId, moment.chapterId);
       setRoute('comicChapters');
     }
   };
@@ -130,17 +97,13 @@ export function GodRankingPage() {
   };
 
   const handleDelete = (moment: GodMoment): void => {
-    deleteGodMoment(moment.id);
-    showToast('已移除神回');
+    void removeRankedGodMoment(moment.id);
   };
 
-  /**
-   * MainActivity L865-866：信标 + 设置页（设置页读取后滚动到神回分区）。
-   * 设置页是 tab 而非 route → setTab('settings')（Android navController 跳 settings tab）。
-   */
+  /** MainActivity.kt:1360 opens settings over the ranking and focuses its display options. */
   const handleOpenStyleSettings = (): void => {
     setGodStyleSettingsJumpPending(true);
-    setTab('settings');
+    setRoute('settings');
   };
 
   return (
@@ -150,8 +113,8 @@ export function GodRankingPage() {
         <button
           type="button"
           className="god-topbar__back"
-          onClick={() => setRoute('main')}
-          aria-label="返回"
+          onClick={() => goBack('main')}
+          aria-label={tr('返回')}
         >
           ‹
         </button>
@@ -168,15 +131,24 @@ export function GodRankingPage() {
           {/* item("hero") */}
           <GodRankingHero leader={leader} count={count} />
 
-          {/* item("style")：GlassCard r18 / tint surface 0.68 / padding h16 v12 */}
+          {/* item("style")：GlassCard r18 / tint surface@0.68 / contentPadding h16 v12（L256-274） */}
           <GlassCard
             className="god-style-row"
             radius={18}
-            padding={12}
-            style={{ background: 'rgba(255, 255, 255, 0.68)' }}
+            padding={0}
+            style={{
+              // `contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)`（L261）——
+              // 不是四边 12。GlassCard 的 `padding` 只能给一个数，所以走 style 覆盖。
+              padding: '12px 16px',
+              // `tint = MaterialTheme.colorScheme.surface.copy(alpha = 0.68f)`（L260）：
+              // surface 随主题翻转（亮 `#FDFCFA` / 暗 `#242424`），此前写死
+              // `rgba(255,255,255,0.68)` ⇒ 深色下「陈列方式」那一行仍是白玻璃。
+              background: 'color-mix(in srgb, var(--wenku-panel) 68%, transparent)',
+            }}
             onClick={handleOpenStyleSettings}
           >
-            <span className="god-style-row__label">陈列方式</span>
+            {/* Kotlin L265 `Text(tr("陈列方式"), color = onSurfaceVariant, fontSize = 12.sp)` */}
+            <span className="god-style-row__label">{tr('陈列方式')}</span>
             <span className="god-style-row__spacer" />
             <span className="god-style-row__value">{styleDef.label}</span>
             <span className="god-style-row__arrow">↗</span>

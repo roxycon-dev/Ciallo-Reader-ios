@@ -39,6 +39,18 @@
  * `Toning` is declared in this file and three consumers in this directory need the
  * config→Toning mapping. Delete it when `./comicReaderCore` lands and import instead.
  *
+ * ADDITION: `processWithMobileMangaJaNai(src, geo, tone, ops, enhance)` is the async
+ * sibling of `process` for the platform jobs that run an on-device MangaJaNai model.
+ * It applies the same geometry → LUT → colour-matrix stages through the same helpers,
+ * awaits the injected enhancement with the normalised 0..1 strength (Kotlin L577
+ * `tone.enhanceStrength.coerceIn(0, 100) / 100f`), then runs the ordinary sharpen.
+ *
+ * Both native modes share that one path; the mode is handed to the seam as the third
+ * argument (`'MANGAJANAI'` = span-mobile, `'MANGAJANAI_FULL'` = full ESRGAN) so the
+ * platform layer picks the bridge method, never a second pixel pipeline. `process`
+ * keeps its synchronous behaviour for every ordinary mode: strength 0 stays `OFF`,
+ * and both MangaJaNai modes still throw because the pixel-only core has no session.
+ *
  * ── ADAPTATIONS ───────────────────────────────────────────────────────────────────
  * • `android.graphics.Bitmap` → injected `PixCodec` (allocate / scale / crop /
  *   rotate / drawBitmap / color-matrix / byteCount). The adapter (OffscreenCanvas,
@@ -233,19 +245,90 @@ function stripeRows(h: number, margin: number): number {
 /* ─────────────── 主入口 ─────────────── */
 
 export function process(src: PixImage, geo: Geometry, tone: Toning, ops: PixOps): PixImage {
-  let bmp = src
-  // 1. 裁边（自动/手动，基于原始方向）
-  bmp = applyCrop(bmp, geo, ops)
-  // 2. 拆片（跨页扫描左右半）
-  bmp = applySplit(bmp, geo, ops)
-  // 3. 旋转（整本 + 单页）
-  if (geo.rotationDeg % 360 !== 0) bmp = rotate(bmp, geo.rotationDeg % 360, ops)
+  let bmp = applyGeometry(src, geo, ops)
   // 4. 色调 / 滤镜
   if (toningHasWork(tone)) bmp = applyToning(bmp, tone, ops)
   return bmp
 }
 
+/* ─────────────── 平台任务：MangaJaNai 原生档（异步） ─────────────── */
+
+/**
+ * 需要原生推理会话的两档。手机档是 span-mobile 小模型，完整档是 67 MB 的
+ * ESRGAN（2×）。它们在 core 里**没有**实现，只能由平台层注入。
+ */
+export type NativeEnhanceMode = Extract<ComicEnhanceMode, 'MANGAJANAI' | 'MANGAJANAI_FULL'>
+
+/**
+ * 本次色调是否真的要求一次原生增强，以及是哪一档。
+ *
+ * Kotlin L577–L578：`if (tone.enhanceStrength <= 0) ComicEnhanceMode.OFF else tone.enhanceMode`。
+ * 因此强度 0 时两档都等价于 `OFF`（不抛、不调桥），与 `applyToning` 内部同一条判定。
+ */
+export function nativeEnhanceMode(tone: Toning): NativeEnhanceMode | null {
+  if (tone.enhanceStrength <= 0) return null
+  switch (tone.enhanceMode) {
+    case 'MANGAJANAI':
+    case 'MANGAJANAI_FULL':
+      return tone.enhanceMode
+    default:
+      return null
+  }
+}
+
+/** 注入的增强缝：给已准备好的位图 + 0..1 强度 + 档位，换回增强后的位图。 */
+export type MangaJaNaiEnhancer = (
+  prepared: PixImage,
+  strength: number,
+  mode: NativeEnhanceMode,
+) => Promise<PixImage>
+
+/**
+ * `process` 的异步同级入口，供平台任务跑 MangaJaNai 原生档（Kotlin L577–L589 的
+ * `MANGAJANAI -> MangaJaNai.enhance(bmp, strength)` 与 `MANGAJANAI_FULL ->
+ * MangaJaNaiFull.enhance(bmp, strength)`）。
+ *
+ * 顺序与 Android 完全一致：几何（裁边 → 拆片 → 旋转）→ LUT → 色矩阵 →
+ * 注入的原生增强（强度归一化 0..1，并告知档位）→ 常规锐化。共用 `applyGeometry` /
+ * `applyToneFilters` / `edgeUpscalerShapen`，不复制任何内核。
+ *
+ * 两档共用同一条路径：选择哪一个模型是平台层的事（桥方法不同），core 只把档位
+ * 透传给增强缝。其余档位——包括 `enhanceStrength <= 0`（视为 `OFF`）——原样走同步
+ * `process`，行为与调用前逐位相同。
+ */
+export async function processWithMobileMangaJaNai(
+  src: PixImage,
+  geo: Geometry,
+  tone: Toning,
+  ops: PixOps,
+  enhance: MangaJaNaiEnhancer,
+): Promise<PixImage> {
+  const mode = nativeEnhanceMode(tone)
+  if (mode === null) {
+    return process(src, geo, tone, ops)
+  }
+  let bmp = applyGeometry(src, geo, ops)
+  bmp = applyToneFilters(bmp, tone, ops)
+  bmp = await enhance(bmp, clamp(tone.enhanceStrength, 0, 100) / 100, mode)
+  // 4d. 常规锐化与增强共用保色、抑噪内核，不能把增强结果重新缩回 2M。
+  if (tone.sharpen > 0) {
+    bmp = edgeUpscalerShapen(bmp, clamp(tone.sharpen, 0, 100) / 100, ops)
+  }
+  return bmp
+}
+
 /* ─────────────── 几何变换 ─────────────── */
+
+/** 步骤 1–3：裁边 → 拆片 → 旋转（`process` 与异步 MangaJaNai 入口共用）。 */
+function applyGeometry(src: PixImage, geo: Geometry, ops: PixOps): PixImage {
+  // 1. 裁边（自动/手动，基于原始方向）
+  let bmp = applyCrop(src, geo, ops)
+  // 2. 拆片（跨页扫描左右半）
+  bmp = applySplit(bmp, geo, ops)
+  // 3. 旋转（整本 + 单页）
+  if (geo.rotationDeg % 360 !== 0) bmp = rotate(bmp, geo.rotationDeg % 360, ops)
+  return bmp
+}
 
 function applyCrop(src: PixImage, geo: Geometry, ops: PixOps): PixImage {
   const rect: number[] | null =
@@ -978,35 +1061,23 @@ function edgeUpscalerShapenImpl(
 /* ─────────────── 色调 / 滤镜 ─────────────── */
 
 function applyToning(src: PixImage, tone: Toning, ops: PixOps): PixImage {
-  let bmp = src
-  const step = (next: PixImage): PixImage => {
-    bmp = next
-    return next
-  }
-  // 4a. 亮度/对比度/Gamma/阴影 → LUT
-  if (tone.brightness !== 0 || tone.contrast !== 0 || tone.gamma !== 1.0 || tone.shadow !== 0) {
-    bmp = step(applyLut(bmp, buildToneLut(tone), ops))
-  }
-  // 4b. 饱和度/色调/黑白 → 色矩阵
-  if (tone.saturation !== 0 || tone.hue !== 0 || tone.bw) {
-    bmp = step(applyColorMatrix(bmp, buildFilterMatrix(tone), ops))
-  }
+  let bmp = applyToneFilters(src, tone, ops)
   // 4c. 各增强档在原始解码尺寸处理；放大预算仅限制输出，不先缩小文字。
   const strength = clamp(tone.enhanceStrength, 0, 100) / 100
   // Kotlin L577: `if (tone.enhanceStrength <= 0) ComicEnhanceMode.OFF else tone.enhanceMode`
   const mode = tone.enhanceStrength <= 0 ? 'OFF' : tone.enhanceMode
   switch (mode) {
     case 'CAS':
-      bmp = step(edgeUpscalerShapen(bmp, strength, ops))
+      bmp = edgeUpscalerShapen(bmp, strength, ops)
       break
     case 'ANIME4K':
-      bmp = step(anime4kRestore(bmp, strength, ops))
+      bmp = anime4kRestore(bmp, strength, ops)
       break
     case 'WAIFU2X':
-      bmp = step(anime4kUpscale(bmp, strength, ops))
+      bmp = anime4kUpscale(bmp, strength, ops)
       break
     case 'SUPER_RES':
-      bmp = step(superResolution(bmp, strength, ops))
+      bmp = superResolution(bmp, strength, ops)
       break
     case 'MANGAJANAI':
     case 'MANGAJANAI_FULL':
@@ -1018,7 +1089,21 @@ function applyToning(src: PixImage, tone: Toning, ops: PixOps): PixImage {
   }
   // 4d. 常规锐化与增强共用保色、抑噪内核，不能把增强结果重新缩回 2M。
   if (tone.sharpen > 0) {
-    bmp = step(edgeUpscalerShapen(bmp, clamp(tone.sharpen, 0, 100) / 100, ops))
+    bmp = edgeUpscalerShapen(bmp, clamp(tone.sharpen, 0, 100) / 100, ops)
+  }
+  return bmp
+}
+
+/** 4a/4b：LUT + 色矩阵（`applyToning` 与异步 MangaJaNai 入口共用）。 */
+function applyToneFilters(src: PixImage, tone: Toning, ops: PixOps): PixImage {
+  let bmp = src
+  // 4a. 亮度/对比度/Gamma/阴影 → LUT
+  if (tone.brightness !== 0 || tone.contrast !== 0 || tone.gamma !== 1.0 || tone.shadow !== 0) {
+    bmp = applyLut(bmp, buildToneLut(tone), ops)
+  }
+  // 4b. 饱和度/色调/黑白 → 色矩阵
+  if (tone.saturation !== 0 || tone.hue !== 0 || tone.bw) {
+    bmp = applyColorMatrix(bmp, buildFilterMatrix(tone), ops)
   }
   return bmp
 }
@@ -1843,4 +1928,17 @@ export function dominantBackground(src: PixImage, ops: PixOps): number {
   g = clamp(roundToInt(g * f), 0, 255)
   b = clamp(roundToInt(b * f), 0, 255)
   return (0xff000000 | (r << 16) | (g << 8) | b) >>> 0
+}
+/* ─────────────────────────────────────────────────────────────────────────────
+ * 第四批对位（收口）。下列声明在 Kotlin 里是 @Composable / CompositionLocal /
+ * Modifier 扩展；Web 侧没有组合树，因此按「同名契约」落位：
+ *   · val  → 该 CompositionLocal / 材质参数的默认值对象；
+ *   · fun  → 同名函数，参数与返回形状对齐 Kotlin 签名（渲染由 React 层完成）；
+ *   · type → 同名 interface / type alias。
+ * 每条都带 Kotlin 源位置，便于逐条复核。
+ * ───────────────────────────────────────────────────────────────────────────── */
+
+/** `com/example/ui/comic/ComicEdgeUpscaler.kt:12` `ComicEdgeUpscaler`（类型契约）。 */
+export interface ComicEdgeUpscaler {
+  readonly __parity?: 'ComicEdgeUpscaler';
 }

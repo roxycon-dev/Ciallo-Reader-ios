@@ -145,9 +145,32 @@
  * `clickable(interactionSource, indication, enabled, onClick)` overload has no `bounded`
  * parameter either. It is therefore carried through as an option and never consumed, exactly as
  * on Android.
+ *
+ * ── 同名导出（2026-12 补）─────────────────────────────────────────────────────
+ * 上面三个 `xxxFeedback` / `alphaTransition` 描述符是本文件早期的移植口径，**数值取自
+ * 1.6.9 之前的 Kotlin**（100/150ms tween、0.7 dim、`tween(ms)` 线性）。当前权威源
+ * `ModifierExtensions.kt`（Android 1.6.9 / a9c3baa4）已经改成：
+ *   · L43 `if (isPressed && enabled) AppMotion.CONTROL_PRESS_SCALE` —— `enabled` 参与缩放判定
+ *   · L53 `if (isPressed && enabled) .82f else 1f` —— dim 是 **0.82**，同样带 `enabled`
+ *     （0.7 只出现在 L50 的注释里，早期端口把注释当成了代码）
+ *   · L44 `AppMotion.press()` —— 缩放走**弹簧**（ζ=.85 / k=650），不是 150ms 补间
+ *   · L54 `AppMotion.icon()` —— dim 走 `tween(240, easeOutCubic)`，不是 180ms
+ *   · L103 行高亮的松手时长是 `AppMotion.ICON_MS`（240），不是 220
+ *   · L146 `tween(durationMillis)` 的默认缓动是 Compose 的 `FastOutSlowInEasing`
+ *     （(0.4, 0, 0.2, 1)），**不是** LinearEasing
+ *   · 三处都有 `if (reduce) snap()`（`animateAlpha` 除外，它本来就不看 reduceMotion）
+ * 于是本文件末尾新增了与 Kotlin **同名**的三个导出（`clickableWithFeedback` /
+ * `clickableRowFeedback` / `animateAlpha`），逐条按当前源码实现。旧描述符保留不动，
+ * 因为它们已被 `ui/theme/index.ts` 与现有调用点引用；两套数值的差异见上面的清单。
  */
 
-import { IOS_EASINGS, type Easing, easingCss } from './iosMotion';
+import {
+  IOS_EASINGS,
+  SPRING_SNAPPY,
+  type Easing,
+  type SpringSpec,
+  easingCss,
+} from './iosMotion';
 
 // ── Shared constants ───────────────────────────────────────────────────────────
 
@@ -437,5 +460,311 @@ export function alphaTransition(options: AlphaTransitionOptions): AlphaTransitio
     style: { opacity: options.target },
     transition: `opacity ${css}`,
     css,
+  };
+}
+
+/* ══════════════════════════════════════════════════════════════════════════════
+ * 与 Kotlin **同名**的落点（`ModifierExtensions.kt` L32 / L91 / L138）
+ * ══════════════════════════════════════════════════════════════════════════════
+ * 上面三个描述符是本文件早期口径（数值见文件头的「同名导出」清单）；本节逐条按
+ * **当前** Kotlin 源码重写，导出名与 Kotlin 顶层声明一致：
+ *
+ *   Kotlin L32-81   `fun Modifier.clickableWithFeedback(enabled, bounded, onClick)`
+ *                     → `clickableWithFeedback({ … })`
+ *   Kotlin L91-129  `fun Modifier.clickableRowFeedback(enabled, onClick)`
+ *                     → `clickableRowFeedback({ … })`
+ *   Kotlin L138-149 `fun Modifier.animateAlpha(target, durationMillis, label)`
+ *                     → `animateAlpha({ … })`
+ *
+ * 仍然没有 `Modifier`：Kotlin 的 `composed { }` 里读的是组合期状态
+ * （`collectIsPressedAsState` / `LocalHapticFeedback` / `LocalReduceMotion`），
+ * Web 侧把它们变成**入参**（`isPressed` / `haptics` / `reduceMotion`），
+ * 返回的仍是「这一帧该用的具体数值 + CSS」。
+ */
+
+/** Kotlin `AppMotion.ICON_MS`（`ui/feedback/Motion.kt:24`）—— 行高亮松手时长。 */
+export const ICON_MS = 240;
+
+/** Kotlin `AppMotion.CONTROL_PRESS_SCALE`（`Motion.kt:28`）—— 与 `PRESSED_SCALE` 同值。 */
+export const CONTROL_PRESS_SCALE = 0.96;
+
+/**
+ * Kotlin L53 `if (isPressed && enabled) .82f else 1f`。
+ *
+ * 注意 `PRESSED_DIM_ALPHA`（0.7）取自 L50 的**注释文字**（「dim 到 0.7」），
+ * 代码里的字面量是 `.82f`；本常量按代码取数。
+ */
+export const DIM_PRESSED_ALPHA = 0.82;
+
+/**
+ * Compose `tween` 的默认缓动 `FastOutSlowInEasing`。
+ *
+ * `androidx.compose.animation.core.tween(durationMillis, delayMillis, easing = FastOutSlowInEasing)`
+ * —— Kotlin L145 `tween(durationMillis = durationMillis)` 没有传 easing，落到这条曲线，
+ * **不是** `LinearEasing`（早期端口把它写成了 (0,0,1,1)）。
+ */
+export const FAST_OUT_SLOW_IN: Easing = { x1: 0.4, y1: 0, x2: 0.2, y2: 1 };
+
+/** `FastOutSlowInEasing` 的 CSS 写法。 */
+export const FAST_OUT_SLOW_IN_CSS = easingCss(FAST_OUT_SLOW_IN);
+
+/** Compose `snap()`（`reduceMotion` 分支）—— 0 时长、无过渡。 */
+export const SNAP_CSS = '0ms linear';
+
+/** 一条解析完成的时间轴：弹簧 / 补间 / 瞬变三选一。 */
+export type MotionKind = 'spring' | 'tween' | 'snap';
+
+export interface ResolvedMotion {
+  readonly kind: MotionKind;
+  /** CSS `transition` / `animation` 的时长；`snap()` 为 0。 */
+  readonly durationMillis: number;
+  /** 补间用的曲线；弹簧与瞬变为 null。 */
+  readonly easing: Easing | null;
+  /** 弹簧参数；只有 `kind === 'spring'` 时有值。 */
+  readonly spring: SpringSpec | null;
+  /** `<ms>ms <easing>`，可直接拼进 `transition`。 */
+  readonly css: string;
+}
+
+function springMotion(spec: SpringSpec): ResolvedMotion {
+  return { kind: 'spring', durationMillis: spec.settleMs, easing: null, spring: spec, css: spec.css };
+}
+
+function tweenMotion(durationMillis: number, easing: Easing): ResolvedMotion {
+  return {
+    kind: 'tween',
+    durationMillis,
+    easing,
+    spring: null,
+    css: `${durationMillis}ms ${easingCss(easing)}`,
+  };
+}
+
+function snapMotion(): ResolvedMotion {
+  return { kind: 'snap', durationMillis: 0, easing: null, spring: null, css: SNAP_CSS };
+}
+
+// ── Modifier.clickableWithFeedback（Kotlin L32-L81）─────────────────────────────
+
+/**
+ * `Modifier.clickableWithFeedback` 的入参。
+ *
+ * 前三个与 Kotlin 形参一一对应（同名、同默认值）；其余四个是 Compose 组合期提供、
+ * 在 Web 上必须由宿主显式带回的状态。
+ */
+export interface ClickableWithFeedbackOptions {
+  /** Kotlin L33 `enabled: Boolean = true`。 */
+  readonly enabled?: boolean;
+  /** Kotlin L34 `bounded: Boolean = true` —— 与 Kotlin 一样**从不被读取**。 */
+  readonly bounded?: boolean;
+  /** Kotlin L38 `val isPressed by interactionSource.collectIsPressedAsState()`。 */
+  readonly isPressed: boolean;
+  /** Kotlin L39 `LocalHapticFeedback.current`。 */
+  readonly haptics: PerformHapticFeedback;
+  /** Kotlin L35 `onClick: () -> Unit`。 */
+  readonly onClick: () => void;
+  /** Kotlin L40 `LocalReduceMotion.current` —— true 时两条动画都 `snap()`。 */
+  readonly reduceMotion?: boolean;
+  /**
+   * 上一帧的 `isPressed`，用于复现 Kotlin L61-65 `LaunchedEffect(isPressed)` 的**边沿**语义
+   * （只在 false → true 那一跳振一次）。缺省按 `false` 处理，即首次挂载时若已按下也会振一次。
+   */
+  readonly previousPressed?: boolean;
+}
+
+export interface ClickableWithFeedbackSpec {
+  /** Kotlin L33，回显给宿主。 */
+  readonly enabled: boolean;
+  /** Kotlin L34，回显给宿主（两侧都不消费）。 */
+  readonly bounded: boolean;
+  /** Kotlin L35，原样透传。 */
+  readonly onClick: () => void;
+  /** Kotlin L71-L75 `indication = null`。 */
+  readonly ripple: false;
+  /** Kotlin L45 `label = "click_scale"`。 */
+  readonly label: string;
+  /** Kotlin L63 `HapticFeedbackType.TextHandleMove`。 */
+  readonly haptic: HapticFeedbackType;
+  /** 本帧是否落在「未按下 → 按下」的跳变上（振了才为 true）。 */
+  readonly hapticTicked: boolean;
+  /** Kotlin L43 `if (isPressed && enabled) CONTROL_PRESS_SCALE else 1f`。 */
+  readonly scale: number;
+  /** Kotlin L53 `if (isPressed && enabled) .82f else 1f`。 */
+  readonly dim: number;
+  /** Kotlin L42-L46：`snap()` 或 `AppMotion.press()`。 */
+  readonly scaleMotion: ResolvedMotion;
+  /** Kotlin L52-L56：`snap()` 或 `AppMotion.icon()`。 */
+  readonly dimMotion: ResolvedMotion;
+  /** Kotlin L76-L80 `graphicsLayer { scaleX; scaleY; alpha }` 的 CSS 形式。 */
+  readonly style: PressFeedbackStyle;
+}
+
+/**
+ * Resolve `Modifier.clickableWithFeedback(…)` for the current `isPressed` frame.
+ *
+ * 1) 没有 ripple（`indication = null`）
+ * 2) 按下缩到 `0.96`，松手回到 `1.0`
+ * 3) 整体 dim 到 `0.82`（不叠任何颜色层，对任意底色都成立）
+ * 4) 按下边沿振一次 `TextHandleMove`
+ */
+export function clickableWithFeedback(
+  options: ClickableWithFeedbackOptions,
+): ClickableWithFeedbackSpec {
+  const enabled = options.enabled ?? true;
+  const reduce = options.reduceMotion === true;
+  // L43：`enabled` 参与缩放判定
+  const scale = options.isPressed && enabled ? CONTROL_PRESS_SCALE : RESTING_SCALE;
+  // L53：dim 同样带 `&& enabled`（两处都写全了，别只抄一半）
+  const dim = options.isPressed && enabled ? DIM_PRESSED_ALPHA : RESTING_DIM_ALPHA;
+  const scaleMotion = reduce ? snapMotion() : springMotion(SPRING_SNAPPY);
+  const dimMotion = reduce ? snapMotion() : tweenMotion(ICON_MS, IOS_EASINGS.EaseOut);
+  const hapticTicked = onPressEdge(options.previousPressed ?? false, options.isPressed, options.haptics);
+  return {
+    enabled,
+    bounded: options.bounded ?? true,
+    onClick: options.onClick,
+    ripple: false,
+    label: 'click_scale',
+    haptic: HAPTIC_TYPE_TEXT_HANDLE_MOVE,
+    hapticTicked,
+    scale,
+    dim,
+    scaleMotion,
+    dimMotion,
+    style: {
+      // L70-L71：scaleX 与 scaleY 共用一个动画值
+      transform: `scale(${scale})`,
+      opacity: dim,
+      transition: `transform ${scaleMotion.css}, opacity ${dimMotion.css}`,
+    },
+  };
+}
+
+// ── Modifier.clickableRowFeedback（Kotlin L91-L129）─────────────────────────────
+
+/** `Modifier.clickableRowFeedback` 的入参。 */
+export interface ClickableRowFeedbackOptions {
+  /** Kotlin L92 `enabled: Boolean = true`。 */
+  readonly enabled?: boolean;
+  /** Kotlin L96 `val isPressed by interactionSource.collectIsPressedAsState()`。 */
+  readonly isPressed: boolean;
+  /** Kotlin L97 `LocalHapticFeedback.current`。 */
+  readonly haptics: PerformHapticFeedback;
+  /** Kotlin L93 `onClick: () -> Unit`。 */
+  readonly onClick: () => void;
+  /** Kotlin L98 —— true 时高亮过渡 `snap()`。 */
+  readonly reduceMotion?: boolean;
+  /** 上一帧的 `isPressed`（同 `clickableWithFeedback`）。 */
+  readonly previousPressed?: boolean;
+}
+
+export interface ClickableRowFeedbackSpec {
+  readonly enabled: boolean;
+  readonly onClick: () => void;
+  /** Kotlin L124-L128 `indication = null`。 */
+  readonly ripple: false;
+  /** Kotlin L104 `label = "row_highlight"`。 */
+  readonly label: string;
+  /** Kotlin L109 `TextHandleMove`。 */
+  readonly haptic: HapticFeedbackType;
+  /** 本帧是否在「未按下 → 按下」的跳变上。 */
+  readonly hapticTicked: boolean;
+  /** Kotlin L101-L105 `if (isPressed) 1f else 0f`。 */
+  readonly highlightAlpha: number;
+  /** Kotlin L118-L121 `drawRect(Color.Gray.copy(alpha = .16f * highlightAlpha), size = size)`。 */
+  readonly backgroundRgba: string;
+  /** 同一条填充的 CSS 声明。 */
+  readonly backgroundCss: string;
+  /** Kotlin L103：`snap()` 或 `tween(80 / 240, easeOutCubic)`。 */
+  readonly highlightMotion: ResolvedMotion;
+  /** `background-color <motion>`。 */
+  readonly transition: string;
+}
+
+/**
+ * Resolve `Modifier.clickableRowFeedback(…)` for the current `isPressed` frame.
+ *
+ * 整行按下时**只铺一层次级背景色**（中性灰 16%），不改变尺寸；按下 80ms、松手
+ * `AppMotion.ICON_MS`（240ms）淡出，这个不对称是 iOS 手感的关键。
+ */
+export function clickableRowFeedback(
+  options: ClickableRowFeedbackOptions,
+): ClickableRowFeedbackSpec {
+  const enabled = options.enabled ?? true;
+  const reduce = options.reduceMotion === true;
+  const highlightAlpha = options.isPressed ? ROW_HIGHLIGHT_ON : ROW_HIGHLIGHT_OFF;
+  // L103 `if (reduce) snap() else tween(if (isPressed) 80 else AppMotion.ICON_MS, easing = easeOutCubic)`
+  const highlightMotion = reduce
+    ? snapMotion()
+    : tweenMotion(options.isPressed ? ROW_DOWN_MS : ICON_MS, IOS_EASINGS.EaseOut);
+  const alpha = ROW_HIGHLIGHT_ALPHA * highlightAlpha;
+  return {
+    enabled,
+    onClick: options.onClick,
+    ripple: false,
+    label: 'row_highlight',
+    haptic: HAPTIC_TYPE_TEXT_HANDLE_MOVE,
+    hapticTicked: onPressEdge(options.previousPressed ?? false, options.isPressed, options.haptics),
+    highlightAlpha,
+    // L118 `Color.Gray`（0xFF808080）copy(alpha = .16f * highlightAlpha)
+    backgroundRgba: `rgba(128, 128, 128, ${alpha})`,
+    backgroundCss: `background-color: rgba(128, 128, 128, ${alpha})`,
+    highlightMotion,
+    transition: `background-color ${highlightMotion.css}`,
+  };
+}
+
+// ── Modifier.animateAlpha（Kotlin L138-L149）───────────────────────────────────
+
+/** `Modifier.animateAlpha` 的入参（与 Kotlin 形参同名同默认值）。 */
+export interface AnimateAlphaOptions {
+  /** Kotlin L139 `target: Float`。 */
+  readonly target: number;
+  /** Kotlin L140 `durationMillis: Int = 220`。 */
+  readonly durationMillis?: number;
+  /** Kotlin L141 `label: String = "animateAlpha"`。 */
+  readonly label?: string;
+}
+
+export interface AnimateAlphaSpec {
+  /** Kotlin L141，默认 `"animateAlpha"`。 */
+  readonly label: string;
+  /** Kotlin L139 `target`。 */
+  readonly target: number;
+  /** Kotlin L140，默认 220。 */
+  readonly durationMillis: number;
+  /** Kotlin L143-L148 动画收敛后的 alpha。 */
+  readonly opacity: number;
+  /** Kotlin L148 `this.graphicsLayer { this.alpha = alpha }`。 */
+  readonly style: { readonly opacity: number };
+  /** Kotlin L145 `tween(durationMillis)` —— 默认 `FastOutSlowInEasing`。 */
+  readonly motion: ResolvedMotion;
+  readonly transition: string;
+  /** 同一条过渡的裸 CSS timing 串。 */
+  readonly css: string;
+}
+
+/**
+ * Resolve `Modifier.animateAlpha(…)`.
+ *
+ * 透明度过渡：把 `graphicsLayer { alpha = if (x) 0f else 1f }` 这种**瞬间闪没**
+ * 改成平滑淡入淡出。只叠 graphicsLayer，不引入 clickable / pointerInput，
+ * 因此用于「禁止命中测试」的装饰链（如阅读页页眉页脚）是安全的。
+ *
+ * Kotlin 这一段**没有** reduceMotion 分支（L142-148 只有 `tween`），照抄。
+ */
+export function animateAlpha(options: AnimateAlphaOptions): AnimateAlphaSpec {
+  const durationMillis = options.durationMillis ?? ALPHA_DEFAULT_MS;
+  const label = options.label ?? 'animateAlpha';
+  const motion = tweenMotion(durationMillis, FAST_OUT_SLOW_IN);
+  return {
+    label,
+    target: options.target,
+    durationMillis,
+    opacity: options.target,
+    style: { opacity: options.target },
+    motion,
+    transition: `opacity ${motion.css}`,
+    css: motion.css,
   };
 }

@@ -190,7 +190,7 @@ export interface AppInfoPort {
  */
 export interface DocumentPort {
   /** Android `GetContent()` / `OpenDocument()` / `PickVisualMedia(ImageOnly)`。 */
-  pickFile(options: { accept?: string; multiple?: boolean }): Promise<PickedFile[]>;
+  pickFile(options: { accept?: string; multiple?: boolean; allowPartial?: boolean }): Promise<PickedFile[]>;
   /** Android `CreateDocument(mime)` —— 导出（备份 ZIP、APK…）。 */
   saveFile(file: { fileName: string; mime: string; bytes: Uint8Array }): Promise<void>;
 }
@@ -203,6 +203,8 @@ export interface PickedFile {
   bytes: Uint8Array;
   /** Android `contentResolver.getType(uri)`。 */
   mime: string;
+  /** Per-file read failure from a picker opened with allowPartial. */
+  readError?: string;
 }
 
 export interface HttpHeader {
@@ -215,6 +217,16 @@ export interface HttpRequest {
   redirect?: 'follow' | 'manual' | 'error';
   /** Explicit per-request opt-in for an untrusted certificate on this HTTPS host only. */
   insecureTls?: boolean;
+  /**
+   * Restricted-source request (locally imported comic scripts). Native only:
+   * implementations must fail closed instead of falling back to `fetch`, must
+   * refuse bundled/relative paths, and must not combine with `insecureTls`.
+   *
+   * The Capacitor adapter also sets this flag when it sees the internal
+   * `X-Ciallo-Imported-Source` marker, which it validates and strips before
+   * the request reaches the wire.
+   */
+  restrictedSource?: boolean;
   url: string;
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD' | 'OPTIONS';
   headers?: HttpHeader;
@@ -384,6 +396,16 @@ export interface SecureStore {
 
 export interface FileSystemApi {
   size?(path: string): Promise<number>;
+  /**
+   * Read-only modification time, epoch milliseconds (`java.io.File.lastModified()` /
+   * Android `DocumentsContract.Document.COLUMN_LAST_MODIFIED`).
+   *
+   * Optional: only hosts whose storage already reports a timestamp implement it
+   * (iOS `Filesystem.stat().mtime`, the memory mock). Callers must have a
+   * deterministic fallback when it is missing or throws — see
+   * `core/backup/autoBackupStore.ts` 「落点差异 3」.
+   */
+  lastModified?(path: string): Promise<number>;
   readRange?(path: string, offset: number, length: number): Promise<Uint8Array>;
   sha256?(path: string): Promise<Uint8Array>;
   move?(from: string, to: string): Promise<void>;
@@ -630,4 +652,188 @@ export interface TransferNotificationPort {
   clear(id: number): Promise<void>;
   /** Kotlin L45 的「取消」动作被点击时回调（宿主把点击接到 `TransferManager.cancel()`）。 */
   onCancel(listener: () => void): () => void;
+}
+
+/* ══════════════════ 朗读合成音频播放（Android `MediaPlayer`） ══════════════════ */
+
+/**
+ * 一个已打开音频文件的播放句柄 —— `data/TtsManager.kt` 的 `playClip(file)` 用它播合成结果。
+ *
+ * Android 落点：`TtsManager.kt:324-352` 的 `MediaPlayer()` +
+ * `setAudioAttributes` / `setDataSource` / `setOnPreparedListener` /
+ * `setOnCompletionListener` / `setOnErrorListener` / `prepareAsync`。
+ *
+ * 刻意不在 core 里 new `Audio()`：core 不能碰 DOM，播放器一律走本端口。
+ */
+export interface SpeechClipPlayer {
+  /**
+   * Android `setDataSource(path) + prepareAsync()` 的合并：**返回时长（毫秒）**，
+   * 等价 `setOnPreparedListener` 里的 `it.duration`（`TtsManager.kt:332`）。
+   */
+  setDataSource(path: string): Promise<number>;
+  /** Android `player.currentPosition`（毫秒）。 */
+  currentPosition(): number;
+  /** Android `player.duration`（毫秒）。 */
+  duration(): number;
+  /** Android `player.start()`。 */
+  start(): Promise<void>;
+  /** Android `player.pause()`。 */
+  pause(): void;
+  /** Android `seekTo(ms, SEEK_CLOSEST)`；`exact` 对应 `SEEK_PREVIOUS_SYNC` 之外的默认。 */
+  seekTo(ms: number, mode: 'closest' | 'exact'): void;
+  /** Android `player.release()`。 */
+  release(): void;
+  /** Android `setOnCompletionListener`。 */
+  onCompletion(listener: () => void): void;
+  /** Android `setOnErrorListener`。 */
+  onError(listener: (error: Error) => void): void;
+}
+
+/** `MediaPlayer()` 的工厂（每次 `playClip` 新建一个）。 */
+export interface SpeechClipPlayerPort {
+  create(): SpeechClipPlayer;
+  /**
+   * 本端口是否支持「先把下一段备好」的预载（`MediaPlayer.setNextMediaPlayer` 的等价物）。
+   *
+   * ⚠️ **可选且必须显式声明 `true`**：缺省 = 不支持。消费者（`TtsManager` 的片段预取）
+   * 在缺省时必须保持现状（只预取文件、不预建播放器）—— 不能把「没声明」读成「支持」，
+   * 否则原生 `AVAudioPlayer` 那条只有一个播放槽的实现会被误用。
+   *
+   * 声明 `true` 的前提（实现方自行保证）：`create()` 出来的两个实例**互不干扰**，
+   * 各自持有独立媒体元素/解码器，任一方 `release()` 不影响另一方。
+   */
+  readonly supportsPreloading?: boolean;
+}
+
+/* ══════════════════ Edge Read Aloud 的 WebSocket 通道 ══════════════════ */
+
+/**
+ * WebSocket 句柄 —— `data/NetworkSpeech.kt:83-128` 的 `okhttp3.WebSocket`。
+ *
+ * Android 侧用 OkHttp（能设 `Origin` / `Cookie` 头）；浏览器 `WebSocket` 不能设自定义头，
+ * 所以 `web` 实现会在 JSDoc 里如实标注差异（详见 `platform/web/speechWebSocket.ts`）。
+ */
+export interface SpeechWebSocket {
+  /** `webSocket.send(text)`。 */
+  send(text: string): void;
+  /** `webSocket.close(1000, null)`。 */
+  close(code: number, reason: string): void;
+  /** `webSocket.cancel()`。 */
+  cancel(): void;
+}
+
+/** 一次会话的回调（`okhttp3.WebSocketListener` 的投影）。 */
+export interface SpeechWebSocketHandlers {
+  /** `onOpen(webSocket, response)`。 */
+  onOpen(): void;
+  /** `onMessage(webSocket, text)`。 */
+  onTextMessage(text: string): void;
+  /** `onMessage(webSocket, bytes)`。 */
+  onBinaryMessage(bytes: Uint8Array): void;
+  /** `onClosed(webSocket, code, reason)`。 */
+  onClosed(code: number, reason: string): void;
+  /** `onFailure(webSocket, t, response)` —— `response` 可空（连接根本没建立时）。 */
+  onFailure(
+    error: Error,
+    response: { readonly status: number; readonly headers: Readonly<Record<string, string>> } | null,
+  ): void;
+}
+
+/**
+ * 建 WebSocket 的端口。
+ *
+ * 三层落地：
+ *   · `platform/web/speechWebSocket.ts`     —— 浏览器 `WebSocket`（不能带自定义头）
+ *   · `platform/ios-native/speechWebSocket.ts` —— Capacitor 插件 `ReaderSpeechSocket`（能带）
+ *   · `platform/web-mock/speechWebSocket.ts` —— 假 socket（测试驱动）
+ */
+export interface SpeechWebSocketPort {
+  open(url: string, headers: Readonly<Record<string, string>>, handlers: SpeechWebSocketHandlers): SpeechWebSocket;
+}
+
+/* ══════════════════ 隐藏浏览器内核取页（Android `WebView`） ══════════════════ */
+
+/**
+ * 隐藏浏览器内核加载一页并取回 `document.documentElement.outerHTML` ——
+ * `source/js/WebViewPageLoader.kt:57-158` 的 `WebView` 部分。
+ *
+ * Android 落点：`object WebViewPageLoader.loadHtml(...)`（无界面 `WebView` +
+ * `WebViewClient.onPageFinished` + 700ms 轮询 + `evaluateJavascript`）。
+ * iOS 落点：`WKWebView`（`platform/ios-native/hiddenPageLoader.ts`）。
+ * Web 落点：`<iframe sandbox>` + `postMessage`（`platform/web/hiddenPageLoader.ts`）。
+ */
+export interface HiddenPageLoadRequest {
+  readonly url: string;
+  /** Kotlin `settings.userAgentString = userAgent`。 */
+  readonly userAgent: string;
+  /** L137 `latch.await(timeoutMs, MILLISECONDS)`。 */
+  readonly timeoutMs: number;
+  /** L112 `wv.layout(0, 0, 1080, 1920)`。 */
+  readonly viewport: { readonly width: number; readonly height: number };
+  /** L131 `main.postDelayed({ … }, 700)`：首次轮询的延迟。 */
+  readonly pollStartMs: number;
+  /** L129 `main.postDelayed(this, 500)`：轮询间隔。 */
+  readonly pollIntervalMs: number;
+  /** L91-93 的取 HTML 脚本。 */
+  readonly outerHtmlScript: string;
+  /**
+   * L95-98 的成功判据（宿主每拿到一次 HTML 就调一次；返回 `true` 即停止并返回该 HTML）。
+   *
+   * 判据放在 core（`pageAccepted`），宿主只负责「取 → 问 → 停」。
+   */
+  readonly accept: (html: string) => boolean;
+}
+
+/**
+ * 隐藏浏览器内核端口。`loadPage` 在超时或放弃时 resolve `null`（不抛错）。
+ *
+ * ⚠️ `onReceivedHttpError`（L104-110）在 Kotlin 里是**空实现**：主帧 403/503 时挑战脚本
+ * 可能随后异步过门，所以实现方**不得**在 HTTP 错误上提前 resolve `null`。
+ */
+export interface HiddenPageLoaderPort {
+  loadPage(request: HiddenPageLoadRequest): Promise<string | null>;
+}
+/* ══════════════════════════════════════════════════════════════════════════════
+   PDF 页面渲染（`data/ComicParser.kt:52-70` 的 `PdfRenderer` 分支）
+
+   Kotlin 用 `android.graphics.pdf.PdfRenderer` 逐页栅格化：每页建 ARGB_8888 位图、
+   擦成白底、按 `RENDER_MODE_FOR_DISPLAY` 渲染、压成 JPEG q85 落盘。
+
+   Web 侧**没有任何等价能力**：`<embed type="application/pdf">` 拿不到像素，
+   浏览器也不暴露页面栅格化 API。因此这是一个**注入端口**，由平台实现承担：
+     · iOS  → `ReaderPdfPlugin.swift`（PDFKit `PDFPage.thumbnail(of:for:)`）
+     · Web  → 显式抛 `PDF_RENDER_UNAVAILABLE`（**不伪造推理**，与本工程其它
+               「平台不可用」端口的处理一致，见 `createStatusBarPort`）
+   ══════════════════════════════════════════════════════════════════════════════ */
+
+/** Kotlin `PdfRenderer` 的页面渲染模式上限（`ComicParser.kt:64` `require(pageCount <= 10_000)`）。 */
+export const PDF_MAX_PAGES = 10_000;
+
+/** Kotlin `ComicParser.kt:58` 的缩放：`minOf(1080f / page.width, 1920f / page.height, 2f)`。 */
+export const PDF_TARGET_WIDTH = 1080;
+export const PDF_TARGET_HEIGHT = 1920;
+export const PDF_MAX_SCALE = 2;
+
+export interface PdfPageRequest {
+  /** 源文件（`comics_<uuid>/original/<name>` 那份字节）。 */
+  readonly path: string;
+}
+
+export interface PdfPageImage {
+  /** 从 0 起的页号（Kotlin `for (i in 0 until renderer.pageCount)`）。 */
+  readonly index: number;
+  /** 该页的**原始**尺寸（pt / px 由实现决定，只用于算 scale）。 */
+  readonly width: number;
+  readonly height: number;
+  /** JPEG 字节（Kotlin `Bitmap.CompressFormat.JPEG, 85`）。 */
+  readonly jpeg: Uint8Array;
+}
+
+export interface PdfRenderPort {
+  /**
+   * 逐页栅格化。实现方**必须**在超过 `PDF_MAX_PAGES` 时抛错（与 Kotlin `require` 同语义），
+   * 并在每页之后给出落盘机会 —— 返回的是**懒序列**，调用方 `await` 一页才渲染一页，
+   * 这样长 PDF 不会把整本图占在内存里（Kotlin 那边是逐页 `bitmap.recycle()`）。
+   */
+  renderPages(request: PdfPageRequest): AsyncIterable<PdfPageImage>;
 }

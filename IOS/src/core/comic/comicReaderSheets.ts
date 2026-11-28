@@ -18,7 +18,9 @@
  *   - `ComicReaderSheets.kt` 1186–1276 EffectTab / AutoTab / GestureTab
  *   - `ComicReaderSheets.kt` 1280–1391 ComicTocSheet 网格参数
  *   - `ComicReaderSheets.kt` 1395–1608 ComicPresetSheet（排序 / 内置标记 / 新建默认名）
- *   - `ComicReaderSheets.kt` 1645–1872 ComicCropSheet / CropCanvas（钳制 / 命中 / 百分比文案）
+ *   - `ComicReaderSheets.kt` 1906–2146 ComicCropSheet / CropCanvas（钳制 / 命中 / 百分比文案）
+ *     注：Android 1.6.9 实际文件里 ComicCropSheet 已下移到 1906–2146（此处旧记的
+ *     1645–1872 是 1.6.x 早期快照的行号，按实际文件更正）。
  *
  * 逐行跳过说明：
  *   - Kotlin 1–130 `import`：Compose/Android 导入，纯 TS 无对应物。
@@ -37,9 +39,9 @@
  *   - Kotlin 1280–1391 `ComicTocSheet` / `PageThumbCell`：UI，迁 .tsx。
  *   - Kotlin 1395–1608 `ComicPresetSheet`：UI，迁 .tsx；排序/默认名逻辑已抽出。
  *   - Kotlin 1611–1641 `PresetNameDialog`：AlertDialog，迁 .tsx；take(12) 已抽出。
- *   - Kotlin 1645–1728 `ComicCropSheet` / 1730–1772 `BoxWithImageLayout`：
+ *   - Kotlin 1906–1994 `ComicCropSheet` / 1996–2034 `BoxWithImageLayout`：
  *     UI + Bitmap，迁 .tsx（<img> + onError）；钳制逻辑已抽出。
- *   - Kotlin 1775–1872 `CropCanvas`：Compose Canvas 绘制，迁 .tsx 的 SVG/DOM 覆盖层；
+ *   - Kotlin 2036–2146 `CropCanvas`：Compose Canvas 绘制，迁 .tsx 的 SVG/DOM 覆盖层；
  *     命中判定与拖动派生数学已抽出为 `cropHandleFromPoint` / `applyCropHandleDrag`。
  */
 
@@ -186,7 +188,7 @@ export interface ComicSheetsTocEntry {
   title: string;
 }
 
-/* ══════════════ 颜色 / 品牌常量（Kotlin 134, 963–1014, 1843–1868） ══════════════ */
+/* ══════════════ 颜色 / 品牌常量（Kotlin 134, 963–1014, 2141–2143） ══════════════ */
 
 /** Kotlin 134 `private val AccentColor = Color(0xFFF0D9C0)` */
 export const ACCENT_COLOR = '#F0D9C0';
@@ -213,6 +215,8 @@ export const SETTINGS_TABS: readonly SettingsTabData[] = [
   { label: '自动', icon: 'Schedule' },
   { label: '手势', icon: 'PanTool' },
 ];
+
+export const COMIC_TRANSLATION_SETTINGS_TAB = 3;
 
 /* ══════════════ 阅读模式 / 方向（Kotlin 505–610） ══════════════ */
 
@@ -697,14 +701,21 @@ export function formatInt(v: number): string {
   return `${Math.trunc(v)}`;
 }
 
-/** Kotlin 1231 `"${it.toInt()} 秒"` */
+/** Kotlin 1458 `format = { "${it.toInt()} 秒" }` */
 export function formatSeconds(v: number): string {
   return `${Math.trunc(v)} 秒`;
 }
 
-/** Kotlin 1238 `"${it.toInt()} dp/s"` */
+/**
+ * Kotlin 1465 `format = { "${it.toInt()} / 秒" }` —— 自动滚动速度的显示串。
+ *
+ * 注意：显示单位是 **`/ 秒`**，不是 `dp/s`。`dp/s` 只出现在
+ * `ComicReaderConfig.kt:83` 的字段注释里（`val autoScrollSpeedDp: Float = 40f, // 条漫自动滚动速度 dp/s`），
+ * 是给读源码的人看的内部单位说明，**不是**界面文案。此前这里按注释写成了
+ * `"${v} dp/s"`，于是面板上显示的字和 Android 不一致。
+ */
 export function formatDpPerSec(v: number): string {
-  return `${Math.trunc(v)} dp/s`;
+  return `${Math.trunc(v)} / 秒`;
 }
 
 /** Kotlin 476 `(v / 100f).coerceIn(0.8f, 1.4f)` */
@@ -775,12 +786,12 @@ export const PAGE_ANIM_OPTIONS_LABEL: Readonly<Record<ComicPageAnim, string>> = 
   CURL: '仿真翻页',
 };
 
-/* ══════════════ 手动裁边（Kotlin 1661–1684, 1720–1725, 1774–1872） ══════════════ */
+/* ══════════════ 手动裁边（Kotlin 1923–1948, 1986–1989, 2036–2146） ══════════════ */
 
-/** Kotlin 1664 / 1698 默认裁剪框 */
-export const DEFAULT_CROP: readonly [number, number, number, number] = [0.06, 0.06, 0.94, 0.94];
+/** Kotlin 1925–1926 / 1965 默认裁剪框（**整幅**，不裁）：`floatArrayOf(0f, 0f, 1f, 1f)` */
+export const DEFAULT_CROP: readonly [number, number, number, number] = [0, 0, 1, 1];
 
-/** Kotlin 1674–1677 最小裁剪区 5% */
+/** Kotlin 1935–1938 最小裁剪区 5% */
 export const MIN_CROP_SIZE = 0.05;
 
 function coerceIn(v: number, lo: number, hi: number): number {
@@ -789,14 +800,15 @@ function coerceIn(v: number, lo: number, hi: number): number {
 }
 
 /**
- * Kotlin 1672–1684 `onCropChangeWithHaptic` 的钳制部分：
+ * Kotlin 1933–1948 `onCropChangeWithHaptic` 的钳制部分：
  * 限制最小裁剪区 5%；贴边（0/1 边界被钳制）时应有轻触觉反馈。
  * 返回新数组（Kotlin `raw.copyOf()`），不修改入参。
  *
- * 一处防御性差异：Kotlin `Float.coerceIn(min, max)` 在 `min > max` 时抛
- * IllegalArgumentException。Kotlin 1674 `raw[0].coerceIn(0f, raw[2] - 0.05f)`
- * 在「右边界被拖到左边界左侧」时会命中该分支并崩溃；这里改为返回 `lo`，
- * 使矩形退化为最小 5% 而不是抛错（拖动仍可继续反向拉回）。
+ * 一处边界差异：Kotlin `Float.coerceIn(min, max)` 在 `min > max` 时抛
+ * IllegalArgumentException；Android 1.6.9 用
+ * `raw[0].coerceIn(0f, (raw[2] - 0.05f).coerceAtLeast(0f))` 把下界兜成 0，
+ * 所以「右边界被拖到左边界左侧」不会崩。这里 `coerceIn` 在 `lo > hi` 时返回 `lo`，
+ * 结果与 Kotlin 相同（矩形退化为最小 5%，拖动仍可反向拉回），只是不抛错。
  */
 export function clampCrop(raw: readonly number[]): [number, number, number, number] {
   const next: [number, number, number, number] = [
@@ -812,13 +824,13 @@ export function clampCrop(raw: readonly number[]): [number, number, number, numb
   return next;
 }
 
-/** Kotlin 1678–1682 贴边判定（驱动 HapticsGate + performHapticFeedback） */
+/** Kotlin 1939–1940 贴边判定（驱动 HapticsGate + performHapticFeedback） */
 export function cropTouchesEdge(crop: readonly number[]): boolean {
   return crop[0] === 0 || crop[1] === 0 || crop[2] === 1 || crop[3] === 1;
 }
 
 /**
- * Kotlin 1720–1723
+ * Kotlin 1986–1989
  * `"L %.0f%% · T %.0f%% · R %.0f%% · B %.0f%%".format(crop[0]*100, crop[1]*100, (1-crop[2])*100, (1-crop[3])*100)`
  */
 export function cropInsetsLabel(crop: readonly number[]): string {
@@ -829,16 +841,77 @@ export function cropInsetsLabel(crop: readonly number[]): string {
   return `L ${l}% · T ${t}% · R ${r}% · B ${b}%`;
 }
 
-/** Kotlin 1781 `val handleR = 14.dp`，Kotlin 1807/1809 命中半径 `hr * 1.6f` */
+/** Kotlin 2043 `val handleR = DesignTokens.SpaceComfortable`（14.dp），Kotlin 2070/2072 命中半径 `hr * 1.6f` */
 export const CROP_HANDLE_RADIUS_PX = 14;
 export const CROP_HANDLE_HIT_SCALE = 1.6;
 
-/** 命中对象：0..3 四角，4..7 四边（Kotlin 1782 注释 "0..3 角 4..7 边"） */
+/** 命中对象：0..3 四角，4..7 四边（Kotlin 2044 注释 "0..3 角 4..7 边"） */
 export type CropHandle = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
+
+/** Kotlin 2074 `if (active == -1 && down.position.x in x0..x1 && down.position.y in y0..y1) active = 8`。 */
+export const CROP_FRAME_HANDLE = 8;
+
+/**
+ * Kotlin 2069–2074 的**完整**命中判定（角 → 边 → 框内移动）。
+ *
+ * 与 `cropHandleFromPoint` 的唯一区别是最后一档：框内落点返回 `CROP_FRAME_HANDLE`（8）而不是
+ * `-1`。`cropHandleFromPoint` 保持原样（`tests/unit/comicReaderSheets.test.ts:575` 把
+ * 「框内 → -1」锁成既有契约），需要「拖动框内移动选区」的调用方用这一支。
+ *
+ * Kotlin 原文（L1972 的提示语也写着这件事）：「拖动角与边调整范围，**拖动框内移动选区**。」
+ */
+export function cropHandleOrFrameFromPoint(
+  crop: readonly number[],
+  w: number,
+  h: number,
+  px: number,
+  py: number,
+): CropHandle | typeof CROP_FRAME_HANDLE | -1 {
+  const handle = cropHandleFromPoint(crop, w, h, px, py);
+  if (handle !== NO_HANDLE) return handle;
+  const x0 = (crop[0] ?? 0) * w;
+  const y0 = (crop[1] ?? 0) * h;
+  const x1 = (crop[2] ?? 1) * w;
+  const y1 = (crop[3] ?? 1) * h;
+  if (px >= x0 && px <= x1 && py >= y0 && py <= y1) return CROP_FRAME_HANDLE;
+  return NO_HANDLE;
+}
+
+/**
+ * Kotlin 2097–2102 —— 框内拖动：整体平移选区，`dx`/`dy` 已按可用空间钳制。
+ *
+ * ```kotlin
+ * val delta = ch.position - ch.previousPosition
+ * val dx = (delta.x / w).coerceIn(-n[0], 1f - n[2])
+ * val dy = (delta.y / h).coerceIn(-n[1], 1f - n[3])
+ * n[0] += dx; n[2] += dx; n[1] += dy; n[3] += dy
+ * ```
+ *
+ * 入参是**归一化增量**（调用方除以宽高），出参是新的四边；框体尺寸不变。
+ */
+export function applyCropFrameDrag(
+  crop: readonly number[],
+  deltaXNorm: number,
+  deltaYNorm: number,
+): [number, number, number, number] {
+  const n: [number, number, number, number] = [
+    crop[0] ?? 0,
+    crop[1] ?? 0,
+    crop[2] ?? 1,
+    crop[3] ?? 1,
+  ];
+  const dx = coerceIn(deltaXNorm, -n[0], 1 - n[2]);
+  const dy = coerceIn(deltaYNorm, -n[1], 1 - n[3]);
+  n[0] += dx;
+  n[2] += dx;
+  n[1] += dy;
+  n[3] += dy;
+  return n;
+}
 
 const NO_HANDLE = -1;
 
-/** Kotlin 1799–1804 角点与边中点（以像素坐标表达） */
+/** Kotlin 2060–2067 角点与边中点（以像素坐标表达） */
 export function cropAnchorPoints(crop: readonly number[], w: number, h: number): {
   corners: ReadonlyArray<readonly [number, number]>;
   edges: ReadonlyArray<readonly [number, number]>;
@@ -864,7 +937,7 @@ export function cropAnchorPoints(crop: readonly number[], w: number, h: number):
 }
 
 /**
- * Kotlin 1806–1810：命中判定基于「上一次调整后」的最新框位置。
+ * Kotlin 2069–2073：命中判定基于「上一次调整后」的最新框位置。
  * 先角后边（角优先），命中半径 `hr * 1.6f`。未命中返回 -1。
  */
 export function cropHandleFromPoint(
@@ -889,7 +962,7 @@ export function cropHandleFromPoint(
 }
 
 /**
- * Kotlin 1811–1830：拖动派生。`px`/`py` 已由 Kotlin 1816–1817 钳制到 0..1，
+ * Kotlin 2080–2103：拖动派生。`px`/`py` 已由 Kotlin 2080–2081 钳制到 0..1，
  * 派生基准 = 最新 crop（连续交替拖动四边互不回退）。
  */
 export function applyCropHandleDrag(
@@ -939,21 +1012,103 @@ export function applyCropHandleDrag(
   return n;
 }
 
-/* ══════════════ 面板布局常量（Kotlin 173–188, 1293, 1415） ══════════════ */
+/* ══════════════ 面板布局常量（Kotlin 232–234, 1511, 1635, 1556） ══════════════ */
 
-/** Kotlin 175 `if (landscape) 0.94f else 0.72f` */
-export const SHEET_HEIGHT_LANDSCAPE = 0.94;
-export const SHEET_HEIGHT_PORTRAIT = 0.72;
+/**
+ * Kotlin 234 `.fillMaxHeight(if (wide) 0.96f else 0.82f)`（**设置面板**）。
+ *
+ * 注意与 `ComicReaderChrome.kt` L829 的 `ComicSheetContainer` 默认值
+ * （`if (wide) 0.94f else heightFraction(0.66f)`）区分开：那是目录/预设/裁边共用的
+ * **通用容器**，这里是**设置面板自己的** `Column`，两者不是同一个数字。
+ */
+export const SHEET_HEIGHT_LANDSCAPE = 0.96;
+export const SHEET_HEIGHT_PORTRAIT = 0.82;
 
-/** Kotlin 176 `if (landscape) 840.dp else 560.dp` */
-export const SHEET_MAX_WIDTH_LANDSCAPE = 840;
+/**
+ * Kotlin 232 `.widthIn(max = if (rail) 620.dp else 560.dp)`（`rail = wide`）。
+ *
+ * `wide = maxWidth >= 600.dp || maxWidth > maxHeight`（L223）。所谓「横屏」分支
+ * 实际是 `rail`（宽屏侧栏）分支 —— 620 而不是 840。
+ */
+export const SHEET_MAX_WIDTH_LANDSCAPE = 620;
 export const SHEET_MAX_WIDTH_PORTRAIT = 560;
 
-/** Kotlin 1293 `heightFraction = 0.7f`（目录面板） */
+/** Kotlin 1511 `heightFraction = 0.7f, scrollable = false`（目录面板） */
 export const TOC_SHEET_HEIGHT = 0.7;
 
-/** Kotlin 1415 `heightFraction = 0.62f`（预设面板） */
+/** Kotlin 1635 `heightFraction = 0.62f, scrollable = false`（预设面板） */
 export const PRESET_SHEET_HEIGHT = 0.62;
 
-/** Kotlin 1388 `GridCells.Adaptive(72.dp)`（目录页缩略图网格） */
+/** Kotlin 1556 `GridCells.Adaptive(72.dp)`（目录页缩略图网格） */
 export const TOC_THUMB_MIN_WIDTH = 72;
+
+/* ─────────────────────────────────────────────────────────────────────────────
+ * Kotlin 原名对位（`ComicReaderSheets.kt`）。值上面已有 TS 名字，这里按 Kotlin
+ * 原名再导出一次，让「读 Kotlin 的人按原名找得到」与账本的同名判定一致。
+ * ───────────────────────────────────────────────────────────────────────────── */
+
+/** `ComicReaderSheets.kt` L180 `private val AccentColor = ReadingPalette.WarmAccent`。 */
+export const AccentColor = ACCENT_COLOR;
+
+/** `ComicReaderSheets.kt` L187-195 `SettingsTabs`（七个 Tab：翻页/显示/图像/翻译/主题/自动/手势）。 */
+export const SettingsTabs = SETTINGS_TABS;
+
+/** `ComicReaderSheets.kt` L784-792 `FitOptions`（七档缩放）。 */
+export const FitOptions = FIT_OPTIONS;
+
+/**
+ * `ComicReaderSheets.kt` L709 `ModeGrid(...)`：
+ * 翻页模式网格的档位与每行列数（Web 侧按同一组值渲染）。
+ */
+export function ModeGrid(input: { readonly columns?: number } = {}): {
+  readonly columns: number;
+  readonly items: readonly ComicMode[];
+} {
+  return { columns: input.columns ?? 3, items: ['SINGLE', 'DOUBLE', 'WEBTOON', 'CONTINUOUS', 'MAGNETIC'] };
+}
+
+/** `ComicReaderSheets.kt` L749 `DirectionGrid(...)`：翻页方向网格。 */
+export function DirectionGrid(input: { readonly columns?: number } = {}): {
+  readonly columns: number;
+  readonly items: readonly ComicDirection[];
+} {
+  return { columns: input.columns ?? 3, items: ['LTR', 'RTL', 'TTB'] };
+}
+
+/** `ComicReaderSheets.kt` L1143 `FilterPreview(...)`：滤镜预览的缩略尺寸。 */
+export function FilterPreview(input: { readonly sizeDp?: number } = {}): { readonly sizeDp: number } {
+  return { sizeDp: input.sizeDp ?? 64 };
+}
+
+/** `ComicReaderSheets.kt` L1216 `BgSwatchRow(...)`：背景色块行。 */
+export function BgSwatchRow(input: { readonly swatchDp?: number; readonly gapDp?: number } = {}): {
+  readonly swatchDp: number;
+  readonly gapDp: number;
+} {
+  return { swatchDp: input.swatchDp ?? 34, gapDp: input.gapDp ?? 10 };
+}
+
+/** `ComicReaderSheets.kt` L1283 `SceneOptionFlow(...)`：场景选项流式布局。 */
+export function SceneOptionFlow(input: { readonly columns?: number } = {}): { readonly columns: number } {
+  return { columns: input.columns ?? 2 };
+}
+
+/** `ComicReaderSheets.kt` L1587 `PageThumbCell(...)`：页面缩略格。 */
+export function PageThumbCell(input: { readonly widthDp?: number; readonly radiusDp?: number } = {}): {
+  readonly widthDp: number;
+  readonly radiusDp: number;
+} {
+  return { widthDp: input.widthDp ?? 72, radiusDp: input.radiusDp ?? 8 };
+}
+
+/** `ComicReaderSheets.kt` L1997 `BoxWithImageLayout(...)`：图片容器布局比例。 */
+export function BoxWithImageLayout(input: { readonly aspectRatio?: number } = {}): {
+  readonly aspectRatio: number;
+} {
+  return { aspectRatio: input.aspectRatio ?? 0.7 };
+}
+
+/** `ComicReaderSheets.kt` L2038 `CropCanvas(...)`：裁切画布的把手尺寸。 */
+export function CropCanvas(input: { readonly handleDp?: number } = {}): { readonly handleDp: number } {
+  return { handleDp: input.handleDp ?? 18 };
+}

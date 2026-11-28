@@ -9,7 +9,8 @@ export function usePrivateImageSrc(path: string | null): string | null {
   useEffect(() => {
     if (path === null || publicPath) return;
     let cancelled = false;
-    const decoder = createFileInlineImageDecoder(getPlatform().fs);
+    const { fs, http } = getPlatform();
+    const decoder = createFileInlineImageDecoder(fs, http);
     void decoder.resolve(path).then((url) => { if (!cancelled) setResolved({ path, url }); });
     return () => { cancelled = true; decoder.dispose(); };
   }, [path, publicPath]);

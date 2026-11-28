@@ -1,7 +1,13 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
-import { BACKUP_TABLES, TABLES } from '@core/db/schemaV14';
+import { BACKUP_TABLES, MIGRATION_14_15_COLUMNS, TABLES } from '@core/db/schemaV15';
 import { isTransferHash, isTransferSessionId, requireTransfer, TRANSFER_MAX_BYTES } from './transferWire';
+
+export { BACKUP_TABLES };
+export const archiveTables = new Map(TABLES.map((table) => [table.name, {
+  columns: table.columns,
+  columnNames: new Set(table.columns.map((column) => column.name)),
+}]));
 
 export const TRANSFER_CATEGORIES = ['BOOKS', 'FAVORITES', 'ANNOTATIONS', 'HISTORY', 'SETTINGS', 'RESOURCES', 'SOURCES'] as const;
 export type TransferCategory = typeof TRANSFER_CATEGORIES[number];
@@ -16,6 +22,8 @@ export const PORTABLE_ENTRY_MAX_BYTES = 512 * 1024 * 1024;
 export const PORTABLE_METADATA_MAX_BYTES = 8 * 1024 * 1024;
 export const PORTABLE_MAX_ROWS = 1_000_000;
 export const PORTABLE_ROWS_HEADER = { version: 2, schema: 13 } as const;
+// Android 1.6.9 tags its archive schema as 13 while exporting current Room rows.
+const optionalRoomColumns = new Set(MIGRATION_14_15_COLUMNS.map(({ table, column }) => `${table}.${column}`));
 export type PortableRow = Record<string, string | number | null>;
 export interface PortableEnvelope { table: string; row: PortableRow; identity?: string; parentOnly?: boolean; bodyVersion?: string; }
 export interface PortableEntry { path: string; size: number; sha256: string; }
@@ -77,9 +85,13 @@ export function parsePortableRow(line: string): PortableEnvelope {
   requireTransfer(line.length <= 512 * 1024, '数据行过大');
   const envelope = portableObject(JSON.parse(line)), row = portableObject(envelope.row);
   requireTransfer(typeof envelope.table === 'string' && BACKUP_TABLES.includes(envelope.table), '包含未知数据表');
-  const definition = TABLES.find((table) => table.name === envelope.table)!;
-  requireTransfer(Object.keys(row).length === definition.columns.length && definition.columns.every((column) => Object.hasOwn(row, column.name)), '数据字段与当前版本不兼容');
+  const definition = archiveTables.get(envelope.table)!;
+  requireTransfer(Object.keys(row).every((key) => definition.columnNames.has(key)), '数据字段与当前版本不兼容');
   for (const column of definition.columns) {
+    if (!Object.hasOwn(row, column.name)) {
+      requireTransfer(optionalRoomColumns.has(`${envelope.table}.${column.name}`), '数据字段与当前版本不兼容');
+      continue;
+    }
     const value = row[column.name];
     requireTransfer(value !== null || !column.notNull, '必填数据为空');
     if (value !== null) requireTransfer(column.type === 'TEXT' ? typeof value === 'string' : column.type === 'INTEGER' ? typeof value === 'number' && Number.isSafeInteger(value) : column.type === 'REAL' && typeof value === 'number' && Number.isFinite(value), '数据库字段类型错误');
@@ -132,6 +144,12 @@ export class PortableRowsInspector {
 
 export function portableOnlineIdentity(sourceId: string, comicId: string): string {
   return `online:${bytesToHex(sha256(new TextEncoder().encode(`${sourceId}\0${comicId}`)))}`;
+}
+
+/** Local God Moment keys use `local_<bookId>`. Older archives use a bare ID. */
+export function portableLocalBookId(key: string): number | null {
+  const match = /^(?:local_)?(-?\d+)$/.exec(key);
+  return match ? Number(match[1]) : null;
 }
 export interface PortableChapterBody { chapterOrder: number; title: string; content: string; }
 /** Matches Android chapterVersion; image locations do not change body identity. */

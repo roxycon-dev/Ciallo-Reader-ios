@@ -354,7 +354,7 @@ describe('ReaderPage — 控制栏 / 底栏 / 目录面板的语言接线', () =
     expect(byLabel(host, '书签')).not.toBeNull();
     expect(byLabel(host, '返回')).not.toBeNull();
     expect(byLabel(host, '听书')).not.toBeNull();
-    expect(buttonByText(host, '.rd-chapter-nav .rd-text-btn', '下一章')).not.toBeNull();
+    expect(byLabel(host, '下一章')).not.toBeNull();
 
     // (b) 切 EN：词表命中的 chrome 全部英文
     await switchLanguage(AppLanguage.EN);
@@ -364,8 +364,8 @@ describe('ReaderPage — 控制栏 / 底栏 / 目录面板的语言接线', () =
     expect(byLabel(host, 'Back')).not.toBeNull();
     expect(byLabel(host, 'Text-to-speech')).not.toBeNull();
     expect(byLabel(host, 'More')).not.toBeNull();
-    expect(byLabel(host, 'Progress')).not.toBeNull();
-    expect(buttonByText(host, '.rd-chapter-nav .rd-text-btn', 'Next chapter')).not.toBeNull();
+    expect(byLabel(host, 'Next chapter')).not.toBeNull();
+    expect(byLabel(host, 'Chapter progress')).toHaveProperty('type', 'range');
     // 原文必须消失（词表命中即换，不是追加）
     expect(byLabel(host, '目录')).toBeNull();
     expect(byLabel(host, '书签')).toBeNull();
@@ -375,7 +375,7 @@ describe('ReaderPage — 控制栏 / 底栏 / 目录面板的语言接线', () =
     expect(getAppLanguage()).toBe(AppLanguage.ZH);
     expect(byLabel(host, '目录')).not.toBeNull();
     expect(byLabel(host, '书签')).not.toBeNull();
-    expect(buttonByText(host, '.rd-chapter-nav .rd-text-btn', '下一章')).not.toBeNull();
+    expect(byLabel(host, '下一章')).not.toBeNull();
     expect(byLabel(host, 'Contents')).toBeNull();
     expect(byLabel(host, 'Bookmarks')).toBeNull();
   });
@@ -398,7 +398,7 @@ describe('ReaderPage — 控制栏 / 底栏 / 目录面板的语言接线', () =
     click(host.querySelector('.rd-sheet-backdrop'));
     expect(host.querySelector('.rd-sheet')).toBeNull();
 
-    click(buttonByText(host, '.rd-chapter-nav .rd-text-btn', 'Next chapter'));
+    click(byLabel(host, 'Next chapter'));
     await settle();
     expect(host.querySelector('.rd-bar-title')?.textContent).toBe('第二章');
   });

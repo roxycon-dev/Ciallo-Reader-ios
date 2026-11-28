@@ -688,6 +688,8 @@ export function planVolumeDraw(
     visible,
     pivotX: restPivotX(art, pose),
     pivotY: restPivotY(art, pose),
+    originX: pose.ox,
+    originY: pose.oy + paint.topInset,
     scale: pose.scale,
     coverWidth: cover,
     body,

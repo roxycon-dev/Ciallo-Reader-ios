@@ -12,9 +12,26 @@
 # Job 依赖链（两条独立支线，谁红谁自己红）：
 #
 #   gates (ubuntu-latest) ────────── 移植门禁，独立信号，不阻塞产物
-#                                   tsc / eslint / vitest
+#                                   八道，全部**不允许**被 continue-on-error 掩盖：
+#                                   1 tsc --noEmit
+#                                   2 eslint src tests --max-warnings=0
+#                                   3 vitest run（全套：unit + parity + port）
+#                                   4 lockfile ↔ package.json 结构一致（平台无关）
+#                                   5 android-baseline verify（钉住的只读镜像）
+#                                   6 parityLedger（逐声明账，从镜像生成）
+#                                   7 parityMatrix（四态矩阵）
+#                                   8 audit-color-mix --strict（color-mix + 硬编码白）
+#
+#   这八条由 tests/parity/ciGateInvariants.test.ts 反向自检：谁把某条降级成
+#   `continue-on-error`、换成 `sleep`、或把它从 workflow 里删掉，那个测试就红。
+#   改本文件后必须跑一遍那个测试，否则「门禁诚实」只是一种说法。
 #
 #   web-build (ubuntu-latest)       dist + vite preview + Playwright e2e
+#                                   全仓唯一允许 continue-on-error 的地方，且**只有一步宽**：
+#                                   `Playwright e2e` 之后紧跟 `E2E triage`，它读 JSON 报告逐个
+#                                   失败用例判因 —— 只有 renderer 崩溃（Target crashed）可降级成
+#                                   warning，任何其它失败一律 exit 1；triage 自己**不挂**
+#                                   continue-on-error，所以「掩盖」是有条件、可检查的。
 #     └─> cap-sync (macos-26)       npm ci → vite build → cap sync ios → cap copy ios
 #           ├─> ios-build           xcodebuild 模拟器 .app（健康检查）
 #           └─> ios-archive         arm64 Release + 未签名 IPA（artifact）
@@ -68,12 +85,12 @@ env:
 
 jobs:
   # ==================================================================
-  # 1) gates — 四道门禁，必须全绿
+  # 1) gates — 八道门禁，必须全绿（任何一道都不许被 continue-on-error 掩盖）
   # ==================================================================
   gates:
-    name: gates (tsc / eslint / vitest)
+    name: "gates (8 checks: tsc / eslint / vitest / lock / baseline / ledger / matrix / color)"
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: IOS
@@ -105,32 +122,83 @@ jobs:
       - name: Install (npm ci)
         run: npm ci
 
-      - name: Gate 1/4 — typecheck
+      - name: Gate 1/8 — typecheck
         run: npx tsc --noEmit
 
-      - name: Gate 2/4 — lint
-        run: npx eslint src --max-warnings=0
+      - name: Gate 2/8 — lint (src + tests, zero warnings)
+        # `eslint src` 是 2026-11 之前的范围：`tests/**` 一条都没 lint 过，
+        # 于是「测试里的 any / 未用变量 / 类型 import」这类问题只会在别处炸。
+        # package.json 的 `lint:ci` 本来就是 `eslint src tests`，这里对齐。
+        run: npx eslint src tests --max-warnings=0
 
-      - name: Gate 3/4 — unit + parity tests
+      - name: Gate 3/8 — unit + parity tests (full suite)
+        # 不加路径过滤：`vitest run` 跑 vitest.config.ts 里 include 的全部四条
+        # （tests/unit、tests/parity、tests/port），少跑一条就等于这个门禁在撒谎。
         run: npx vitest run --reporter=default
 
-      - name: Gate 4/4 — lockfile is in sync with package.json
-        # package-lock.json 含平台专属可选依赖（rollup / esbuild 的 win32、darwin 变体），
-        # 在 ubuntu 上重新解析必然增删若干条，属预期差异，不作为门禁失败。
-        continue-on-error: true
+      - name: Gate 4/8 — package-lock.json agrees with package.json
+        # 原来的判据是「重跑 npm install --package-lock-only 再 cmp」，而 lock 里含
+        # 平台专属可选依赖（rollup / esbuild 的 win32、darwin 变体），在 ubuntu 上
+        # 重新解析必然有差异 —— 于是那一步只能挂 continue-on-error，等于没有门禁。
+        # 换成平台无关的结构断言：package.json 声明的每个依赖必须在 lock 根包上
+        # 同版本，lock 根包也不许多出未声明的依赖，且 lockfileVersion >= 2。
+        # 不联网、不重解析，跨平台结论一致。
         run: |
-          # 重新按 package.json 解析一次 lock（只改 lock 文件，不动 node_modules），
-          # 然后断言 lock 没有变化。变了 = package.json 改了但 lock 没提交。
-          cp package-lock.json /tmp/lock.before.json
-          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-          if ! cmp -s package-lock.json /tmp/lock.before.json; then
-            echo "::error::package-lock.json 与 package.json 不同步，请在本机 npm install 后提交 lock。"
-            diff <(node -e "console.log(JSON.stringify(require('/tmp/lock.before.json').packages,null,1))") \
-                 <(node -e "console.log(JSON.stringify(require('./package-lock.json').packages,null,1))") \
-                 | head -60 || true
-            exit 1
-          fi
-          echo "package-lock.json in sync"
+          node --input-type=module - <<'NODE'
+          import { readFileSync } from 'node:fs';
+          const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
+          const lock = JSON.parse(readFileSync('package-lock.json', 'utf8'));
+          const root = lock.packages?.[''] ?? {};
+          const problems = [];
+          if (!Number.isInteger(lock.lockfileVersion) || lock.lockfileVersion < 2) {
+            problems.push(`lockfileVersion=${String(lock.lockfileVersion)}（需要 >= 2）`);
+          }
+          for (const field of ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies']) {
+            const declared = pkg[field] ?? {};
+            const locked = root[field] ?? {};
+            for (const [name, version] of Object.entries(declared)) {
+              if (locked[name] !== version) {
+                problems.push(`${field}.${name}: package.json=${String(version)} lock=${String(locked[name] ?? '<缺失>')}`);
+              }
+            }
+            for (const name of Object.keys(locked)) {
+              if (!(name in declared)) problems.push(`${field}.${name}: 只在 lock 里出现`);
+            }
+          }
+          if (problems.length > 0) {
+            console.error('::error::package-lock.json 与 package.json 不同步，请在本机 npm install 后提交 lock。');
+            for (const problem of problems) console.error(`  - ${problem}`);
+            process.exit(1);
+          }
+          console.log(`package-lock.json in sync (lockfileVersion=${String(lock.lockfileVersion)})`);
+          NODE
+
+      - name: Gate 5/8 — verify pinned Android reference
+        # 必须先跑：下面的账本从这份钉住的只读镜像生成，镜像被改过就先红。
+        run: node scripts/android-baseline.mjs verify
+
+      - name: Gate 6/8 — parity ledger (per-declaration)
+        # 权威源是 <repo>/novel-reader/app/src/main/java，只读、**不入库**；
+        # 入库的是它的只读镜像 tests/reference/android（manifest + sha256，上一条门禁
+        # 刚刚断言过）。所以这里把镜像铺回脚本期望的路径，让账本从**钉住的那份源码**
+        # 生成，而不是从某个人的本机 checkout 生成 —— 结论可复现。
+        # `.tmp/` 是脚本无条件写 parity_gaps.json / parity_named.json 的产物目录，
+        # 干净 checkout 里不存在，缺了脚本会以 ENOENT 崩掉（那不是门禁信号）。
+        run: |
+          set -o pipefail
+          mkdir -p ../novel-reader/app/src/main
+          cp -R tests/reference/android/app/src/main/java ../novel-reader/app/src/main/
+          mkdir -p .tmp
+          node scripts/parityLedger.mjs
+
+      - name: Gate 7/8 — parity matrix (four-state)
+        # 读上一步写出的 tests/fixtures/parityLedger.json，所以顺序不能反。
+        run: node scripts/parityMatrix.mjs
+
+      - name: Gate 8/8 — color-mix 折叠 + 硬编码白审计 (--strict)
+        # --strict 才会在「未登记白」或「--wenku-* 与 tokens.ts 不一致」时 exit 1。
+        # 不传 --strict 时它只打印，永远绿 —— 那不是门禁。
+        run: node scripts/audit-color-mix.mjs --strict
 
   # ==================================================================
   # 2) web-build — dist + preview + Playwright e2e（WebKit 为主）
@@ -189,15 +257,90 @@ jobs:
           cat preview.log
           exit 1
 
+      # ── e2e 的 continue-on-error 是**唯一**的例外，而且只有「一步」宽 ────────
+      # 它不是「e2e 不算门禁」，而是把一个已知的**基础设施**失败类（WebKit renderer
+      # 内存耗尽 → `Target crashed`，本机逐 spec 定位过、单独跑全绿）从「真回归」里
+      # 摘出来。所以「允许被掩盖」的判据不写在这条 step 上，而是写在紧跟其后的硬门禁
+      # 里：下一次 `E2E triage` 会打开 JSON 报告，逐条检查失败原因，只要有一条**不是**
+      # renderer 崩溃就 exit 1，job 变红。降级范围 = 恰好一个 step + 一个可判定的条件。
       - name: Playwright e2e (WebKit)
+        id: e2e
         env:
           CI: '1'
           E2E_BASE_URL: 'http://localhost:4173'
-        run: npx playwright test
-        # 不阻塞后面的 iOS 构建链：WKWebView 串行跑完整套 e2e 时会因 renderer 内存耗尽
-        # 出现 Target crashed（本机已逐 spec 定位，单独跑全绿）。这里只当告警处理，
-        # 真回归仍会在日志里留下 failed 行，但不会让 IPA 出不来。
+          # working-directory 是 IOS/，所以这是 IOS/e2e-report.json；下一步靠它判因。
+          PLAYWRIGHT_JSON_OUTPUT_NAME: e2e-report.json
+        run: npx playwright test --reporter=github,json
         continue-on-error: true
+
+      - name: E2E triage — a failure may be masked only when it is a renderer crash
+        # 只在运行步失败时进场；成功时什么也不做。**不挂** continue-on-error：
+        # 它自己红 = job 红，于是「掩盖」不再是无条件的。
+        if: steps.e2e.outcome == 'failure'
+        run: |
+          node --input-type=module - <<'NODE'
+          import { readFileSync } from 'node:fs';
+          const report = 'e2e-report.json';
+          let data;
+          try {
+            // PowerShell/Windows 写出的副本可能带 BOM；报告本身没有，但不值得赌。
+            data = JSON.parse(readFileSync(report, 'utf8').replace(/^\uFEFF/u, ''));
+          } catch (error) {
+            console.error(`::error::e2e 失败且拿不到可解析的 ${report}（${error.message}）——无法归因，按真回归处理。`);
+            process.exit(1);
+          }
+
+          // 本仓库唯一记录在案的 renderer 崩溃签名。依据是实测原文，不是猜测：
+          // docs/HANDOFF_PROMPT.md §4 与 .tmp/takeover-all-e2e.log:56、
+          // .tmp/search-responsiveness-browser.log:9 都只出现 `Target crashed`。
+          const CRASH = /Target crashed/i;
+
+          // 逐个**失败尝试**（含重试）收集消息。只按条目不按用例判：同一条用例里
+          // 「先崩溃、重试后断言失败」必须算真回归，不能被崩溃签名稀释掉。
+          const failed = [];
+          const walk = (suite) => {
+            for (const spec of suite.specs ?? []) {
+              for (const test of spec.tests ?? []) {
+                // unexpected = 重试后仍失败；flaky = 重试后通过，不算失败。
+                if (test.status !== 'unexpected') continue;
+                for (const result of test.results ?? []) {
+                  const messages = [
+                    result.error?.message ?? '',
+                    ...(result.errors ?? []).map((entry) => entry.message ?? ''),
+                  ].filter((message) => message !== '');
+                  if (messages.length > 0) failed.push({ title: spec.title, messages });
+                }
+              }
+            }
+            for (const child of suite.suites ?? []) walk(child);
+          };
+          for (const suite of data.suites ?? []) walk(suite);
+
+          const runtimeErrors = (data.errors ?? []).map((entry) => entry.message ?? '').filter((m) => m !== '');
+          // 只有「这一条失败尝试的每条消息都是 renderer 崩溃」才可降级。
+          const crashOnly = (entry) => entry.messages.every((message) => CRASH.test(message));
+          const regressions = failed.filter((entry) => !crashOnly(entry));
+
+          if (failed.length === 0 && runtimeErrors.length === 0) {
+            // 退出码非零却没有失败用例（例如配置级错误）：同样不许掩盖。
+            console.error('::error::e2e 以非零码退出，但报告里既没有失败用例也没有运行级错误——无法归因，按真回归处理。');
+            process.exit(1);
+          }
+          if (regressions.length > 0 || runtimeErrors.length > 0) {
+            console.error(`::error::e2e 有 ${regressions.length} 条失败不是 renderer 崩溃，属于真回归：`);
+            for (const entry of regressions) {
+              console.error(`  - ${entry.title}: ${entry.messages[0] ?? '(无消息)'}`);
+            }
+            for (const message of runtimeErrors) console.error(`  - 运行级错误: ${message.split('\n')[0] ?? ''}`);
+            process.exit(1);
+          }
+
+          // 全部失败都是 renderer 崩溃：降级成告警，把标题留在 Actions 页面。
+          // 措辞上不写「e2e 通过」——它没通过，只是这一类的失败不再挡住其它 job。
+          console.log(`::warning::e2e 的 ${failed.length} 次失败尝试全部是 WebKit renderer 崩溃（Target crashed），` +
+            '按已知基础设施问题降级；任何其它失败都会让本步 exit 1。');
+          for (const entry of failed) console.log(`  - ${entry.title}`);
+          NODE
 
       - name: Playwright report
         if: always()
@@ -207,6 +350,7 @@ jobs:
           path: |
             IOS/playwright-report/
             IOS/test-results/
+            IOS/e2e-report.json
           retention-days: 7
           if-no-files-found: ignore
 
@@ -261,17 +405,6 @@ jobs:
           npm install -g "npm@$NPM_VERSION"
           node -v && npm -v
 
-      # SPM 模式下不跑 pod install；这里只把 Ruby/CocoaPods 版本钉死，
-      # 万一将来有人跑 spm-migration-assistant 迁到 CocoaPods，环境依然可复现。
-      - name: Setup Ruby ${{ env.RUBY_VERSION }}
-        # 只在 CocoaPods 模式才真正需要 Ruby；SPM 模式下这一步纯属冗余。
-        # `ruby/setup-ruby` 对新 runner 镜像的支持经常滞后（macos-26 上曾因找不到
-        # 对应 ruby 版本而红掉整个 cap-sync job），所以不让它阻断出包链。
-        continue-on-error: true
-        uses: ruby/setup-ruby@v1
-        with:
-          ruby-version: ${{ env.RUBY_VERSION }}
-
       - name: Detect iOS package manager (SPM vs CocoaPods)
         id: pkgmgr
         run: |
@@ -286,6 +419,17 @@ jobs:
             echo "::error::既没有 ios/App/CapApp-SPM 也没有 ios/App/Podfile —— ios/ 壳工程不完整。"
             exit 1
           fi
+
+      # SPM 模式下根本不需要 Ruby。旧版无条件装 Ruby 并用 `continue-on-error: true`
+      # 吞掉失败（因为 ruby/setup-ruby 对 macos-26 的镜像支持滞后）—— 那是一个
+      # 不属于 e2e 的「静默失败点」，与「门禁诚实」直接冲突。
+      # 现在改成：只有检测到 CocoaPods 模式才装 Ruby，装不上就真红（CocoaPods 模式
+      # 少了 Ruby 本来也出不了包，红才是对的）；SPM 模式跳过，等于没有这个失败点。
+      - name: Setup Ruby ${{ env.RUBY_VERSION }} (CocoaPods mode only)
+        if: steps.pkgmgr.outputs.mode == 'Cocoapods'
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: ${{ env.RUBY_VERSION }}
 
       - name: Install (npm ci)
         run: npm ci

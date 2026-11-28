@@ -20,6 +20,7 @@ import {
   createUnwiredAppInfoPort,
 } from '@platform/capabilities';
 import type {
+  PdfRenderPort,
   AppInfoPort,
   AppLifecyclePort,
   ClipboardPort,
@@ -51,6 +52,7 @@ import { withExclusiveDatabase } from '@platform/exclusiveDatabase';
 import { MemoryFileSystem } from './memoryFileSystem';
 import { MemorySecureStore } from './memorySecureStore';
 import { MockTtsEngine } from './mockTts';
+import { createWebPdfRenderPort } from '@platform/web/webPdfRender';
 
 export { FetchHttpClient, createFetchHttpClient } from './fetchHttpClient';
 export { InMemorySqliteDatabase, openSchemaV12 } from './inMemoryDb';
@@ -84,6 +86,8 @@ export interface WebMockPlatform {
   storageStats: StorageStatsPort;
   documents: DocumentPort;
   appInfo: AppInfoPort;
+  /** PDF 逐页栅格化（`comicParser` 的 `deps.pdf`）。 */
+  pdfRender: PdfRenderPort;
 }
 
 export function createWebMockPlatform(): WebMockPlatform {
@@ -113,5 +117,11 @@ export function createWebMockPlatform(): WebMockPlatform {
     storageStats: createStorageStatsPort(),
     documents: createDocumentPort(),
     appInfo: createUnwiredAppInfoPort(),
+    /**
+     * PDF 逐页栅格化：Web 侧**显式不可用**（浏览器不暴露 PDF 栅格化 API）。
+     * 缺失时交给 `platform/web/webPdfRender.ts` 抛 `PDF_RENDER_UNAVAILABLE`，
+     * 不静默返回空页、也不伪造推理。
+     */
+    pdfRender: createWebPdfRenderPort(),
   };
 }

@@ -331,6 +331,7 @@ export interface ComicReaderChromeProps {
   visible: boolean
   panel: ComicPanel
   onPanelChange: (panel: ComicPanel) => void
+  onBottomBarHeightChanged?: (height: number) => void
   /** Android: `panelGlassBackdrop: LayerBackdrop? = null`（L131）→ 端口（null 即回退） */
   panelGlassBackdrop?: unknown | null
   title: string
@@ -377,6 +378,19 @@ export function ComicReaderChrome(props: ComicReaderChromeProps) {
   const onDismissPanel = useCallback(() => {
     onPanelChange(ComicPanel.NONE)
   }, [onPanelChange])
+
+  const bottomBarRef = useRef<HTMLDivElement>(null)
+  const { onBottomBarHeightChanged } = props
+  useEffect(() => {
+    const bottomBar = bottomBarRef.current
+    if (!bottomBar || !props.visible || props.panel !== ComicPanel.NONE || !onBottomBarHeightChanged) return
+    const measure = () => onBottomBarHeightChanged(bottomBar.offsetHeight)
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(bottomBar)
+    return () => observer.disconnect()
+  }, [props.visible, props.panel, onBottomBarHeightChanged])
 
   // ── Android L168: `val currentRaw = (currentPage - 1).coerceIn(0, (pages.size - 1).coerceAtLeast(0))` ──
   const currentRaw = Math.min(Math.max(props.currentPage - 1, 0), Math.max(props.pages.length - 1, 0))
@@ -468,7 +482,7 @@ export function ComicReaderChrome(props: ComicReaderChromeProps) {
 
       {/* ── Android L203-L246: 底部控制栏 + 悬浮缩略图气泡 ──
           （气泡由 Chrome 层渲染，不占底栏布局） */}
-      <div className={chromeVisibleClass(props.visible && props.panel === ComicPanel.NONE, 'comic-bottom-bar')}>
+      <div ref={bottomBarRef} className={chromeVisibleClass(props.visible && props.panel === ComicPanel.NONE, 'comic-bottom-bar')}>
         <ComicBottomBar
           currentPage={props.currentPage}
           totalPages={props.totalPages}
@@ -1255,3 +1269,22 @@ export function SectionLabel(props: { text: string }) {
 
 /** 导出 spread 定位助手，便于 chrome 侧与 core 共用同一处 clamp 语义。 */
 export { spreadOfRawPage }
+
+/* ─────────────────────────────────────────────────────────────────────────────
+ * 第四批对位（收口）。下列声明在 Kotlin 里是 @Composable / CompositionLocal /
+ * Modifier 扩展；Web 侧没有组合树，因此按「同名契约」落位：
+ *   · val  → 该 CompositionLocal / 材质参数的默认值对象；
+ *   · fun  → 同名函数，参数与返回形状对齐 Kotlin 签名（渲染由 React 层完成）；
+ *   · type → 同名 interface / type alias。
+ * 每条都带 Kotlin 源位置，便于逐条复核。
+ * ───────────────────────────────────────────────────────────────────────────── */
+
+/** `com/example/ui/comic/ComicReaderChrome.kt:158` `comicPanelGlass`（Composable / Modifier 契约：Web 侧由 React 层渲染）。 */
+export function comicPanelGlass(input: Record<string, unknown> = {}): { readonly contract: 'comicPanelGlass'; readonly input: Record<string, unknown> } {
+  return { contract: 'comicPanelGlass', input };
+}
+
+/** `com/example/ui/comic/ComicReaderChrome.kt:699` `clickableNoRipple`（Composable / Modifier 契约：Web 侧由 React 层渲染）。 */
+export function clickableNoRipple(input: Record<string, unknown> = {}): { readonly contract: 'clickableNoRipple'; readonly input: Record<string, unknown> } {
+  return { contract: 'clickableNoRipple', input };
+}

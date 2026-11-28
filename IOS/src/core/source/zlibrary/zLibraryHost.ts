@@ -48,6 +48,15 @@ export interface ZLibraryNodeManagerPort {
   getScrapedNodes(): string[];
   /** Kotlin `getCustomNodes(context)` — nodes the user added by hand. */
   getCustomNodes(): string[];
+  /**
+   * Kotlin `getPinnedNode(context)`（`ZLibraryNodeManager.kt:117-119`）。
+   *
+   * 用户**手动**「使用」过的节点；从未手动选择过时为 `null`。与 `nodeDomain()` 的区别：
+   * 那个会被自动容灾改写，这个只在手动选择时写入 —— `ZLibraryEndpointProvider.kt:181-186`
+   * 靠它把「运行时停在临时活节点」的用户拉回自己选的那个。Kotlin 侧用 `runCatching`
+   * 包住调用，所以端口在存储不可用时应抛错而不是吞成 `null`。
+   */
+  getPinnedNode(): string | null;
 }
 
 /** Kotlin `com.example.library.zLibraryNovelMetadata(html): NovelInfo`. */
