@@ -22,8 +22,42 @@ import { verifySourceWebsite } from './ios-native/websiteVerification';
 import { showSourceInput } from '@ui/sourceDialogs';
 import { supportsRestrictedSourceHttp } from './ios-native/capacitorHttpClient';
 
+/**
+ * 包内固化的漫画源（`public/js_repo/`，由 `scripts/vendor-comic-sources.mjs` 生成）。
+ *
+ * 这份清单必须与 `public/js_repo/index.json` 逐条对应 ——
+ * `tests/unit/comicSourceRepoBoot.test.ts` 会拿两边对账，漏一个就红。
+ * 所以重新 vendor（上游加/删源）时必须同步改这里。
+ */
+const BUNDLED_REPO_FILES = [
+  'copy_manga.js',
+  'copy_manga_multi_accounts.js',
+  'picacg.js',
+  'nhentai.js',
+  'wnacg.js',
+  'ehentai.js',
+  'jm.js',
+  'hitomi.js',
+  'comick.js',
+  'manwaba.js',
+  'goda.js',
+  'mxs.js',
+  'manhuaren.js',
+  'hcomic.js',
+  'hot_manga.js',
+  'mycomic.js',
+] as const;
+
 const ASSETS = ['js_safety/acorn.js', 'js_safety/instrument.js', 'venera/_venera_.js',
-  'venera/comic_metadata.js', 'venera/discover_bridge.js', ...['bilimanga', 'vomic', 'pufei', 'aimanhua', 'nineteen', 'xipi'].map((key) => `js_extra/${key}.js`)];
+  'venera/comic_metadata.js', 'venera/discover_bridge.js',
+  ...[
+    'bilimanga', 'vomic', 'pufei', 'aimanhua', 'nineteen', 'xipi',
+  ].map((key) => `js_extra/${key}.js`),
+  'js_repo/index.json',
+  ...BUNDLED_REPO_FILES.map((name) => `js_repo/${name}`)];
+
+/** 导出给测试对账：包内仓库脚本清单。 */
+export const BUNDLED_REPO_ASSET_FILES: readonly string[] = BUNDLED_REPO_FILES;
 const REPOSITORY = 'https://raw.githubusercontent.com/venera-app/venera-configs/main/index.json';
 
 export interface AppJsSources {
@@ -152,6 +186,19 @@ export async function installAppJsSources(manager: SourceManager, platform: Plat
     for (const source of loaded) if (source) await manager.registerSource(source);
     await Promise.all([files.flush(), meta.flush(), verification.flush()]);
   };
+  /**
+   * 包内固化的源仓库：**必须在 loadCached 之前**装进缓存。
+   *
+   * 顺序踩过一次坑：先 `loadCached` 再 `installBundledRepo` 的话，首启缓存是空的，
+   * `loadCached` 只拿到 6 个 js_extra，包内那 16 个虽然写进了磁盘却没被注册 ——
+   * 表面「装好了」，实际源列表里没有。
+   */
+  try {
+    const bundled = await JsSourceRepo.installBundledRepo(deps);
+    if (bundled > 0) console.warn(`[sources] 已从包内安装 ${String(bundled)} 个漫画源`);
+  } catch (error) {
+    console.warn('[sources] 包内源安装失败，回退到联网安装', error instanceof Error ? error.message : error);
+  }
   await register(await JsSourceRepo.loadCached(deps, true));
   // 本地导入源：先装宿主（安装/卸载/冷启动都靠它拿活的 manager + 工厂），
   // 再在仓库源注册完成之后做一次冷启动重载 —— Android `LibraryViewModel.kt:294`
@@ -197,7 +244,7 @@ export async function installAppJsSources(manager: SourceManager, platform: Plat
   }),
   };
   services.set(manager, service);
-  // Android `LibraryViewModel.kt:297-307` 的等价接线：
+  // Android `LibraryViewModel.kt:297-307` 的等价接线（联网增量）：
   //
   //   val cachedJsSources = JsSourceRepo.loadCached(application, prefs.showAdultSources)
   //   val refreshedJsSources = if (cachedJsSources.isEmpty() ||
@@ -205,18 +252,18 @@ export async function installAppJsSources(manager: SourceManager, platform: Plat
   //       JsSourceRepo.install(application, prefs.jsSourceRepoUrl, prefs.showAdultSources)
   //   } else emptyList()
   //
-  // 这里原来把条件收窄成 `getPlatformKind() === 'ios-native'`，后果是 **web 预览永远不装远端仓库**：
-  // 只有 6 个内置 `js_extra` 源（bilimanga / vomic / pufei / aimanhua / nineteen / xipi），
-  // 远端 venera-configs 的 33 个漫画源（拷贝漫画 / Komiic / 包子漫画 …）一个都不出现。
-  // 实测：`fetch('https://raw.githubusercontent.com/venera-app/venera-configs/main/index.json')`
-  // 在浏览器里 200 / CORS 放行 / 返回 33 条 —— 说明不是网络原因，纯粹是这行把关。
+  // 这里原来把条件收窄成 `getPlatformKind() === 'ios-native'`，后果是 **web 预览永远不装远端仓库**；
+  // 现在按 Android 的条件在所有平台修一次。25s 上限：网络被墙时不能把整页启动卡死。
   //
-  // 现在按 Android 的条件在所有平台装一次。首次启动缓存必然为空（`needsRepair` 返回 true），
-  // 所以这里**等**安装结果（Android 也是在 diagnosedStartupTask 里 await 完才置
-  // `_sourcesReady`），但加 25s 上限：网络被墙时不能把整页启动卡死，超时就转后台继续。
+  // 包内安装已经在上面 `loadCached` **之前**做过（见那处注释），所以正常首启这里
+  // `needsRepair` 为 false、根本不会等网络；只有「用户点更新 / 上游有新版本」才走远端。
   if (JsSourceRepo.needsRepair(deps, true)) {
-    const boot = service.refresh().catch((error: unknown) => {
-      console.warn('[sources] 漫画源仓库安装失败，已保留现有书源', error instanceof Error ? error.message : error);
+    const boot = service.refresh().then(async () => {
+      // `refresh()` 内部已经 `register(sources)`；这里再读一次缓存补齐内存实例，
+      // 保证「远端更新 → 内存 manager」这条链没有窗口期。（reloadDefinitions 之后同理。）
+      await register(await JsSourceRepo.loadCached(deps, true));
+    }).catch((error: unknown) => {
+      console.warn('[sources] 漫画源仓库更新失败，已保留包内源', error instanceof Error ? error.message : error);
     });
     await Promise.race([boot, new Promise<void>((resolve) => setTimeout(resolve, 25_000))]);
   }

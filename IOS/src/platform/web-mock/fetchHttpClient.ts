@@ -86,11 +86,16 @@ export class FetchHttpClient implements HttpClient {
       // requests. Source Workers explicitly request a bounded streaming body.
       const body = req.maxResponseBytes === undefined ? new Uint8Array(await res.arrayBuffer()) : await readHttpResponseBytes(res, maximum, controller.signal);
       if (body.length > maximum) throw new Error('HTTP 响应超过大小限制');
+      // 代理回来时带的是源站落点；直连时 `res.url` 就是它。
+      // 这里不能用 `res.headers.get(...)` —— 测试的 mock Response 的 headers 是普通对象，
+      // 直接调 `.get` 会 TypeError（实测让 7 个 tsx 用例整片挂掉）。
+      const collected = collectHeaders(res);
+      const proxiedUrl = Object.entries(collected).find(([key]) => key.toLowerCase() === 'x-proxy-final-url')?.[1];
       return {
         status: res.status,
-        headers: collectHeaders(res),
+        headers: collected,
         body,
-        url: res.headers.get('x-proxy-final-url') ?? (res.url !== '' ? res.url : req.url),
+        url: proxiedUrl ?? (res.url !== '' ? res.url : req.url),
       };
     } finally {
       if (timer !== undefined) {

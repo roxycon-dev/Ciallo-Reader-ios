@@ -103,6 +103,19 @@ const LOCAL_EXTRA_SOURCES: ReadonlyArray<readonly [string, string, string]> = [
   ['xipi', '嬉皮漫画', 'xipi.js'],
 ];
 
+/**
+ * 包内固化的源仓库目录（public/js_repo/，由 scripts/vendor-comic-sources.mjs 生成）。
+ *
+ * 为什么要固化：JsSourceRepo.install() 走网络从 venera-configs 拉 index 与脚本，
+ * 而手机首启常常拉不到（GitHub 域被拦 / 无代理）—— 表现就是「漫画源没接上」，
+ * App 里只剩 6 个 js_extra 内置源。包内自带后首启零网络就有全部 22 个漫画源；
+ * 之后仍可在「书源管理 → Venera 源 → 点击更新」用远端增量替换。
+ *
+ * 与 js_extra 的区别：js_extra 是**上游仓库里没有**的本地专属源；
+ * 这里是**上游仓库有的**源的离线副本，key 与远端一致，所以远端更新能原地覆盖。
+ */
+const BUNDLED_REPO_DIR = 'js_repo';
+
 /** 默认 jsDelivr 不通时依次尝试的镜像（国内/代理环境可达性不同）。 */
 const INDEX_MIRRORS = [
   'https://fastly.jsdelivr.net/gh/venera-app/venera-configs@main/index.json',
@@ -361,6 +374,56 @@ export const JsSourceRepo = {
   /** Kotlin `private fun indexFile(context: Context): File`. */
   indexFile(deps: JsSourceRepoDeps): string {
     return `${JsSourceRepo.dir(deps)}/index.json`;
+  },
+
+  /**
+   * 从**包内资产**安装固化的源仓库（离线可用，不碰网络）。
+   *
+   * 只在「缓存缺失 / 版本不符 / 任意脚本损坏」时写盘，所以正常启动是一次内存判断，
+   * 不会每次开 App 都重写 500 KB 脚本。返回真正写入的条数（0 表示无需安装）。
+   *
+   * 与 install() 的关系：这是**离线底座**，install() 是**远端更新**。
+   * 两者共用同一份缓存布局与 patch_version 标记，因此远端更新成功后
+   * 这里的判断自然变成「无需安装」，不会把新版本又盖回旧版。
+   */
+  async installBundledRepo(deps: JsSourceRepoDeps): Promise<number> {
+    const indexText = deps.files.readAsset(`${BUNDLED_REPO_DIR}/index.json`);
+    if (indexText === null) return 0;
+    let metas: SourceMeta[];
+    try {
+      metas = JsSourceRepo.parseIndex(indexText);
+    } catch {
+      logWarn('JsRepo', 'bundled index 解析失败，跳过包内安装');
+      return 0;
+    }
+    if (metas.length === 0) return 0;
+
+    // 先判断是否需要安装：索引与每个脚本都要在缓存里、且是打了 RAW 前缀的脚本。
+    const dir = JsSourceRepo.dir(deps);
+    let pending = 0;
+    for (const meta of metas) {
+      const path = `${dir}/${meta.fileName}`;
+      if (!deps.files.exists(path)) { pending += 1; continue; }
+      const body = deps.files.readText(path);
+      if (body === null || !validScript(body) || !body.startsWith(RAW_CACHE_PREFIX)) pending += 1;
+    }
+    const cachedIndex = deps.files.readText(JsSourceRepo.indexFile(deps));
+    if (cachedIndex !== indexText) pending += 1;
+    if (pending === 0 && deps.metaPrefs.getInt('patch_version', 0) === IOS_PATCH_BASELINE) return 0;
+
+    let written = 0;
+    for (const meta of metas) {
+      const body = deps.files.readAsset(`${BUNDLED_REPO_DIR}/${meta.fileName}`);
+      if (body === null) { logWarn('JsRepo', `bundled 缺脚本：${meta.fileName}`); continue; }
+      if (!validScript(body)) { logWarn('JsRepo', `bundled 脚本无效：${meta.fileName}`); continue; }
+      deps.files.writeText(`${dir}/${meta.fileName}`, RAW_CACHE_PREFIX + body);
+      written += 1;
+    }
+    if (written === 0) return 0;
+    deps.files.writeText(JsSourceRepo.indexFile(deps), indexText);
+    deps.metaPrefs.putInt('patch_version', IOS_PATCH_BASELINE);
+    logInfo('JsRepo', `bundled install: ${String(written)} sources`);
+    return written;
   },
 
   /** 从本地缓存加载已安装的 JS 源（尊重成人源开关）。 */
