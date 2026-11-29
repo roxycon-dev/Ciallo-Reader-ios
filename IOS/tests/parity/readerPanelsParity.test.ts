@@ -599,8 +599,11 @@ describe('ReaderListeningPanel.kt（394 行）', () => {
     expect(KT).toContain('EdgeVoice("zh-CN-YunxiNeural", "zh-CN", "云希")');
     expect(KT).toContain('EdgeVoice("ja-JP-NanamiNeural", "ja-JP", "Nanami")');
     expect(KT).toContain('EdgeVoice("en-US-EmmaMultilingualNeural", "en-US", "Emma")');
-    expect(KT).toContain('(defaultVoices + edgeVoices).distinctBy { it.name }.filter {');
-    expect(KT).toContain('}.take(30).forEach { item ->');
+    // 1.6.11：`defaultVoices` 改名 `edgeDefaults`，且不再在面板里 filter/take ——
+    // 直接 distinctBy 后映射成 VoiceRow 交给 VoicePickerDialog（过滤与截断在对话框内做）。
+    expect(KT).toContain('val edgeDefaults = listOf(');
+    expect(KT).toContain('val edgeRows = (edgeDefaults + edgeVoices).distinctBy { it.name }');
+    expect(KT).toContain('.map { VoiceRow(it.name, it.label, it.locale) }');
     expect(DEFAULT_EDGE_VOICES.map((voice) => voice.name)).toEqual([
       'zh-CN-XiaoxiaoNeural',
       'zh-CN-YunxiNeural',
@@ -622,8 +625,11 @@ describe('ReaderListeningPanel.kt（394 行）', () => {
   });
 
   it('系统音色：过滤 → 选中优先的稳定排序 → take(24)（L318-325）', () => {
-    expect(KT).toContain('.sortedBy { it.name != voice }.take(24)');
-    expect(KT).toContain('Text(tr("没有匹配的系统音色")');
+    // 1.6.11：系统音色不再在面板里排序/截断，改成映射 VoiceRow 交给对话框：
+    //   `val systemRows = systemVoices.map { VoiceRow(it.name, it.locale.displayName, it.name) }`
+    // 「没有匹配的系统音色」也随之搬进 VoicePickerDialog，文案改为「没有匹配的音色」。
+    expect(KT).toContain('val systemRows = systemVoices.map { VoiceRow(it.name, it.locale.displayName, it.name) }');
+    expect(KT).toContain('VoicePickerDialog(');
     expect(SYSTEM_VOICE_LIMIT).toBe(24);
     expect(NO_SYSTEM_VOICE_MESSAGE).toBe('没有匹配的系统音色');
     const voices = [
@@ -654,7 +660,9 @@ describe('ReaderListeningPanel.kt（394 行）', () => {
   });
 
   it('ListeningOption 的选中态排版（L359-372）', () => {
-    expect(KT).toContain('Text(label, modifier = Modifier.clip(RoundedCornerShape(10.dp))');
+    // 1.6.11 给 ListeningOption 的文本加了单行省略（窄面板里不要把第二行裁成半截字）。
+    expect(KT).toContain('Text(label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,');
+    expect(KT).toContain('modifier = Modifier.clip(RoundedCornerShape(10.dp))');
     expect(KT).toContain('.background(tint)');
     expect(KT).toContain('.padding(horizontal = 6.dp, vertical = 4.dp),');
     expect(KT).toContain('fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal');

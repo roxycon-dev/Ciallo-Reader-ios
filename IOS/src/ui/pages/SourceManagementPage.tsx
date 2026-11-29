@@ -22,7 +22,7 @@
  *   —          ⚠️ Kotlin 无 `showNodeManagement`、也没有早返回分支：节点管理是另一条目的地
  *              （`MainActivity.kt:2077-2081` 的 `paperComposable("source_nodes")`；本页只拿 `onOpenNodeManagement`，L514 转 `onOpenNodeManager`）；下面的内联分支是无返回栈（`src/App.tsx` 差异 ③）下的刻意渲染差异。
  *   292–294    the `contentVisible` appear animation → the `.source-mgmt--enter` class.
- *   296–300    `loggedIn`, `showLoginDialog`, `loginMessage`, `loginLoading`,
+ *   296–300    `loggedIn`, `showLoginDialog`, `loginMessage`（`loginLoading` 1.6.11 起归弹窗）、
  *              `hazeState` → same minus `hazeState`.
  *   303        `val zlibSource = allSources.firstOrNull { it.id == "zlibrary" } as? ZLibrarySource`
  *              → `firstOrNull(id === 'zlibrary')`.
@@ -105,7 +105,6 @@ import {
   type SourceCapabilities,
 } from '@core/source/sourceCapabilities';
 import type { BookSource } from '@core/source/bookSource';
-import { createLoginCredential } from '@core/source/loginCredential';
 import { SourceResult } from '@core/source/sourceResult';
 import { sourceAuthEpoch } from '@core/source/sourceViewModel';
 import {
@@ -118,8 +117,7 @@ import {
   ZLibraryLoginDialog,
   type LoginCapableSource,
 } from '@ui/components/source/ZLibraryLoginDialog';
-import { SourceCredentialFields } from '@ui/components/source/SourceCredentialFields';
-import { openExternalUrl } from '@ui/lib/openExternalUrl';
+import { LibraryLoginDialog } from '@ui/library/LibraryLoginDialog';
 import {
   ZLibraryNodeManagementScreen,
   type ZLibraryNodeProbe,
@@ -357,9 +355,6 @@ export function SourceManagementPage(
   const [loggedIn, setLoggedIn] = useState(false);
   const [showLoginDialog, setShowLoginDialog] = useState(false);
   const [loginMessage, setLoginMessage] = useState('');
-  const [loginLoading, setLoginLoading] = useState(false);
-  const [loginEmail, setLoginEmail] = useState('');
-  const [loginPass, setLoginPass] = useState('');
 
   /**
    * Kotlin L1280-1281 `sourceAuthEpoch = mutableIntStateOf(0)`：
@@ -773,69 +768,6 @@ export function SourceManagementPage(
     [comicImport, comicIo, loadAll],
   );
 
-  // L699–730: the inline Z-Library email/password login (`library/LibraryLoginDialog.kt`)
-  const submitLibraryLogin = useCallback((): void => {
-    setLoginLoading(true);
-    // Kotlin L660 `loginMessage = tr("登录中…")` —— 过词表，不是裸字面量。
-    setLoginMessage(tr('登录中…'));
-    const src = io.zlibraryLoginSource();
-    if (src === null) {
-      setLoginLoading(false);
-      setLoginMessage(tr('Z-Library 源不可用'));
-      return;
-    }
-    // L713: `LoginCredential(username = email, password = pass)` — the Kotlin data
-    // class defaults (`cookie = null`, `extraData = emptyMap()`) come from the factory.
-    const credential = createLoginCredential({ username: loginEmail, password: loginPass });
-    void src
-      .login(credential)
-      .then((result) => {
-        setLoginLoading(false);
-        if (result.kind === 'success') {
-          // Kotlin L671 `loginMessage = tr("登录成功")`
-          setLoginMessage(tr('登录成功'));
-          setLoggedIn(true);
-          // Kotlin L673 `sourceAuthEpoch.intValue++`
-          bumpAuthEpoch();
-          setShowLoginDialog(false);
-        } else {
-          setLoginMessage(result.exception.message || tr('登录失败，请检查账号密码'));
-        }
-      })
-      .catch((e: unknown) => {
-        setLoginLoading(false);
-        setLoginMessage(e instanceof Error && e.message !== '' ? e.message : tr('登录失败，请检查账号密码'));
-      });
-  }, [io, loginEmail, loginPass, bumpAuthEpoch]);
-
-  /**
-   * Kotlin `LibraryLoginDialog.kt` L37 `canSubmit = !loading && email.isNotBlank() && password.isNotBlank()`
-   * —— 主按钮的 `enabled` 就是它，不是「只在提交中禁用」。
-   */
-  const libraryLoginCanSubmit =
-    !loginLoading && loginEmail.trim() !== '' && loginPass.trim() !== '';
-
-  /**
-   * `LibraryLoginDialog.kt` L57-69「没有账号？去注册」：
-   *
-   * ```kotlin
-   * val url = "https://${ZLibraryNodeConfig.domain}/registration"
-   * runCatching { startActivity(Intent(ACTION_VIEW, Uri.parse(url))) }
-   *     .onFailure { AppToast.makeText(context, tr("无法打开注册页面"), …) }
-   * ```
-   *
-   * 域名取注入的 `io.zlibraryDomain()`（= `ZLibraryNodeConfig.domain`，即「节点管理」
-   * 里选中的那个节点），**不是**硬编码的默认域 —— 换节点后注册页要跟着换。
-   * `openExternalUrl` 只会 reject，不会同步抛，所以 `.then(noop, toast)`。
-   */
-  const openLibraryRegistration = useCallback((): void => {
-    const url = `https://${io.zlibraryDomain()}/registration`;
-    void openExternalUrl(url).then(
-      () => {},
-      () => showToast(tr('无法打开注册页面'), { kind: 'error' }),
-    );
-  }, [io]);
-
   if (showNodeManagement) {
     // Kotlin 没有这个状态：节点管理是 MainActivity.kt:2077-2081 的 source_nodes 纸页目的地；iOS 无返回栈，故内联
     return (
@@ -1179,94 +1111,20 @@ export function SourceManagementPage(
         </div>
       ) : null}
 
-      {/* ── L699–730: the inlined LibraryLoginDialog (Z-Library) ── */}
+      {/* ── L654-665: LibraryLoginDialog（1.6.11 起弹窗自己持有账号/密码/loading/密码箱） ── */}
       {modal === 'login' ? (
-        <div
-          className="source-mgmt-modal-backdrop"
-          onClick={() => {
-            if (!loginLoading) setShowLoginDialog(false);
+        <LibraryLoginDialog
+          initialMessage={loginMessage}
+          source={io.zlibraryLoginSource()}
+          domain={io.zlibraryDomain()}
+          onAuthenticated={() => {
+            // Kotlin L658-662：`loggedIn = true; sourceAuthEpoch.intValue++; showLoginDialog = false`
+            setLoggedIn(true);
+            bumpAuthEpoch();
+            setShowLoginDialog(false);
           }}
-        >
-          <div
-            className="source-mgmt-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-label={tr('登录 Z-Library')}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h3 className="source-mgmt-modal-title">{tr('登录 Z-Library')}</h3>
-            {/*
-              `LibraryLoginDialog.kt` L44 `SourceCredentialFields(email, …, password, …, !loading, submit)`
-              —— 与 `ZLibraryLoginDialog` 共用同一个组件：label「邮箱 / 账号」「密码」、
-              16dp 圆角、12dp 间距、密码可见性切换、密码框 Enter = 提交。
-              原来这里是两个只有 placeholder 的裸 `<input>`，既没有 label（读屏念不出字段名）
-              也没有可见性切换，跟同一个页面里另一个登录弹窗长得不一样。
-            */}
-            <SourceCredentialFields
-              username={loginEmail}
-              onUsernameChange={setLoginEmail}
-              password={loginPass}
-              onPasswordChange={setLoginPass}
-              enabled={!loginLoading}
-              onSubmit={submitLibraryLogin}
-            />
-            {/*
-              L45-47 `if (message.isNotBlank()) Text(message, …)` —— 消息**不按内容过滤**：
-              「登录中…」「登录成功」同样是消息，旧实现在这里把两条都藏掉了。
-            */}
-            {loginMessage !== '' ? (
-              <p className="source-mgmt-modal-desc" role="status">
-                {loginMessage}
-              </p>
-            ) : null}
-            {loginLoading ? (
-              <div
-                className="source-mgmt-modal-progress"
-                role="progressbar"
-                aria-label={tr('登录中')}
-                style={{
-                  height: 4,
-                  borderRadius: 2,
-                  background: 'rgba(16,185,129,0.2)',
-                  overflow: 'hidden',
-                  marginBottom: 10,
-                }}
-              >
-                <div style={{ height: '100%', width: '40%', background: '#10B981' }} />
-              </div>
-            ) : null}
-            <div className="source-mgmt-modal-actions">
-              <button
-                type="button"
-                className="source-mgmt-modal-btn source-mgmt-modal-btn--ghost"
-                disabled={loginLoading}
-                onClick={() => {
-                  if (!loginLoading) setShowLoginDialog(false);
-                }}
-              >
-                {tr('取消')}
-              </button>
-              <button
-                type="button"
-                className="source-mgmt-modal-btn source-mgmt-modal-btn--primary"
-                // L37 `enabled = canSubmit`
-                disabled={!libraryLoginCanSubmit}
-                onClick={submitLibraryLogin}
-              >
-                {loginLoading ? tr('登录中') : tr('确认登录')}
-              </button>
-            </div>
-            {/* `LibraryLoginDialog.kt` L57-69：无条件的「没有账号？去注册」。 */}
-            <button
-              type="button"
-              className="source-mgmt-modal-option source-mgmt-modal-option--link"
-              disabled={loginLoading}
-              onClick={openLibraryRegistration}
-            >
-              没有账号？去注册
-            </button>
-          </div>
-        </div>
+          onDismiss={() => setShowLoginDialog(false)}
+        />
       ) : null}
 
       {/* ── L732–748: ZLibraryLoginDialog for a non-zlibrary login-capable source ── */}

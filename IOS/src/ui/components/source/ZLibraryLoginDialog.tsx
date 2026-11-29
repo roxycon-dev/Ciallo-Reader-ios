@@ -63,13 +63,19 @@
  *   - `LocalSoftwareKeyboardController.hide()` 在 Web 无对应（点按钮时浏览器自然收键盘）。
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
+import { CredentialVault, type VaultCredential } from '@core/data/credentialVault';
 import { tr } from '@core/i18n';
+import { nodeDomain } from '@core/library/zLibraryNodeConfig';
+import { DEFAULT_NODE } from '@core/library/zLibraryNodeManager';
 import { createLoginCredential } from '@core/source/loginCredential';
 import type { LoginCredential } from '@core/source/loginCredential';
+import { LoginError, type LoginFailureKind } from '@core/source/sourceException';
+import { getPlatform } from '@platform/index';
 import { showToast } from '@ui/toast';
 import { openExternalUrl } from '@ui/lib/openExternalUrl';
+import { ZLibraryWebLoginDialog } from '@ui/library/ZLibraryWebLoginDialog';
 import { SegmentedPillSelector } from '@ui/components/SegmentedPillSelector';
 import { WenkuActionSheet } from '@ui/components/wenku/WenkuActionSheet';
 import { WenkuTextButton } from '@ui/components/wenku/WenkuGlass';
@@ -95,6 +101,13 @@ export const REGISTRATION_URL_TIMEOUT_MS = 5000;
 /** L58 `mutableIntStateOf(0)`。 */
 export const LOGIN_MODE_PASSWORD = 0;
 export const LOGIN_MODE_COOKIE = 1;
+/** L140-145：这几类失败会回落到内置网页登录（`source is ZLibrarySource` 时）。 */
+export const WEB_FALLBACK_KINDS: ReadonlyArray<LoginFailureKind> = [
+  'CREDENTIALS',
+  'NEEDS_VERIFICATION',
+  'UNRECOGNIZED_RESPONSE',
+  'RATE_LIMITED',
+];
 
 /** L113 站点验证提示（裸字面量，Kotlin 未包 `tr()`）。 */
 export const SITE_VERIFICATION_HINT = '在应用内完成站点验证后会自动返回，浏览凭据由应用保存。';
@@ -144,7 +157,10 @@ export function loginDialogTitle(siteVerification: boolean, sourceName: string):
 }
 
 /** L105 `options = listOf(0 to tr("账号密码"), 1 to tr("粘贴 Cookie"))`。 */
-export function loginModeOptions(): ReadonlyArray<{ readonly value: number; readonly label: string }> {
+export function loginModeOptions(): ReadonlyArray<{
+  readonly value: number;
+  readonly label: string;
+}> {
   return [
     { value: LOGIN_MODE_PASSWORD, label: tr('账号密码') },
     { value: LOGIN_MODE_COOKIE, label: tr('粘贴 Cookie') },
@@ -182,7 +198,7 @@ export function canSubmitLogin(state: LoginFormState): boolean {
 export function loginCredentialFor(state: LoginFormState): LoginCredential {
   return state.siteVerification || state.loginMode === LOGIN_MODE_COOKIE
     ? createLoginCredential({ cookie: state.cookie })
-    : createLoginCredential({ username: state.username, password: state.password });
+    : createLoginCredential({ username: state.username.trim(), password: state.password });
 }
 
 /**
@@ -199,7 +215,11 @@ export function loginCredentialFor(state: LoginFormState): LoginCredential {
  * ⚠️ 第一条**不看 loading**。端口曾写成 `xbookcnCookieMode && !loading`，于是提交中的
  * （已禁用）按钮在书阁 Cookie 形态下显示「等待站点验证」而不是「校验 Cookie」。
  */
-export function loginActionLabel(siteVerification: boolean, loading: boolean, xbookcnCookieMode = false): string {
+export function loginActionLabel(
+  siteVerification: boolean,
+  loading: boolean,
+  xbookcnCookieMode = false,
+): string {
   if (xbookcnCookieMode) return tr(XBOOKCN_COOKIE_ACTION_LABEL);
   if (siteVerification) return loading ? tr('等待站点验证') : tr('打开站点验证');
   return loading ? tr('登录中') : tr('确认登录');
@@ -221,8 +241,17 @@ export function ZLibraryLoginDialog(props: {
   onSuccess: () => void;
   /** 源支持站内注册时提供：登录窗口下方出现「没有账号？注册新账号」（L164-186）。 */
   onRegister?: (() => Promise<void>) | null;
+  /** Kotlin `ZLibraryNodeConfig.domain`（网页登录与注册页共用）；缺省读当前节点。 */
+  domain?: string;
+  /** 测试 / 原生侧可注入密码箱；缺省走平台安全存储。 */
+  vault?: CredentialVault;
 }) {
   const { source } = props;
+  const domain = props.domain ?? nodeDomain();
+  const vault = useMemo(
+    () => props.vault ?? new CredentialVault(getPlatform().secure),
+    [props.vault],
+  );
 
   // L53-55 `rememberAsyncState<String?>(null, source) { withTimeoutOrNull(5_000) { … } }`
   const [registrationUrl, setRegistrationUrl] = useState<string | null>(null);
@@ -257,12 +286,61 @@ export function ZLibraryLoginDialog(props: {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [cookie, setCookie] = useState('');
+  const [saveToVault, setSaveToVault] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [webLogin, setWebLogin] = useState(false);
+  const [savedCredential, setSavedCredential] = useState<VaultCredential | null>(null);
 
   const xbookcnCookieMode = xbookcn && loginMode === LOGIN_MODE_COOKIE;
-  const state: LoginFormState = { loading, siteVerification, loginMode, username, password,
-    cookie: xbookcn && !xbookcnCookieMode ? '' : cookie, xbookcnCookieMode };
+  const webFallbackAvailable = !siteVerification && source.id === 'zlibrary';
+  /** Kotlin `ZLibraryNodeConfig.domain.ifBlank { ZLibraryNodeManager.DEFAULT_NODE }`。 */
+  const webDomain = domain.trim() === '' ? DEFAULT_NODE : domain;
+
+  /**
+   * L73-80 `remember(source.id) { CredentialVault.get(context, source.id) }` +
+   * `mutableStateOf(savedCredential?.username.orEmpty())`。
+   * Web 侧 `get` 是异步的：只回填仍为空的字段，不覆盖用户已经开始输入的内容。
+   */
+  useEffect(() => {
+    let cancelled = false;
+    void vault.get(source.id).then((credential) => {
+      if (cancelled || credential === null) return;
+      setSavedCredential(credential);
+      setUsername((current) => (current === '' ? credential.username : current));
+      setPassword((current) => (current === '' ? credential.password : current));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [source.id, vault]);
+
+  /** L85-99 `saveCredentialIfNeeded()`。 */
+  const saveCredentialIfNeeded = (): void => {
+    if (
+      saveToVault &&
+      !siteVerification &&
+      loginMode === LOGIN_MODE_PASSWORD &&
+      username.trim() !== '' &&
+      password.trim() !== ''
+    ) {
+      void vault.save({
+        sourceId: source.id,
+        sourceName: source.name,
+        username: username.trim(),
+        password,
+      });
+    }
+  };
+  const state: LoginFormState = {
+    loading,
+    siteVerification,
+    loginMode,
+    username,
+    password,
+    cookie: xbookcn && !xbookcnCookieMode ? '' : cookie,
+    xbookcnCookieMode,
+  };
   const canSubmit = canSubmitLogin(state);
   const title = loginDialogTitle(siteVerification, source.name); // L64
 
@@ -274,17 +352,26 @@ export function ZLibraryLoginDialog(props: {
     void source.login(loginCredentialFor(state)).then(
       (result) => {
         if (result.kind === 'success') {
+          saveCredentialIfNeeded();
           showToast(tr(loginSuccessMessage(siteVerification)));
           props.onSuccess();
           props.onDismiss();
           return;
         }
         setLoading(false);
-        setError(result.exception.message !== '' ? result.exception.message : LOGIN_FAILED_FALLBACK);
+        setError(
+          result.exception.message !== '' ? result.exception.message : LOGIN_FAILED_FALLBACK,
+        );
+        const kind = result.exception instanceof LoginError ? result.exception.kind : null;
+        if (webFallbackAvailable && (kind === null || WEB_FALLBACK_KINDS.includes(kind))) {
+          setWebLogin(true);
+        }
       },
       (reason: unknown) => {
         setLoading(false);
-        setError(reason instanceof Error && reason.message !== '' ? reason.message : LOGIN_FAILED_FALLBACK);
+        setError(
+          reason instanceof Error && reason.message !== '' ? reason.message : LOGIN_FAILED_FALLBACK,
+        );
       },
     );
   };
@@ -302,7 +389,11 @@ export function ZLibraryLoginDialog(props: {
       },
       (reason: unknown) => {
         setLoading(false);
-        setError(reason instanceof Error && reason.message !== '' ? reason.message : REGISTER_FAILED_FALLBACK);
+        setError(
+          reason instanceof Error && reason.message !== ''
+            ? reason.message
+            : REGISTER_FAILED_FALLBACK,
+        );
       },
     );
   };
@@ -316,111 +407,217 @@ export function ZLibraryLoginDialog(props: {
     );
   };
 
-  return (
-    <WenkuActionSheet title={title} onDismiss={props.onDismiss} fitKeyboard={!siteVerification || xbookcn}>
-      {/* L103-110 */}
-      {isJsSource || (siteVerification && !xbookcn) ? null : (
-        <SegmentedPillSelector
-          options={xbookcn ? [
-            { value: LOGIN_MODE_PASSWORD, label: tr(XBOOKCN_BUILTIN_VERIFICATION_LABEL) },
-            { value: LOGIN_MODE_COOKIE, label: tr('粘贴 Cookie') },
-          ] : loginModeOptions()}
-          value={loginMode}
-          onChange={(mode) => {
-            if (loading) return;
-            setModeDirection(mode > loginMode ? 1 : -1);
-            setLoginMode(mode);
-            setError(null);
-          }}
-        />
-      )}
+  /** L327-360 `ZLibraryWebLoginDialog(... onOutcome = …)`。 */
+  const handleWebOutcome = (cookies: string | null, host: string | null, message: string): void => {
+    if (cookies === null) {
+      setError(message);
+      return;
+    }
+    setError(tr('网页登录成功，正在同步登录状态…'));
+    void source
+      .login(createLoginCredential({ cookie: cookies, extraData: { domain: host ?? '' } }))
+      .then(
+        (result) => {
+          if (result.kind === 'success') {
+            saveCredentialIfNeeded();
+            showToast(tr('登录成功'));
+            props.onSuccess();
+            props.onDismiss();
+            return;
+          }
+          setError(
+            result.exception.message !== ''
+              ? result.exception.message
+              : tr('网页登录成功但会话同步失败，请重试'),
+          );
+        },
+        () => setError(tr('网页登录成功但会话同步失败，请重试')),
+      );
+  };
 
-      {/* L116-150 三个互斥分支，顺序与 Kotlin 的 `if / else if / else` 一致：
+  return (
+    <>
+      <WenkuActionSheet
+        title={title}
+        onDismiss={props.onDismiss}
+        dismissEnabled={!loading}
+        fitKeyboard={!siteVerification || xbookcn}
+        centerVertically={!siteVerification}
+      >
+        {/* L103-110 */}
+        {isJsSource || (siteVerification && !xbookcn) ? null : (
+          <SegmentedPillSelector
+            options={
+              xbookcn
+                ? [
+                    { value: LOGIN_MODE_PASSWORD, label: tr(XBOOKCN_BUILTIN_VERIFICATION_LABEL) },
+                    { value: LOGIN_MODE_COOKIE, label: tr('粘贴 Cookie') },
+                  ]
+                : loginModeOptions()
+            }
+            value={loginMode}
+            onChange={(mode) => {
+              if (loading) return;
+              setModeDirection(mode > loginMode ? 1 : -1);
+              setLoginMode(mode);
+              setError(null);
+            }}
+          />
+        )}
+
+        {/* L116-150 三个互斥分支，顺序与 Kotlin 的 `if / else if / else` 一致：
           xbookcn（内置验证提示 / cf_clearance 粘贴框）→ 其余站点验证（一句提示）→
           账号密码 / Cookie 两态（带滑入淡入）。 */}
-      {siteVerification && xbookcn ? (
-        loginMode === LOGIN_MODE_COOKIE ? (
-          <textarea
-            className="zlib-login-cookie"
-            aria-label={XBOOKCN_COOKIE_FIELD_LABEL}
-            placeholder={XBOOKCN_COOKIE_FIELD_PLACEHOLDER}
-            value={cookie}
-            disabled={loading}
-            style={{ minHeight: COOKIE_FIELD_MIN_HEIGHT_DP }}
-            onChange={(event) => setCookie(event.currentTarget.value)}
-          />
-        ) : (
-          <p className="zlib-login-hint">{XBOOKCN_VERIFICATION_HINT}</p>
-        )
-      ) : siteVerification ? (
-        <p className="zlib-login-hint">{SITE_VERIFICATION_HINT}</p>
-      ) : (
-        <div
-          key={loginMode}
-          className={`zlib-login-mode ${modeDirection > 0 ? 'zlib-login-mode--next' : 'zlib-login-mode--prev'}`}
-        >
-          {loginMode === LOGIN_MODE_PASSWORD ? (
-            <SourceCredentialFields
-              username={username}
-              onUsernameChange={setUsername}
-              password={password}
-              onPasswordChange={setPassword}
-              enabled={!loading}
-              onSubmit={submit}
-            />
-          ) : (
+        {siteVerification && xbookcn ? (
+          loginMode === LOGIN_MODE_COOKIE ? (
             <textarea
               className="zlib-login-cookie"
-              aria-label={COOKIE_FIELD_LABEL}
-              placeholder={COOKIE_FIELD_PLACEHOLDER}
+              aria-label={XBOOKCN_COOKIE_FIELD_LABEL}
+              placeholder={XBOOKCN_COOKIE_FIELD_PLACEHOLDER}
               value={cookie}
               disabled={loading}
               style={{ minHeight: COOKIE_FIELD_MIN_HEIGHT_DP }}
               onChange={(event) => setCookie(event.currentTarget.value)}
             />
+          ) : (
+            <p className="zlib-login-hint">{XBOOKCN_VERIFICATION_HINT}</p>
+          )
+        ) : siteVerification ? (
+          <p className="zlib-login-hint">{SITE_VERIFICATION_HINT}</p>
+        ) : (
+          <>
+            <div
+              key={loginMode}
+              className={`zlib-login-mode ${modeDirection > 0 ? 'zlib-login-mode--next' : 'zlib-login-mode--prev'}`}
+            >
+              {loginMode === LOGIN_MODE_PASSWORD ? (
+                <SourceCredentialFields
+                  username={username}
+                  onUsernameChange={(value) => {
+                    setUsername(value);
+                    setError(null);
+                  }}
+                  password={password}
+                  onPasswordChange={(value) => {
+                    setPassword(value);
+                    setError(null);
+                  }}
+                  enabled={!loading}
+                  onSubmit={submit}
+                />
+              ) : (
+                <textarea
+                  className="zlib-login-cookie"
+                  aria-label={COOKIE_FIELD_LABEL}
+                  placeholder={COOKIE_FIELD_PLACEHOLDER}
+                  value={cookie}
+                  disabled={loading}
+                  style={{ minHeight: COOKIE_FIELD_MIN_HEIGHT_DP }}
+                  onChange={(event) => setCookie(event.currentTarget.value)}
+                />
+              )}
+            </div>
+            {/* Kotlin L240-248：从密码箱自动填入时的提示。 */}
+            {savedCredential !== null &&
+            loginMode === LOGIN_MODE_PASSWORD &&
+            username === savedCredential.username &&
+            password === savedCredential.password ? (
+              <p className="zlib-login-hint">
+                {tr('已从密码箱自动填入账号；登录成功后会自动更新密码箱')}
+              </p>
+            ) : null}
+            {/* Kotlin L249-261：保存到密码箱。 */}
+            {loginMode === LOGIN_MODE_PASSWORD ? (
+              <label
+                className="zlib-login-vault"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  fontSize: 13,
+                  lineHeight: '18px',
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={saveToVault}
+                  disabled={loading}
+                  onChange={(event) => setSaveToVault(event.currentTarget.checked)}
+                />
+                <span style={{ display: 'flex', flexDirection: 'column' }}>
+                  <span>{tr('保存到密码箱')}</span>
+                  <span
+                    style={{ fontSize: 12, lineHeight: '16px', color: 'var(--color-medium-gray)' }}
+                  >
+                    {tr('加密保存在本机，升级 App 不会丢')}
+                  </span>
+                </span>
+              </label>
+            ) : null}
+          </>
+        )}
+
+        {/* L148-150 */}
+        {error === null ? null : <p className="zlib-login-error">{error}</p>}
+
+        {/* L151 */}
+        {loading ? (
+          <div className="zlib-login-progress">
+            <span />
+          </div>
+        ) : null}
+
+        {/* L158-162 + L164-186 + L187-198 */}
+        <div className="zlib-login-actions">
+          <WenkuTextButton
+            text={loginActionLabel(siteVerification, loading, xbookcnCookieMode)}
+            onClick={submit}
+            selected
+            enabled={canSubmit}
+            symbol={siteVerification ? 'Shield' : 'Check'}
+          />
+          {webFallbackAvailable && !loading ? (
+            <WenkuTextButton
+              text={tr('改用内置网页登录（可过人机验证）')}
+              onClick={() => {
+                setError(null);
+                setWebLogin(true);
+              }}
+              enabled
+              compact
+              symbol="Shield"
+            />
+          ) : null}
+          {props.onRegister == null ? null : (
+            <WenkuTextButton
+              text="没有账号？注册新账号"
+              onClick={register}
+              enabled={!loading}
+              compact
+              symbol="PersonAdd"
+            />
+          )}
+          {registrationUrl === null ? null : (
+            <WenkuTextButton
+              text="没有账号？去注册"
+              onClick={openRegistration}
+              enabled={!loading}
+              compact
+              symbol="External"
+            />
           )}
         </div>
-      )}
-
-      {/* L148-150 */}
-      {error === null ? null : <p className="zlib-login-error">{error}</p>}
-
-      {/* L151 */}
-      {loading ? (
-        <div className="zlib-login-progress">
-          <span />
-        </div>
-      ) : null}
-
-      {/* L158-162 + L164-186 + L187-198 */}
-      <div className="zlib-login-actions">
-        <WenkuTextButton
-          text={loginActionLabel(siteVerification, loading, xbookcnCookieMode)}
-          onClick={submit}
-          selected
-          enabled={canSubmit}
-          symbol={siteVerification ? 'Shield' : 'Check'}
+      </WenkuActionSheet>
+      {webLogin ? (
+        <ZLibraryWebLoginDialog
+          domain={webDomain}
+          email={username.trim()}
+          password={password}
+          onOutcome={handleWebOutcome}
+          onDismiss={() => setWebLogin(false)}
         />
-        {props.onRegister == null ? null : (
-          <WenkuTextButton
-            text="没有账号？注册新账号"
-            onClick={register}
-            enabled={!loading}
-            compact
-            symbol="PersonAdd"
-          />
-        )}
-        {registrationUrl === null ? null : (
-          <WenkuTextButton
-            text="没有账号？去注册"
-            onClick={openRegistration}
-            enabled={!loading}
-            compact
-            symbol="External"
-          />
-        )}
-      </div>
-    </WenkuActionSheet>
+      ) : null}
+    </>
   );
 }
 

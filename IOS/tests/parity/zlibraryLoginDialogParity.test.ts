@@ -100,9 +100,13 @@ describe('ZLibraryLoginDialog.kt L44-66 形参与注册地址', () => {
   });
 
   it('uses keyboard fitting for the Xbookcn cookie mode', () => {
-    expect(KT).toContain('WenkuActionSheet(title, onDismiss, fitKeyboard = !siteVerification || source.id == "xbookcn") {');
+    expect(KT).toContain('WenkuActionSheet(');
+    expect(KT).toContain('dismissEnabled = !loading,');
+    expect(KT).toContain('fitKeyboard = !siteVerification || source.id == "xbookcn",');
+    expect(KT).toContain('centerVertically = !siteVerification,');
     expect(DIALOG).toContain("const xbookcn = source.id === 'xbookcn'");
     expect(DIALOG).toContain('fitKeyboard={!siteVerification || xbookcn}');
+    expect(DIALOG).toContain('centerVertically={!siteVerification}');
   });
 });
 
@@ -134,7 +138,7 @@ describe('ZLibraryLoginDialog.kt L69-101 可提交判定与凭据', () => {
   it('凭据：siteVerification 或 cookie 模式只带 cookie；账号密码模式带两个字段', () => {
     expect(KT).toContain('val credential = if (siteVerification || loginMode == 1) {');
     expect(KT).toContain('LoginCredential(cookie = cookie)');
-    expect(KT).toContain('LoginCredential(username = username, password = password)');
+    expect(KT).toContain('LoginCredential(username = username.trim(), password = password)');
     const cookieOnly = loginCredentialFor(state({ siteVerification: true, cookie: 'c=1' }));
     expect(cookieOnly).toEqual({ username: '', password: '', cookie: 'c=1', extraData: {} });
     const byCookie = loginCredentialFor(state({ loginMode: LOGIN_MODE_COOKIE, cookie: 'c=2' }));
@@ -154,7 +158,8 @@ describe('ZLibraryLoginDialog.kt L69-101 可提交判定与凭据', () => {
     expect(LOGIN_FAILED_FALLBACK).toBe('登录失败');
     // 错误是内联段落，不是 toast
     expect(DIALOG).toContain('<p className="zlib-login-error">{error}</p>');
-    expect(DIALOG).toContain('setError(result.exception.message !== \'\' ? result.exception.message : LOGIN_FAILED_FALLBACK)');
+    expect(DIALOG).toContain("result.exception.message !== ''");
+    expect(DIALOG).toContain('LOGIN_FAILED_FALLBACK');
   });
 
   it('取消异常原样抛（CancellationException 分支在 catch Exception 之前）', () => {
@@ -278,6 +283,32 @@ describe('ZLibraryLoginDialog.kt L148-198 动作区', () => {
     expect(DIALOG).toContain('text="没有账号？去注册"');
     expect(DIALOG).toContain('symbol="External"');
     expect(DIALOG).toContain("() => showToast(tr('无法打开注册页面'))");
+  });
+});
+
+describe('ZLibraryLoginDialog.kt 1.6.11：密码箱与网页登录兜底', () => {
+  it('账号密码模式自动从密码箱填入，成功后按需写回', () => {
+    expect(KT).toContain('val savedCredential = remember(source.id) { CredentialVault.get(context, source.id) }');
+    expect(KT).toContain('var saveToVault by remember(source.id) { mutableStateOf(true) }');
+    expect(KT).toContain('fun saveCredentialIfNeeded() {');
+    expect(KT).toContain('CredentialVault.save(');
+    expect(KT).toContain('tr("保存到密码箱"), style = MaterialTheme.typography.bodyMedium');
+    expect(KT).toContain('tr("已从密码箱自动填入账号；登录成功后会自动更新密码箱"),');
+    expect(DIALOG).toContain('vault.get(source.id)');
+    expect(DIALOG).toContain('vault.save({');
+    expect(DIALOG).toContain("tr('保存到密码箱')");
+    expect(DIALOG).toContain("tr('已从密码箱自动填入账号；登录成功后会自动更新密码箱')");
+  });
+
+  it('Z-Library 内置接口失败时回落内置网页登录', () => {
+    expect(KT).toContain('val webFallbackAvailable = !siteVerification && source is ZLibrarySource');
+    expect(KT).toContain('if (webFallbackAvailable && !loading) {');
+    expect(KT).toContain('tr("改用内置网页登录（可过人机验证）"),');
+    expect(KT).toContain('if (webLogin) {');
+    expect(KT).toContain('ZLibraryWebLoginDialog(');
+    expect(DIALOG).toContain("source.id === 'zlibrary'");
+    expect(DIALOG).toContain("tr('改用内置网页登录（可过人机验证）')");
+    expect(DIALOG).toContain('<ZLibraryWebLoginDialog');
   });
 });
 

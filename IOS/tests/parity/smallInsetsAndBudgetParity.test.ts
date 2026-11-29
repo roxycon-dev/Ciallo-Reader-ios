@@ -337,23 +337,34 @@ describe('NovelInfo.kt：13 个字段与全本小说源集合', () => {
   });
 });
 
-describe('AliceSwDiscovery.kt：倒写域名 + 明文 https', () => {
+describe('AliceSwDiscovery.kt：base64 跳转 + 倒写域名 + 明文 https（1.6.11）', () => {
   const KT = kt('source/impl/AliceSwDiscovery.kt');
 
-  it('两条正则逐字：`r(\'…\')` 8–120 字符、https 主机', () => {
-    expect(KT).toContain('private val REVERSED_LITERAL = Regex("""r\\(\'([^\']{8,120})\'\\)""")');
+  it('三段正则逐字：jump(base64) / r(倒写) / https 主机', () => {
+    // 1.6.11 新增 base64 跳转 —— 发布页改版后线路藏在 `jump('…')` 里。
+    expect(KT).toContain("private val BASE64_JUMP = Regex(\"\"\"jump\\('([A-Za-z0-9+/=]{8,200})'\"\"\")");
+    expect(KT).toContain("private val REVERSED_LITERAL = Regex(\"\"\"r\\('([^']{8,120})'\\)\"\"\")");
     expect(KT).toContain('private val HTTPS_HOST = Regex("""https://([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+)""")');
-    expect(KT).toContain('这里只做纯文本抽取，不执行页面脚本');
+    expect(KT).toContain('这里只做纯文本抽取');
+    expect(KT).toContain('不执行页面脚本');
   });
 
-  it('倒写字符串先 reverse 再取 https 主机；最后统一 lowercase / 去 www. / 只留 alicesw', () => {
+  it('base64 解码 + 倒写 reverse + 统一 lowercase / 去 www. / 只留 alicesw 且含点', () => {
+    expect(KT).toContain('java.util.Base64.getDecoder().decode');
     expect(KT).toContain('val reversed = match.groupValues[1].reversed()');
     expect(KT).toContain('val host = raw.lowercase().removePrefix("www.")');
-    expect(KT).toContain('if (host.startsWith("alicesw") && !result.contains(host)) result.add(host)');
+    // 1.6.11 新增 `host.contains('.')`：少了它 `alicesw` 裸词也会被当成域名。
+    expect(KT).toContain('if (host.startsWith("alicesw") && host.contains(\'.\') && !result.contains(host)) result.add(host)');
 
     // 「semoh.2wsecila.www//:sptth」反转 = https://www.alicesw2.homes
     const html = `<script>r('semoh.2wsecila.www//:sptth')</script>`;
     expect(AliceSwDiscovery.hosts(html)).toEqual(['alicesw2.homes']);
+  });
+
+  it('jump(base64) 里的线路也能抽出来（1.6.11 新发布页格式）', () => {
+    // base64('https://www.alicesw9.cyou/') = aHR0cHM6Ly93d3cuYWxpY2VzdzkuY3lvdS8=
+    const html = "<a onclick=\"jump('aHR0cHM6Ly93d3cuYWxpY2VzdzkuY3lvdS8=')\">进入</a>";
+    expect(AliceSwDiscovery.hosts(html)).toEqual(['alicesw9.cyou']);
   });
 
   it('明文 https 地址也收；非 alicesw 的丢掉；重复只留一条；顺序 = 倒写在前', () => {
@@ -364,6 +375,10 @@ describe('AliceSwDiscovery.kt：倒写域名 + 明文 https', () => {
       'https://other.example.com/3',
     ].join('\n');
     expect(AliceSwDiscovery.hosts(html)).toEqual(['alicesw2.homes', 'alicesw.example.com']);
+  });
+
+  it('不含点的 alicesw 裸词不收（`host.contains(".")` 判据）', () => {
+    expect(AliceSwDiscovery.hosts('https://alicesw/1')).toEqual([]);
   });
 
   it('没有候选时返回空数组（不抛错）', () => {

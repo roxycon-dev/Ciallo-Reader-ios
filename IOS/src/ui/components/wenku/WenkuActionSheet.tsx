@@ -180,6 +180,11 @@ export interface WenkuActionSheetProps {
   readonly dismissEnabled?: boolean;
   /** `fitKeyboard`：留出 IME 高度（Web 端表现为面板整体抬升）。 */
   readonly fitKeyboard?: boolean;
+  /**
+   * `centerVertically`：面板垂直居中（`WenkuSheetDialog(centerVertically = …)`）。
+   * 移动端登录这类需要键盘配合的窗口用它，普通动作表仍贴底。
+   */
+  readonly centerVertically?: boolean;
   /** `requestDismiss`：调用方主动收面板（L28）。 */
   readonly requestDismiss?: boolean;
   /** `grabber`：顶部 32×3 抓取条（默认开）。 */
@@ -279,6 +284,7 @@ export function WenkuActionSheet(props: WenkuActionSheetProps) {
   const dark = useWenkuDark();
   const viewportWidth = useViewportWidth();
   const dismissEnabled = props.dismissEnabled !== false;
+  const centerVertically = props.centerVertically === true;
   const { onDismiss } = props;
   const [open, setOpen] = useState(false);
   const [phase, setPhase] = useState<WenkuSheetPhase>('enter');
@@ -396,6 +402,7 @@ export function WenkuActionSheet(props: WenkuActionSheetProps) {
 
   const layerStyle: CSSProperties = {
     ['--wenku-sheet-drag' as string]: `${String(dragPx)}px`,
+    ...(centerVertically ? { justifyContent: 'center' } : null),
   } as CSSProperties;
 
   const haptics = useAppHaptics();

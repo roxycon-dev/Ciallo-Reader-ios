@@ -225,7 +225,7 @@ describe('账目落点不许指向注释（全量）', () => {
     const allDecls = ledger.scan.reduce((n, f) => n + f.decls.length, 0);
     expect(rows.length + noPointer).toBe(allDecls);
     expect(rows.length).toBeGreaterThan(1500);
-    expect(allDecls).toBe(2127);
+    expect(allDecls).toBe(2141);
   });
 
   it('两条已知历史错案指向真代码（`App.tsx:27` / `GodCoverCropPage.tsx:28` 不再是落点）', () => {

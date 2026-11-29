@@ -240,6 +240,41 @@ export function parseHttpDate(value: string | null): number | null {
 }
 
 /** L39-181 `internal class NetworkSpeech`。 */
+/**
+ * Kotlin 1.6.11 `NetworkSpeech.kt:57-68` 的「只取拉丁短名」回退链。
+ *
+ * 上游注释写明了原因（这也是「选择音色乱码」那个 bug 的修复）：
+ * `FriendlyName` 形如 `Microsoft Xiaoxiao Online (Natural) - Chinese (Mainland)`，
+ * 太长会在窄面板里换行被截断；这里只留短名，列表再拼 `" · locale"`。
+ * **只取拉丁字符**：任何非拉丁字符都回退到 `ShortName` 的拉丁部分，
+ * 避免个别音色的本地化名字在列表里变成方框/乱码。
+ *
+ * 五步逐字对应：
+ *   1. `candidate = friendly.removePrefix("Microsoft ").substringBefore(" Online").trim()`
+ *   2. `latin = candidate.filter { it.code < 0x0250 || it in "·- " }.trim()`
+ *   3. `short = latin.ifBlank { name.removeSuffix("Neural").substringAfter(locale + "-", name).trim() }`
+ *   4. `short = short.ifBlank { name }`
+ *   5. `EdgeVoice(name, locale, short)`
+ */
+function edgeVoiceShortLabel(name: string, locale: string, friendly: string): string {
+  const candidate = friendly.replace(/^Microsoft /u, '').split(' Online')[0]?.trim() ?? '';
+  // `it.code < 0x0250 || it in "·- "`：基本拉丁 + 拉丁扩展 A/B 的一部分，外加间隔号与连字符。
+  // 用码点判定而不是正则字符类，避免大小写/Unicode 属性在个别引擎上的差异。
+  const latin = [...candidate]
+    .filter((ch) => (ch.codePointAt(0) ?? 0) < 0x0250 || ch === '·' || ch === '-' || ch === ' ')
+    .join('')
+    .trim();
+  const fromName = (): string => {
+    const stripped = name.endsWith('Neural') ? name.slice(0, -'Neural'.length) : name;
+    const marker = `${locale}-`;
+    const index = stripped.indexOf(marker);
+    // Kotlin `substringAfter(locale + "-", name)`：找不到分隔符时**返回默认值 `name`**（不是空串）。
+    return index < 0 ? name : stripped.slice(index + marker.length).trim();
+  };
+  const short = latin !== '' ? latin : fromName();
+  return short !== '' ? short : name;
+}
+
 export class NetworkSpeech {
   private clockOffset = 0;
 
@@ -259,7 +294,7 @@ export class NetworkSpeech {
       const locale = typeof item['Locale'] === 'string' ? item['Locale'] : '';
       const friendly = typeof item['FriendlyName'] === 'string' ? item['FriendlyName'] : name;
       if (EDGE_VOICE_NAME_PATTERN.test(name) && name.toLowerCase().startsWith(`${locale.toLowerCase()}-`)) {
-        out.push({ name, locale, label: friendly });
+        out.push({ name, locale, label: edgeVoiceShortLabel(name, locale, friendly) });
       }
     }
     return out.sort((a, b) => (a.locale < b.locale ? -1 : a.locale > b.locale ? 1 : 0));

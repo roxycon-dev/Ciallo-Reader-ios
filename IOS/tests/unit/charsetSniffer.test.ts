@@ -30,8 +30,19 @@ describe('charsetSniffer', () => {
     expect(detect(bytes)).toBe('utf-16le');
   });
 
-  it('throws when encoding cannot be identified', () => {
+  /**
+   * 1.6.11 **行为变更**：`0xFF × 16` 不再抛错，而是判 `windows-1252`。
+   *
+   * 原因：1.6.11 把 `windows-1252` 加进了候选集（Kotlin `listOf("GB18030", "Big5",
+   * "Shift_JIS", "EUC-KR", "windows-1252")`）。windows-1252 是**单字节全映射**字符集，
+   * 任意字节序列都能解开，`0xFF` 解成 `ÿ`（U+00FF，落在 latin 区间 0x00c0..0x024f），
+   * 于是 `latin >= 0.5` 的硬优先级直接命中。
+   *
+   * 也就是说「无法可靠识别文字编码」这条错误分支在 1.6.11 里几乎无法触发了 ——
+   * 这是上游的取舍（宁可当西欧文本也不报错），这里如实跟随，不自行恢复旧行为。
+   */
+  it('0xFF × 16 在 1.6.11 判 windows-1252（不再抛错）', () => {
     const bytes = new Uint8Array(16).fill(0xff);
-    expect(() => detect(bytes)).toThrow();
+    expect(detect(bytes)).toBe('windows-1252');
   });
 });

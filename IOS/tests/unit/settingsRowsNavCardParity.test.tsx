@@ -243,26 +243,27 @@ const IOS_CARDS = iosNavCards();
  *   · discover_settings / 帮助手册 → iOS 的悬浮层（Kotlin 也是 `if (…) Overlay()`）
  */
 const TARGETS: Readonly<Record<string, (onClick: string) => boolean>> = {
-  theme_palette: (onClick) => onClick === "setRoute('themePalette')",
-  card_appearance: (onClick) => onClick === "setRoute('cardAppearance')",
-  discover_settings: (onClick) => onClick === 'openDiscoverSettings',
-  'settings-存储管理': (onClick) => onClick === "setRoute('cacheManagement')",
-  user_backup: (onClick) => onClick === "setRoute('deviceTransfer')",
-  'settings-帮助手册': (onClick) => onClick === 'setShowHelpBottomSheet(true)',
+  主题配色方案: (onClick) => onClick === "setRoute('themePalette')",
+  自定义卡片参数: (onClick) => onClick === "setRoute('cardAppearance')",
+  发现设置: (onClick) => onClick === 'openDiscoverSettings',
+  缓存管理: (onClick) => onClick === "setRoute('cacheManagement')",
+  设备互传与备份: (onClick) => onClick === "setRoute('deviceTransfer')",
+  密码箱: (onClick) => onClick === "setRoute('credentialVault')",
+  书库使用手册: (onClick) => onClick === 'setShowHelpBottomSheet(true)',
 };
 
 /* ══════════════════════════════════════════════════════════════════════════════
    ③ 契约
    ══════════════════════════════════════════════════════════════════════════════ */
 
-describe('SettingsNavigationCard：七处文本出现 = 1 处声明 + 6 处调用', () => {
-  it('参考实现里 `SettingsNavigationCard(` 出现 7 次，其中 1 次是 `private fun`', () => {
+describe('SettingsNavigationCard：八处文本出现 = 1 处声明 + 7 处调用', () => {
+  it('参考实现里 `SettingsNavigationCard(` 出现 8 次，其中 1 次是 `private fun`', () => {
     const occurrences = SETTINGS_KT.split(KOTLIN_MARKER).length - 1;
-    expect(occurrences).toBe(7);
+    expect(occurrences).toBe(8);
     expect(SETTINGS_KT).toContain('private fun SettingsNavigationCard(');
-    // 「七个调用点」的说法把声明也算进去了：生产调用只有六个。
-    expect(KOTLIN_CARDS).toHaveLength(6);
-    expect(IOS_CARDS).toHaveLength(6);
+    // 「八个调用点」的说法把声明也算进去了：生产调用只有七个。
+    expect(KOTLIN_CARDS).toHaveLength(7);
+    expect(IOS_CARDS).toHaveLength(7);
   });
 
   it('L1237-1243 的形参表与 `subtitle: String? = null` 的默认值', () => {
@@ -295,11 +296,12 @@ describe('SettingsTabScreen.kt：六张卡的顺序 / 分节 / 四元组 / 去�
       ['discover_settings', '书库与发现', '发现设置', 'Discover', '浏览布局、推荐偏好与屏蔽管理', null],
       ['settings-存储管理', '存储管理', '缓存管理', 'Folder', '查看存储占用与离线文件', null],
       ['user_backup', '数据管理', '设备互传与备份', 'Sync', null, 'device_transfer_entry'],
+      ['user_backup', '数据管理', '密码箱', 'Shield', null, 'credential_vault_entry'],
       ['settings-帮助手册', '帮助手册', '书库使用手册', 'Help', null, 'library_help_entry_card'],
     ]);
   });
 
-  it('iOS 侧同样六条，且**逐位**等于 Kotlin（顺序 / 分节 / 标题 / 图标 / 副标题 / testId）', () => {
+  it('iOS 侧同样七条，且**逐位**等于 Kotlin（顺序 / 分节 / 标题 / 图标 / 副标题 / testId）', () => {
     expect(
       IOS_CARDS.map((card) => [card.section, card.title, card.symbol, card.subtitle, card.testId]),
     ).toEqual(
@@ -316,36 +318,38 @@ describe('SettingsTabScreen.kt：六张卡的顺序 / 分节 / 四元组 / 去�
   it('每张卡的去路与 Kotlin 打开的是同一个东西', () => {
     expect(IOS_CARDS.map((card) => card.title)).toEqual(KOTLIN_CARDS.map((card) => card.title));
     KOTLIN_CARDS.forEach((out, index) => {
-      const matches = TARGETS[out.itemKey];
-      expect(matches, `${out.itemKey} 没有登记去路`).toBeTypeOf('function');
+      const matches = TARGETS[out.title];
+      expect(matches, `${out.title} 没有登记去路`).toBeTypeOf('function');
       const actual = IOS_CARDS[index]?.onClick ?? '';
       expect(matches?.(actual), `${out.title} → ${actual}`).toBe(true);
     });
   });
 
   it('Kotlin 侧的去路写法（回调 / 悬浮层 / TransferManager）逐条可查', () => {
-    const byKey = new Map(KOTLIN_CARDS.map((card) => [card.itemKey, card.onClick]));
-    expect(byKey.get('theme_palette')).toBe('open');
-    expect(byKey.get('card_appearance')).toBe('open');
-    expect(byKey.get('discover_settings')).toBe('{ showDiscoverSettings = true }');
-    expect(byKey.get('settings-存储管理')).toBe('open');
-    expect(byKey.get('user_backup')).toBe(
+    const byTitle = new Map(KOTLIN_CARDS.map((card) => [card.title, card.onClick]));
+    expect(byTitle.get('主题配色方案')).toBe('open');
+    expect(byTitle.get('自定义卡片参数')).toBe('open');
+    expect(byTitle.get('发现设置')).toBe('{ showDiscoverSettings = true }');
+    expect(byTitle.get('缓存管理')).toBe('open');
+    expect(byTitle.get('设备互传与备份')).toBe(
       '{ com.example.transfer.TransferManager.get(context).show() }',
     );
-    expect(byKey.get('settings-帮助手册')).toBe('{ showHelpBottomSheet = true }');
+    expect(byTitle.get('密码箱')).toBe('{ onOpenCredentialVault?.invoke() }');
+    expect(byTitle.get('书库使用手册')).toBe('{ showHelpBottomSheet = true }');
     // 三个 `?.let { open -> … }` 的守卫：没有回调就没有这张卡（iOS 侧由页面恒定提供）
     for (const guard of [
       'onOpenThemePalette?.let { open ->',
       'onOpenCardTweaks?.let { open ->',
       'onOpenCacheManager?.let { open ->',
       'if (onOpenThemePalette != null || onOpenCardTweaks != null) {',
+      'onOpenCredentialVault?.invoke()',
     ]) {
       expect(SETTINGS_KT).toContain(guard);
     }
   });
 
   it('route 型去路都真实存在（RouteKey 联合 + App.tsx 渲染分支）', () => {
-    for (const route of ['themePalette', 'cardAppearance', 'cacheManagement', 'deviceTransfer']) {
+    for (const route of ['themePalette', 'cardAppearance', 'cacheManagement', 'deviceTransfer', 'credentialVault']) {
       expect(APP_STORE, `${route} 在 RouteKey 里`).toContain(`'${route}'`);
       expect(APP, `${route} 在 App.tsx 的渲染分支里`).toContain(`route === '${route}'`);
     }
@@ -355,7 +359,7 @@ describe('SettingsTabScreen.kt：六张卡的顺序 / 分节 / 四元组 / 去�
     expect(PAGE).toContain('{showHelpBottomSheet ? (');
   });
 
-  it('六张卡的文案只在词表里（组件自身 0 个中文字面量）', () => {
+  it('七张卡的文案只在词表里（组件自身 0 个中文字面量）', () => {
     for (const card of KOTLIN_CARDS) {
       for (const text of card.subtitle === null ? [card.title] : [card.title, card.subtitle]) {
         expect(TS_KEYS.has(text), `${text} 在 EN_PAIRS 里`).toBe(true);

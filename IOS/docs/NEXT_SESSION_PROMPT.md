@@ -5,7 +5,7 @@
 > 生成时间：2026-11-20 · 重写 **2026-11-28**（原文通篇是 Android 1.6.4 / `f603470` 口径，已整段换成现行 pin）
 >
 > 现行 pin：**Android 1.6.9 / `versionCode = 270` / commit `a9c3baa4540457888824d46a67454c90a9be9e59`**
-> （`node scripts/android-baseline.mjs verify` → `Android 1.6.9 a9c3baa454 · verified 511 reference files`，exit 0）。
+> （`node scripts/android-baseline.mjs verify` → `Android 1.6.11 4df54b3656 · verified 515 reference files`，exit 0）。
 > iOS 侧 HEAD 当时是 `fbffc72`（CI 出 IPA 修复记录），工作区 1063 条改动未 stage。
 
 ---
@@ -41,7 +41,7 @@ files 503 / lines 138774 / nonBlank 128896 / decls 2127 / port 2127 / named 0 / 
 - node scripts/parityLedger.mjs                   → 上面那组 files/decls/port/named/gap
 - node scripts/parityMatrix.mjs                   → rows=503 PORTED=282 EQUIVALENT=221 ADAPTED=0 MISSING=0
 - node scripts/audit-color-mix.mjs --strict       → color-mix() 折叠点 627 / 已登记 101 / 未登记 0 / [audit] 全部通过
-- node scripts/android-baseline.mjs verify        → Android 1.6.9 a9c3baa454 · verified 511 reference files
+- node scripts/android-baseline.mjs verify        → Android 1.6.11 4df54b3656 · verified 515 reference files
 - npx vitest run tests/parity/exceptionsAudit.test.ts → 230 条 / 607 引用 / kotlinLocator 100.0%
 - npx vitest run tests/unit/coreLayerPurity.test.ts   → src/core/** 不引用 DOM 全局
 - npx playwright test --project=iphone-14-pro-webkit → 逐 spec 单跑全过（tests/e2e/ 现有 20 个 *.spec.ts）

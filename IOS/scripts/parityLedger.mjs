@@ -319,7 +319,7 @@ const DECL_ANCHORS = {
   'com/example/data/AppUpdateInstaller.kt::AppUpdateInstaller': { target: 'src/core/update/appUpdateInstaller.ts', line: 137, symbol: 'AndroidAppUpdateInstaller', }, // 同类职责：canInstall / 安装意图 / FileProvider URI 的类形态实现
   'com/example/data/BackupArchive.kt::BackupArchive': { target: 'src/core/backup/backupArchive.ts', line: 160, symbol: 'buildBackupArchiveBytes', }, // object BackupArchive 的 ZIP 构建/读取/owned() 逐条移植到本文件，恢复侧见 readBackupArchive
   'com/example/data/BackupManager.kt::BackupManager': { target: 'src/core/backup/backupService.ts', line: 73, symbol: 'BackupService', }, // ZIP 备份主流程类；JSON 兼容信封另见 backupManagerJson.ts 的 buildJsonBackup
-  'com/example/data/CharsetSniffer.kt::CharsetSniffer': { target: 'src/core/parser/charsetSniffer.ts', line: 164, symbol: 'detect', }, // object CharsetSniffer.detect 的同名函数落点（BOM 判定 + 打分择优）
+  'com/example/data/CharsetSniffer.kt::CharsetSniffer': { target: 'src/core/parser/charsetSniffer.ts', line: 245, symbol: 'detect', }, // object CharsetSniffer.detect 的同名函数落点（BOM 判定 + 打分择优）
   'com/example/data/ComicParser.kt::ComicParser': { target: 'src/core/parser/comicParser.ts', line: 150, symbol: 'parseComicArchive', }, // object ComicParser 的解析/导入主体；isComicFile 在同文件 L26
   'com/example/data/DocxParser.kt::DocxParser': { target: 'src/core/parser/docxParser.ts', line: 480, symbol: 'importDocx', }, // object DocxParser 的导入入口（`export async function importDocx`，Kotlin L432 的分节注释之下）；isDocxFile/parseParagraphs 在同文件
   'com/example/data/EpubParser.kt::EpubParser': { target: 'src/core/parser/epubParser.ts', line: 1135, symbol: 'parseEpubFromZip', }, // object EpubParser 的解析主体（container/OPF/spine/DRM 白名单都在本文件）
@@ -338,8 +338,8 @@ const DECL_ANCHORS = {
   'com/example/library/ComicDownloadWorker.kt::ComicDownloadWorker': { target: 'src/core/library/libraryComicDownload.ts', line: 659, symbol: 'runWorkerForTask', }, // Worker.doWork 的等价单任务执行体（taskLock + 状态流转 + 前台受限降级）；通知/前台服务是不可移植部分
   'com/example/library/ComicLocalImporter.kt::ComicLocalImporter': { target: 'src/core/library/libraryComicLocalImporter.ts', line: 325, symbol: 'importComicChapter', }, // object ComicLocalImporter.importChapter 的等价实现（UA/并发/封面头逐条对齐）
   'com/example/library/DownloadedCover.kt::DownloadedCover': { target: 'src/core/library/downloadedCover.ts', line: 70, symbol: 'downloadedCoverWidth', }, // object DownloadedCover.width 的等价实现（竖版 7/10 裁剪口径）；候选/头/择优函数同文件
-  'com/example/library/LibraryScreen.kt::LibraryBookCard': { target: 'src/ui/pages/LibraryPage.tsx', line: 1031, symbol: 'LibraryBookCardItem', }, // Composable 书本卡片 → LibraryBookCardItem（下载态按钮/封面/头像同构）
-  'com/example/library/LibraryScreen.kt::LibraryScreen': { target: 'src/ui/pages/LibraryPage.tsx', line: 2615, symbol: 'LibraryPage', }, // Composable 屏幕 → 页面组件 LibraryPage
+  'com/example/library/LibraryScreen.kt::LibraryBookCard': { target: 'src/ui/pages/LibraryPage.tsx', line: 1012, symbol: 'LibraryBookCardItem', }, // Composable 书本卡片 → LibraryBookCardItem（下载态按钮/封面/头像同构）
+  'com/example/library/LibraryScreen.kt::LibraryScreen': { target: 'src/ui/pages/LibraryPage.tsx', line: 2493, symbol: 'LibraryPage', }, // Composable 屏幕 → 页面组件 LibraryPage
   'com/example/mangatranslate/MangaTranslationCore.kt::TranslationCache': { target: 'src/core/mangatranslate/translationCore.ts', line: 280, symbol: 'planTranslationCacheTrim', }, // object TranslationCache 的 LRU 上限/清理/读写键拆成同文件多个纯函数，本行是容量裁剪主流程
   'com/example/source/NetworkCalls.kt::SourceNetworkPolicy': { target: 'src/core/source/networkCalls.ts', line: 327, symbol: 'checkSourceUrl', }, // object SourceNetworkPolicy.check 的等价实现（私网/回环/链路本地判定见 isPrivateAddress）
   'com/example/source/PufeiImageCacheRetry.kt::PufeiImageCacheRetry': { target: 'src/core/source/pufeiImageCacheRetry.ts', line: 86, symbol: 'intercept', }, // object 作为 OkHttp Interceptor 的拦截函数同名移植；wrap 提供同接口的 client 包装

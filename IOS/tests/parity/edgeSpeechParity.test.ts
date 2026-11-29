@@ -292,7 +292,12 @@ describe('NetworkSpeech.kt（191 行）', () => {
     expect(KT).toContain('val request = common("$endpoint/voices/list?trustedclienttoken=" + EdgeVoiceProof.CLIENT).build()');
     expect(KT).toContain('repeat(minOf(json.length(), 3000))');
     expect(KT).toContain('if (voiceName.matches(name) && name.startsWith("$locale-", true))');
-    expect(KT).toContain('EdgeVoice(name, locale, item.optString("FriendlyName", name))');
+    // 1.6.11 起 FriendlyName 先截短再取拉丁片段，中文音色回退到 ShortName 的拉丁部分
+    expect(KT).toContain('val friendly = item.optString("FriendlyName", name)');
+    expect(KT).toContain('val candidate = friendly.removePrefix("Microsoft ")');
+    expect(KT).toContain('.substringBefore(" Online").trim()');
+    expect(KT).toContain('val short = latin.ifBlank {');
+    expect(KT).toContain('add(EdgeVoice(name, locale, short))');
     expect(KT).toContain('}.sortedBy { it.locale }');
     const payload = JSON.stringify([
       { ShortName: 'zh-CN-YunxiNeural', Locale: 'zh-CN', FriendlyName: '云希' },

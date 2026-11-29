@@ -13,7 +13,7 @@
  * 本文件从外部再钉一遍，**包括变异体**：把源码改坏，`check` 必须点名对应的那条规则。
  *
  * 另外两条「pin 是否真的生效」的证据：
- *   · 清单里 511 条 sha256 都能对 `tests/helpers/androidReference()` 读到的**同一份**文本复算出来 ——
+ *   · 清单里 515 条 sha256 都能对 `tests/helpers/androidReference()` 读到的**同一份**文本复算出来 ——
  *     也就是测试读的权威就是 pin 的那一份（helper 没有偷偷回落到同级检出）；
  *   · `docs/**` 里引用的那一行 `Android <version> <sha10> · verified <n> reference files` 必须与
  *     `verify` 今天真的打印的一字不差 —— 文档引用不是散文，是可以对拍的字符串。
@@ -154,7 +154,7 @@ describe('check ⑤⑥ 在真树上成立（只读/离线、schema pin 形状）
 describe('清单里的每一条 sha256 都能用 androidReference() 读到的文本复算出来', () => {
   const manifest = readManifest();
 
-  it('511 条逐条复算：sha256(normalizeEol(read(androidReference(path)))) === 清单值', () => {
+  it('515 条逐条复算：sha256(normalizeEol(read(androidReference(path)))) === 清单值', () => {
     const bad: string[] = [];
     for (const { path: relative, sha256 } of manifest.files) {
       const file = androidReference(relative);
@@ -166,7 +166,7 @@ describe('清单里的每一条 sha256 都能用 androidReference() 读到的文
       if (actual !== sha256) bad.push(`${relative}: ${actual} ≠ ${sha256}`);
     }
     expect(bad, bad.slice(0, 5).join('\n')).toEqual([]);
-    expect(manifest.files.length).toBe(511);
+    expect(manifest.files.length).toBe(515);
   });
 
   it('androidReference() 对清单里的路径必须落在快照里，而不是回落到同级 Android 检出', () => {
@@ -221,7 +221,7 @@ describe('清单里的每一条 sha256 都能用 androidReference() 读到的文
    ══════════════════════════════════════════════════════════════════════════════ */
 
 describe('docs 里引用的 verify 输出行必须与真跑一字不差', () => {
-  /** `Android 1.6.9 a9c3baa454 · verified 511 reference files` 的所有出现（含 stale 的）。 */
+  /** `Android 1.6.11 4df54b3656 · verified 515 reference files` 的所有出现（含 stale 的）。 */
   function documentedLines(): { file: string; line: string }[] {
     const found: { file: string; line: string }[] = [];
     const walk = (dir: string): void => {

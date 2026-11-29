@@ -168,13 +168,27 @@ function mustHave(label: string): HTMLButtonElement {
   return found;
 }
 
+/**
+ * 1.6.11 的音色行是 `VoicePickerRow`：`<div role="button">` 里两段文本
+ * （label + detail），**不是** `<button>`，文本也不再是「Aria · en-US」这种单串。
+ * 所以用这个 helper 按「两段拼接后的文本」找行。
+ */
+function voiceRow(label: string, detail: string): HTMLElement | null {
+  const wanted = `${label}${detail}`;
+  const rows = [...document.body.querySelectorAll<HTMLElement>('[role="button"]')];
+  return rows.find((element) => element.textContent === wanted) ?? null;
+}
+
 async function click(element: HTMLElement): Promise<void> {
   await act(async () => {
     element.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
   });
 }
 
-/** 面板里的语音搜索框（两句 Kotlin 各一个，这里按出现顺序取）。 */
+/**
+ * 音色搜索框。1.6.11 把两个内联搜索框合并进 `VoicePickerDialog` 的**一个**输入框
+ * （Kotlin 删掉了 L286 / L315 两处 `var filter by remember`），所以这里恒取唯一那个。
+ */
 function searchInputs(): HTMLInputElement[] {
   return [...document.body.querySelectorAll<HTMLInputElement>('input[type="search"]')];
 }
@@ -192,18 +206,24 @@ async function openSettings(): Promise<void> {
   await click(mustHave('播放设置'));
 }
 
-/* ══════════════════ ① 两个搜索框各自一份 filter ══════════════════ */
+/* ══════════════════ ① 音色列表搬进独立全屏选择器（1.6.11） ══════════════════ */
 
-describe('搜索框：Edge 与系统音色各自一份 `remember`（L286 / L315）', () => {
-  it('Kotlin 侧确实是两个独立的 `var filter by remember { mutableStateOf("") }`', () => {
+describe('音色列表：1.6.11 搬进独立全屏选择器，`filter` 归 VoicePickerDialog 自己管', () => {
+  it('Kotlin 侧的两个内联 `var filter by remember` 已随内联列表一起删除', () => {
+    // 1.6.9 时这里是 2（Edge 一块、System 一块）；1.6.11 把两块
+    // `AnimatedVisibility(voices && provider == …)` 整段换成 `VoicePickerDialog(…)`，
+    // 搜索框只剩选择器内部那一个（由 `voicePickerModel.filterVoiceRows` 承载）。
     const occurrences = KT_PANEL.split('var filter by remember { mutableStateOf("") }').length - 1;
-    expect(occurrences).toBe(2);
-    // 一个在 `voices && provider == SpeechSource.Edge` 的块里，一个在 System 的块里
-    expect(KT_PANEL).toContain('voices && provider == SpeechSource.Edge');
-    expect(KT_PANEL).toContain('voices && provider == SpeechSource.System');
+    expect(occurrences).toBe(0);
+    // 两个旧的可见性判据也不该再出现在面板里
+    expect(KT_PANEL).not.toContain('voices && provider == SpeechSource.Edge');
+    expect(KT_PANEL).not.toContain('voices && provider == SpeechSource.System');
+    // 取而代之的是独立选择器 + 新的开关状态
+    expect(KT_PANEL).toContain('VoicePickerDialog(');
+    expect(KT_PANEL).toContain('var voicePicker by remember { mutableStateOf(false) }');
   });
 
-  it('Edge 列表按 Edge 的读音色框过滤', async () => {
+  it('Edge 列表按选择器里的搜索框过滤', async () => {
     const log: ManagerLog = { calls: [] };
     const manager = fakeManager(log, {
       source: 'Edge',
@@ -214,17 +234,17 @@ describe('搜索框：Edge 与系统音色各自一份 `remember`（L286 / L315�
     await click(mustHave('选择音色'));
 
     // 前置条件：在线音色真的落到了列表里（否则下面的过滤断言会空过）
-    expect(named('Aria · en-US')).not.toBeNull();
+    expect(voiceRow('Aria', 'en-US')).not.toBeNull();
 
     const [edgeSearch] = searchInputs();
     expect(edgeSearch).toBeDefined();
     await typeInto(edgeSearch!, 'ja');
 
-    expect(named('Keita · ja-JP')).not.toBeNull();
-    expect(named('Aria · en-US')).toBeNull();
+    expect(voiceRow('Keita', 'ja-JP')).not.toBeNull();
+    expect(voiceRow('Aria', 'en-US')).toBeNull();
   });
 
-  it('系统音色的搜索框与 Edge 的互不干扰：先搜 Edge 再切到系统语音，系统列表仍完整', async () => {
+  it('切到系统语音后，Edge 的搜索关键词不会带过去（选择器每次重开都是空串）', async () => {
     const log: ManagerLog = { calls: [] };
     const manager = fakeManager(log, {
       source: 'Edge',
@@ -243,16 +263,18 @@ describe('搜索框：Edge 与系统音色各自一份 `remember`（L286 / L315�
     const [edgeSearch] = searchInputs();
     await typeInto(edgeSearch!, 'ja');
     // Edge 侧确实被过滤了
-    expect(named('Aria · en-US')).toBeNull();
+    expect(voiceRow('Aria', 'en-US')).toBeNull();
 
-    // 切到系统语音：Kotlin L244-248 会同时 `voices = false`，两个搜索框都退出组合。
+    // 关掉选择器再切到系统语音。Kotlin L244-248 会同时 `voices = false`；
+    // `VoicePickerDialog` 的 `filter` 是它自己的 `remember`，重开就是新的空串。
+    await click(mustHave('关闭'));
     await click(mustHave('系统语音'));
     await click(mustHave('选择音色'));
 
     // 系统列表完整（没被 Edge 的 'ja' 过滤掉中文）
-    expect(named('中文（中国） · sys-zh')).not.toBeNull();
-    expect(named('日本語 · sys-ja')).not.toBeNull();
-    // 新搜索框是空的
+    expect(voiceRow('中文（中国）', 'sys-zh')).not.toBeNull();
+    expect(voiceRow('日本語', 'sys-ja')).not.toBeNull();
+    // 新选择器的搜索框是空的
     const [systemSearch] = searchInputs();
     expect(systemSearch?.value).toBe('');
   });
@@ -288,26 +310,28 @@ describe('重试在线音色：列表在 loading 期间原样保留（L93-96）'
     await openSettings();
     await click(mustHave('选择音色'));
 
-    expect(named('Aria · en-US')).not.toBeNull();
+    expect(voiceRow('Aria', 'en-US')).not.toBeNull();
 
     /**
      * 重开音色区触发第二次拉取：Kotlin 的 `LaunchedEffect(voices, provider, edgeRetry)`
      * 会在 `voices` 从 false 翻回 true 时重跑，`edgeVoices` 原样留着，只置
      * `edgeLoading = true` / `edgeError = false`（L93-94）。所以飞行中列表不该变空。
      */
-    await click(mustHave('收起音色'));
+    await click(mustHave('关闭'));
     await click(mustHave('选择音色'));
 
     // 第二次仍在飞行中：Kotlin 的 `edgeVoices` 保留上一批，四款内置 + 在线两项都还在。
-    expect(named('Aria · en-US')).not.toBeNull();
-    expect(named('晓晓 · zh-CN')).not.toBeNull();
-    // 且进度条确实在（证明这一帧是 loading 态，不是已经落定）
-    expect(document.body.querySelector('.rlp__loading')).not.toBeNull();
+    expect(voiceRow('Aria', 'en-US')).not.toBeNull();
+    expect(voiceRow('晓晓', 'zh-CN')).not.toBeNull();
+    // 且进度条确实在（证明这一帧是 loading 态，不是已经落定）。
+    // 1.6.11 的进度条搬进了 `VoicePickerDialog`（`role="progressbar"`），
+    // 不再是面板里的 `.rlp__loading`。
+    expect(document.body.querySelector('[role="progressbar"]')).not.toBeNull();
 
     await act(async () => {
       resolveSecond?.(EDGE_ONLINE);
     });
-    expect(named('Aria · en-US')).not.toBeNull();
+    expect(voiceRow('Aria', 'en-US')).not.toBeNull();
   });
 });
 

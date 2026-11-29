@@ -214,22 +214,30 @@ describe('ReadingSession.kt：会话与三种聚合', () => {
   });
 });
 
-describe('CharsetSniffer.kt：BOM → UTF-16 启发 → 四编码打分', () => {
+describe('CharsetSniffer.kt：BOM → UTF-16 启发 → 硬优先级 → 打分兜底（1.6.11 口径）', () => {
   const KT = kt('data/CharsetSniffer.kt');
 
-  it('三种 BOM 优先；UTF-8 BOM 也算 utf-8', () => {
-    expect(KT).toContain('if(data.size>=3 && data[0]==0xef.toByte() && data[1]==0xbb.toByte() && data[2]==0xbf.toByte()) return Charsets.UTF_8');
+  it('BOM 最长优先：UTF-32 先判，再 UTF-8 / UTF-16', () => {
+    // 1.6.11 新增：UTF-32LE 的前两字节就是 UTF-16LE 的 BOM，所以必须最长优先。
+    expect(KT).toContain('charset("UTF-32LE")');
+    expect(KT).toContain('charset("UTF-32BE")');
+    expect(KT).toContain('return Charsets.UTF_8');
     expect(KT).toContain('charset("UTF-16LE")');
     expect(KT).toContain('charset("UTF-16BE")');
     expect(detect(new Uint8Array([0xef, 0xbb, 0xbf, 0x61]))).toBe('utf-8');
     expect(detect(new Uint8Array([0xff, 0xfe, 0x61, 0x00]))).toBe('utf-16le');
     expect(detect(new Uint8Array([0xfe, 0xff, 0x00, 0x61]))).toBe('utf-16be');
+    // UTF-32LE BOM 必须**不要**被当成 UTF-16LE
+    expect(detect(new Uint8Array([0xff, 0xfe, 0x00, 0x00, 0x61, 0x00, 0x00, 0x00]))).toBe('utf-32le');
+    expect(detect(new Uint8Array([0x00, 0x00, 0xfe, 0xff, 0x00, 0x00, 0x00, 0x61]))).toBe('utf-32be');
   });
 
   it('无 BOM 的零字节启发：odd>pairs/4 且 even<pairs/10 → LE；反之 → BE', () => {
-    expect(KT).toContain('val sample=data.copyOf(minOf(data.size,65536))');
-    expect(KT).toContain('if(odd>pairs/4 && even<pairs/10) return charset("UTF-16LE")');
-    expect(KT).toContain('if(even>pairs/4 && odd<pairs/10) return charset("UTF-16BE")');
+    // 1.6.11 把采样上限从 64 KiB 提到 1 MiB（`SAMPLE_LIMIT = 1 shl 20`）。
+    expect(KT).toContain('private const val SAMPLE_LIMIT = 1 shl 20');
+    expect(KT).toContain('val sample = data.copyOf(minOf(data.size, SAMPLE_LIMIT))');
+    expect(KT).toContain('if (odd > pairs / 4 && even < pairs / 10) return charset("UTF-16LE")');
+    expect(KT).toContain('if (even > pairs / 4 && odd < pairs / 10) return charset("UTF-16BE")');
     const ascii = 'abcdefghijklmnopqrst';
     const le = new Uint8Array(ascii.length * 2);
     const be = new Uint8Array(ascii.length * 2);
@@ -243,17 +251,48 @@ describe('CharsetSniffer.kt：BOM → UTF-16 启发 → 四编码打分', () => 
     expect(detect(be)).toBe('utf-16be');
   });
 
-  it('打分权重：常见字 +1、假名 ×2、谚文 ×1.5、坏字 −5；四个候选编码按序', () => {
-    expect(KT).toContain('return common+kana*2.0+hangul*1.5-bad*5.0');
-    expect(KT).toContain('val candidates=listOf("GB18030","Big5","Shift_JIS","EUC-KR")');
-    expect(KT).toContain('return candidates.maxByOrNull { it.second }?.first ?: error("无法可靠识别文字编码，请将文件转换为 UTF-8")');
+  it('打分权重：常见字 +1、繁体 ×0.8、假名 ×2、谚文 ×1.2、坏字 ×20、拉丁 ×0.1', () => {
+    expect(KT).toContain('stats.common + stats.traditional * 0.8 + stats.kana * 2.0 +');
+    expect(KT).toContain('stats.hangul * 1.2 - stats.bad * 20.0 + stats.latin * 0.1');
+    // 五个候选（1.6.11 加了 windows-1252）
+    expect(KT).toContain('listOf("GB18030", "Big5", "Shift_JIS", "EUC-KR", "windows-1252")');
+    expect(KT).toContain('candidates.maxByOrNull { it.second.score() }?.second?.charset');
+  });
+
+  it('硬优先级逐条：GB18030 → Big5 → Shift_JIS → EUC-KR → windows-1252', () => {
+    // 这四条阈值是「GBK 小说不被误判成韩文」的核心，缺一条就退回旧 bug。
+    expect(KT).toContain('gb.stats.common >= 0.15 && gb.stats.cjk >= 0.30 && gb.stats.bad <= 0.005');
+    expect(KT).toContain('big5.stats.traditional >= 0.15 && big5.stats.cjk >= 0.30 && big5.stats.bad <= 0.005');
+    expect(KT).toContain('sjis.stats.kana >= 0.03 && sjis.stats.bad <= 0.005');
+    expect(KT).toContain('korean.stats.hangul >= 0.65 && korean.stats.bad <= 0.005');
+    expect(KT).toContain('latin.stats.latin >= 0.5 && latin.stats.bad <= 0.005');
+  });
+
+  it('几乎全 ASCII 但非 UTF-8 → windows-1252（不让 EUC-KR 巧合胜出）', () => {
+    expect(KT).toContain('if (highBytes <= 8 && asciiRatio >= 0.97)');
+    expect(KT).toContain('charset("windows-1252")');
+    // 弯引号 0x93/0x94 是合法 windows-1252、但不是合法 UTF-8
+    const bytes = new Uint8Array(200).fill(0x61);
+    bytes[10] = 0x93;
+    bytes[11] = 0x94;
+    expect(detect(bytes)).toBe('windows-1252');
   });
 
   it('合法 UTF-8 直接判 utf-8；中文往返无损', () => {
-    expect(KT).toContain('if(decode(Charsets.UTF_8)!=null) return Charsets.UTF_8');
+    expect(KT).toContain('if (decode("UTF-8") != null) return Charsets.UTF_8');
     const bytes = new TextEncoder().encode('无职转生 第一章');
     expect(detect(bytes)).toBe('utf-8');
     expect(decodeTextWithCharsetDetection(bytes)).toBe('无职转生 第一章');
+  });
+
+  it('回归：GBK 正文不得被判成 euc-kr（1.6.11 修的就是这个）', () => {
+    // 「的一是在不了」用 GBK 编码；Android 的 EUC-KR 其实是 UHC，几乎能解开任何 GBK 双字节，
+    // 没有硬优先级时这篇文本会解出大量谚文并以打分胜出 —— 正是用户报的「TXT 被误判为韩文」。
+    const gbk = new Uint8Array([
+      0xb5, 0xc4, 0xd2, 0xbb, 0xca, 0xc7, 0xd4, 0xda, 0xb2, 0xbb, 0xc1, 0xcb,
+      0xd3, 0xd0, 0xba, 0xcd, 0xc8, 0xcb, 0xd5, 0xe2, 0xd6, 0xd0, 0xb4, 0xf3,
+    ]);
+    expect(detect(gbk)).toBe('gb18030');
   });
 });
 

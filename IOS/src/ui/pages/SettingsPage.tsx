@@ -2094,6 +2094,16 @@ export function SettingsPage(props: SettingsPageProps = {}) {
           testId="device_transfer_entry"
           onClick={() => setRoute('deviceTransfer')}
         />
+        {/*
+          1.6.11 新增：密码箱入口（`SettingsTabScreen.kt:960-965`，testTag `credential_vault_entry`）。
+          与「设备互传」同属「数据管理」分组，且排在它**后面** —— 顺序照 Kotlin。
+        */}
+        <SettingsNavigationCard
+          title={tr('密码箱')}
+          symbol="Shield"
+          testId="credential_vault_entry"
+          onClick={() => setRoute('credentialVault')}
+        />
 
         {/* ── Section: 数据备份 ── */}
         <SettingsSectionHeader text="数据备份" />

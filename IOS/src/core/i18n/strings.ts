@@ -1,25 +1,26 @@
 /**
  * 中文 key → 英文文案表，以及「带数字/参数」的语言相关拼接函数。
  *
- * 权威源：`novel-reader/app/src/main/java/com/example/i18n/Strings.kt`（1.6.9 / versionCode 270，只读）。
+ * 权威源：`tests/reference/android/app/src/main/java/com/example/i18n/Strings.kt`
+ * （Android 1.6.11 / versionCode 272 的只读快照；测试经 `tests/helpers/androidReference` 解析）。
  *
  * 表不是手敲的：`EN` 由 Node 脚本解析 Kotlin 的 `private val EN: Map<String, String> = mapOf(...)`
- * （Strings.kt:276-3216）后逐字落盘，包含 Kotlin 字符串转义（`\"`、`\\`、`\n`、`\t`、`\$`、`\uXXXX`）的还原。
+ * （Strings.kt:276-3270）后逐字落盘，包含 Kotlin 字符串转义（`\"`、`\\`、`\n`、`\t`、`\$`、`\uXXXX`）的还原。
  * 解析结果与 Kotlin 侧对得上（数字由 `.tmp/i18n-parity-diff.mjs` 逐次实测，别手改）：
- * - **2692 组** `"中文" to "English"` 条目（其中 2522 组写在同一行，170 组因为太长被折成两行）；
- * - 去重后 **2464 个唯一 key**，差值 228 组是「同 key 又写了一遍」，其中 63 组 value 不同 ——
- *   Kotlin 的 `mapOf` 是 `LinkedHashMap.put`，**后写胜出**，所以这里保留全部 2692 组原样进 `EN_PAIRS`，
+ * - **2743 组** `"中文" to "English"` 条目（其中 2573 组写在同一行，170 组因为太长被折成两行）；
+ * - 去重后 **2513 个唯一 key**，差值 230 组是「同 key 又写了一遍」，其中 63 组 value 不同 ——
+ *   Kotlin 的 `mapOf` 是 `LinkedHashMap.put`，**后写胜出**，所以这里保留全部 2743 组原样进 `EN_PAIRS`，
  *   再用 `Object.fromEntries` 折叠成 `EN`，语义与 Kotlin 完全一致（后写值覆盖先写值）。
  *
- * 为什么不直接写成一个 2464 行的大对象字面量：ESLint 的 `no-dupe-keys`（recommended 里默认开）会把
- * 228 组重复 key 判成错误，而 `eslint --max-warnings=0` 是硬门禁。`EN_PAIRS` + `Object.fromEntries`
+ * 为什么不直接写成一个 2513 行的大对象字面量：ESLint 的 `no-dupe-keys`（recommended 里默认开）会把
+ * 230 组重复 key 判成错误，而 `eslint --max-warnings=0` 是硬门禁。`EN_PAIRS` + `Object.fromEntries`
  * 既保住逐字原文，又不触发规则。
  *
  * 转义约定：`"` / `\` / 控制字符 / U+2028 / U+2029 / U+3000 一律写成 `\uXXXX` 形式，
  * 其余中文与标点保持原样（UTF-8 源文件），所以中文 key 与英文 value 是逐字一致的 —— 包括
  * 全角标点、`·`、`—`、省略号 `…`、以及 key 自己带的尾随空格 / 换行。
  *
- * 本文件里另有 36 个 Kotlin 顶层辅助函数（Strings.kt:3223-3376）：`compactCount`、`weekdayName`、
+ * 本文件里另有 36 个 Kotlin 顶层辅助函数（Strings.kt:3277-3430）：`compactCount`、`weekdayName`、
  * `pinFilled`、`pageOf`、`loadingPercent` 等，分支顺序与空格逐条照抄。
  * 其中 `periodDaysLine` / `itemsCount` / `shareReportTitle` 等在原 Kotlin 里用 `+` 拼 if 表达式，
  * 这里**连运算符优先级导致的怪结果一起照抄**（见各函数注释），不「顺手修好」。
@@ -36,10 +37,67 @@
 import { AppLanguage, getAppLanguage, tr } from './locale';
 
 /**
- * Kotlin `private val EN` 的逐字落盘：2692 组 `[中文, English]`，顺序即 Kotlin 源码顺序，
+ * Kotlin `private val EN` 的逐字落盘：2743 组 `[中文, English]`，顺序即 Kotlin 源码顺序，
  * 重复 key 也原样保留（折叠成 `EN` 时后写胜出，与 `mapOf` 一致）。
  */
 export const EN_PAIRS: ReadonlyArray<readonly [string, string]> = [
+  // Android 1.6.11（272）新增：`ui/reader/VoicePickerDialog.kt` L94 / L151 的两条文案。
+  // 英文逐字取自 `i18n/Strings.kt:277-278`，不是自己翻的。
+  ["共 %s 项", "%s items"],
+  ["没有匹配的音色", "No matching voices"],
+  ["在线音色列表加载失败", "Could not load the online voice list"],
+  ["网页登录", "Web sign-in"],
+  ["登录成功会自动返回；页面可上下滑动", "Signs in and returns automatically; the page scrolls normally"],
+  ["没有找到登录表单，请在网页中手动登录", "No sign-in form found; please sign in manually on the page"],
+  ["登录表单的结构已变化，请在网页中手动登录", "The sign-in form has changed; please sign in manually on the page"],
+  ["页面已加载，可以上下滑动操作；登录成功后窗口会自动关闭", "Page loaded. You can scroll and interact; this window closes automatically after sign-in."],
+  // Android 1.6.11（272）新增：`data/CredentialVault.kt` + `ui/CredentialVaultScreen.kt` 的文案。
+  // 全部逐字取自 `i18n/Strings.kt`；**故意不收** "编辑账号" ——
+  // Kotlin 的 `tr()` 对缺译文会回落到键本身，Android 英文界面同样显示中文，
+  // 这里保持一致，不自造一条上游没有的译文。
+  ["密码箱", "Password vault"],
+  ["加密保存在本机，升级 App 不会丢；不随备份迁移到新设备", "Encrypted on this device. Survives app updates, but is not included in backups."],
+  ["系统安全存储不可用，密码箱暂时无法读写。请在设备解锁后重试，或检查系统安全设置。", "Secure storage is unavailable, so the password vault cannot be read or written. Unlock the device and try again, or check the system security settings."],
+  ["还没有保存的账号", "No saved accounts yet"],
+  ["登录书源时勾选「保存到密码箱」，或点下面的按钮手动添加。", "Tick \"Save to password vault\" when signing in to a source, or add one manually below."],
+  ["添加账号", "Add account"],
+  ["已保存到密码箱", "Saved to password vault"],
+  ["保存失败：系统安全存储不可用或字段为空", "Save failed: secure storage unavailable or fields are empty"],
+  ["删除密码箱账号", "Delete vault account"],
+  ["将删除「%s」保存的账号密码，书源本身的登录状态不受影响。", "The saved account for \"%s\" will be deleted. The source sign-in state itself is not affected."],
+  ["复制账号", "Copy username"],
+  ["复制密码", "Copy password"],
+  ["已复制账号", "Username copied"],
+  ["已复制密码", "Password copied"],
+  ["选择书源", "Choose a source"],
+  ["书源：%s", "Source: %s"],
+  ["只保存在本机（加密），不会上传；升级 App 后仍然可用。", "Stored encrypted on this device only and never uploaded; still available after app updates."],
+  ["删除这条账号", "Delete this account"],
+  ["保存到密码箱", "Save to password vault"],
+  ["加密保存在本机，升级 App 不会丢", "Encrypted on this device; survives app updates"],
+  ["已从密码箱自动填入账号；登录成功后会自动更新密码箱", "Filled from the password vault; the vault is updated after a successful sign-in"],
+  ["改用内置网页登录（可过人机验证）", "Use in-app web sign-in (passes human checks)"],
+  ["返回账号密码登录", "Back to username and password"],
+  ["内置接口登录没有成功，已自动改用站点网页登录。账号密码会自动填入；如果页面出现人机验证，按页面提示点一下即可。", "The built-in sign-in failed, so the site web sign-in was opened. Credentials are filled automatically; if a human check appears, follow the prompt on the page."],
+  ["网页登录成功，正在同步登录状态…", "Web sign-in succeeded; syncing the session…"],
+  ["网页登录成功但会话同步失败，请重试", "Web sign-in succeeded but the session could not be synced. Try again."],
+  ["正在打开站点登录页…", "Opening the site sign-in page…"],
+  ["已自动填写账号密码并提交，等待站点响应…", "Credentials filled and submitted; waiting for the site…"],
+  ["没有找到登录表单，请在下方网页中手动登录", "No sign-in form found; please sign in manually in the page below"],
+  ["登录表单的结构已变化，请在下方网页中手动登录", "The sign-in form has changed; please sign in manually in the page below"],
+  ["站点在做人机验证，正在尝试自动通过；若页面出现复选框请点一下", "The site is running a human check. Trying to pass it automatically; tap the checkbox if one appears."],
+  ["已提交账号，等待站点建立会话…", "Credentials submitted; waiting for the site to establish a session…"],
+  ["页面已加载，请在下方网页中完成登录（成功后自动返回）", "Page loaded. Complete the sign-in below; this window closes automatically on success."],
+  ["已建立站点会话，正在同步登录状态…", "Session established; syncing sign-in state…"],
+  ["长时间没有检测到登录会话：若页面一直停在验证，请稍后再试", "No session detected for a while. If the page is stuck on a check, try again later."],
+  ["正在用内置接口登录…", "Signing in with the built-in API…"],
+  ["邮箱或密码未通过站点校验", "The site rejected the email or password"],
+  ["站点要求人机验证，内置登录无法通过，可改用内置网页登录", "The site requires a human check that the built-in sign-in cannot pass; use in-app web sign-in"],
+  ["站点要求人机验证，内置登录无法通过", "The site requires a human check that the built-in sign-in cannot pass"],
+  ["请求过于频繁，请稍后再试（HTTP 429）", "Too many requests. Try again later (HTTP 429)."],
+  ["登录接口未按预期响应，站点可能已改版", "The sign-in endpoint responded unexpectedly; the site may have changed"],
+  ["正在同步登录状态…", "Syncing sign-in state…"],
+  ["当前书源不可用", "The current source is unavailable"],
   ["后退 15 秒", "Back 15 seconds"],
   ["前进 15 秒", "Forward 15 seconds"],
   ["语音来源", "Voice source"],

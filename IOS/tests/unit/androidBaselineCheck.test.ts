@@ -7,7 +7,7 @@
  *   ② 「`normalizeEol()` 是唯一入口，sha256 只算归一化后的文本」；
  *   ③ 「快照是 pin 的镜像」—— 但旧的多余文件检查只看得见命中 `snapshotPath` 的文件，
  *      于是 `app/src/main/res/**` 的 7 个 XML/webp 与两份 README 在快照里躺了很久却从没被任何
- *      一次哈希校验覆盖（实测：524 个文件、511 条清单、13 个既不在清单也不在 pattern 里）；
+ *      一次哈希校验覆盖（实测：528 个文件、515 条清单、13 个既不在清单也不在 pattern 里）；
  *   ④ 「pin 的四件（commit / versionName / versionCode / 文件数）自洽」。
  * `check` 子命令把这四句变成退出码；本文件把 `check` 本身钉住，包括**负例**：
  * 每一条都必须在对应违规出现时真的报错，而不是恒绿。
@@ -149,14 +149,14 @@ describe('check 对真树：exit 0 且计数与清单一致', () => {
    ══════════════════════════════════════════════════════════════════════════════ */
 
 describe('快照树无孤儿：不在 files[] 也不在豁免清单里的文件必须被点名', () => {
-  it('真树的清点自洽：524 个文件 = 511 条清单 + 13 个豁免（含 manifest.json 自身）', () => {
+  it('真树的清点自洽：528 个文件 = 515 条清单 + 13 个豁免（含 manifest.json 自身）', () => {
     const manifest = readManifest();
     const all = allSnapshotFiles();
-    expect(all.length).toBe(524);
+    expect(all.length).toBe(528);
     const listed = new Set(manifest.files.map((file) => file.path));
     const unaccounted = all.filter((relative) => !listed.has(relative) && relative !== 'manifest.json');
     // 这 12 个（+ manifest 自身）就是 `SNAPSHOT_EXEMPT` 的全部内容：
-    // 4 份 README + 7 个资源 + 1 个 —— 每一个都必须有原因，否则它们永远是「没被校验的静默附件」。
+    // 2 份 README + 6 张图片 + 4 份 res/values XML —— 每一个都必须有原因，否则它们永远是「没被校验的静默附件」。
     expect(unaccounted).toHaveLength(12);
     for (const relative of unaccounted) {
       expect(SNAPSHOT_PATH.test(relative), `${relative} 若命中 snapshotPath 就该被清单收录`).toBe(false);

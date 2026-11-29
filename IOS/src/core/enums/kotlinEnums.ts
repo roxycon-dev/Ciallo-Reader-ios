@@ -177,6 +177,18 @@ export const KOTLIN_ENUMS: Readonly<Record<string, KotlinEnum>> = {
       { name: "AMBIGUOUS", label: null, desc: null },
     ],
   },
+  "com/example/source/SourceException.kt::LoginFailureKind": {
+    line: 15,
+    items: [
+      { name: "CREDENTIALS", label: null, desc: null },
+      { name: "NEEDS_VERIFICATION", label: null, desc: null },
+      { name: "RATE_LIMITED", label: null, desc: null },
+      { name: "SERVER_ERROR", label: null, desc: null },
+      { name: "NO_REACHABLE_NODE", label: null, desc: null },
+      { name: "UNRECOGNIZED_RESPONSE", label: null, desc: null },
+      { name: "NETWORK", label: null, desc: null },
+    ],
+  },
   "com/example/source/SourceOrdering.kt::SourceSortMode": {
     line: 3,
     items: [
@@ -561,7 +573,7 @@ export const KOTLIN_ENUMS: Readonly<Record<string, KotlinEnum>> = {
     ],
   },
   "com/example/ui/source/SourceManagementScreen.kt::SourceGroupKind": {
-    line: 1019,
+    line: 999,
     items: [
       { name: "NOVEL", label: null, desc: null },
       { name: "COMIC", label: null, desc: null },

@@ -29,6 +29,7 @@ export const PAPER_REVEAL_ROUTES: ReadonlySet<RouteKey> = new Set<RouteKey>([
   'cardAppearance',    // MainActivity.kt:2055
   'sourceManagement',  // MainActivity.kt:2066
   'deviceTransfer',    // MainActivity.kt:2080
+  'credentialVault',   // MainActivity.kt:2050（1.6.11 新增，revealContent = true）
 ]);
 
 /** `libraySearch/…` 与 `comicChapters/…` 的带参形态也是 `revealContent = true`。 */

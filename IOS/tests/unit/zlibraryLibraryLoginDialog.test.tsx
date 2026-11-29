@@ -168,35 +168,40 @@ function credentialInputs(host: HTMLElement): HTMLInputElement[] {
 }
 
 function dialogMessage(host: HTMLElement): string | null | undefined {
-  return host.querySelector('[role="dialog"] .source-mgmt-modal-desc')?.textContent;
+  return host.querySelector('[role="dialog"] .library-login__message')?.textContent;
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
  * Kotlin 原文锚点
  * ═══════════════════════════════════════════════════════════════════════ */
 
-describe('LibraryLoginDialog.kt 原文口径', () => {
+describe('LibraryLoginDialog.kt 原文口径（1.6.11）', () => {
   it('字段集：账号 / 密码走同一个 `SourceCredentialFields`，不是裸输入框', () => {
     expect(DIALOG_KT).toContain('import com.example.ui.source.SourceCredentialFields');
+    expect(DIALOG_KT).toContain('SourceCredentialFields(');
+    expect(DIALOG_KT).toContain('{ email = it; message = "" },');
+    expect(DIALOG_KT).toContain('{ password = it; message = "" },');
     expect(DIALOG_KT).toContain(
-      'SourceCredentialFields(email, { email = it }, password, { password = it }, !loading, submit)',
+      '{ if (!loading && email.isNotBlank() && password.isNotBlank()) { keyboard?.hide(); submit() } },',
     );
     // 弹窗自己**不**定义 label（label 由字段组件提供「邮箱 / 账号」「密码」）。
     expect(DIALOG_KT).not.toContain('OutlinedTextField');
   });
 
-  it('可提交判定：两个字段都非空且不在 loading', () => {
-    expect(DIALOG_KT).toContain('val canSubmit = !loading && email.isNotBlank() && password.isNotBlank()');
-    expect(DIALOG_KT).toContain('enabled = canSubmit,');
+  it('可提交判定：两个字段都非空且不在 loading（内联，无 `val canSubmit`）', () => {
+    expect(DIALOG_KT).not.toContain('val canSubmit = ');
+    expect(DIALOG_KT).toContain('enabled = !loading && email.isNotBlank() && password.isNotBlank(),');
     expect(DIALOG_KT).toContain('if (loading) tr("登录中") else tr("确认登录"),');
   });
 
   it('消息行不过滤内容；loading 时显示进度条', () => {
     expect(DIALOG_KT).toContain('if (message.isNotBlank()) {');
-    expect(DIALOG_KT).toContain('Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)');
+    expect(DIALOG_KT).toContain('color = if (loading) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error');
     expect(DIALOG_KT).toContain('if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())');
     // loading 中不允许滑动关闭。
-    expect(DIALOG_KT).toContain('WenkuActionSheet(tr("登录 Z-Library"), onDismiss, dismissEnabled = !loading, fitKeyboard = true)');
+    expect(DIALOG_KT).toContain('dismissEnabled = !loading,');
+    expect(DIALOG_KT).toContain('fitKeyboard = true,');
+    expect(DIALOG_KT).toContain('centerVertically = true,');
   });
 
   it('宿主地址：`https://${ZLibraryNodeConfig.domain}/registration`，失败 toast「无法打开注册页面」', () => {
@@ -207,19 +212,31 @@ describe('LibraryLoginDialog.kt 原文口径', () => {
     expect(NODE_CONFIG_KT).toContain('var domain: String = ""');
   });
 
-  it('登录状态探测与登录请求：探针看 Cookie，提交只带账号密码', () => {
+  it('登录状态探测与登录请求：探针看 Cookie，提交只带账号密码（1.6.11 移进弹窗）', () => {
     // 挂载 / 源变化时探针一次（Kotlin L321-325）。
     expect(SCREEN_KT).toContain('LaunchedEffect(Unit, zlibSource) {');
     expect(SCREEN_KT).toContain('CookieManager.getInstance().getCookie("https://${ZLibraryNodeConfig.domain}/")');
     expect(SCREEN_KT).toContain('cookies.contains("remix_userid") || cookies.contains("remix_userkey") ||');
     expect(SCREEN_KT).toContain('zlibSource?.credentialStorage?.isLoggedIn() == true');
-    // 提交：username/password；成功文案 + epoch；失败保留弹窗。
-    expect(SCREEN_KT).toContain('src.login(LoginCredential(username = email, password = pass))');
-    expect(SCREEN_KT).toContain('loginMessage = tr("登录成功")');
-    expect(SCREEN_KT).toContain('loginMessage = tr("登录中…")');
-    expect(SCREEN_KT).toContain('loginMessage = result.exception.message ?: com.example.i18n.tr("登录失败，请检查账号密码")');
+    // 1.6.11：页面只传 initialMessage / source，登录与文案由弹窗自己持有。
+    expect(SCREEN_KT).toContain('LibraryLoginDialog(');
+    expect(SCREEN_KT).toContain('initialMessage = loginMessage,');
+    expect(SCREEN_KT).toContain('source = zlibSource,');
     expect(SCREEN_KT).toContain('sourceAuthEpoch.intValue++');
-    expect(SCREEN_KT).toContain('loginMessage = tr("Z-Library 源不可用")');
+    expect(DIALOG_KT).toContain('src.login(LoginCredential(username = email.trim(), password = password))');
+    expect(DIALOG_KT).toContain('message = tr("登录成功")');
+    expect(DIALOG_KT).toContain('message = tr("正在用内置接口登录…")');
+    expect(DIALOG_KT).toContain('message = result.exception.message ?: tr("登录失败")');
+    expect(DIALOG_KT).toContain('message = tr("当前书源不可用")');
+  });
+
+  it('1.6.11：密码箱自动填入 / 保存，以及网页登录兜底', () => {
+    expect(DIALOG_KT).toContain('CredentialVault.get(context, it)');
+    expect(DIALOG_KT).toContain('CredentialVault.save(');
+    expect(DIALOG_KT).toContain('tr("保存到密码箱")');
+    expect(DIALOG_KT).toContain('tr("改用内置网页登录（可过人机验证）"),');
+    expect(DIALOG_KT).toContain('if (webLogin) {');
+    expect(DIALOG_KT).toContain('ZLibraryWebLoginDialog(');
   });
 });
 
@@ -336,8 +353,8 @@ describe('(e) 字段集与提交（LibraryLoginDialog.kt L34-56）', () => {
     expect(credential.username).toBe('reader@example.com');
     expect(credential.password).toBe('fixture-only');
     expect(credential.cookie).toBeNull();
-    // 进行中文案来自 Kotlin（tr("登录中…")），按钮同时变「登录中」且禁用。
-    expect(dialogMessage(host)).toBe('登录中…');
+    // 进行中文案来自 Kotlin 1.6.11（tr("正在用内置接口登录…")），按钮同时变「登录中」且禁用。
+    expect(dialogMessage(host)).toBe('正在用内置接口登录…');
     expect(buttonByText(host, '登录中')?.disabled).toBe(true);
 
     await act(async () => {
@@ -368,7 +385,7 @@ describe('(e) 失败类别的文案（Screen L676-680）', () => {
     expect(sourceAuthEpoch.intValue).toBe(startEpoch);
   });
 
-  it('异常没有 message 时回落到「登录失败，请检查账号密码」', async () => {
+  it('异常没有 message 时回落到「登录失败」', async () => {
     const fixture = zlibIo();
     fixture.login.mockImplementationOnce(async () => SourceResult.Error(new ParseError('')));
     const host = await mount(<SourceManagementPage io={fixture.io} />);
@@ -379,10 +396,10 @@ describe('(e) 失败类别的文案（Screen L676-680）', () => {
     click(buttonByText(host, '确认登录'));
     await settle();
 
-    expect(dialogMessage(host)).toBe('登录失败，请检查账号密码');
+    expect(dialogMessage(host)).toBe('登录失败');
   });
 
-  it('运行期没装 Z-Library 源时提示「Z-Library 源不可用」', async () => {
+  it('运行期没装 Z-Library 源时提示「当前书源不可用」', async () => {
     const fixture = zlibIo();
     const io: SourceManagementIo = { ...fixture.io, zlibraryLoginSource: () => null };
     const host = await mount(<SourceManagementPage io={io} />);
@@ -393,7 +410,7 @@ describe('(e) 失败类别的文案（Screen L676-680）', () => {
     click(buttonByText(host, '确认登录'));
     await settle();
 
-    expect(dialogMessage(host)).toBe('Z-Library 源不可用');
+    expect(dialogMessage(host)).toBe('当前书源不可用');
   });
 
   it('成功：显示「登录成功」后关闭弹窗，快捷入口变「已登录」，epoch +1', async () => {

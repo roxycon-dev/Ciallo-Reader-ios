@@ -55,6 +55,9 @@ export type RouteKey =
   | 'themePalette'
   | 'cardAppearance'
   | 'deviceTransfer'
+  // 1.6.11 新增：`MainActivity.kt:2050` 的 `paperComposable("credential_vault")`。
+  // 它是 `revealContent = true` 的 paper 路由，所以也要进 `PAPER_REVEAL_ROUTES`。
+  | 'credentialVault'
   | `librarySearch/${string}`
   | `comicChapters/${string}`;
 

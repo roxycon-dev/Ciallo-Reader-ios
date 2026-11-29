@@ -44,54 +44,66 @@ const GBK_BODY = new Uint8Array([0xd6, 0xd0, 0xce, 0xc4, 0xd5, 0xfd, 0xce, 0xc4]
 const GBK_DECODER = new TextDecoder('gbk');
 const UTF8_DECODER = new TextDecoder('utf-8');
 
-describe('BookRepository.kt detectCharset — the 256 KiB sample is the contract', () => {
+describe('BookRepository.kt detectCharset — the 1 MiB sample is the contract（1.6.11）', () => {
   it('the Kotlin sample size and the `complete` flag are what the port reproduces', () => {
-    expect(BOOK_REPOSITORY_KT).toContain('val buffer = ByteArray(256 * 1024)');
+    // 1.6.11：256 KiB → 1 MiB（`ByteArray(1 shl 20)`），且改成循环读满。
+    expect(BOOK_REPOSITORY_KT).toContain('val buffer = ByteArray(1 shl 20)');
+    expect(BOOK_REPOSITORY_KT).toContain('while (bytesRead < buffer.size)');
     expect(BOOK_REPOSITORY_KT).toContain('if (bytesRead <= 0) return java.nio.charset.StandardCharsets.UTF_8');
     expect(BOOK_REPOSITORY_KT).toContain('CharsetSniffer.detect(data, bytesRead < buffer.size)');
-    // BOM branches, which `detect` also owns – so delegating cannot lose them.
-    expect(BOOK_REPOSITORY_KT).toContain('data[0] == 0xEF.toByte()');
-    expect(BOOK_REPOSITORY_KT).toContain('"UTF-16LE"');
-    expect(BOOK_REPOSITORY_KT).toContain('"UTF-16BE"');
+    // 1.6.11 **删掉了** BOM 分支 —— 注释原文：`CharsetSniffer owns BOM, UTF-16/UTF-32, UTF-8
+    // and legacy encoding decisions.` 所以这里断言「BOM 判定不再重复出现在 BookRepository」。
+    expect(BOOK_REPOSITORY_KT).toContain('CharsetSniffer owns BOM');
+    expect(BOOK_REPOSITORY_KT).not.toContain('data[0] == 0xEF.toByte()');
   });
 
-  it('the same first-64 KiB window resolves identically for a short file', () => {
+  it('the same first-1 MiB window resolves identically for a short file', () => {
     const gbk = concat([GBK_CHAPTER, strToU8('\n'), GBK_BODY]);
-    // Whole buffer is under both sample limits, so both agree…
+    // Whole buffer is under the sample limit, so both agree…
     expect(detect(gbk)).toBe('gb18030');
     expect(GBK_DECODER.decode(gbk)).toContain('第二章');
   });
 
-  it('`detect` re-slices to 64 KiB internally — a 256 KiB window cannot widen the verdict', () => {
-    // Worth pinning because it is what makes `decodeTextWithCharsetDetection` an *equivalent*
-    // stand-in for Android's `detect(256 KiB sample, bytesRead < buffer.size)`. A future
-    // "improvement" that made the sample size matter for the strict decode would change
-    // results for every book between 64 KiB and 256 KiB.
-    const gbkLate = concat([
-      new Uint8Array(64 * 1024).fill(0x41),
-      strToU8('\n'),
-      GBK_CHAPTER,
-      strToU8('\n'),
-      new Uint8Array(8 * 1024).fill(0x42),
-    ]);
-    expect(detect(gbkLate.subarray(0, 64 * 1024), false)).toBe('utf-8');
-    expect(detect(gbkLate, false)).toBe('utf-8');
-    // A GBK stretch *inside* the 64 KiB window is decisive either way.
-    const gbkEarly = concat([strToU8('\n'), GBK_CHAPTER, new Uint8Array(8 * 1024).fill(0x42)]);
-    expect(detect(gbkEarly, false)).not.toBe('utf-8');
+  it('1 MiB 窗口比旧的 64 KiB 窗口更宽：正文在 64 KiB 之后仍能被看见', () => {
+    // 这条替代了旧版的「64 KiB 窗口」断言。旧测试的前提（detect 内部再切 64 KiB）
+    // 在 1.6.11 已不成立 —— `SAMPLE_LIMIT = 1 shl 20`。
+    //
+    // 但**注意**：1.6.11 还引入了 ASCII 快路（`highBytes <= 8 && asciiRatio >= 0.97`
+    // → windows-1252）。所以「64 KiB ASCII 前缀 + 一小段 GBK」这类样本现在会被判成
+    // windows-1252，而不是 gb18030 —— 这是上游为「长 ASCII 前言 + GBK 正文」这类真实
+    // 文件做的取舍：**高位字节太少时就是不该猜中文**。要用足够长的 GBK 正文才算中文。
+    const longGbkBody = new Uint8Array(2048);
+    for (let i = 0; i < longGbkBody.length; i += 2) {
+      longGbkBody[i] = 0xd6; // 「中」
+      longGbkBody[i + 1] = 0xd0;
+    }
+    const gbkLate = concat([new Uint8Array(64 * 1024).fill(0x41), strToU8('\n'), longGbkBody]);
+    // 高位字节远超 8 个 → 不走 ASCII 快路 → GBK 有足够证据胜出
+    expect(detect(gbkLate, false)).toBe('gb18030');
+    // 而只有极小一段 GBK 时，1.6.11 明确判成西欧文本（上游取舍，不是 bug）。
+    // 用 `complete = true`：`complete = false` 时尾部的畸形字节会被当成「还没结束」
+    // 而放行 UTF-8（Kotlin `decoder.decode(…, endOfInput = false)` 的语义）——
+    // 真实调用点 `BookRepository` 传的是 `bytesRead < buffer.size`，短文件即为 true。
+    const tinyGbkLate = concat([new Uint8Array(64 * 1024).fill(0x41), strToU8('\n'), GBK_CHAPTER]);
+    expect(detect(tinyGbkLate, true)).toBe('windows-1252');
   });
 
   it('`decodeTextWithCharsetDetection` and `detect(sample, complete)` agree on every size band', () => {
-    // The three size bands Android distinguishes, each compared between the two spellings the
-    // port has available. Equality is the property `localBookImport` relies on.
+    // Android 区分的三个尺寸带，逐带比较两种写法。相等性是 `localBookImport` 依赖的性质。
+    //
+    // 1.6.11 把采样窗口从 256 KiB 提到 **1 MiB**（`SAMPLE_LIMIT = 1 shl 20`），
+    // 所以这里的带边界与 `complete` 判据都跟着改成 1 MiB；否则「256 KiB 全 ASCII 的
+    // 样本 + 256 KiB 之后的 GBK」这类输入会让两条路径给出不同答案（测试原本就靠这个
+    // 边界活着，窗口一改就假红）。
+    const MIB = 1 << 20;
     const bands: Uint8Array[] = [
-      concat([strToU8('第一章\n正文')]), //                    ≤ 64 KiB
-      concat([new Uint8Array(70_000).fill(0x41), strToU8('\n尾')]), // 64 KiB – 256 KiB
-      concat([new Uint8Array(300 * 1024).fill(0x41), GBK_BODY]), //    ≥ 256 KiB
+      concat([strToU8('第一章\n正文')]),                              // 远小于 1 MiB
+      concat([new Uint8Array(70_000).fill(0x41), strToU8('\n尾')]),  // 64 KiB – 1 MiB
+      concat([new Uint8Array(MIB + 64 * 1024).fill(0x41), GBK_BODY]), // ≥ 1 MiB
     ];
     for (const bytes of bands) {
-      const complete = bytes.length < 256 * 1024;
-      const sample = bytes.subarray(0, Math.min(bytes.length, 256 * 1024));
+      const complete = bytes.length < MIB;
+      const sample = bytes.subarray(0, Math.min(bytes.length, MIB));
       const androidCharset = detect(sample, complete);
       expect(androidCharset).toBe(detect(bytes));
       expect(decodeWithCharset(bytes, androidCharset)).toBe(decodeWithCharset(bytes, detect(bytes)));

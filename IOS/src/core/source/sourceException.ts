@@ -66,3 +66,51 @@ export class Unknown extends SourceException {
     this.throwable = throwable;
   }
 }
+
+/**
+ * Kotlin `SourceException.LoginFailureKind`（1.6.11 新增）。
+ *
+ * 登录窗口要区分「密码错了」和「网络不通」，所以书源层把失败归类；UI 直接展示
+ * `LoginError.detail`，并用 `kind` 决定是否回落到内置网页登录。
+ */
+export type LoginFailureKind =
+  /** 站点明确拒绝邮箱/密码（账号或密码错误、账号未验证）。 */
+  | 'CREDENTIALS'
+  /** 站点要求人机验证（Cloudflare/DiamWall 挑战页），HTTP 客户端无法通过。 */
+  | 'NEEDS_VERIFICATION'
+  /** 请求过于频繁（HTTP 429）。 */
+  | 'RATE_LIMITED'
+  /** 服务端错误（HTTP 5xx）。 */
+  | 'SERVER_ERROR'
+  /** 所有候选节点都连不上（DNS 失败/超时/被重置）。 */
+  | 'NO_REACHABLE_NODE'
+  /** 登录接口响应不符合预期（站点改版）。 */
+  | 'UNRECOGNIZED_RESPONSE'
+  /** 其余网络层失败（超时、连接重置等）。 */
+  | 'NETWORK';
+
+/** 与 Kotlin 枚举同名的常量表（`LoginFailureKind.CREDENTIALS` 的 TS 用法）。 */
+export const LoginFailureKind = {
+  CREDENTIALS: 'CREDENTIALS',
+  NEEDS_VERIFICATION: 'NEEDS_VERIFICATION',
+  RATE_LIMITED: 'RATE_LIMITED',
+  SERVER_ERROR: 'SERVER_ERROR',
+  NO_REACHABLE_NODE: 'NO_REACHABLE_NODE',
+  UNRECOGNIZED_RESPONSE: 'UNRECOGNIZED_RESPONSE',
+  NETWORK: 'NETWORK',
+} as const satisfies Readonly<Record<LoginFailureKind, LoginFailureKind>>;
+
+/** Kotlin `data class LoginError(kind, detail, throwable? = null)`. */
+export class LoginError extends SourceException {
+  readonly kind: LoginFailureKind;
+  readonly detail: string;
+  readonly throwable: unknown;
+
+  constructor(kind: LoginFailureKind, detail: string, throwable?: unknown) {
+    super(detail, throwable);
+    this.name = 'LoginError';
+    this.kind = kind;
+    this.detail = detail;
+    this.throwable = throwable;
+  }
+}

@@ -182,16 +182,17 @@ function kotlinNavCards(): KotlinNavCard[] {
   return calls;
 }
 
-describe('SettingsTabScreen.kt L1237-1256：六个 SettingsNavigationCard', () => {
+describe('SettingsTabScreen.kt L1237-1256：七个 SettingsNavigationCard', () => {
   const kotlinCards = kotlinNavCards();
 
-  it('Kotlin 侧解析出六个调用点，四元组逐条正确', () => {
+  it('Kotlin 侧解析出七个调用点，四元组逐条正确', () => {
     expect(kotlinCards.map((card) => [card.title, card.symbol, card.subtitle, card.testId])).toEqual([
       ['主题配色方案', 'Brightness', '预览和调整主色调与强调色', null],
       ['自定义卡片参数', 'Layers', '调整玻璃、圆角与按压反馈', null],
       ['发现设置', 'Discover', '浏览布局、推荐偏好与屏蔽管理', null],
       ['缓存管理', 'Folder', '查看存储占用与离线文件', null],
       ['设备互传与备份', 'Sync', null, 'device_transfer_entry'],
+      ['密码箱', 'Shield', null, 'credential_vault_entry'],
       ['书库使用手册', 'Help', null, 'library_help_entry_card'],
     ]);
   });
@@ -218,7 +219,7 @@ describe('SettingsTabScreen.kt L1237-1256：六个 SettingsNavigationCard', () =
     }
   });
 
-  it('六个卡片的文案全部在 i18n 词表里（Kotlin EN 表 + TS EN_PAIRS）', () => {
+  it('七个卡片的文案全部在 i18n 词表里（Kotlin EN 表 + TS EN_PAIRS）', () => {
     const copy = kotlinCards.flatMap((card) =>
       card.subtitle === null ? [card.title] : [card.title, card.subtitle],
     );
@@ -238,8 +239,8 @@ describe('SettingsTabScreen.kt L1237-1256：六个 SettingsNavigationCard', () =
       expect(APP_STORE, `${target} 在 RouteKey 里`).toContain(`'${target}'`);
       expect(APP, `${target} 在 App.tsx 的渲染分支里`).toContain(`route === '${target}'`);
     }
-    // 三个导航卡（主题 / 卡片 / 缓存）+ 数据管理（设备互传）必须都在其中
-    for (const target of ['themePalette', 'cardAppearance', 'cacheManagement', 'deviceTransfer']) {
+    // 三个导航卡（主题 / 卡片 / 缓存）+ 数据管理（设备互传 / 密码箱）必须都在其中
+    for (const target of ['themePalette', 'cardAppearance', 'cacheManagement', 'deviceTransfer', 'credentialVault']) {
       expect(targets, `${target} 有导航卡指向它`).toContain(target);
     }
   });

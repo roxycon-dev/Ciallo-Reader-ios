@@ -109,7 +109,6 @@ import type { BookSource } from '@core/source/bookSource';
 import type { SearchBook } from '@core/source/searchBook';
 import type { NovelInfo } from '@core/source/novelInfo';
 import type { BookFormat } from '@core/source/bookFormat';
-import { createLoginCredential } from '@core/source/loginCredential';
 import type { DownloadState } from '@core/download/downloadState';
 import { DownloadStateIdle } from '@core/download/downloadState';
 import { isComicSource, isNovelSource } from '@core/source/sourceCapabilities';
@@ -150,7 +149,7 @@ import type { LibraryAggregateGroup } from '@core/library/libraryTypes';
 import type { LibraryRuntime } from '@core/library/libraryRuntime';
 import { getLibraryRuntime } from '@core/library/libraryRuntime';
 import { nodeDomain } from '@core/library/zLibraryNodeConfig';
-import { SourceCredentialFields } from '@ui/components/source/SourceCredentialFields';
+import { LibraryLoginDialog } from '@ui/library/LibraryLoginDialog';
 import { requestFavoriteAdd, subscribeFavoriteCommitted } from '@core/library/favoriteAddController';
 import type { LibrarySearchRequest } from '@ui/state/appStore';
 import {
@@ -175,19 +174,9 @@ import {
 import { wenkuFlightBridge } from '@ui/components/wenku/WenkuFlightBridge';
 import { WenkuFlightSources, type WenkuAnchorRect } from '@core/wenku/parityNames';
 import { showToast } from '@ui/toast';
-import { openExternalUrl } from '@ui/lib/openExternalUrl';
 import { openOnlineBook } from '@ui/lib/openOnlineBook';
 import { scrollElementIntoView } from '@ui/lib/scroll';
 import '../../styles/library.css';
-
-/**
- * LibraryLoginDialog.kt L60 `val url = "https://${ZLibraryNodeConfig.domain}/registration"`
- * —— `ZLibraryNodeConfig` 已落在 `@core/library/zLibraryNodeConfig`，这里直接读实时域名：
- * 换节点后注册页跟着走，不再写死 `z-library.sk`。
- */
-function zLibraryRegistrationUrl(): string {
-  return `https://${nodeDomain()}/registration`;
-}
 
 /**
  * NovelBookUi.kt:284
@@ -384,14 +373,6 @@ function IconTune() {
   return (
     <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
       <path d="M3 17v2h6v-2zM3 5v2h10V5zm10 16v-2h8v-2h-8v-2h-2v6zM7 9v2H3v2h4v2h2V9zm14 4v-2H11v2zm-6-4h2V7h4V5h-4V3h-2z" />
-    </svg>
-  );
-}
-
-function IconLock() {
-  return (
-    <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <path d="M18 8h-1V6a5 5 0 0 0-10 0v2H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2zm-6 9a2 2 0 1 1 0-4 2 2 0 0 1 0 4zM9 8V6a3 3 0 0 1 6 0v2z" />
     </svg>
   );
 }
@@ -2201,109 +2182,6 @@ function FormatPickerDialog(props: {
   );
 }
 
-/* ─────────────── LibraryLoginDialog (LibraryLoginDialog.kt:53-265) ─────────────── */
-
-function LibraryLoginDialog(props: {
-  message: string;
-  loading: boolean;
-  registerUrl: string;
-  onLogin: (email: string, password: string) => void;
-  onDismiss: () => void;
-}) {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-
-  return (
-    <div className="lib-dialog-backdrop" onClick={() => { if (!props.loading) props.onDismiss(); }}>
-      <div
-        className="lib-login"
-        onClick={(event) => { event.stopPropagation(); }}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter') {
-            event.preventDefault();
-            if (!props.loading && email.trim() !== '' && password.trim() !== '') {
-              props.onLogin(email, password);
-            }
-          }
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <span className="lib-login__badge">
-            <IconLock />
-          </span>
-          <p className="lib-login__title">{tr('登录 Z-Library')}</p>
-          <button
-            type="button"
-            className="lib-icon-button"
-            aria-label={tr('关闭')}
-            onClick={() => { if (!props.loading) props.onDismiss(); }}
-          >
-            <IconClose />
-          </button>
-        </div>
-        {/* LibraryLoginDialog.kt L44 `SourceCredentialFields(email, { email = it }, password,
-            { password = it }, !loading, submit)` —— 与 Z-Library 登录面板共用同一个组件
-            （`ZLibraryLoginDialog.kt` L202-245），标签 / 可见性开关 / Enter 提交都只有一份实现。 */}
-        <SourceCredentialFields
-          username={email}
-          onUsernameChange={setEmail}
-          password={password}
-          onPasswordChange={setPassword}
-          enabled={!props.loading}
-          onSubmit={() => {
-            if (props.loading || email.trim() === '' || password.trim() === '') return;
-            props.onLogin(email, password);
-          }}
-        />
-        {props.message.trim() !== '' ? (
-          <p
-            className={
-              props.message.includes('成功')
-                ? 'lib-login__message lib-login__message--ok'
-                : 'lib-login__message'
-            }
-          >
-            {props.message}
-          </p>
-        ) : null}
-        {props.loading ? (
-          <div className="lib-login__progress">
-            <div className="lib-login__progress__fill" />
-          </div>
-        ) : null}
-        <button
-          type="button"
-          className="lib-login__submit"
-          disabled={props.loading || email.trim() === '' || password.trim() === ''}
-          onClick={() => { props.onLogin(email, password); }}
-        >
-          {props.loading ? tr('登录中') : tr('确认登录')}
-        </button>
-        <button
-          type="button"
-          className="lib-login__register"
-          disabled={props.loading}
-          onClick={() => {
-            // Android `LibraryLoginDialog.kt:246`
-            // `context.startActivity(Intent(ACTION_VIEW, Uri.parse(url)))`
-            // + toast「无法打开注册页面」。
-            // ⚠️ 原来这里是裸 `window.open(url,'_blank')`：WKWebView 会拦掉
-            // `_blank` 导航且不报错 —— 用户点了没反应（静默失败）。改走
-            // `externalBrowser` 端口（iOS = `SFSafariViewController`），
-            // 且窗口被拦截时**显式抛错**，由这里 toast 回Kotlin 的那句文案。
-            void openExternalUrl(props.registerUrl).then(
-              () => {},
-              () => showToast(tr('无法打开注册页面')),
-            );
-          }}
-        >
-          {tr('没有账号？去注册')}
-        </button>
-      </div>
-    </div>
-  );
-}
-
 /* ─────────────── MascotEmptyState call sites ─────────────── */
 
 function MascotEmptyState(props: {
@@ -2632,7 +2510,6 @@ export function LibraryPage(props: LibraryPageProps = {}) {
   const [headerTailingOut, setHeaderTailingOut] = useState(false);
   const [showLoginDialog, setShowLoginDialog] = useState(false);
   const [loginMessage, setLoginMessage] = useState('');
-  const [loginLoading, setLoginLoading] = useState(false);
   const [novelDetailBook, setNovelDetailBook] = useState<SearchBook | null>(null);
   const [novelDetailLoading, setNovelDetailLoading] = useState(false);
   const [novelDetailError, setNovelDetailError] = useState<string | null>(null);
@@ -3479,41 +3356,18 @@ export function LibraryPage(props: LibraryPageProps = {}) {
         ) : null}
       </div>
 
-      {/* L1046-1077 LibraryLoginDialog */}
+      {/* L1039-1050 LibraryLoginDialog（1.6.11：弹窗自己登录 + 密码箱 + 网页登录兜底） */}
       {showLoginDialog ? (
         <LibraryLoginDialog
-          message={loginMessage}
-          loading={loginLoading}
-          registerUrl={zLibraryRegistrationUrl()}
-          onLogin={(email, password) => {
-            const src = currentSource;
-            if (src === null) {
-              setLoginLoading(false);
-              setLoginMessage(tr('当前书源不可用'));
-              return;
-            }
-            setLoginLoading(true);
-            setLoginMessage(tr('登录中…'));
-            void src
-              .login(createLoginCredential({ username: email, password }))
-              .then((result) => {
-                if (result.kind === 'success') {
-                  setLoginLoading(false);
-                  setLoginMessage(tr('登录成功'));
-                  setShowLoginDialog(false);
-                  vm.checkSourceLoginStatus();
-                } else {
-                  setLoginLoading(false);
-                  setLoginMessage(result.exception.message ?? tr('登录失败，请检查账号密码'));
-                }
-              })
-              .catch(() => {
-                setLoginLoading(false);
-                setLoginMessage(tr('登录失败，请检查账号密码'));
-              });
+          initialMessage={loginMessage}
+          source={currentSource}
+          domain={nodeDomain()}
+          onAuthenticated={() => {
+            setShowLoginDialog(false);
+            vm.checkSourceLoginStatus();
           }}
           onDismiss={() => {
-            if (!loginLoading) setShowLoginDialog(false);
+            setShowLoginDialog(false);
           }}
         />
       ) : null}

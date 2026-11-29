@@ -1,7 +1,9 @@
 {
   "purpose": "Read-only Android authority for portable CI parity checks",
-  "androidCommit": "a9c3baa4540457888824d46a67454c90a9be9e59",
-  "androidVersion": "1.6.9",
+  "androidCommit": "4df54b365636ed4f1aa740af58389a6f682d28c3",
+  "androidVersion": "1.6.11",
+  "androidVersionCode": 272,
+  "fileCount": 515,
   "files": [
     {
       "path": "app/schemas/com.example.data.AppDatabase/12.json",
@@ -21,7 +23,7 @@
     },
     {
       "path": "app/src/main/java/com/example/MainActivity.kt",
-      "sha256": "d18d6e6ad93ae9db19103307b1d4a0e1152ef1aaa34489adabe5351e373dc018"
+      "sha256": "511ed6cef2dec111704d18c929dafe5acafb0065d4bed50ecb402a3a8de8b0f1"
     },
     {
       "path": "app/src/main/java/com/example/MainViewModel.kt",
@@ -85,7 +87,7 @@
     },
     {
       "path": "app/src/main/java/com/example/data/BookRepository.kt",
-      "sha256": "086a7f5ca702d26bd61082d619d263a77852ea20365237e736d15428342625dc"
+      "sha256": "28813f10345dd71b2b0f277e89ff1f4156fe091487496b16bf02150b2736f339"
     },
     {
       "path": "app/src/main/java/com/example/data/ChapterMerger.kt",
@@ -93,7 +95,7 @@
     },
     {
       "path": "app/src/main/java/com/example/data/CharsetSniffer.kt",
-      "sha256": "5323f912cf2ea77842c696e5eb265e246cbcc6d2f1946b317889c1d5fde4c401"
+      "sha256": "3e5eb5b5cb2756adc6c00b2c2c70c6d4ccd6a5349f8e65bbf23631c59f6f7173"
     },
     {
       "path": "app/src/main/java/com/example/data/ComicParser.kt",
@@ -102,6 +104,10 @@
     {
       "path": "app/src/main/java/com/example/data/ContentMutationGate.kt",
       "sha256": "b149433152d57f499856053594d5f0a7f5cf00c961704df0ce2e51241311cdd9"
+    },
+    {
+      "path": "app/src/main/java/com/example/data/CredentialVault.kt",
+      "sha256": "6ba5a7bb57c3a0b5a1a9f64f99bc80def909124758f24ff54d9f6e1ed527070c"
     },
     {
       "path": "app/src/main/java/com/example/data/DocxBookLayout.kt",
@@ -173,7 +179,7 @@
     },
     {
       "path": "app/src/main/java/com/example/data/NetworkSpeech.kt",
-      "sha256": "5aba94e627360af4555951f2ca49d77445e424295bae9615678ce5b6250b7661"
+      "sha256": "5f4716f45ec87afb531644ed89c88efcec8f18edea045244d9da0e74fd8f3ea2"
     },
     {
       "path": "app/src/main/java/com/example/data/PreferencesManager.kt",
@@ -445,7 +451,7 @@
     },
     {
       "path": "app/src/main/java/com/example/i18n/Strings.kt",
-      "sha256": "d022eb76d4508379cfc1088d2af2af0f82f030eb7cac0f314de14ac5b97f9317"
+      "sha256": "d890cd0990c53267201979adca36f1e9b6592701e8e54b8378af7c4fc02f76dd"
     },
     {
       "path": "app/src/main/java/com/example/library/BookShareHelper.kt",
@@ -505,7 +511,7 @@
     },
     {
       "path": "app/src/main/java/com/example/library/LibraryLoginDialog.kt",
-      "sha256": "46e98d13ab7122bc9ff0b995786e85ad591878ee22c9f999a71928ad0f665339"
+      "sha256": "a7173739648082f1ac36b336db7b26c27ff35413745d4c154e3dec409b6469ad"
     },
     {
       "path": "app/src/main/java/com/example/library/LibraryNavigation.kt",
@@ -513,7 +519,7 @@
     },
     {
       "path": "app/src/main/java/com/example/library/LibraryScreen.kt",
-      "sha256": "1c0727530c206e3c6c14f3209b9cb7d61dd6ab84c392394115c6875cd73c18a7"
+      "sha256": "2db41e02174cf89bdae0563c3184f87ab6d91cc340f3452a5144501b84745f14"
     },
     {
       "path": "app/src/main/java/com/example/library/LibraryUiState.kt",
@@ -570,6 +576,10 @@
     {
       "path": "app/src/main/java/com/example/library/ZLibraryNovelMetadata.kt",
       "sha256": "8873b361b186736edc0c2d836d76f72dcb30f7d9b5308df452b025004e2c6770"
+    },
+    {
+      "path": "app/src/main/java/com/example/library/ZLibraryWebLoginDialog.kt",
+      "sha256": "eb834bb337db4017c0a9860a50e004411dd3efdc2fe98303303bd3b9b8a9c4d5"
     },
     {
       "path": "app/src/main/java/com/example/mangatranslate/BubbleDetector.kt",
@@ -697,7 +707,7 @@
     },
     {
       "path": "app/src/main/java/com/example/source/SourceException.kt",
-      "sha256": "ca6a670e71cc6e73ed53fdaafe48a1a5fadbb3bf83a998cc89b7ea75aa57e98e"
+      "sha256": "5be62d6346d77b404b1f441aab14eda7f2ffaad3e0101a2b47cd26ba607fbe92"
     },
     {
       "path": "app/src/main/java/com/example/source/SourceLog.kt",
@@ -745,23 +755,23 @@
     },
     {
       "path": "app/src/main/java/com/example/source/impl/AliceSwDiscover.kt",
-      "sha256": "eb4b5eb6364988092ada116f61e5d77edbd5271a13d99b30e8f1bd40f67077f8"
+      "sha256": "24ca762eabd2f5ab345436f4b68863f14615c00e6e4e913d956e6e4421734f88"
     },
     {
       "path": "app/src/main/java/com/example/source/impl/AliceSwDiscovery.kt",
-      "sha256": "d472b1a8ff83e20fb982da8f8a11475404246af544a352b4221feaa312b0f444"
+      "sha256": "d290b01eef8adb6755329ca95643378820ef3483cd19ac41daa51882f2595be1"
     },
     {
       "path": "app/src/main/java/com/example/source/impl/AliceSwEndpoints.kt",
-      "sha256": "8a2c3429c49123ad317b7bf52c36e59f314423657f55765aae9315606e6c0844"
+      "sha256": "e189e140dda362391dd2a13e22358fc5427fbaf5ebd9cc18f3ce37c4c3e09531"
     },
     {
       "path": "app/src/main/java/com/example/source/impl/AliceSwParser.kt",
-      "sha256": "caf749672ca1d8a203e5be521ab299c2841b747c5906090c325fb5108048dc85"
+      "sha256": "c9e004475630ba6ee0d89791f79f9bc837958c32e8d2e4d6575d27b05dcd7463"
     },
     {
       "path": "app/src/main/java/com/example/source/impl/AliceSwSource.kt",
-      "sha256": "a5db9d74a4d8fa3fcd031ef43184252d7a1fa2fd8bd0f003a5e1edee7e5f9b1f"
+      "sha256": "0f3d66f8c419ef3c8d875b544b669e6b89ece3850cf637eceadfb965f64e3d42"
     },
     {
       "path": "app/src/main/java/com/example/source/impl/AutoNovelDiscovery.kt",
@@ -997,7 +1007,7 @@
     },
     {
       "path": "app/src/main/java/com/example/source/zlibrary/ZLibraryEapiClient.kt",
-      "sha256": "b7ceacd0caaf1c6a0a80260a13b529c294a755ad5fdd9c9c76f18fe8e30c81ce"
+      "sha256": "ce06c7ca8301362970f2503126dccaa61e3a6c971b8008a79d806931d06c1450"
     },
     {
       "path": "app/src/main/java/com/example/source/zlibrary/ZLibraryEndpointProvider.kt",
@@ -1013,7 +1023,7 @@
     },
     {
       "path": "app/src/main/java/com/example/source/zlibrary/ZLibrarySource.kt",
-      "sha256": "49b1eeaf4a9f1ef200d9ab280b2a2ca6c06cee430587949b40e81a54125ae65e"
+      "sha256": "82ccc6516ce0f8d2e178d4fb77e5ed4e82252decdef96e2cee15868a532f5fd6"
     },
     {
       "path": "app/src/main/java/com/example/source/zlibrary/ZLibraryWebViewHelper.kt",
@@ -1172,6 +1182,10 @@
       "sha256": "4745c51cc63656aabc551c5338e49a7a4506c1bb4f5f0870bfb49a9293698585"
     },
     {
+      "path": "app/src/main/java/com/example/ui/CredentialVaultScreen.kt",
+      "sha256": "f97caf1b1844ff72da32e2f7e14a55b0144067c496a034c27b9153afb01654fa"
+    },
+    {
       "path": "app/src/main/java/com/example/ui/HomeScreen.kt",
       "sha256": "c0cad9c835d91412696898028e40d416ae1eb9af4688df951df3ebd1b3c9421f"
     },
@@ -1205,7 +1219,7 @@
     },
     {
       "path": "app/src/main/java/com/example/ui/SettingsTabScreen.kt",
-      "sha256": "8d1df4f130ec2c23b0374ca5dd6cf7097f93e56e4a988555d2d7af9f315fb4b5"
+      "sha256": "a53bbe955dedcd56c881f9523b5050cc2e957ae66b537ab7fe6a16689f3fcb0e"
     },
     {
       "path": "app/src/main/java/com/example/ui/SplashScreen.kt",
@@ -1717,7 +1731,7 @@
     },
     {
       "path": "app/src/main/java/com/example/ui/reader/ReaderListeningPanel.kt",
-      "sha256": "37b17418deda7e7eba8b88db2e72475ff2a57dafd3f8e37e59e3e3a6e47365b3"
+      "sha256": "39d05d8c757ae36034f125da9567558852a62b30b565168651d4b9f13c969f21"
     },
     {
       "path": "app/src/main/java/com/example/ui/reader/ReaderSelection.kt",
@@ -1752,6 +1766,10 @@
       "sha256": "72759f9220da2b4df369bc61d4346f57d1d4778c7dba4478605d94d30ed8bcdf"
     },
     {
+      "path": "app/src/main/java/com/example/ui/reader/VoicePickerDialog.kt",
+      "sha256": "d7c65af62a33a4b6b7cf7168f364d26beb0a77450dce01632c7033b0ef34d7b4"
+    },
+    {
       "path": "app/src/main/java/com/example/ui/shelf/ShelfChips.kt",
       "sha256": "c1c894f73ba3229bb6dd1c5850f9c761bf7af0ab9411caf2a8d36601b399b4d3"
     },
@@ -1781,7 +1799,7 @@
     },
     {
       "path": "app/src/main/java/com/example/ui/source/SourceManagementScreen.kt",
-      "sha256": "7e7cae2e08446b06c5e21e1019cd9bb11a79b6ed0ee660fc7ad6f8b1f73355a9"
+      "sha256": "8f96af67724951e122e3b805dbda03cb646b74dc389c61f164d6ce5cf1d0453c"
     },
     {
       "path": "app/src/main/java/com/example/ui/source/SourceOrderSheet.kt",
@@ -1789,7 +1807,7 @@
     },
     {
       "path": "app/src/main/java/com/example/ui/source/ZLibraryLoginDialog.kt",
-      "sha256": "bd66ddcfac404bfd230e44841237dc98b467f3d031655eec05757d6c600c09ca"
+      "sha256": "ea0cee49a76529fbe071174b30e6670c59d644ddd3c499e37a5612fa0b0acdb4"
     },
     {
       "path": "app/src/main/java/com/example/ui/source/ZLibraryNodeManagementScreen.kt",
@@ -1837,7 +1855,7 @@
     },
     {
       "path": "app/src/main/java/com/example/ui/wenku/WenkuActionSheet.kt",
-      "sha256": "e9338952b51354889a6335d7710a710addf45e7b07c1df9d77d16a26a2a8083a"
+      "sha256": "cc6db30a6d9d323888eb3e4d5bfae1b95fb00140a3397a1c6f93a0faa11fad41"
     },
     {
       "path": "app/src/main/java/com/example/ui/wenku/WenkuAnchors.kt",
@@ -1881,7 +1899,7 @@
     },
     {
       "path": "app/src/main/java/com/example/ui/wenku/WenkuMenuHost.kt",
-      "sha256": "3606cbe1a569fbe27cf00f13b849663cc4d282d53d88b32ac79916554b748061"
+      "sha256": "fa319b183ccdd173723ccfb0c7f32ea80d00e1c1345811763639ae610e79f0d6"
     },
     {
       "path": "app/src/main/java/com/example/ui/wenku/WenkuMotion.kt",

@@ -76,6 +76,7 @@ const EXPECTED_ROUTE_KEYS = [
   'themePalette',
   'cardAppearance',
   'deviceTransfer',
+  'credentialVault',
 ] as const;
 
 /** `RouteKey` 里带会话 id 的两条模板成员（不是独立目的地，见 navigation.ts 注释）。 */
@@ -305,7 +306,7 @@ describe('godCoverCrop 死路由：注释剥离后的 src 里没有活引用', (
 });
 
 describe('路由键集合：ROUTE_NAME_BY_KEY ↔ RouteKey ↔ ROUTES 三向对齐', () => {
-  it('ROUTE_NAME_BY_KEY 的键 = 现存 16 个路由键（多一个/少一个都红）', () => {
+  it('ROUTE_NAME_BY_KEY 的键 = 现存 17 个路由键（多一个/少一个都红）', () => {
     const entries = routeNameByKeyEntries(APP_CODE);
     expect(sortedUnique(entries.map((entry) => entry.key))).toEqual(sortedUnique(EXPECTED_ROUTE_KEYS));
   });
@@ -335,7 +336,7 @@ describe('路由键集合：ROUTE_NAME_BY_KEY ↔ RouteKey ↔ ROUTES 三向对�
       expect(value, `ROUTE_NAME_BY_KEY.${entry.key} → ROUTES.${entry.name} 在 navigation.ts 里不存在`).toBeDefined();
       resolved.push(value ?? '(missing)');
     }
-    // 双射：16 个键解析出的路由名 == `ROUTES` 的全部取值，不重不漏。
+    // 双射：17 个键解析出的路由名 == `ROUTES` 的全部取值，不重不漏。
     expect(sortedUnique(resolved)).toEqual(sortedUnique([...symbols.values()]));
     expect(resolved).toHaveLength(symbols.size);
   });

@@ -1,19 +1,18 @@
 /**
  * i18n 的**权威对照**测试：不拿生成物跟自己对表，而是每次现读 Kotlin 源。
  *
- * 权威源：`novel-reader/app/src/main/java/com/example/i18n/Strings.kt`（1.6.4 / versionCode 264，只读）。
- * 路径经 `tests/helpers/androidReference` 解析 —— 本地就是
- * `<workspace>/novel-reader/app/src/main/java/com/example/i18n/Strings.kt`（从本文件出发是
- * `../../../novel-reader/app/src/main/java/com/example/i18n/Strings.kt`），CI 里回落到
- * `tests/reference/android/…` 快照，两种情况下解析的都是同一份 Kotlin 原文。
+ * 权威源：`novel-reader/app/src/main/java/com/example/i18n/Strings.kt`（Android 1.6.11 / versionCode 272，只读）。
+ * 路径经 `tests/helpers/androidReference` 解析 —— 本仓库固定读
+ * `tests/reference/android/app/src/main/java/com/example/i18n/Strings.kt` 这份 1.6.11 快照
+ * （快照不存在时才回落到相邻的 `novel-reader/` 检出），两种情况下解析的都是同一份 Kotlin 原文。
  *
  * 本文件的解析器**独立实现**（自己的 Kotlin 字符串词法器），刻意不复用 `src/` 里的任何东西，
  * 这样 `strings.ts` 生成错位时这里一定报红。
  *
  * 计数说明（实测，别再按 `"..." to "..."` 的行数当条数）：
- * - 单行 `"中文" to "English"` 共 **2459** 行；
- * - 但**条目总数是 2626**，因为其中 167 条太长被折成两行（`"…" to` 换行后才是英文串）；
- * - 2535 组里去掉重复 key 剩 **2398** 个唯一 key（228 组重复，63 组值不同，`mapOf` 后写胜出）。
+ * - 单行 `"中文" to "English"` 共 **2573** 行；
+ * - 但**条目总数是 2743**，因为其中 170 条太长被折成两行（`"…" to` 换行后才是英文串）；
+ * - 2743 组里去掉重复 key 剩 **2513** 个唯一 key（230 组重复，63 组值不同，`mapOf` 后写胜出）。
  */
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -186,10 +185,10 @@ afterEach(() => {
 });
 
 describe('Strings.kt → strings.ts 词表', () => {
-  it('字典条数：EN_PAIRS 与 Kotlin 的 to 条目一一对应（2692 条，>= 2522）', () => {
-    // 单行对 2522 条；另 170 条折行，所以条目总数 2692（实测值，别按行数估）。
-    expect(SINGLE_LINE_PAIRS).toBe(2522);
-    expect(PAIRS.length).toBe(2692);
+  it('字典条数：EN_PAIRS 与 Kotlin 的 to 条目一一对应（2743 条，>= 2573）', () => {
+    // 单行对 2573 条；另 170 条折行，所以条目总数 2743（实测值，别按行数估）。
+    expect(SINGLE_LINE_PAIRS).toBe(2573);
+    expect(PAIRS.length).toBe(2743);
     expect(PAIRS.length).toBeGreaterThanOrEqual(2428);
     expect(EN_PAIRS.length).toBe(PAIRS.length);
 
@@ -209,10 +208,10 @@ describe('Strings.kt → strings.ts 词表', () => {
     expect(mismatched).toEqual([]);
   });
 
-  it('EN 记录表：2464 个唯一 key，取值等于 Kotlin 最后一次赋值', () => {
+  it('EN 记录表：2513 个唯一 key，取值等于 Kotlin 最后一次赋值', () => {
     const keys = Object.keys(EN);
-    expect(KOTLIN_LAST.size).toBe(2464);
-    expect(PAIRS.length - KOTLIN_LAST.size).toBe(228);
+    expect(KOTLIN_LAST.size).toBe(2513);
+    expect(PAIRS.length - KOTLIN_LAST.size).toBe(230);
     expect(keys.length).toBe(KOTLIN_LAST.size);
 
     const drifted: string[] = [];
@@ -246,7 +245,7 @@ describe('Strings.kt → strings.ts 词表', () => {
     //   MainActivity.kt:531  Text("正在导入书籍 ${progress.completed}/${progress.total}")
     //   MainActivity.kt:547  Text("导入结果")
     // 进度条没有 label（LinearProgressIndicator 无文案），所以「导入进度」Android 侧根本不存在。
-    // 这三条一旦混进 EN_PAIRS，词表就会比 Kotlin 多 3 条（2695 / 2467）—— 正是本次修掉的漂移。
+    // 这三条一旦混进 EN_PAIRS，词表就会比 Kotlin 多 3 条 —— 正是此前修掉的漂移。
     const PLATFORM_STRINGS = {
       '正在导入书籍': 'Importing books',
       '导入进度': 'Import progress',

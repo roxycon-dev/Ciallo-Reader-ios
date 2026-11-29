@@ -87,6 +87,13 @@ beforeEach(() => {
    */
   globalThis.URL.createObjectURL = () => `blob:private-cover-${++createdUrls}`;
   globalThis.URL.revokeObjectURL = () => undefined;
+  /*
+   * 书源封面通路会先带请求头 `fetch` 一次（`useSourceCover` 的「② 带请求头取字节」），
+   * 失败才回落到直连 `<img src=url>`。jsdom 里对 `cdn.example.com` 的真实 fetch 走 DNS，
+   * 失败时机取决于机器/网络 —— 会让「本地解码失败 → 书源封面」这条用例时快时慢。
+   * 这里固定成 TypeError（浏览器里 CORS 拒绝的样子），用例只钉「回落后的结果」。
+   */
+  vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')));
 });
 
 afterEach(async () => {

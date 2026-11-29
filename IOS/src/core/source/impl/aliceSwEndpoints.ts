@@ -41,37 +41,13 @@ import type { HttpClient } from '@platform/interfaces';
 import { AsyncMutex, decodeUtf8, executeSourceRequest, isSuccessful } from './sourceHttp';
 
 /* ── 线路发现（Kotlin `AliceSwDiscovery.kt`）─────────────────────────────── *
- * 爱丽丝书屋只把域名写在发布页和线路页里，且两处都不直接给链接——线路页把域名倒着
- * 写进 `r('semoh.2wsecila.www//:sptth')`，跳转页则塞在带 `alicesw` 的明文 URL 里。
- * 这里只做纯文本抽取，不执行页面脚本，也不引 HTML 解析器。                       */
+ * 1.6.11 起 `AliceSwDiscovery.kt` 是**独立的 38 行文件**（原先并进本文件），且新增了
+ * `jump('base64')` 抽取与 `host.contains('.')` 判据 —— 发布页改版后用 base64 携带真实线路，
+ * 旧正则抓不到。实现在 `aliceSwDiscovery.ts`，这里只做转出，保持既有调用点不变。       */
 
-const REVERSED_LITERAL = /r\('([^']{8,120})'\)/g;
-const HTTPS_HOST = /https:\/\/([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+)/;
-const HTTPS_HOST_ALL = /https:\/\/([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+)/g;
-const SITE_PREFIX = 'alicesw';
+import { AliceSwDiscovery } from './aliceSwDiscovery';
 
-export const AliceSwDiscovery = {
-  /** 从线路页/跳转页抽候选域名：倒写字符串 + 明文 https 地址，只保留站点自家域名。 */
-  hosts(html: string): string[] {
-    const found: string[] = [];
-    for (const match of html.matchAll(REVERSED_LITERAL)) {
-      // Kotlin `match.groupValues[1].reversed()` —— 纯 ASCII 域名，逐码点反转等价。
-      const reversed = [...(match[1] ?? '')].reverse().join('');
-      const host = HTTPS_HOST.exec(reversed);
-      if (host?.[1] !== undefined) found.push(host[1]);
-    }
-    for (const match of html.matchAll(HTTPS_HOST_ALL)) {
-      if (match[1] !== undefined) found.push(match[1]);
-    }
-    const result: string[] = [];
-    for (const raw of found) {
-      // Kotlin `raw.lowercase().removePrefix("www.")`。
-      const host = raw.toLowerCase().replace(/^www\./, '');
-      if (host.startsWith(SITE_PREFIX) && !result.includes(host)) result.push(host);
-    }
-    return result;
-  },
-};
+export { AliceSwDiscovery };
 
 /** Kotlin `AliceSwSource.Companion.USER_AGENT`（L254-255），逐字一致。 */
 export const ALICE_SW_USER_AGENT =

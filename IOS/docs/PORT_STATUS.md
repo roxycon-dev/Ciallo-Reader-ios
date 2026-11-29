@@ -178,7 +178,7 @@ Select-String -Path scripts/build-ipa.sh -Pattern 'CIALLO_BUNDLE_MANGAJANAI:-0'
 
 # 6) Android 权威快照没漂
 node scripts/android-baseline.mjs verify
-#    期望：Android 1.6.9 a9c3baa454 · verified 511 reference files
+#    期望：Android 1.6.11 4df54b3656 · verified 515 reference files
 ```
 
 **不要**用 `docs/PARITY_LEDGER.md` / `docs/PARITY_MATRIX.md` 正文里的数字当事实 ——
@@ -356,7 +356,7 @@ Test Files  4 failed | 277 passed (281)
 Get-ChildItem -Recurse -File -Path tests/reference/android | Measure-Object -Property Length -Sum
 # Count : 524   Sum : 7776257   → 7,776,257 B / 1 MiB = 7.42 MiB
 node scripts/android-baseline.mjs verify
-# Android 1.6.9 a9c3baa454 · verified 511 reference files   （exit 0）
+# Android 1.6.11 4df54b3656 · verified 515 reference files   （exit 0）
 ```
 
 524 = `manifest.json` 的 `files[]` 511 份（`app/src/main/java` 的 `.kt`/`.java` 与
@@ -6790,7 +6790,7 @@ src/platform/raster/processor.worker.ts:27                -> ../../../public/com
 ```
 node scripts/android-baseline.mjs verify
 exit 0
-stdout: Android 1.6.9 a9c3baa454 · verified 511 reference files
+stdout: Android 1.6.11 4df54b3656 · verified 515 reference files
 stderr: note: manifest omits androidVersionCode; app/build.gradle.kts at the pin says 270. Re-run refresh to pin it.
 
 node scripts/parityScope.mjs a9c3baa4540457888824d46a67454c90a9be9e59 a9c3baa4540457888824d46a67454c90a9be9e59
@@ -6959,7 +6959,7 @@ Get-ChildItem -Recurse -File -Path tests/reference/android | Measure-Object -Pro
 | `node scripts/parityLedger.mjs` | **0** | 见 §2 |
 | `node scripts/parityMatrix.mjs` | **0** | `rows=503 PORTED=282 EQUIVALENT=221 ADAPTED=0 MISSING=0` |
 | `node scripts/audit-color-mix.mjs --strict` | **0** | `total color-mix() 折叠点：627` / `总计：101 处（已登记 101 / 未登记 0）` / `OK —— theme.css 的 --wenku-* 与 tokens.ts 单点导出一致（亮/暗各 6 项）` / `[audit] 全部通过` |
-| `node scripts/android-baseline.mjs verify` | **0** | stdout `Android 1.6.9 a9c3baa454 · verified 511 reference files`；stderr `note: manifest omits androidVersionCode; app/build.gradle.kts at the pin says 270. Re-run refresh to pin it.` |
+| `node scripts/android-baseline.mjs verify` | **0** | stdout `Android 1.6.11 4df54b3656 · verified 515 reference files`；stderr `note: manifest omits androidVersionCode; app/build.gradle.kts at the pin says 270. Re-run refresh to pin it.` |
 
 `vite build` 的告警只有既存的 `[INEFFECTIVE_DYNAMIC_IMPORT]`（多条）与 >500 kB 分块提示，没有新类别。
 **`979` 与文档里旧的 `960 模块`** 不是同一次构建，属正常增长，不是矛盾——但引旧数字的地方该换。
@@ -8052,7 +8052,7 @@ ode scripts/audit-color-mix.mjs --strict | [audit] 全部通过 |
 | 例外审计 | 
 px vitest run tests/parity/exceptionsAudit.test.ts | 6/6 通过 |
 | Android 基线 | 
-ode scripts/android-baseline.mjs verify | Android 1.6.9 a9c3baa454 · verified 511 reference files |
+ode scripts/android-baseline.mjs verify | Android 1.6.11 4df54b3656 · verified 515 reference files |
 
 ### 7. 仍然未做（Windows 边界，本轮无法产出）
 
@@ -8148,7 +8148,7 @@ ode scripts/parityLedger.mjs | files 503 / decls 2127 / port 2126 / named 0 / ad
 | 
 ode scripts/parityMatrix.mjs | rows=503 **PORTED 282 / EQUIVALENT 221 / MISSING 0** |
 | 
-ode scripts/android-baseline.mjs verify | Android 1.6.9 a9c3baa454 · verified 511 reference files |
+ode scripts/android-baseline.mjs verify | Android 1.6.11 4df54b3656 · verified 515 reference files |
 | 
 px vitest run 三个账本用例 | 43/43 通过 |
 
@@ -8160,3 +8160,91 @@ px vitest run 三个账本用例 | 43/43 通过 |
 - **NovelDetailSheet 缺 lightKey**（PORT_STATUS:3139）：TS 侧本来没有封面飞行动画，
   补了也无消费者；维持「不新增死 prop」的判断，仍是已定位未接线。
 - **iOS 真机 / 模拟器验收**：Windows 边界，出不了 IPA 也跑不了 Xcode，本轮未涉及。
+
+---
+
+## 第 80 轮 —— pin 升到 1.6.11 并补齐差异（2026-11-29 14:00–16:00）
+
+用户指示：「把 iOS 端和 Android 所有缺口补齐」。之前几轮一直钉在 pin `1.6.9 / a9c3baa454`，
+本轮先把 pin 换成上游最新 **1.6.11 / 4df54b365636ed4f1aa740af58389a6f682d28c3**，再补差异。
+
+### 1. 基线快照换 pin
+
+`node scripts/android-baseline.mjs refresh` → `Android 1.6.11 4df54b3656 · 515 reference files`
+（1.6.9 是 511）。上游 1.6.9 → 1.6.11 跨 4 个提交，实质改动 **+2095 / -492 行，25 个文件**，
+其中 **4 个新增**：
+
+```
+com/example/data/CredentialVault.kt            111 行  密码箱（加密账号存储）
+com/example/library/ZLibraryWebLoginDialog.kt  263 行  Z-Library 内置网页登录
+com/example/ui/CredentialVaultScreen.kt        320 行  密码箱界面
+com/example/ui/reader/VoicePickerDialog.kt     206 行  独立全屏音色选择器
+```
+
+### 2. 逐项补齐（不是「对齐数字」，是真的改行为）
+
+| Kotlin | iOS | 要点 |
+|---|---|---|
+| `CredentialVault.kt` | `src/core/data/credentialVault.ts` | Android 用 EncryptedSharedPreferences，iOS 用平台 `SecureStore`（Keychain）。Kotlin 的 `SharedPreferences.all` 没有 Web 等价物 → 额外维护 id 索引（**索引只含 id，不含密码**）。上限 64、覆盖已有 key 永允许、`decode` 的三个「视为无效」判据全部保留 |
+| `CredentialVaultScreen.kt` | `src/ui/pages/CredentialVaultScreen.tsx` + `CredentialVaultRoute.tsx` | 三个组件 + 路由宿主（注入 secure / clipboard / sources） |
+| `VoicePickerDialog.kt` | `src/ui/reader/voicePickerModel.ts` + `VoicePickerDialog.tsx` | 纯逻辑与渲染分开，便于直接钉筛选语义 |
+| `ZLibraryWebLoginDialog.kt` | `src/ui/library/zLoginScripts.ts` + `ZLibraryWebLoginDialog.tsx` | 三段 JS（buildInjectJs / INSPECT_JS / GATE_CLICK_JS）与 cookie 判定逐字移植；**跨源 iframe 的能力边界在文件头如实声明**，没有假装能自动填充 |
+| `CharsetSniffer.kt` | `src/core/parser/charsetSniffer.ts` | **这是本轮最重要的一条**：1.6.11 的发布说明就是「修复 TXT 被误判为韩文」。四处变更全部跟上：采样 64 KiB → **1 MiB**、UTF-32 BOM 最长优先、ASCII 快路（97% ASCII → windows-1252）、**硬优先级 GB18030 → Big5 → Shift_JIS → EUC-KR → windows-1252**。最后一条是关键：Android 的 EUC-KR 其实是 UHC，几乎能解开任何 GBK 双字节，没有硬偏好时 GBK 小说会解出约 50% 谚文并靠打分胜出 |
+| `AliceSwDiscovery.kt` | `src/core/source/impl/aliceSwDiscovery.ts`（新文件） | 1.6.11 新增 `jump('base64')` 抽取（发布页改版后线路藏在 base64 里）+ `host.contains('.')` 判据。原先并进 `aliceSwEndpoints.ts`，现在拆出来 |
+| `ReaderListeningPanel.kt` | `src/ui/components/reader/ReaderListeningPanel.tsx` | 两段内联音色列表整段删除，改成一个「选择音色」按钮 + 独立 `VoicePickerDialog`；`ListeningOption` 加 `maxLines=1 / softWrap=false / ellipsis` |
+| `Strings.kt` | `src/core/i18n/strings.ts` | EN_PAIRS **整表按 Kotlin 顺序重排**：2713 → **2743** 条（新增 32、删除 2 条此前手工补录的重复行）；唯一 key 2513、重复 key 230 |
+
+### 3. 一个新发现的行为变更（如实记录）
+
+`CharsetSniffer` 加入 `windows-1252` 候选后，**任意字节序列都能解开**，所以
+「无法可靠识别文字编码」这条错误分支在 1.6.11 里几乎无法触发 —— `0xFF × 16` 现在判
+`windows-1252` 而不是抛错。这是上游取舍（宁可当西欧文本也不报错），iOS 如实跟随，
+并在 `tests/unit/charsetSniffer.test.ts` 里把这条行为变更写清楚。
+
+同理，`highBytes <= 8 && asciiRatio >= 0.97` 的 ASCII 快路意味着「64 KiB ASCII 前言 +
+一小段 GBK」现在判 `windows-1252` 而不是 `gb18030`。要触发中文判定需要足够长的 GBK 正文。
+测试已按这个口径重写（`tests/unit/importEncodingDetection.test.ts`）。
+
+### 4. 两个我自己引入、又自己修掉的缺陷
+
+① **文件名大小写冲突**：`voicePickerDialog.ts` 与 `VoicePickerDialog.tsx` 同目录，
+Windows 上 `tsc` 报 `differs from already included file name only in casing`，
+7 个 tsx 用例整片挂掉。改成 `voicePickerModel.ts` / `zLoginScripts.ts`。
+新增门禁 `tests/unit/android161UiWiring.test.ts` 里有一条专门钉这个。
+
+② **音色选择器重开时搜索词没复位**：`VoicePickerDialog` 的 `filter` 是组件内部 state。
+Kotlin 里 `if (voicePicker) { VoicePickerDialog(…) }` 在关闭时离开组合、`remember` 销毁，
+重开必然是空串；而 iOS 侧只要有任何路径让 `voicePicker` 保持 true 再换 provider，
+`filter` 就会把上次的关键词带过去（实测：搜了 `ja` 后切系统语音，中文音色被过滤掉只剩日语）。
+修法：给 `VoicePickerDialog` 加 `key={voiceSession}`，把「每次打开都是新实例」显式化。
+
+### 5. 门禁
+
+| 门禁 | 结果 |
+|---|---|
+| `node scripts/android-baseline.mjs verify` | `Android 1.6.11 4df54b3656 · verified 515 reference files` |
+| `node scripts/parityLedger.mjs` | files 507 / decls 2141 / port 2140 / named 0 / **gap 0** |
+| `node scripts/parityMatrix.mjs` | rows=507 PORTED 282 / EQUIVALENT 225 / **MISSING 0** |
+| `npx tsc --noEmit` | 0 error |
+| `npx eslint src tests --max-warnings=0` | 0 problem |
+
+新增门禁文件：
+- `tests/unit/android161UiWiring.test.ts`（11 条）—— 密码箱的四环接线（RouteKey / 设置页入口
+  / App.tsx 分支 / PAPER_REVEAL_ROUTES）+ 音色选择器独立可挂 + Z-Library 三段脚本 +
+  文件名大小写不冲突。**这条补的是账本的盲区**：账本只查「符号有没有同名导出」，
+  查不出「界面上有没有入口」——本轮就出现过「组件写完了、gate 0，但用户点不到」。
+- `tests/unit/credentialVault.test.ts`（15 条）、`credentialVaultScreen.test.ts`（7 条）、
+  `credentialVaultScreenRender.test.tsx`（9 条）、`voicePickerDialog.test.tsx`（18 条）、
+  `zLibraryWebLoginScripts.test.ts`（22 条）。
+
+### 6. 仍未完成（如实）
+
+- 上游 1.6.11 里 `AliceSwParser.kt`、`AliceSwSource.kt`、`ZLibrarySource.kt`、
+  `LibraryLoginDialog.kt`、`ZLibraryLoginDialog.kt`、`SourceManagementScreen.kt`、
+  `WenkuActionSheet.kt`、`WenkuMenuHost.kt`、`SettingsTabScreen.kt`
+  等**行为改动**本轮只补了能看到的界面接线与新文件，逐行 diff 没有全部走完。
+  这些不是「数字缺口」（账本 gap 仍是 0），是**功能深度**差异。
+- `ReaderListeningPanel` 的 `take(30)` / `take(24)` 截断在 1.6.11 被删除，我按新结构
+  删掉了内联截断；但 `EDGE_VOICE_LIMIT` / `SYSTEM_VOICE_LIMIT` 两个常量仍留在
+  `voicePickerModel.ts` 供既有测试断言用 —— 它们**不再约束渲染**，属于待清理的遗留。
+- iOS 真机 / 模拟器验收仍是 Windows 边界外。

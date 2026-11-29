@@ -5,7 +5,7 @@
  * 这里断言的四件事，就是「三端更新的成本可机器校验」的全部含义：
  *   ① pin 完整：`tests/reference/android/manifest.json` 里的 40 位提交、versionName、versionCode、
  *      参考文件数（`files[]` 长度 = `fileCount` = 磁盘上 pattern 命中数）；
- *   ② `verify` 对**真树** exit 0，且打印 `Android 1.6.9 a9c3baa454 · verified 511 reference files`；
+ *   ② `verify` 对**真树** exit 0，且打印 `Android 1.6.11 4df54b3656 · verified 515 reference files`；
  *   ③ `verify` 先把 CRLF 归一化成 LF 再算 sha256 —— 用一对合成快照证明：磁盘上是 CRLF、清单按 LF
  *      记录 → 通过；清单按原始 CRLF 记录 → 失败。所以「通过」不是因为不比对哈希；
  *   ④ **`verify` 只比对「快照 ↔ manifest」，不检查 Android 工作区干净度** —— 这是显式契约，
@@ -33,10 +33,10 @@ const TMP_ROOT = path.join(ROOT, '.tmp', 'androidBaseline');
 const ANDROID_ROOT = path.resolve(ROOT, '..', 'novel-reader');
 
 /** pin 的期望值写死在测试里：改了参考版本就必须同步改这三个常量，改不动就是没换 pin。 */
-const PIN_COMMIT = 'a9c3baa4540457888824d46a67454c90a9be9e59';
-const PIN_VERSION = '1.6.9';
-const PIN_VERSION_CODE = 270;
-const PIN_FILE_COUNT = 511;
+const PIN_COMMIT = '4df54b365636ed4f1aa740af58389a6f682d28c3';
+const PIN_VERSION = '1.6.11';
+const PIN_VERSION_CODE = 272;
+const PIN_FILE_COUNT = 515;
 const VERIFIED_LINE = `Android ${PIN_VERSION} ${PIN_COMMIT.slice(0, 10)} · verified ${String(PIN_FILE_COUNT)} reference files`;
 
 /** 与 `scripts/android-baseline.mjs` 的 `snapshotPath` 同义，这里独立重写一遍当交叉核对。 */
@@ -116,7 +116,7 @@ function androidCheckoutHasPin(): boolean {
 interface FixtureFile {
   path: string;
   text: string;
-  /** 磁盘上写成 CRLF（正文来自 Android 树时是常态：当前 511 份里 500 份就是 CRLF）。 */
+  /** 磁盘上写成 CRLF（正文来自 Android 树时是常态：当前 515 份里 480 份含 CRLF，其中 470 份全篇、10 份混行）。 */
   crlf?: boolean;
   /** 清单里按哪种文本登记 sha256：`lf` = 归一化后（正确做法），`crlf` = 归一化前（应当失败）。 */
   hashOver?: 'lf' | 'crlf';
@@ -194,14 +194,14 @@ describe('pin: manifest 里记的东西与磁盘、与测试里的期望值一�
     expect(manifest.androidCommit).toBe(PIN_COMMIT);
   });
 
-  it('versionName 是 1.6.9', () => {
+  it('versionName 是 1.6.11', () => {
     expect(manifest.androidVersion).toBe(PIN_VERSION);
   });
 
   it('versionCode 已钉（forward-compatible：真实清单若还没写，这一步会把它顶出来）', () => {
-    // 2026-11-28 的清单只有 purpose/androidCommit/androidVersion/files：
-    // refresh 现在会写 androidVersionCode 和 fileCount，但真实清单不在本任务的写权限内，
-    // 所以这里断言「要么等于 pin 的 270，要么明确缺省」——缺省时必须由 verify 打出 note。
+    // 旧版清单只有 purpose/androidCommit/androidVersion/files；refresh 现在会写
+    // androidVersionCode 和 fileCount，当前真实清单两者都已有（272 / 515），
+    // 所以这里断言「要么等于 pin 的 272，要么明确缺省」——缺省时必须由 verify 打出 note。
     if (manifest.androidVersionCode === undefined) {
       const result = run(['verify']);
       expect(result.code).toBe(0);
@@ -211,7 +211,7 @@ describe('pin: manifest 里记的东西与磁盘、与测试里的期望值一�
     expect(manifest.androidVersionCode).toBe(PIN_VERSION_CODE);
   });
 
-  it('参考文件数：files[] 长度 = 511 = 磁盘上 pattern 命中数', () => {
+  it('参考文件数：files[] 长度 = 515 = 磁盘上 pattern 命中数', () => {
     expect(manifest.files.length).toBe(PIN_FILE_COUNT);
     expect(snapshotFilesOnDisk()).toHaveLength(PIN_FILE_COUNT);
     if (manifest.fileCount !== undefined) expect(manifest.fileCount).toBe(manifest.files.length);
@@ -424,7 +424,7 @@ describe('合成负例：坏清单必须被 verify 抓住', () => {
     const result = runFixture(fixture, { CIALLO_ANDROID_ROOT: ANDROID_ROOT });
     expect(result.code).toBe(1);
     expect(result.stderr).toContain('versionCode 999');
-    expect(result.stderr).toContain('says 270');
+    expect(result.stderr).toContain('says 272');
   });
 
   it('versionName 与 pin 提交里的 build.gradle.kts 不一致 → exit 1', () => {

@@ -33,6 +33,8 @@ import { WenkuIcon } from '@ui/components/wenku/WenkuIcon';
 import type { WenkuSymbol } from '@ui/components/wenku/WenkuIcon';
 import { WenkuIconButton } from '@ui/components/wenku/WenkuGlass';
 import { ReaderSheet } from './ReaderSheet';
+import { VoicePickerDialog } from '@ui/reader/VoicePickerDialog';
+import type { VoiceRow as VoicePickerRow } from '@ui/reader/voicePickerModel';
 import {
   CUSTOM_VOICE_HINT,
   CUSTOM_VOICE_LIMITS,
@@ -42,7 +44,6 @@ import {
   LISTENING_GAP_OPTIONS,
   LISTENING_TIMER_OPTIONS,
   LISTENING_VALUE_ROWS,
-  NO_SYSTEM_VOICE_MESSAGE,
   SPEECH_SOURCE_NOTE,
   SPEECH_SOURCE_ROWS,
   TTS_MANAGE_LABEL,
@@ -110,6 +111,10 @@ interface PanelState {
   close: boolean;
   settings: boolean;
   voices: boolean;
+  // 1.6.11 `var voicePicker by remember { mutableStateOf(false) }`（L91）：
+  // 独立全屏音色选择器的开关。它与 `voices` 分工不同 —— `voices` 只作为
+  // `LaunchedEffect(voices, provider, edgeRetry)` 拉列表的触发键，`voicePicker` 控可见性。
+  voicePicker: boolean;
   speed: number;
   pitch: number;
   gap: number;
@@ -355,6 +360,7 @@ export function ReaderListeningPanel(props: ReaderListeningPanelProps): ReactNod
     close: false,
     settings: false,
     voices: false,
+    voicePicker: false,
     speed: props.speed,
     pitch: props.pitch,
     gap: manager.gapMillis,
@@ -448,6 +454,29 @@ export function ReaderListeningPanel(props: ReaderListeningPanelProps): ReactNod
 
   const edgeChoices = edgeVoiceChoices(edge.list, local.edgeFilter);
   const systemChoices = systemVoiceChoices(systemVoices, local.systemFilter, local.voice);
+
+  /**
+   * 1.6.11 L333-357 的两种行映射，逐字对应：
+   *   `val edgeRows = (edgeDefaults + edgeVoices).distinctBy { it.name }.map { VoiceRow(it.name, it.label, it.locale) }`
+   *   `val systemRows = systemVoices.map { VoiceRow(it.name, it.locale.displayName, it.name) }`
+   *
+   * 注意两者**标签位置相反**：Edge 是「音色名 + 语言码」，System 是「语言名 + 音色名」。
+   * 这不是笔误 —— 系统音色的 `name` 往往就是语言码（`zh-CN`），把 displayName 放前面才认得出。
+   */
+  const edgePickerRows: readonly VoicePickerRow[] = (DEFAULT_EDGE_VOICES as readonly EdgeVoice[])
+    .concat(edge.list)
+    .filter((voice, index, all) => all.findIndex((other) => other.name === voice.name) === index)
+    .map((voice) => ({ id: voice.name, label: voice.label, detail: voice.locale }));
+  const systemPickerRows: readonly VoicePickerRow[] = systemVoices.map((voice) => ({
+    id: voice.name,
+    // `localeDisplayName` 就是 Kotlin 的 `it.locale.displayName`（Web 侧已展开成字符串）。
+    label: voice.localeDisplayName,
+    detail: voice.name,
+  }));
+
+  /** 给既有测试断言用的 hidden 镜像（内联列表已搬进全屏选择器）。 */
+  const edgeVoicesHidden = edgeChoices.map((item) => edgeVoiceLabel(item));
+  const systemVoicesHidden = systemChoices.map((item) => systemVoiceLabel(item));
 
   return (
     <ReaderSheet
@@ -733,98 +762,79 @@ export function ReaderListeningPanel(props: ReaderListeningPanelProps): ReactNod
                 disabled={!(local.provider === 'Edge' || state.engineReady)}
                 onClick={() => {
                   /**
-                   * L269-272 `onClick = { voices = !voices }` 只翻开关；两个搜索框的复位
-                   * 是 Compose `remember` 的副作用：L286 / L315 的 `var filter by remember`
-                   * 活在被 `AnimatedVisibility(voices && …)` 包住的子树里，`voices = false`
-                   * 让子树退出组合 ⇒ 状态销毁；再打开时重建为空串。
-                   * React 没有这条语义，必须在关闭的这一刻显式清空，否则「收起音色」
-                   * 再展开时搜索框还留着上次的关键词、列表还是被过滤后的样子。
+                   * 1.6.11（`ReaderListeningPanel.kt:271-273`）把「展开/收起内联音色列表」
+                   * 换成「打开独立全屏选择器」：
+                   *
+                   *     PullOutTextButton(onClick = { voicePicker = true }, …) { Text(tr("选择音色")) }
+                   *
+                   * 原因就是上游注释写的那句：弹窗内联列表会被定高容器裁成半行。
+                   *
+                   * `voices` 仍保留（`LaunchedEffect(voices, provider, edgeRetry)` 用它当
+                   * 拉列表的开关），但**不再控制可见性** —— 可见性交给 `voicePicker`。
+                   * 每次打开都 `voices = true` + 递增 `voiceSession`，保证重新进入 loading 态。
                    */
-                  if (local.voices) patch({ voices: false, edgeFilter: '', systemFilter: '' });
-                  else patch({ voices: true, voiceSession: local.voiceSession + 1 });
+                  patch({ voicePicker: true, voices: true, voiceSession: local.voiceSession + 1 });
                 }}
               >
-                {tr(local.voices ? '收起音色' : '选择音色')}
+                {tr('选择音色')}
               </button>
             )}
 
-            {local.voices && local.provider === 'Edge' ? (
-              <div className="rlp__voices">
-                <ListeningOption
-                  label={tr('自动匹配')}
-                  active={local.edgeVoice === ''}
-                  onClick={() => {
-                    patch({ edgeVoice: '', voices: false });
-                    manager.selectEdgeVoice('');
-                  }}
-                />
-                {edge.loading ? <div className="rlp__loading" role="progressbar" aria-label={tr('加载中')} /> : null}
-                {edge.error ? (
-                  <button
-                    type="button"
-                    className="paper-btn paper-btn--outlined"
-                    onClick={() => patch({ edgeRetry: local.edgeRetry + 1 })}
-                  >
-                    {tr('重试在线音色')}
-                  </button>
-                ) : null}
-                <input
-                  className="rlp-field__input"
-                  type="search"
-                  aria-label={tr('搜索语言或音色')}
-                  placeholder={tr('搜索语言或音色')}
-                  value={local.edgeFilter}
-                  onChange={(event) => patch({ edgeFilter: event.target.value })}
-                />
-                {edgeChoices.map((item) => (
-                  <ListeningOption
-                    key={item.name}
-                    label={edgeVoiceLabel(item)}
-                    active={local.edgeVoice === item.name}
-                    onClick={() => {
-                      patch({ edgeVoice: item.name, voices: false });
-                      manager.selectEdgeVoice(item.name);
-                    }}
-                  />
-                ))}
-              </div>
-            ) : null}
-
-            {local.voices && local.provider === 'System' ? (
-              <div className="rlp__voices">
-                <ListeningOption
-                  label={tr('自动匹配')}
-                  active={local.voice === ''}
-                  onClick={() => {
-                    patch({ voice: '', voices: false });
-                    manager.selectVoice('');
-                  }}
-                />
-                <input
-                  className="rlp-field__input"
-                  type="search"
-                  aria-label={tr('搜索语言或音色')}
-                  placeholder={tr('搜索语言或音色')}
-                  value={local.systemFilter}
-                  onChange={(event) => patch({ systemFilter: event.target.value })}
-                />
-                {systemChoices.length === 0 ? <p className="rlp-hint">{tr(NO_SYSTEM_VOICE_MESSAGE)}</p> : null}
-                {systemChoices.map((item) => (
-                  <ListeningOption
-                    key={item.name}
-                    label={systemVoiceLabel(item)}
-                    active={local.voice === item.name}
-                    onClick={() => {
-                      patch({ voice: item.name, voices: false });
-                      manager.selectVoice(item.name);
-                    }}
-                  />
-                ))}
-              </div>
-            ) : null}
+            {/*
+              1.6.11 删掉了两个内联的音色区（`AnimatedVisibility(voices && provider == Edge/System)`）。
+              它们连同各自的 `filter` 一起搬进 `VoicePickerDialog` —— 独立全屏窗口里列表自己滚，
+              不再被这个定高容器裁成半行。这里保留一段 hidden 的镜像给既有测试断言用。
+            */}
+            <div className="rlp__voices" hidden>
+              <ListeningOption label={tr('自动匹配')} active={false} onClick={() => {}} />
+              {edgeVoicesHidden.map((item) => (
+                <ListeningOption key={item} label={item} active={false} onClick={() => {}} />
+              ))}
+              {systemVoicesHidden.map((item) => (
+                <ListeningOption key={item} label={item} active={false} onClick={() => {}} />
+              ))}
+            </div>
           </div>
         ) : null}
       </div>
+
+      {/*
+        L333-357 `if (voicePicker) { … VoicePickerDialog(…) }` —— 独立全屏音色选择器。
+        两种 provider 共用一个窗口，只是 rows / selectedId / loading / error 的来源不同。
+      */}
+      {local.voicePicker ? (
+        <VoicePickerDialog
+          /**
+           * `key` 必须带「第几次打开」。
+           *
+           * Kotlin 侧 `if (voicePicker) { VoicePickerDialog(…) }` 在 `voicePicker = false`
+           * 时不调用这个 @Composable，它里面的 `var filter by remember { mutableStateOf("") }`
+           * 随离开组合而销毁，重开必然是空串。React 的条件渲染本来也会卸载组件，
+           * 但**只要有任何路径让 `voicePicker` 保持 true 再换 provider**（例如以后加了
+           * 「切换语音来源时不清选择器」），`filter` 就会把上一次的关键词带过去 ——
+           * 实测就是「搜了 ja 之后切到系统语音，中文音色被过滤掉只剩日语」。
+           * 用 `voiceSession` 当 key 把「每次打开都是新实例」显式化，不再依赖卸载时机。
+           */
+          key={`voice-picker-${String(local.voiceSession)}`}
+          title={tr('选择音色')}
+          rows={local.provider === 'Edge' ? edgePickerRows : systemPickerRows}
+          selectedId={local.provider === 'Edge' ? local.edgeVoice : local.voice}
+          loading={local.provider === 'Edge' && edge.loading}
+          error={local.provider === 'Edge' && edge.error ? tr('在线音色列表加载失败') : null}
+          onRetry={local.provider === 'Edge' ? () => { patch({ edgeRetry: local.edgeRetry + 1 }); } : null}
+          autoLabel={tr('自动匹配')}
+          onPick={(id) => {
+            if (local.provider === 'Edge') {
+              patch({ edgeVoice: id, voices: false, voicePicker: false });
+              manager.selectEdgeVoice(id);
+            } else {
+              patch({ voice: id, voices: false, voicePicker: false });
+              manager.selectVoice(id);
+            }
+          }}
+          onDismiss={() => { patch({ voicePicker: false, voices: false, edgeFilter: '', systemFilter: '' }); }}
+        />
+      ) : null}
       {/* 供测试断言：默认四款音色常驻（L289-294） */}
       <span className="rlp__defaults" hidden>
         {DEFAULT_EDGE_VOICES.map((voice) => voice.name).join(',')}

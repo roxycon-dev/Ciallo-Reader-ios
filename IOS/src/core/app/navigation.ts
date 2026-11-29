@@ -32,6 +32,8 @@ export const ROUTES = {
   themePalette: 'theme_palette',
   cardAppearance: 'card_appearance',
   deviceTransfer: 'device_transfer',
+  /** `MainActivity.kt:2050` `paperComposable("credential_vault", revealContent = true)`（1.6.11 新增）。 */
+  credentialVault: 'credential_vault',
 } as const;
 
 export type RouteName = (typeof ROUTES)[keyof typeof ROUTES];
@@ -231,9 +233,9 @@ export function routeEnterOptions(parts: readonly RouteTransitionPart[]): {
  * ── 与 `appStore.RouteKey` 的对应关系（2026-10-06 补注，2026-11-28 复核） ────
  * `ROUTES.home === 'home'`，而 `appStore.RouteKey` 里同一个目的地叫 `'main'`
  * （因为 Compose 侧是 `composable("home")` 包着 MainShell，Web 侧直接就是主壳）。
- * 除这一处异名外，`ROUTES` 的 16 个名字与 `src/App.tsx` 的 `ROUTE_NAME_BY_KEY`
- * 的 16 个键**一一对应、没有多余项**（`cache_management` 在 `MainActivity.kt:2044`
- * 有 `paperComposable` 对应物）。历史上多出来的两个键都已删除：`downloadManager`
+ * 除这一处异名外，`ROUTES` 的 17 个名字与 `src/App.tsx` 的 `ROUTE_NAME_BY_KEY`
+ * 的 17 个键**一一对应、没有多余项**（`cache_management` 在 `MainActivity.kt:2044`、
+ * `credential_vault` 在 `MainActivity.kt:2050` 都有 `paperComposable` 对应物）。历史上多出来的两个键都已删除：`downloadManager`
  * 随组 1 删除（Android 无此界面）、`godCoverCrop` 于 2026-11-28 删除 —— Kotlin 的
  * `GodCoverCropScreen` 由 `god/GodMomentSheet.kt:597-607` 的 `if (showCrop)` 内联
  * 渲染，从来不是 NavHost 目的地；TS 侧同样是 `GodMomentSheet.tsx` 的 `showCrop`

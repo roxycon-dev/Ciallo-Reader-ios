@@ -50,6 +50,7 @@ describe('ROUTES', () => {
         'theme_palette',
         'card_appearance',
         'device_transfer',
+        'credential_vault',
         'comic_chapters',
         'comic_reader',
         'comic_reader_online',

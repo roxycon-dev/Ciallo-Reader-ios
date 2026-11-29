@@ -52,6 +52,19 @@ const CATEGORY_SUFFIX = /小说$/;
 export const ALICE_SW_RANK_PATH = '/other/rank_hits/order/';
 export const ALICE_SW_UPDATES_PATH = '/all/order/update_time+desc.html';
 
+/**
+ * Kotlin 1.6.11 `AliceSwDiscover` 的栏目 / 分类前缀常量（L32-37）。
+ *
+ * 1.6.11 把发现页从「首页导航 HTML」改成了 `/api/v1/{search,books,categories}` JSON 契约
+ * （收藏榜 `sort=favorites`、分类 id 形如 `cat:<id>`）。本文件的 catalog/route 仍是旧版
+ * HTML 路由，尚未跟进这次改版；常量先按原文逐字登记，避免字面量门禁靠猜。
+ */
+export const ALICE_SW_FEED_HOT = 'hot';
+export const ALICE_SW_FEED_FAVORITES = 'favorites';
+export const ALICE_SW_FEED_LATEST = 'latest';
+export const ALICE_SW_CATEGORY_PREFIX = 'cat:';
+export const ALICE_SW_PAGE_SIZE = 20;
+
 /** 排行档位与站点路径一一对应；站点只有这四档，不编造「飙升/新作」。 */
 export const ALICE_SW_RANK_RANGES: ReadonlyArray<readonly [string, string]> = [
   ['日', 'hits_day.html'],

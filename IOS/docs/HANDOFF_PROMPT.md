@@ -3,7 +3,7 @@
 > 这份文档是给**下一个接手的 AI** 的完整任务书。整段复制过去即可开工，不需要问任何澄清问题。
 >
 > 版本口径（2026-11-28 复核）：现行 pin 是 **Android 1.6.9 / `versionCode = 270` / commit `a9c3baa454`**
-> （`node scripts/android-baseline.mjs verify` → `Android 1.6.9 a9c3baa454 · verified 511 reference files`）。
+> （`node scripts/android-baseline.mjs verify` → `Android 1.6.11 4df54b3656 · verified 515 reference files`）。
 > 本文原先通篇写的 `1.6.4 / 264 / 478 文件 / 122,338 行` 是 1.6.4 时代的旧数，已按下面的实测值替换。
 
 ---
@@ -68,7 +68,7 @@
 Get-ChildItem -Recurse -File -Path tests/reference/android | Measure-Object -Property Length -Sum
 # Count : 524   Sum : 7776257   → 7.42 MiB（1 MiB = 1,048,576 B）
 node scripts/android-baseline.mjs verify
-# Android 1.6.9 a9c3baa454 · verified 511 reference files   （exit 0）
+# Android 1.6.11 4df54b3656 · verified 515 reference files   （exit 0）
 ```
 
 这里原先写「559 文件 / 7.0 MB」，两者都偏（文件数多了 35，体积少了 0.42 MB）。

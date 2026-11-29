@@ -7,11 +7,11 @@
 
 | 项 | 值 |
 |---|---|
-| Kotlin 文件 | 503 |
-| Kotlin 物理行 | 138774 |
-| Kotlin 非空行 | 128896 |
-| 顶层声明 | 2127 |
-| `port` | 2126 |
+| Kotlin 文件 | 507 |
+| Kotlin 物理行 | 140377 |
+| Kotlin 非空行 | 130407 |
+| 顶层声明 | 2141 |
+| `port` | 2140 |
 | `named` | 0 |
 | `adapt` | 1 |
 | `gap` | 0 |
@@ -41,7 +41,7 @@ S1/S2 命中后按**有没有测试断言**再分两档：
 | `port` | 同名导出 **且** `tests/**` 里出现过该符号名 | 是 |
 | `named` | 同名导出，但 `tests/**` 里连名字都没有 | **否** —— 有实现、无证伪 |
 
-## com/example/MainActivity.kt (2118 行, 4 声明)
+## com/example/MainActivity.kt (2127 行, 4 声明)
 
 iOS 归属：`src/ui/shared/viewTransitions.tsx` / `src/App.tsx` / `src/core/ui/kotlinAuthorityConstants.ts` / `src/ui/state/appStore.ts` / `src/core/app/navigation.ts`
 
@@ -181,7 +181,7 @@ iOS 归属：`src/core/library/bookTypes.ts` / `src/core/ui/designTokens.ts` / `
 | 8 | `UNSUPPORTED_CHAPTER_TITLE` | val | port | `src/core/library/bookTypes.ts:8` |  |
 | 11 | `MAX_CHAPTER_LENGTH` | val | port | `src/core/data/importSafety.ts:24` |  |
 | 13 | `ContentType` | type | port | `src/core/library/bookTypes.ts:1` |  |
-| 19 | `Book` | type | port | `src/ui/state/appStore.ts:113` |  |
+| 19 | `Book` | type | port | `src/ui/state/appStore.ts:116` |  |
 | 49 | `DownloadedComicCount` | type | port | `src/core/library/bookTypes.ts:158` |  |
 | 52 | `Chapter` | type | port | `src/core/data/chapterMerger.ts:10` |  |
 | 68 | `Bookmark` | type | port | `src/core/library/bookTypes.ts:67` |  |
@@ -201,7 +201,7 @@ iOS 归属：`src/core/data/startupDiagnostics.ts` / `src/ui/state/bookImport.ts
 | 9 | `BookImportReport` | type | port | `src/core/data/startupDiagnostics.ts:36` |  |
 | 18 | `importBookBatch` | fun | port | `src/core/data/startupDiagnostics.ts:70` |  |
 
-## com/example/data/BookRepository.kt (915 行, 1 声明)
+## com/example/data/BookRepository.kt (907 行, 1 声明)
 
 iOS 归属：`src/core/library/bookRepository.ts` / `src/core/library/libraryAssembly.ts` / `src/platform/localBookImport.ts` / `src/ui/components/library/DownloadCenter.tsx`
 
@@ -219,13 +219,13 @@ iOS 归属：`src/core/app/mainViewModel.ts` / `src/core/data/chapterMerger.ts` 
 | 9 | `LogicalChapterBook` | type | port | `src/core/data/chapterMerger.ts:29` |  |
 | 33 | `ChapterMerger` | type | port | `src/core/app/mainViewModel.ts:1859` |  |
 
-## com/example/data/CharsetSniffer.kt (44 行, 1 声明)
+## com/example/data/CharsetSniffer.kt (153 行, 1 声明)
 
-iOS 归属：`src/core/data/markupBookImporter.ts` / `src/core/parser/charsetSniffer.ts`
+iOS 归属：`src/core/parser/charsetSniffer.ts` / `src/core/data/markupBookImporter.ts`
 
 | Kotlin:行 | 声明 | 种类 | 状态 | iOS 位置 | 备注 |
 |---|---|---|---|---|---|
-| 8 | `CharsetSniffer` | type | port | `src/core/parser/charsetSniffer.ts:164` |  |
+| 8 | `CharsetSniffer` | type | port | `src/core/parser/charsetSniffer.ts:245` |  |
 
 ## com/example/data/ComicParser.kt (162 行, 1 声明)
 
@@ -242,6 +242,15 @@ iOS 归属：`src/core/app/mainViewModel.ts` / `src/core/data/contentMutationGat
 | Kotlin:行 | 声明 | 种类 | 状态 | iOS 位置 | 备注 |
 |---|---|---|---|---|---|
 | 4 | `ContentMutationGate` | type | port | `src/core/app/mainViewModel.ts:1843` |  |
+
+## com/example/data/CredentialVault.kt (111 行, 2 声明)
+
+iOS 归属：`src/core/data/credentialVault.ts` / `src/ui/pages/CredentialVaultScreen.tsx` / `src/ui/library/LibraryLoginDialog.tsx` / `src/ui/components/source/ZLibraryLoginDialog.tsx`
+
+| Kotlin:行 | 声明 | 种类 | 状态 | iOS 位置 | 备注 |
+|---|---|---|---|---|---|
+| 10 | `VaultCredential` | type | port | `src/core/data/credentialVault.ts:23` |  |
+| 28 | `CredentialVault` | type | port | `src/core/data/credentialVault.ts:97` |  |
 
 ## com/example/data/DocxBookLayout.kt (128 行, 8 声明)
 
@@ -438,7 +447,7 @@ iOS 归属：`src/core/parser/mobiParser.ts`
 |---|---|---|---|---|---|
 | 29 | `MobiParser` | type | port | `src/core/parser/mobiParser.ts:617` |  |
 
-## com/example/data/NetworkSpeech.kt (191 行, 5 声明)
+## com/example/data/NetworkSpeech.kt (202 行, 5 声明)
 
 iOS 归属：`src/core/data/networkSpeech.ts` / `src/core/data/ttsManager.ts` / `src/ui/reader/readerListeningPanel.ts` / `src/ui/components/reader/ReaderListeningPanel.tsx`
 
@@ -447,8 +456,8 @@ iOS 归属：`src/core/data/networkSpeech.ts` / `src/core/data/ttsManager.ts` / 
 | 26 | `SpeechSource` | type | port | `src/core/data/networkSpeech.ts:54` |  |
 | 28 | `CustomVoiceService` | type | port | `src/core/data/networkSpeech.ts:62` |  |
 | 37 | `EdgeVoice` | type | port | `src/core/data/networkSpeech.ts:119` |  |
-| 39 | `NetworkSpeech` | type | port | `src/core/data/networkSpeech.ts:243` |  |
-| 183 | `automaticEdgeVoice` | fun | port | `src/core/data/networkSpeech.ts:414` |  |
+| 39 | `NetworkSpeech` | type | port | `src/core/data/networkSpeech.ts:278` |  |
+| 194 | `automaticEdgeVoice` | fun | port | `src/core/data/networkSpeech.ts:449` |  |
 
 ## com/example/data/PreferencesManager.kt (358 行, 1 声明)
 
@@ -1159,7 +1168,7 @@ iOS 归属：`src/core/god/godReaderBinding.ts` / `src/ui/components/god/GodStar
 | 271 | `starPath` | fun | port | `src/ui/components/god/GodStarRatingEditable.tsx:154` |  |
 | 287 | `GodStarsReadonly` | fun | port | `src/ui/components/god/GodRankingShared.tsx:257` |  |
 
-## com/example/i18n/Strings.kt (3376 行, 81 声明)
+## com/example/i18n/Strings.kt (3430 行, 81 声明)
 
 iOS 归属：`src/core/i18n/locale.ts` / `src/core/i18n/strings.ts` / `src/ui/pages/HomePage.tsx` / `src/ui/components/WeeklyReadingChart.tsx`
 
@@ -1209,43 +1218,43 @@ iOS 归属：`src/core/i18n/locale.ts` / `src/core/i18n/strings.ts` / `src/ui/pa
 | 265 | `switchedTo` | fun | port | `src/core/i18n/locale.ts:543` |  |
 | 266 | `homeHttpCode` | fun | port | `src/core/i18n/locale.ts:547` |  |
 | 270 | `rememberStrings` | fun | port | `src/core/i18n/locale.ts:556` |  |
-| 276 | `EN` | val | port | `src/core/i18n/strings.ts:2738` |  |
-| 3223 | `compactCount` | fun | port | `src/core/i18n/strings.ts:2761` |  |
-| 3240 | `modelDownloadFailed` | fun | port | `src/core/i18n/strings.ts:2774` |  |
-| 3245 | `modelSizeMb` | fun | port | `src/core/i18n/strings.ts:2780` |  |
-| 3249 | `enhanceProgress` | fun | port | `src/core/i18n/strings.ts:2786` |  |
-| 3252 | `fullEnhanceProgress` | fun | port | `src/core/i18n/strings.ts:2792` |  |
-| 3255 | `weekdayName` | fun | port | `src/core/i18n/strings.ts:2798` |  |
-| 3266 | `dayRecordSummary` | fun | port | `src/core/i18n/strings.ts:2820` |  |
-| 3270 | `minutesTotal` | fun | port | `src/core/i18n/strings.ts:2826` |  |
-| 3274 | `readDateOf` | fun | port | `src/core/i18n/strings.ts:2832` |  |
-| 3277 | `durationOf` | fun | port | `src/core/i18n/strings.ts:2838` |  |
-| 3280 | `pinFilled` | fun | port | `src/core/i18n/strings.ts:2844` |  |
-| 3284 | `monthName` | fun | port | `src/core/i18n/strings.ts:2850` |  |
-| 3290 | `yearMonthLabel` | fun | port | `src/core/i18n/strings.ts:2857` |  |
-| 3294 | `weekdayShort` | fun | port | `src/core/i18n/strings.ts:2863` |  |
-| 3305 | `archiveMissingBook` | fun | port | `src/core/i18n/strings.ts:2885` |  |
-| 3309 | `minutesShort` | fun | port | `src/core/i18n/strings.ts:2893` |  |
-| 3313 | `peerWantsToSend` | fun | port | `src/core/i18n/strings.ts:2899` |  |
-| 3317 | `isBusyStatus` | fun | port | `src/core/i18n/strings.ts:2908` |  |
-| 3321 | `isFailureStatus` | fun | port | `src/core/i18n/strings.ts:2920` |  |
-| 3326 | `scalePresetName` | fun | port | `src/core/i18n/strings.ts:2933` |  |
-| 3329 | `lastPageRead` | fun | port | `src/core/i18n/strings.ts:2939` |  |
-| 3333 | `readDurationOf` | fun | port | `src/core/i18n/strings.ts:2945` |  |
-| 3336 | `daysCount` | fun | port | `src/core/i18n/strings.ts:2951` |  |
-| 3339 | `streakLine` | fun | port | `src/core/i18n/strings.ts:2957` |  |
-| 3342 | `periodDaysLine` | fun | port | `src/core/i18n/strings.ts:2968` |  |
-| 3346 | `periodReadOnly` | fun | port | `src/core/i18n/strings.ts:2974` |  |
-| 3349 | `shareReportTitle` | fun | port | `src/core/i18n/strings.ts:2980` |  |
-| 3352 | `findWhatYouWant` | fun | port | `src/core/i18n/strings.ts:2986` |  |
-| 3355 | `allOf` | fun | port | `src/core/i18n/strings.ts:2992` |  |
-| 3358 | `itemsCount` | fun | port | `src/core/i18n/strings.ts:2998` |  |
-| 3361 | `applyFilters` | fun | port | `src/core/i18n/strings.ts:3004` |  |
-| 3362 | `sourcesOf` | fun | port | `src/core/i18n/strings.ts:3013` |  |
-| 3366 | `pageOf` | fun | port | `src/core/i18n/strings.ts:3019` |  |
-| 3369 | `loadingPercent` | fun | port | `src/core/i18n/strings.ts:3025` |  |
-| 3372 | `receivedKb` | fun | port | `src/core/i18n/strings.ts:3031` |  |
-| 3375 | `preparingOcr` | fun | port | `src/core/i18n/strings.ts:3037` |  |
+| 276 | `EN` | val | port | `src/core/i18n/strings.ts:2796` |  |
+| 3277 | `compactCount` | fun | port | `src/core/i18n/strings.ts:2819` |  |
+| 3294 | `modelDownloadFailed` | fun | port | `src/core/i18n/strings.ts:2832` |  |
+| 3299 | `modelSizeMb` | fun | port | `src/core/i18n/strings.ts:2838` |  |
+| 3303 | `enhanceProgress` | fun | port | `src/core/i18n/strings.ts:2844` |  |
+| 3306 | `fullEnhanceProgress` | fun | port | `src/core/i18n/strings.ts:2850` |  |
+| 3309 | `weekdayName` | fun | port | `src/core/i18n/strings.ts:2856` |  |
+| 3320 | `dayRecordSummary` | fun | port | `src/core/i18n/strings.ts:2878` |  |
+| 3324 | `minutesTotal` | fun | port | `src/core/i18n/strings.ts:2884` |  |
+| 3328 | `readDateOf` | fun | port | `src/core/i18n/strings.ts:2890` |  |
+| 3331 | `durationOf` | fun | port | `src/core/i18n/strings.ts:2896` |  |
+| 3334 | `pinFilled` | fun | port | `src/core/i18n/strings.ts:2902` |  |
+| 3338 | `monthName` | fun | port | `src/core/i18n/strings.ts:2908` |  |
+| 3344 | `yearMonthLabel` | fun | port | `src/core/i18n/strings.ts:2915` |  |
+| 3348 | `weekdayShort` | fun | port | `src/core/i18n/strings.ts:2921` |  |
+| 3359 | `archiveMissingBook` | fun | port | `src/core/i18n/strings.ts:2943` |  |
+| 3363 | `minutesShort` | fun | port | `src/core/i18n/strings.ts:2951` |  |
+| 3367 | `peerWantsToSend` | fun | port | `src/core/i18n/strings.ts:2957` |  |
+| 3371 | `isBusyStatus` | fun | port | `src/core/i18n/strings.ts:2966` |  |
+| 3375 | `isFailureStatus` | fun | port | `src/core/i18n/strings.ts:2978` |  |
+| 3380 | `scalePresetName` | fun | port | `src/core/i18n/strings.ts:2991` |  |
+| 3383 | `lastPageRead` | fun | port | `src/core/i18n/strings.ts:2997` |  |
+| 3387 | `readDurationOf` | fun | port | `src/core/i18n/strings.ts:3003` |  |
+| 3390 | `daysCount` | fun | port | `src/core/i18n/strings.ts:3009` |  |
+| 3393 | `streakLine` | fun | port | `src/core/i18n/strings.ts:3015` |  |
+| 3396 | `periodDaysLine` | fun | port | `src/core/i18n/strings.ts:3026` |  |
+| 3400 | `periodReadOnly` | fun | port | `src/core/i18n/strings.ts:3032` |  |
+| 3403 | `shareReportTitle` | fun | port | `src/core/i18n/strings.ts:3038` |  |
+| 3406 | `findWhatYouWant` | fun | port | `src/core/i18n/strings.ts:3044` |  |
+| 3409 | `allOf` | fun | port | `src/core/i18n/strings.ts:3050` |  |
+| 3412 | `itemsCount` | fun | port | `src/core/i18n/strings.ts:3056` |  |
+| 3415 | `applyFilters` | fun | port | `src/core/i18n/strings.ts:3062` |  |
+| 3416 | `sourcesOf` | fun | port | `src/core/i18n/strings.ts:3071` |  |
+| 3420 | `pageOf` | fun | port | `src/core/i18n/strings.ts:3077` |  |
+| 3423 | `loadingPercent` | fun | port | `src/core/i18n/strings.ts:3083` |  |
+| 3426 | `receivedKb` | fun | port | `src/core/i18n/strings.ts:3089` |  |
+| 3429 | `preparingOcr` | fun | port | `src/core/i18n/strings.ts:3095` |  |
 
 ## com/example/library/BookShareHelper.kt (368 行, 1 声明)
 
@@ -1334,7 +1343,7 @@ iOS 归属：`src/core/library/uiHelpers.ts` / `src/ui/pages/LibraryPage.tsx` / 
 
 | Kotlin:行 | 声明 | 种类 | 状态 | iOS 位置 | 备注 |
 |---|---|---|---|---|---|
-| 50 | `FormatPickerDialog` | fun | port | `src/ui/pages/LibraryPage.tsx:2148` |  |
+| 50 | `FormatPickerDialog` | fun | port | `src/ui/pages/LibraryPage.tsx:2129` |  |
 | 164 | `FormatRow` | fun | port | `src/core/library/uiHelpers.ts:66` |  |
 
 ## com/example/library/GenericCoverLoader.kt (59 行, 1 声明)
@@ -1360,7 +1369,7 @@ iOS 归属：`src/core/library/uiHelpers.ts` / `src/core/ui/parityNames2.ts` / `
 | Kotlin:行 | 声明 | 种类 | 状态 | iOS 位置 | 备注 |
 |---|---|---|---|---|---|
 | 47 | `keywordSearchPreviewItem` | fun | port | `src/core/library/uiHelpers.ts:49` |  |
-| 67 | `KeywordSearchPreview` | fun | port | `src/ui/pages/LibraryPage.tsx:851` |  |
+| 67 | `KeywordSearchPreview` | fun | port | `src/ui/pages/LibraryPage.tsx:832` |  |
 | 160 | `KeywordSearchOptions` | fun | port | `src/core/ui/parityNames2.ts:131` |  |
 
 ## com/example/library/LibraryError.kt (13 行, 1 声明)
@@ -1371,13 +1380,13 @@ iOS 归属：`src/core/library/libraryTypes.ts` / `src/core/library/libraryDispl
 |---|---|---|---|---|---|
 | 3 | `LibraryError` | type | port | `src/core/library/libraryTypes.ts:102` |  |
 
-## com/example/library/LibraryLoginDialog.kt (71 行, 1 声明)
+## com/example/library/LibraryLoginDialog.kt (218 行, 1 声明)
 
-iOS 归属：`src/ui/pages/LibraryPage.tsx` / `src/ui/pages/SourceManagementPage.tsx` / `src/ui/lib/openExternalUrl.ts`
+iOS 归属：`src/ui/pages/SourceManagementPage.tsx` / `src/ui/pages/LibraryPage.tsx` / `src/ui/lib/openExternalUrl.ts` / `src/ui/library/LibraryLoginDialog.tsx`
 
 | Kotlin:行 | 声明 | 种类 | 状态 | iOS 位置 | 备注 |
 |---|---|---|---|---|---|
-| 24 | `LibraryLoginDialog` | fun | port | `src/ui/pages/LibraryPage.tsx:2206` |  |
+| 52 | `LibraryLoginDialog` | fun | port | `src/ui/library/LibraryLoginDialog.tsx:67` |  |
 
 ## com/example/library/LibraryNavigation.kt (63 行, 9 声明)
 
@@ -1395,41 +1404,41 @@ iOS 归属：`src/core/library/libraryNavigation.ts`
 | 40 | `librarySearchViewModel` | fun | port | `src/core/library/libraryNavigation.ts:177` |  |
 | 57 | `libraryViewModelForSession` | fun | port | `src/core/library/libraryNavigation.ts:155` |  |
 
-## com/example/library/LibraryScreen.kt (3067 行, 29 声明)
+## com/example/library/LibraryScreen.kt (3047 行, 29 声明)
 
 iOS 归属：`src/core/library/uiHelpers.ts` / `src/ui/components/library/LibrarySearchNotice.tsx` / `src/ui/pages/LibraryPage.tsx` / `src/core/library/libraryDisplay.ts` / `src/ui/components/library/LibrarySearchSkeleton.tsx`
 
 | Kotlin:行 | 声明 | 种类 | 状态 | iOS 位置 | 备注 |
 |---|---|---|---|---|---|
-| 199 | `LibraryScreen` | fun | port | `src/ui/pages/LibraryPage.tsx:2615` |  |
-| 1170 | `LibrarySearchSkeleton` | fun | port | `src/ui/components/library/LibrarySearchSkeleton.tsx:73` |  |
-| 1196 | `LibrarySearchNotice` | fun | port | `src/ui/components/library/LibrarySearchNotice.tsx:89` |  |
-| 1234 | `UnifiedSearchField` | fun | port | `src/ui/pages/LibraryPage.tsx:595` |  |
-| 1366 | `glassEdge` | fun | port | `src/core/library/uiHelpers.ts:30` |  |
-| 1393 | `SearchHistoryPanel` | fun | port | `src/ui/pages/LibraryPage.tsx:660` |  |
-| 1544 | `HistoryChips` | fun | port | `src/core/library/uiHelpers.ts:321` |  |
-| 1611 | `HistoryChip` | fun | port | `src/ui/pages/LibraryPage.tsx:722` |  |
-| 1705 | `SourcePickerSheet` | fun | port | `src/ui/pages/LibraryPage.tsx:2004` |  |
-| 1817 | `SourceSheetDivider` | fun | port | `src/core/library/uiHelpers.ts:326` |  |
-| 1827 | `SourceSectionLabel` | fun | port | `src/core/library/uiHelpers.ts:331` |  |
-| 1840 | `AggregateOptionItem` | fun | port | `src/ui/pages/LibraryPage.tsx:2031` |  |
-| 1918 | `SourceOptionItem` | fun | port | `src/ui/pages/LibraryPage.tsx:2055` |  |
-| 2005 | `LibraryWelcomeScreen` | fun | port | `src/ui/pages/LibraryPage.tsx:2330` |  |
-| 2153 | `rememberCoverHeaders` | fun | port | `src/core/library/uiHelpers.ts:336` |  |
-| 2173 | `SearchResultFavoriteButton` | fun | port | `src/ui/pages/LibraryPage.tsx:1007` |  |
-| 2219 | `LibraryBookCard` | fun | port | `src/ui/pages/LibraryPage.tsx:1031` |  |
-| 2495 | `BookCoverPlaceholder` | fun | port | `src/ui/pages/LibraryPage.tsx:471` |  |
-| 2530 | `displayFormat` | fun | port | `src/core/library/libraryDisplay.ts:80` |  |
-| 2548 | `STAGGER_RATIO_PALETTE` | val | port | `src/core/library/libraryDisplay.ts:110` |  |
-| 2551 | `AGGREGATE_PREVIEW_COUNT` | val | port | `src/core/library/libraryDisplay.ts:113` |  |
-| 2554 | `staggerRatio` | fun | port | `src/core/library/libraryDisplay.ts:120` |  |
-| 2561 | `StaggeredComicCard` | fun | port | `src/core/library/uiHelpers.ts:341` |  |
-| 2729 | `AggregateSourceHeader` | fun | port | `src/ui/pages/LibraryPage.tsx:1880` |  |
-| 2808 | `AggregateExpandButton` | fun | port | `src/ui/pages/LibraryPage.tsx:1914` |  |
-| 2862 | `aggregateGroupItemCount` | fun | port | `src/core/library/libraryDisplay.ts:145` |  |
-| 2876 | `groupHeaderIndex` | fun | port | `src/core/library/libraryDisplay.ts:158` |  |
-| 2895 | `AggregateJumpSheet` | fun | port | `src/ui/pages/LibraryPage.tsx:1940` |  |
-| 3029 | `AggregateSourceError` | fun | port | `src/ui/pages/LibraryPage.tsx:1926` |  |
+| 199 | `LibraryScreen` | fun | port | `src/ui/pages/LibraryPage.tsx:2493` |  |
+| 1150 | `LibrarySearchSkeleton` | fun | port | `src/ui/components/library/LibrarySearchSkeleton.tsx:73` |  |
+| 1176 | `LibrarySearchNotice` | fun | port | `src/ui/components/library/LibrarySearchNotice.tsx:89` |  |
+| 1214 | `UnifiedSearchField` | fun | port | `src/ui/pages/LibraryPage.tsx:576` |  |
+| 1346 | `glassEdge` | fun | port | `src/core/library/uiHelpers.ts:30` |  |
+| 1373 | `SearchHistoryPanel` | fun | port | `src/ui/pages/LibraryPage.tsx:641` |  |
+| 1524 | `HistoryChips` | fun | port | `src/core/library/uiHelpers.ts:321` |  |
+| 1591 | `HistoryChip` | fun | port | `src/ui/pages/LibraryPage.tsx:703` |  |
+| 1685 | `SourcePickerSheet` | fun | port | `src/ui/pages/LibraryPage.tsx:1985` |  |
+| 1797 | `SourceSheetDivider` | fun | port | `src/core/library/uiHelpers.ts:326` |  |
+| 1807 | `SourceSectionLabel` | fun | port | `src/core/library/uiHelpers.ts:331` |  |
+| 1820 | `AggregateOptionItem` | fun | port | `src/ui/pages/LibraryPage.tsx:2012` |  |
+| 1898 | `SourceOptionItem` | fun | port | `src/ui/pages/LibraryPage.tsx:2036` |  |
+| 1985 | `LibraryWelcomeScreen` | fun | port | `src/ui/pages/LibraryPage.tsx:2208` |  |
+| 2133 | `rememberCoverHeaders` | fun | port | `src/core/library/uiHelpers.ts:336` |  |
+| 2153 | `SearchResultFavoriteButton` | fun | port | `src/ui/pages/LibraryPage.tsx:988` |  |
+| 2199 | `LibraryBookCard` | fun | port | `src/ui/pages/LibraryPage.tsx:1012` |  |
+| 2475 | `BookCoverPlaceholder` | fun | port | `src/ui/pages/LibraryPage.tsx:452` |  |
+| 2510 | `displayFormat` | fun | port | `src/core/library/libraryDisplay.ts:80` |  |
+| 2528 | `STAGGER_RATIO_PALETTE` | val | port | `src/core/library/libraryDisplay.ts:110` |  |
+| 2531 | `AGGREGATE_PREVIEW_COUNT` | val | port | `src/core/library/libraryDisplay.ts:113` |  |
+| 2534 | `staggerRatio` | fun | port | `src/core/library/libraryDisplay.ts:120` |  |
+| 2541 | `StaggeredComicCard` | fun | port | `src/core/library/uiHelpers.ts:341` |  |
+| 2709 | `AggregateSourceHeader` | fun | port | `src/ui/pages/LibraryPage.tsx:1861` |  |
+| 2788 | `AggregateExpandButton` | fun | port | `src/ui/pages/LibraryPage.tsx:1895` |  |
+| 2842 | `aggregateGroupItemCount` | fun | port | `src/core/library/libraryDisplay.ts:145` |  |
+| 2856 | `groupHeaderIndex` | fun | port | `src/core/library/libraryDisplay.ts:158` |  |
+| 2875 | `AggregateJumpSheet` | fun | port | `src/ui/pages/LibraryPage.tsx:1921` |  |
+| 3009 | `AggregateSourceError` | fun | port | `src/ui/pages/LibraryPage.tsx:1907` |  |
 
 ## com/example/library/LibraryUiState.kt (27 行, 1 声明)
 
@@ -1467,13 +1476,13 @@ iOS 归属：`src/core/library/uiHelpers.ts` / `src/ui/pages/LibraryPage.tsx` / 
 |---|---|---|---|---|---|
 | 64 | `novelAccentColor` | fun | port | `src/core/library/libraryDisplay.ts:414` |  |
 | 71 | `novelActionColors` | fun | port | `src/core/library/libraryDisplay.ts:425` |  |
-| 78 | `NovelCover` | fun | port | `src/ui/pages/LibraryPage.tsx:1218` |  |
+| 78 | `NovelCover` | fun | port | `src/ui/pages/LibraryPage.tsx:1199` |  |
 | 107 | `novelCoverRequest` | fun | port | `src/core/library/uiHelpers.ts:40` |  |
-| 117 | `NovelLabels` | fun | port | `src/ui/pages/LibraryPage.tsx:1262` |  |
-| 128 | `NovelSearchCard` | fun | port | `src/ui/pages/LibraryPage.tsx:1279` |  |
-| 170 | `NovelDetailContent` | fun | port | `src/ui/pages/LibraryPage.tsx:1315` |  |
-| 301 | `NovelDetailSheet` | fun | port | `src/ui/pages/LibraryPage.tsx:1473` |  |
-| 415 | `NovelUpdateSheet` | fun | port | `src/ui/pages/LibraryPage.tsx:1704` |  |
+| 117 | `NovelLabels` | fun | port | `src/ui/pages/LibraryPage.tsx:1243` |  |
+| 128 | `NovelSearchCard` | fun | port | `src/ui/pages/LibraryPage.tsx:1260` |  |
+| 170 | `NovelDetailContent` | fun | port | `src/ui/pages/LibraryPage.tsx:1296` |  |
+| 301 | `NovelDetailSheet` | fun | port | `src/ui/pages/LibraryPage.tsx:1454` |  |
+| 415 | `NovelUpdateSheet` | fun | port | `src/ui/pages/LibraryPage.tsx:1685` |  |
 | 458 | `NovelUpdatePanel` | fun | port | `src/core/library/uiHelpers.ts:346` |  |
 
 ## com/example/library/NovelDownloadPanel.kt (421 行, 8 声明)
@@ -1542,7 +1551,7 @@ iOS 归属：`src/core/library/zLibraryNativeSession.ts`
 
 ## com/example/library/ZLibraryNodeConfig.kt (21 行, 1 声明)
 
-iOS 归属：`src/core/library/zLibraryNodeConfig.ts` / `src/ui/pages/SourceManagementPage.tsx` / `src/core/source/zlibrary/zLibraryEndpointProvider.ts` / `src/core/source/zlibrary/zLibrarySource.ts`
+iOS 归属：`src/core/library/zLibraryNodeConfig.ts` / `src/core/source/zlibrary/zLibraryEndpointProvider.ts` / `src/core/source/zlibrary/zLibrarySource.ts` / `src/core/source/zlibrary/encryptedCookieJar.ts`
 
 | Kotlin:行 | 声明 | 种类 | 状态 | iOS 位置 | 备注 |
 |---|---|---|---|---|---|
@@ -1563,6 +1572,18 @@ iOS 归属：`src/core/library/zLibraryNovelMetadata.ts` / `src/platform/zLibrar
 | Kotlin:行 | 声明 | 种类 | 状态 | iOS 位置 | 备注 |
 |---|---|---|---|---|---|
 | 7 | `zLibraryNovelMetadata` | fun | port | `src/core/library/zLibraryNovelMetadata.ts:74` |  |
+
+## com/example/library/ZLibraryWebLoginDialog.kt (263 行, 5 声明)
+
+iOS 归属：`src/ui/library/zLoginScripts.ts` / `src/ui/library/ZLibraryWebLoginDialog.tsx` / `src/ui/library/LibraryLoginDialog.tsx` / `src/ui/components/source/ZLibraryLoginDialog.tsx`
+
+| Kotlin:行 | 声明 | 种类 | 状态 | iOS 位置 | 备注 |
+|---|---|---|---|---|---|
+| 58 | `ZLibraryWebLoginDialog` | fun | port | `src/ui/library/ZLibraryWebLoginDialog.tsx:67` |  |
+| 217 | `buildInjectJs` | fun | port | `src/ui/library/zLoginScripts.ts:43` |  |
+| 234 | `INSPECT_JS` | val | port | `src/ui/library/zLoginScripts.ts:67` |  |
+| 247 | `GATE_CLICK_JS` | val | port | `src/ui/library/zLoginScripts.ts:80` |  |
+| 262 | `MOBILE_UA` | val | port | `src/ui/library/zLoginScripts.ts:24` |  |
 
 ## com/example/mangatranslate/BubbleDetector.kt (402 行, 4 声明)
 
@@ -1848,9 +1869,9 @@ iOS 归属：`src/core/source/sourceText.ts` / `src/core/source/sourceConfig.ts`
 | 70 | `HtmlExploreRule` | type | port | `src/core/source/sourceConfig.ts:210` |  |
 | 72 | `SourceConfig` | type | port | `src/core/source/sourceConfig.ts:232` |  |
 
-## com/example/source/SourceException.kt (9 行, 1 声明)
+## com/example/source/SourceException.kt (42 行, 1 声明)
 
-iOS 归属：`src/core/source/zlibrary/zLibrarySource.ts` / `src/core/source/impl/mangaDexSource.ts` / `src/core/source/sourceException.ts` / `src/core/source/impl/jsonBookSource.ts`
+iOS 归属：`src/core/source/zlibrary/zLibrarySource.ts` / `src/core/source/sourceException.ts` / `src/core/source/impl/mangaDexSource.ts` / `src/core/source/impl/jsonBookSource.ts`
 
 | Kotlin:行 | 声明 | 种类 | 状态 | iOS 位置 | 备注 |
 |---|---|---|---|---|---|
@@ -1950,45 +1971,45 @@ iOS 归属：`src/core/source/keyword/keywordModels.ts` / `src/core/app/mainView
 |---|---|---|---|---|---|
 | 21 | `TitleNormalizer` | type | port | `src/core/source/keyword/keywordModels.ts:411` |  |
 
-## com/example/source/impl/AliceSwDiscover.kt (160 行, 1 声明)
+## com/example/source/impl/AliceSwDiscover.kt (170 行, 1 声明)
 
 iOS 归属：`src/core/source/impl/aliceSwDiscover.ts` / `src/core/source/impl/aliceSwSource.ts`
 
 | Kotlin:行 | 声明 | 种类 | 状态 | iOS 位置 | 备注 |
 |---|---|---|---|---|---|
-| 28 | `AliceSwDiscover` | type | port | `src/core/source/impl/aliceSwDiscover.ts:105` |  |
+| 30 | `AliceSwDiscover` | type | port | `src/core/source/impl/aliceSwDiscover.ts:118` |  |
 
-## com/example/source/impl/AliceSwDiscovery.kt (33 行, 1 声明)
+## com/example/source/impl/AliceSwDiscovery.kt (38 行, 1 声明)
 
-iOS 归属：`src/core/source/impl/aliceSwEndpoints.ts`
+iOS 归属：`src/core/source/impl/aliceSwEndpoints.ts` / `src/core/source/impl/aliceSwDiscovery.ts`
 
 | Kotlin:行 | 声明 | 种类 | 状态 | iOS 位置 | 备注 |
 |---|---|---|---|---|---|
-| 8 | `AliceSwDiscovery` | type | port | `src/core/source/impl/aliceSwEndpoints.ts:53` |  |
+| 9 | `AliceSwDiscovery` | type | port | `src/core/source/impl/aliceSwDiscovery.ts:67` |  |
 
-## com/example/source/impl/AliceSwEndpoints.kt (192 行, 1 声明)
+## com/example/source/impl/AliceSwEndpoints.kt (204 行, 1 声明)
 
 iOS 归属：`src/core/ui/kotlinAuthorityConstants.ts` / `src/core/source/impl/aliceSwEndpoints.ts` / `src/core/source/impl/aliceSwSource.ts`
 
 | Kotlin:行 | 声明 | 种类 | 状态 | iOS 位置 | 备注 |
 |---|---|---|---|---|---|
-| 30 | `AliceSwEndpoints` | type | port | `src/core/source/impl/aliceSwEndpoints.ts:157` |  |
+| 30 | `AliceSwEndpoints` | type | port | `src/core/source/impl/aliceSwEndpoints.ts:133` |  |
 
-## com/example/source/impl/AliceSwParser.kt (186 行, 1 声明)
+## com/example/source/impl/AliceSwParser.kt (332 行, 1 声明)
 
 iOS 归属：`src/core/source/impl/aliceSwParser.ts` / `src/core/source/impl/aliceSwSource.ts`
 
 | Kotlin:行 | 声明 | 种类 | 状态 | iOS 位置 | 备注 |
 |---|---|---|---|---|---|
-| 21 | `AliceSwParser` | type | port | `src/core/source/impl/aliceSwParser.ts:97` |  |
+| 29 | `AliceSwParser` | type | port | `src/core/source/impl/aliceSwParser.ts:97` |  |
 
-## com/example/source/impl/AliceSwSource.kt (257 行, 1 声明)
+## com/example/source/impl/AliceSwSource.kt (308 行, 1 声明)
 
 iOS 归属：`src/core/source/impl/aliceSwSource.ts` / `src/core/download/aliceSwEpub.ts` / `src/core/library/libraryAssembly.ts` / `src/core/source/impl/aliceSwEndpoints.ts`
 
 | Kotlin:行 | 声明 | 种类 | 状态 | iOS 位置 | 备注 |
 |---|---|---|---|---|---|
-| 41 | `AliceSwSource` | type | port | `src/core/source/impl/aliceSwSource.ts:101` |  |
+| 45 | `AliceSwSource` | type | port | `src/core/source/impl/aliceSwSource.ts:101` |  |
 
 ## com/example/source/impl/AutoNovelDiscovery.kt (83 行, 1 声明)
 
@@ -2516,13 +2537,13 @@ iOS 归属：`src/core/source/zlibrary/zLibraryParser.ts` / `src/core/source/zli
 | 22 | `guessFileFormatFromUrl` | fun | port | `src/core/source/zlibrary/parsedBookDetail.ts:49` |  |
 | 43 | `ZLibraryParser` | type | port | `src/core/source/zlibrary/zLibraryParser.ts:45` |  |
 
-## com/example/source/zlibrary/ZLibrarySource.kt (829 行, 1 声明)
+## com/example/source/zlibrary/ZLibrarySource.kt (880 行, 1 声明)
 
 iOS 归属：`src/core/source/zlibrary/zLibraryHost.ts` / `src/core/source/zlibrary/zLibrarySource.ts` / `src/core/library/libraryAssembly.ts` / `src/platform/zLibraryAssembly.ts`
 
 | Kotlin:行 | 声明 | 种类 | 状态 | iOS 位置 | 备注 |
 |---|---|---|---|---|---|
-| 26 | `ZLibrarySource` | type | port | `src/core/source/zlibrary/zLibrarySource.ts:239` |  |
+| 27 | `ZLibrarySource` | type | port | `src/core/source/zlibrary/zLibrarySource.ts:239` |  |
 
 ## com/example/source/zlibrary/ZLibraryWebViewHelper.kt (252 行, 2 声明)
 
@@ -2899,6 +2920,17 @@ iOS 归属：`src/ui/pages/ComicReaderOnlinePage.tsx` / `src/ui/pages/LocalComic
 | 32 | `ComicReaderScreen` | fun | port | `src/ui/pages/ComicReaderOnlinePage.tsx:1207` |  |
 | 144 | `comicOrNull` | fun | port | `src/ui/pages/ComicReaderOnlinePage.tsx:1308` |  |
 
+## com/example/ui/CredentialVaultScreen.kt (320 行, 4 声明)
+
+iOS 归属：`src/ui/pages/CredentialVaultScreen.tsx` / `src/ui/pages/CredentialVaultRoute.tsx` / `src/ui/components/AppErrorSnackbar.tsx`
+
+| Kotlin:行 | 声明 | 种类 | 状态 | iOS 位置 | 备注 |
+|---|---|---|---|---|---|
+| 65 | `CredentialVaultScreen` | fun | port | `src/ui/pages/CredentialVaultScreen.tsx:155` |  |
+| 196 | `VaultRow` | fun | port | `src/ui/pages/CredentialVaultScreen.tsx:54` |  |
+| 238 | `VaultEditorSheet` | fun | port | `src/ui/pages/CredentialVaultScreen.tsx:103` |  |
+| 315 | `copyToClipboard` | fun | port | `src/ui/components/AppErrorSnackbar.tsx:62` |  |
+
 ## com/example/ui/HomeScreen.kt (2471 行, 12 声明)
 
 iOS 归属：`src/core/ui/parityMisc.ts` / `src/ui/pages/HomePage.tsx` / `src/core/ui/kotlinAuthorityConstants.ts` / `src/core/home/homeViewModel.ts` / `src/ui/components/shelf/ShelfRegionHeading.tsx`
@@ -3022,16 +3054,16 @@ iOS 归属：`src/core/reader/readingTimer.ts` / `src/ui/pages/ComicReaderOnline
 |---|---|---|---|---|---|
 | 37 | `ReadingTimerEffect` | fun | port | `src/core/reader/readingTimer.ts:293` |  |
 
-## com/example/ui/SettingsTabScreen.kt (1279 行, 4 声明)
+## com/example/ui/SettingsTabScreen.kt (1285 行, 4 声明)
 
 iOS 归属：`src/ui/pages/SettingsPage.tsx` / `src/ui/components/settings/SettingsNavigationCard.tsx` / `src/platform/interfaces.ts` / `src/ui/components/index.ts`
 
 | Kotlin:行 | 声明 | 种类 | 状态 | iOS 位置 | 备注 |
 |---|---|---|---|---|---|
 | 96 | `SettingsTabScreen` | fun | port | `src/ui/pages/SettingsPage.tsx:942` |  |
-| 1237 | `SettingsNavigationCard` | fun | port | `src/ui/components/settings/SettingsNavigationCard.tsx:127` |  |
-| 1259 | `SettingsSection` | fun | port | `src/ui/components/index.ts:9` |  |
-| 1267 | `SettingsSectionHeader` | fun | port | `src/ui/pages/SettingsPage.tsx:676` |  |
+| 1243 | `SettingsNavigationCard` | fun | port | `src/ui/components/settings/SettingsNavigationCard.tsx:127` |  |
+| 1265 | `SettingsSection` | fun | port | `src/ui/components/index.ts:9` |  |
+| 1273 | `SettingsSectionHeader` | fun | port | `src/ui/pages/SettingsPage.tsx:676` |  |
 
 ## com/example/ui/SplashScreen.kt (325 行, 4 声明)
 
@@ -4562,17 +4594,17 @@ iOS 归属：`src/ui/components/reader/ReaderDictionarySheet.tsx` / `src/ui/read
 | 51 | `DictionaryPane` | type | port | `src/ui/reader/readerDictionarySheet.ts:36` |  |
 | 54 | `ReaderDictionarySheet` | fun | port | `src/ui/components/reader/ReaderDictionarySheet.tsx:118` |  |
 
-## com/example/ui/reader/ReaderListeningPanel.kt (394 行, 5 声明)
+## com/example/ui/reader/ReaderListeningPanel.kt (375 行, 5 声明)
 
 iOS 归属：`src/ui/components/reader/ReaderListeningPanel.tsx` / `src/ui/reader/readerListeningPanel.ts` / `src/ui/pages/ReaderPage.tsx` / `src/ui/pages/NovelReaderOnlinePage.tsx`
 
 | Kotlin:行 | 声明 | 种类 | 状态 | iOS 位置 | 备注 |
 |---|---|---|---|---|---|
-| 63 | `ReaderListeningPanel` | fun | port | `src/ui/components/reader/ReaderListeningPanel.tsx:352` |  |
-| 342 | `timerLabel` | fun | port | `src/ui/reader/readerListeningPanel.ts:207` |  |
-| 349 | `ListeningValue` | fun | port | `src/ui/components/reader/ReaderListeningPanel.tsx:849` |  |
-| 360 | `ListeningOption` | fun | port | `src/ui/components/reader/ReaderListeningPanel.tsx:248` |  |
-| 375 | `CustomVoiceSettings` | fun | port | `src/ui/components/reader/ReaderListeningPanel.tsx:267` |  |
+| 63 | `ReaderListeningPanel` | fun | port | `src/ui/components/reader/ReaderListeningPanel.tsx:357` |  |
+| 316 | `timerLabel` | fun | port | `src/ui/reader/readerListeningPanel.ts:207` |  |
+| 323 | `ListeningValue` | fun | port | `src/ui/components/reader/ReaderListeningPanel.tsx:859` |  |
+| 334 | `ListeningOption` | fun | port | `src/ui/components/reader/ReaderListeningPanel.tsx:253` |  |
+| 356 | `CustomVoiceSettings` | fun | port | `src/ui/components/reader/ReaderListeningPanel.tsx:272` |  |
 
 ## com/example/ui/reader/ReaderSelection.kt (280 行, 6 声明)
 
@@ -4667,6 +4699,16 @@ iOS 归属：`src/ui/reader/verticalNovelBody.ts` / `src/ui/components/reader/Ve
 | 403 | `verticalCss` | fun | port | `src/ui/reader/verticalNovelBody.ts:122` |  |
 | 420 | `escapeReaderHtml` | fun | port | `src/ui/reader/verticalNovelBody.ts:107` |  |
 | 422 | `verticalScript` | val | port | `src/ui/reader/verticalNovelBody.ts:787` |  |
+
+## com/example/ui/reader/VoicePickerDialog.kt (206 行, 3 声明)
+
+iOS 归属：`src/ui/components/reader/ReaderListeningPanel.tsx` / `src/ui/reader/VoicePickerDialog.tsx` / `src/ui/reader/voicePickerModel.ts`
+
+| Kotlin:行 | 声明 | 种类 | 状态 | iOS 位置 | 备注 |
+|---|---|---|---|---|---|
+| 44 | `VoiceRow` | type | port | `src/ui/reader/voicePickerModel.ts:32` |  |
+| 54 | `VoicePickerDialog` | fun | port | `src/ui/reader/VoicePickerDialog.tsx:91` |  |
+| 165 | `VoicePickerRow` | fun | port | `src/ui/reader/VoicePickerDialog.tsx:22` |  |
 
 ## com/example/ui/shelf/ShelfChips.kt (320 行, 3 声明)
 
@@ -4775,7 +4817,7 @@ iOS 归属：`src/ui/components/source/SourceInfoDialog.tsx` / `src/ui/pages/Sou
 |---|---|---|---|---|---|
 | 20 | `SourceInfoDialog` | fun | port | `src/ui/components/source/SourceInfoDialog.tsx:43` |  |
 
-## com/example/ui/source/SourceManagementScreen.kt (1543 行, 54 声明)
+## com/example/ui/source/SourceManagementScreen.kt (1523 行, 54 声明)
 
 iOS 归属：`src/core/ui/designTokens.ts` / `src/ui/pages/SourceManagementPage.tsx` / `src/ui/components/source/SourceManagementParts.tsx` / `src/core/source/sourceScreenMetrics.ts`
 
@@ -4809,32 +4851,32 @@ iOS 归属：`src/core/ui/designTokens.ts` / `src/ui/pages/SourceManagementPage.
 | 276 | `accentContainer` | fun | port | `src/core/ui/designTokens.ts:385` |  |
 | 280 | `dividerColor` | fun | port | `src/core/ui/designTokens.ts:390` |  |
 | 288 | `SourceManagementScreen` | fun | port | `src/core/ui/designTokens.ts:424` |  |
-| 708 | `SourceCollapsingTopBar` | fun | port | `src/ui/components/source/SourceManagementParts.tsx:173` |  |
-| 721 | `VENERA_IDLE` | val | port | `src/ui/components/source/SourceManagementParts.tsx:219` |  |
-| 722 | `VENERA_BUSY` | val | port | `src/ui/components/source/SourceManagementParts.tsx:220` |  |
-| 723 | `VENERA_DONE` | val | port | `src/ui/components/source/SourceManagementParts.tsx:221` |  |
-| 727 | `SourceQuickTilesRow` | fun | port | `src/ui/components/source/SourceManagementParts.tsx:392` |  |
-| 802 | `SourceTileStatusText` | fun | port | `src/ui/components/source/SourceManagementParts.tsx:224` |  |
-| 814 | `SourceTileDivider` | fun | port | `src/ui/components/source/SourceManagementParts.tsx:229` |  |
-| 831 | `SourceQuickTile` | fun | port | `src/ui/components/source/SourceManagementParts.tsx:309` |  |
-| 905 | `SourceVeneraTile` | fun | port | `src/ui/components/source/SourceManagementParts.tsx:338` |  |
-| 961 | `VeneraSpinningIcon` | fun | port | `src/ui/components/source/SourceManagementParts.tsx:298` |  |
-| 991 | `BreathingDot` | fun | port | `src/ui/components/source/SourceManagementParts.tsx:280` |  |
-| 1019 | `SourceGroupKind` | type | port | `src/ui/components/source/SourceManagementParts.tsx:435` |  |
-| 1021 | `SourceGroup` | type | port | `src/ui/components/source/SourceManagementParts.tsx:444` |  |
-| 1029 | `SourceLine` | fun | port | `src/ui/components/source/SourceManagementParts.tsx:451` |  |
-| 1048 | `SourceGroupCard` | fun | port | `src/ui/components/source/SourceManagementParts.tsx:836` |  |
-| 1152 | `SourceGroupHeader` | fun | port | `src/ui/components/source/SourceManagementParts.tsx:484` |  |
-| 1200 | `SourceCountBadge` | fun | port | `src/ui/components/source/SourceManagementParts.tsx:462` |  |
-| 1225 | `SourceExpandRestRow` | fun | port | `src/ui/components/source/SourceManagementParts.tsx:516` |  |
-| 1281 | `sourceAuthEpoch` | val | port | `src/core/source/sourceViewModel.ts:117` |  |
-| 1284 | `SourceRow` | fun | port | `src/ui/components/source/SourceManagementParts.tsx:717` |  |
-| 1406 | `ActiveDot` | fun | port | `src/ui/components/source/SourceManagementParts.tsx:542` |  |
-| 1418 | `SourceMiniLabel` | fun | port | `src/ui/components/source/SourceManagementParts.tsx:554` |  |
-| 1439 | `SourceMiniActionChip` | fun | port | `src/ui/components/source/SourceManagementParts.tsx:575` |  |
-| 1474 | `SourceImportEntryRow` | fun | port | `src/ui/components/source/SourceManagementParts.tsx:978` |  |
-| 1511 | `dashedOutline` | fun | port | `src/core/ui/designTokens.ts:398` |  |
-| 1538 | `desaturate` | fun | port | `src/core/ui/designTokens.ts:410` |  |
+| 688 | `SourceCollapsingTopBar` | fun | port | `src/ui/components/source/SourceManagementParts.tsx:173` |  |
+| 701 | `VENERA_IDLE` | val | port | `src/ui/components/source/SourceManagementParts.tsx:219` |  |
+| 702 | `VENERA_BUSY` | val | port | `src/ui/components/source/SourceManagementParts.tsx:220` |  |
+| 703 | `VENERA_DONE` | val | port | `src/ui/components/source/SourceManagementParts.tsx:221` |  |
+| 707 | `SourceQuickTilesRow` | fun | port | `src/ui/components/source/SourceManagementParts.tsx:392` |  |
+| 782 | `SourceTileStatusText` | fun | port | `src/ui/components/source/SourceManagementParts.tsx:224` |  |
+| 794 | `SourceTileDivider` | fun | port | `src/ui/components/source/SourceManagementParts.tsx:229` |  |
+| 811 | `SourceQuickTile` | fun | port | `src/ui/components/source/SourceManagementParts.tsx:309` |  |
+| 885 | `SourceVeneraTile` | fun | port | `src/ui/components/source/SourceManagementParts.tsx:338` |  |
+| 941 | `VeneraSpinningIcon` | fun | port | `src/ui/components/source/SourceManagementParts.tsx:298` |  |
+| 971 | `BreathingDot` | fun | port | `src/ui/components/source/SourceManagementParts.tsx:280` |  |
+| 999 | `SourceGroupKind` | type | port | `src/ui/components/source/SourceManagementParts.tsx:435` |  |
+| 1001 | `SourceGroup` | type | port | `src/ui/components/source/SourceManagementParts.tsx:444` |  |
+| 1009 | `SourceLine` | fun | port | `src/ui/components/source/SourceManagementParts.tsx:451` |  |
+| 1028 | `SourceGroupCard` | fun | port | `src/ui/components/source/SourceManagementParts.tsx:836` |  |
+| 1132 | `SourceGroupHeader` | fun | port | `src/ui/components/source/SourceManagementParts.tsx:484` |  |
+| 1180 | `SourceCountBadge` | fun | port | `src/ui/components/source/SourceManagementParts.tsx:462` |  |
+| 1205 | `SourceExpandRestRow` | fun | port | `src/ui/components/source/SourceManagementParts.tsx:516` |  |
+| 1261 | `sourceAuthEpoch` | val | port | `src/core/source/sourceViewModel.ts:117` |  |
+| 1264 | `SourceRow` | fun | port | `src/ui/components/source/SourceManagementParts.tsx:717` |  |
+| 1386 | `ActiveDot` | fun | port | `src/ui/components/source/SourceManagementParts.tsx:542` |  |
+| 1398 | `SourceMiniLabel` | fun | port | `src/ui/components/source/SourceManagementParts.tsx:554` |  |
+| 1419 | `SourceMiniActionChip` | fun | port | `src/ui/components/source/SourceManagementParts.tsx:575` |  |
+| 1454 | `SourceImportEntryRow` | fun | port | `src/ui/components/source/SourceManagementParts.tsx:978` |  |
+| 1491 | `dashedOutline` | fun | port | `src/core/ui/designTokens.ts:398` |  |
+| 1518 | `desaturate` | fun | port | `src/core/ui/designTokens.ts:410` |  |
 
 ## com/example/ui/source/SourceOrderSheet.kt (175 行, 4 声明)
 
@@ -4847,14 +4889,14 @@ iOS 归属：`src/core/ui/sourceOrderSheet.ts` / `src/ui/components/source/Sourc
 | 64 | `SourceOrderEntry` | fun | port | `src/core/ui/sourceOrderSheet.ts:64` |  |
 | 89 | `SourceOrderSheet` | fun | port | `src/core/ui/sourceOrderSheet.ts:144` |  |
 
-## com/example/ui/source/ZLibraryLoginDialog.kt (286 行, 2 声明)
+## com/example/ui/source/ZLibraryLoginDialog.kt (406 行, 2 声明)
 
-iOS 归属：`src/core/ui/designTokens.ts` / `src/ui/pages/SourceManagementPage.tsx` / `src/ui/components/source/ZLibraryLoginDialog.tsx` / `src/ui/pages/LibraryPage.tsx` / `src/ui/components/source/SourceCredentialFields.tsx`
+iOS 归属：`src/core/ui/designTokens.ts` / `src/ui/components/source/ZLibraryLoginDialog.tsx` / `src/ui/pages/SourceManagementPage.tsx` / `src/ui/components/source/SourceCredentialFields.tsx`
 
 | Kotlin:行 | 声明 | 种类 | 状态 | iOS 位置 | 备注 |
 |---|---|---|---|---|---|
-| 45 | `ZLibraryLoginDialog` | fun | port | `src/ui/components/source/ZLibraryLoginDialog.tsx:218` |  |
-| 244 | `SourceCredentialFields` | fun | port | `src/ui/components/source/SourceCredentialFields.tsx:55` |  |
+| 60 | `ZLibraryLoginDialog` | fun | port | `src/ui/components/source/ZLibraryLoginDialog.tsx:238` |  |
+| 364 | `SourceCredentialFields` | fun | port | `src/ui/components/source/SourceCredentialFields.tsx:55` |  |
 
 ## com/example/ui/source/ZLibraryNodeManagementScreen.kt (513 行, 3 声明)
 
@@ -5029,13 +5071,13 @@ iOS 归属：`src/core/wenku/parityNames.ts` / `src/core/wenku/volumeRender.ts` 
 | 624 | `volumeHeightScale` | fun | port | `src/core/wenku/volumeRender.ts:248` |  |
 | 630 | `volumeMaterial` | fun | port | `src/core/wenku/volumeRender.ts:254` |  |
 
-## com/example/ui/wenku/WenkuActionSheet.kt (50 行, 1 声明)
+## com/example/ui/wenku/WenkuActionSheet.kt (51 行, 1 声明)
 
 iOS 归属：`src/ui/components/wenku/WenkuActionSheet.tsx` / `src/ui/components/source/ComicSourceImportSheet.tsx` / `src/ui/components/source/SourceOrderSheet.tsx` / `src/ui/components/source/ZLibraryLoginDialog.tsx`
 
 | Kotlin:行 | 声明 | 种类 | 状态 | iOS 位置 | 备注 |
 |---|---|---|---|---|---|
-| 23 | `WenkuActionSheet` | fun | port | `src/ui/components/wenku/WenkuActionSheet.tsx:277` |  |
+| 23 | `WenkuActionSheet` | fun | port | `src/ui/components/wenku/WenkuActionSheet.tsx:282` |  |
 
 ## com/example/ui/wenku/WenkuAnchors.kt (28 行, 2 声明)
 
@@ -5190,7 +5232,7 @@ iOS 归属：`src/ui/components/wenku/WenkuLoadingHandoff.tsx` / `src/ui/compone
 |---|---|---|---|---|---|
 | 29 | `WenkuLoadingHandoff` | fun | port | `src/ui/components/wenku/WenkuLoadingHandoff.tsx:214` |  |
 
-## com/example/ui/wenku/WenkuMenuHost.kt (1110 行, 39 声明)
+## com/example/ui/wenku/WenkuMenuHost.kt (1115 行, 39 声明)
 
 iOS 归属：`src/core/wenku/menuGeometry.ts` / `src/core/wenku/menuHost.ts` / `src/ui/components/wenku/WenkuMenuHost.tsx` / `src/ui/components/wenku/WenkuActionSheet.tsx`
 
@@ -5215,26 +5257,26 @@ iOS 归属：`src/core/wenku/menuGeometry.ts` / `src/core/wenku/menuHost.ts` / `
 | 196 | `WenkuMenuStretch` | fun | port | `src/core/wenku/menuHost.ts:95` |  |
 | 233 | `WenkuMenuHost` | fun | port | `src/ui/components/wenku/WenkuMenuHost.tsx:99` |  |
 | 379 | `WenkuSheetHost` | fun | port | `src/core/wenku/menuHost.ts:140` |  |
-| 586 | `WenkuStaggerPart` | fun | port | `src/ui/components/wenku/WenkuMenuHost.tsx:377` |  |
-| 622 | `WenkuMenuTrigger` | fun | port | `src/ui/components/wenku/WenkuMenuHost.tsx:400` |  |
-| 646 | `WenkuMenuGeometry` | type | port | `src/core/wenku/menuHost.ts:39` |  |
-| 663 | `WenkuMenuStretchCore` | fun | port | `src/core/wenku/menuHost.ts:106` |  |
-| 778 | `wenkuLerp` | fun | port | `src/core/wenku/menuGeometry.ts:106` |  |
-| 781 | `wenkuLerpRect` | fun | port | `src/core/wenku/menuGeometry.ts:111` |  |
-| 788 | `wenkuEaseOutCubic` | fun | port | `src/core/wenku/menuGeometry.ts:121` |  |
-| 791 | `wenkuInterval` | fun | port | `src/core/wenku/menuGeometry.ts:133` |  |
-| 798 | `wenkuRevealProgress` | fun | port | `src/core/wenku/menuGeometry.ts:144` |  |
-| 808 | `wenkuMenuCurrentRect` | fun | port | `src/core/wenku/menuGeometry.ts:163` |  |
-| 823 | `wenkuMenuContentAlpha` | fun | port | `src/core/wenku/menuGeometry.ts:178` |  |
-| 827 | `wenkuMenuViewportRadius` | fun | port | `src/core/wenku/menuGeometry.ts:183` |  |
-| 840 | `wenkuSafeRect` | fun | port | `src/core/wenku/menuGeometry.ts:196` |  |
-| 854 | `wenkuMenuArea` | fun | port | `src/core/wenku/menuGeometry.ts:208` |  |
-| 865 | `wenkuMenuTargetRect` | fun | port | `src/core/wenku/menuGeometry.ts:225` |  |
-| 883 | `wenkuPointerGate` | fun | port | `src/core/wenku/menuGeometry.ts:302` |  |
-| 913 | `sheetDragModifier` | fun | port | `src/core/wenku/menuGeometry.ts:310` |  |
-| 981 | `WenkuSheetSurface` | fun | port | `src/core/wenku/menuHost.ts:117` |  |
-| 1035 | `WenkuSheetDialog` | fun | port | `src/core/wenku/menuHost.ts:133` |  |
-| 1100 | `WenkuSheetRegistry` | type | port | `src/core/wenku/menuHost.ts:151` |  |
+| 589 | `WenkuStaggerPart` | fun | port | `src/ui/components/wenku/WenkuMenuHost.tsx:377` |  |
+| 625 | `WenkuMenuTrigger` | fun | port | `src/ui/components/wenku/WenkuMenuHost.tsx:400` |  |
+| 649 | `WenkuMenuGeometry` | type | port | `src/core/wenku/menuHost.ts:39` |  |
+| 666 | `WenkuMenuStretchCore` | fun | port | `src/core/wenku/menuHost.ts:106` |  |
+| 781 | `wenkuLerp` | fun | port | `src/core/wenku/menuGeometry.ts:106` |  |
+| 784 | `wenkuLerpRect` | fun | port | `src/core/wenku/menuGeometry.ts:111` |  |
+| 791 | `wenkuEaseOutCubic` | fun | port | `src/core/wenku/menuGeometry.ts:121` |  |
+| 794 | `wenkuInterval` | fun | port | `src/core/wenku/menuGeometry.ts:133` |  |
+| 801 | `wenkuRevealProgress` | fun | port | `src/core/wenku/menuGeometry.ts:144` |  |
+| 811 | `wenkuMenuCurrentRect` | fun | port | `src/core/wenku/menuGeometry.ts:163` |  |
+| 826 | `wenkuMenuContentAlpha` | fun | port | `src/core/wenku/menuGeometry.ts:178` |  |
+| 830 | `wenkuMenuViewportRadius` | fun | port | `src/core/wenku/menuGeometry.ts:183` |  |
+| 843 | `wenkuSafeRect` | fun | port | `src/core/wenku/menuGeometry.ts:196` |  |
+| 857 | `wenkuMenuArea` | fun | port | `src/core/wenku/menuGeometry.ts:208` |  |
+| 868 | `wenkuMenuTargetRect` | fun | port | `src/core/wenku/menuGeometry.ts:225` |  |
+| 886 | `wenkuPointerGate` | fun | port | `src/core/wenku/menuGeometry.ts:302` |  |
+| 916 | `sheetDragModifier` | fun | port | `src/core/wenku/menuGeometry.ts:310` |  |
+| 984 | `WenkuSheetSurface` | fun | port | `src/core/wenku/menuHost.ts:117` |  |
+| 1038 | `WenkuSheetDialog` | fun | port | `src/core/wenku/menuHost.ts:133` |  |
+| 1105 | `WenkuSheetRegistry` | type | port | `src/core/wenku/menuHost.ts:151` |  |
 
 ## com/example/ui/wenku/WenkuMotion.kt (601 行, 26 声明)
 

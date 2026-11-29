@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -24,9 +25,14 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import com.example.data.CredentialVault
+import com.example.data.VaultCredential
+import com.example.library.ZLibraryWebLoginDialog
 import com.example.source.BookSource
 import com.example.source.LoginCredential
+import com.example.source.SourceException
 import com.example.source.SourceResult
+import com.example.source.zlibrary.ZLibrarySource
 import com.example.ui.components.AppIconButton
 import com.example.ui.components.AppToast
 import com.example.ui.components.SegmentedPillSelector
@@ -41,6 +47,15 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
+/**
+ * 通用书源登录窗口（书源管理 / 各站点的“登录 / 验证”入口）。
+ *
+ * 2026-11 调整：
+ * - 窗口垂直居中，键盘弹出时随 IME 上移（此前贴底被键盘盖住）；
+ * - 账号密码模式自动从密码箱填入，成功后按需写回（随版本升级保留）；
+ * - Z-Library 的 HTTP 登录失败时显示具体原因，并自动切到内置网页登录
+ *   （站点把人机验证挡在 rpc.php / eapi 前面，只有网页登录能过）。
+ */
 @Composable
 fun ZLibraryLoginDialog(
     source: BookSource,
@@ -55,18 +70,45 @@ fun ZLibraryLoginDialog(
     }
     val isJsSource = source.id.startsWith("js_")
     val siteVerification = source.id in setOf("js_mycomic", "js_bilimanga", "xbookcn")
+    val savedCredential = remember(source.id) { CredentialVault.get(context, source.id) }
     var loginMode by remember(source.id) { mutableIntStateOf(0) }
-    var username by remember(source.id) { mutableStateOf("") }
-    var password by remember(source.id) { mutableStateOf("") }
+    var username by remember(source.id) { mutableStateOf(savedCredential?.username.orEmpty()) }
+    var password by remember(source.id) { mutableStateOf(savedCredential?.password.orEmpty()) }
     var cookie by remember(source.id) { mutableStateOf("") }
+    var saveToVault by remember(source.id) { mutableStateOf(true) }
     var loading by remember(source.id) { mutableStateOf(false) }
     var error by remember(source.id) { mutableStateOf<String?>(null) }
+    var webLogin by remember(source.id) { mutableStateOf(false) }
     val title = if (siteVerification) "验证 ${source.name}" else "登录 ${source.name}"
+    val closeAfterSuccess = paperDismiss(onSuccess)
 
-    WenkuActionSheet(title, onDismiss, fitKeyboard = !siteVerification || source.id == "xbookcn") {
+    fun saveCredentialIfNeeded() {
+        if (saveToVault && !siteVerification && loginMode == 0 &&
+            username.isNotBlank() && password.isNotBlank()
+        ) {
+            CredentialVault.save(
+                context,
+                VaultCredential(
+                    sourceId = source.id,
+                    sourceName = source.name,
+                    username = username.trim(),
+                    password = password
+                )
+            )
+        }
+    }
+
+    WenkuActionSheet(
+        title,
+        onDismiss,
+        dismissEnabled = !loading,
+        fitKeyboard = !siteVerification || source.id == "xbookcn",
+        centerVertically = !siteVerification,
+    ) {
         val keyboard = LocalSoftwareKeyboardController.current
-        val closeAfterSuccess = paperDismiss(onSuccess)
         val xbookcnCookieMode = source.id == "xbookcn" && loginMode == 1
+        val webFallbackAvailable = !siteVerification && source is ZLibrarySource
+
         val canSubmit = !loading && when {
             xbookcnCookieMode -> cookie.isNotBlank()
             siteVerification -> true
@@ -82,17 +124,28 @@ fun ZLibraryLoginDialog(
                     val credential = if (siteVerification || loginMode == 1) {
                         LoginCredential(cookie = cookie)
                     } else {
-                        LoginCredential(username = username, password = password)
+                        LoginCredential(username = username.trim(), password = password)
                     }
                     try {
                         when (val result = source.login(credential)) {
                             is SourceResult.Success -> {
+                                saveCredentialIfNeeded()
                                 AppToast.makeText(context, if (siteVerification) tr("验证成功") else tr("登录成功"), Toast.LENGTH_SHORT).show()
                                 closeAfterSuccess()
                             }
                             is SourceResult.Error -> {
                                 loading = false
                                 error = result.exception.message ?: "登录失败"
+                                val kind = (result.exception as? SourceException.LoginError)?.kind
+                                if (webFallbackAvailable && (kind == null || kind in setOf(
+                                        SourceException.LoginFailureKind.CREDENTIALS,
+                                        SourceException.LoginFailureKind.NEEDS_VERIFICATION,
+                                        SourceException.LoginFailureKind.UNRECOGNIZED_RESPONSE,
+                                        SourceException.LoginFailureKind.RATE_LIMITED
+                                    ))
+                                ) {
+                                    webLogin = true
+                                }
                             }
                         }
                     } catch (e: CancellationException) {
@@ -171,7 +224,7 @@ fun ZLibraryLoginDialog(
                 label = "sourceLoginMethod",
             ) { mode ->
                 if (mode == 0) {
-                    SourceCredentialFields(username, { username = it }, password, { password = it }, !loading, submit)
+                    SourceCredentialFields(username, { username = it; error = null }, password, { password = it; error = null }, !loading, submit)
                 } else {
                     OutlinedTextField(
                         value = cookie,
@@ -182,6 +235,28 @@ fun ZLibraryLoginDialog(
                         enabled = !loading,
                         shape = RoundedCornerShape(16.dp),
                     )
+                }
+            }
+            if (savedCredential != null && loginMode == 0 &&
+                username == savedCredential.username && password == savedCredential.password
+            ) {
+                Text(
+                    tr("已从密码箱自动填入账号；登录成功后会自动更新密码箱"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (loginMode == 0) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = saveToVault, onCheckedChange = { saveToVault = it }, enabled = !loading)
+                    Column(Modifier.weight(1f)) {
+                        Text(tr("保存到密码箱"), style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            tr("加密保存在本机，升级 App 不会丢"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }
@@ -201,6 +276,16 @@ fun ZLibraryLoginDialog(
             selected = true, enabled = canSubmit,
             wenkuSymbol = if (siteVerification) WenkuSymbol.Shield else WenkuSymbol.Check,
         )
+        if (webFallbackAvailable && !loading) {
+            WenkuTextButton(
+                tr("改用内置网页登录（可过人机验证）"),
+                { error = null; webLogin = true },
+                Modifier.fillMaxWidth(),
+                enabled = true,
+                compact = true,
+                wenkuSymbol = WenkuSymbol.Shield,
+            )
+        }
 
         if (onRegister != null) {
             WenkuTextButton(
@@ -237,6 +322,41 @@ fun ZLibraryLoginDialog(
                 compact = true, wenkuSymbol = WenkuSymbol.External,
             )
         }
+    }
+
+    if (webLogin) {
+        ZLibraryWebLoginDialog(
+            domain = com.example.library.ZLibraryNodeConfig.domain
+                .ifBlank { com.example.library.ZLibraryNodeManager.DEFAULT_NODE },
+            email = username.trim(),
+            password = password,
+            onOutcome = { cookies, host, message ->
+                if (cookies != null) {
+                    error = tr("网页登录成功，正在同步登录状态…")
+                    scope.launch {
+                        val result = source.login(
+                            LoginCredential(
+                                cookie = cookies,
+                                extraData = mapOf("domain" to (host ?: "")),
+                            )
+                        )
+                        when (result) {
+                            is SourceResult.Success -> {
+                                saveCredentialIfNeeded()
+                                AppToast.makeText(context, tr("登录成功"), Toast.LENGTH_SHORT).show()
+                                closeAfterSuccess()
+                            }
+                            is SourceResult.Error -> {
+                                error = result.exception.message ?: tr("网页登录成功但会话同步失败，请重试")
+                            }
+                        }
+                    }
+                } else {
+                    error = message
+                }
+            },
+            onDismiss = { webLogin = false },
+        )
     }
 }
 

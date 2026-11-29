@@ -7,7 +7,7 @@
 > 改脚本 / 改 CI / 改账本而不改本文 → 测试红；反过来说，**任何无法被这一步复核的命令行都不许写进本文**。
 >
 > 这份文件取代散落在 `HANDOFF_PROMPT.md`、`ANDROID_IOS_UPDATES.md` 与各脚本注释里的「怎么更新」知识：
-> 那三处继续放**背景**，本文只放**动作**。Git 权威提交 `a9c3baa454`（Android 1.6.9 / 270）只读。
+> 那三处继续放**背景**，本文只放**动作**。Git 权威提交 `4df54b3656`（Android 1.6.11 / 272）只读。
 
 ---
 
@@ -19,7 +19,7 @@
 | 2 | 每个改动的 Kotlin 文件 → iOS 归属 | 读 `tests/fixtures/parityLedger.json` 的 `owners[]`（源：`scripts/parityLedger.mjs` 的 `FILE_MAP`） | 该文件有 `iosOwners`；`— none mapped` = 先补 `FILE_MAP`，别改生产代码 |
 | 3 | 修移植 | 常量/行号/字面量一律走 `tests/helpers/androidReference()` | 断言里出现的是 `readFileSync(androidReference('…'))`，不是抄来的字面量 |
 | 4 | 证明它 | 八道门禁（见 §4） | 八条全绿；**不许**给新门禁挂 `continue-on-error` |
-| 5 | 刷新 pin | `node scripts/android-baseline.mjs refresh <commit>`，再 `node scripts/android-baseline.mjs verify` | `Android 1.6.9 <sha10> · N reference files` / `… · verified N reference files` |
+| 5 | 刷新 pin | `node scripts/android-baseline.mjs refresh <commit>`，再 `node scripts/android-baseline.mjs verify` | `Android 1.6.11 <sha10> · N reference files` / `… · verified N reference files` |
 
 ---
 
@@ -37,7 +37,7 @@ node scripts/parityScope.mjs <oldPin> <newPin> --strict
 **`status` 的输出形状**（`scripts/android-baseline.mjs` 的 `status()`）：
 
 ```
-Android 1.6.9 a9c3baa454 → <toSha10>
+Android 1.6.11 4df54b3656 → <toSha10>
 M	app/src/main/java/com/example/ui/reader/ReaderScreen.kt
 A	app/src/main/res/values/strings.xml
 ```
@@ -48,7 +48,7 @@ A	app/src/main/res/values/strings.xml
 **`parityScope` 文本输出形状**（人读；`--json` 是给脚本用的同一份数据）：
 
 ```
-Android scope: <from10> → <to10> (pinned reference <pin10>, 1.6.9)
+Android scope: <from10> → <to10> (pinned reference <pin10>, 1.6.11)
 production files changed: 37 · areas: 12 (..., ui/reader, ...)
 
 AREA ui/reader (4)
@@ -132,16 +132,16 @@ node scripts/audit-color-mix.mjs --strict
 node scripts/android-baseline.mjs verify
 ```
 
-| # | 门禁 | 通过判据 | 本次实测（2026-11-28 07:10–07:25） | 谁复核 |
+| # | 门禁 | 通过判据 | 本次实测（2026-11-29，pin 1.6.11） | 谁复核 |
 |---|---|---|---|---|
 | 1 | `npx tsc --noEmit` | 0 error（无输出即通过） | 0 error，exit 0 | 散文（§7） |
 | 2 | `npx eslint src tests --max-warnings=0` | 0 problem / 0 warning（范围是 `src` **和** `tests`，只 lint `src` 等于放过整个测试层） | 0 problem，exit 0 | 散文（§7） |
 | 3 | `npx vitest run` | 全套（`vitest.config.ts` 的 `include`：`tests/unit` + `tests/parity` + `tests/port`，不带路径过滤） | `Test Files 637 passed (637)` / `Tests 12013 passed (12013)`，326 s | 散文（§7） |
 | 4 | `npx vite build` | 构建成功（`web-build` / `cap-sync` 都跑它，失败会挡住产物） | 本轮未跑（本次禁构建）；CI `web-build` 与 `cap-sync` 跑 | 散文（§7） |
-| 5 | `node scripts/parityLedger.mjs` | exit 0，且四条计数与 §6 一致（**gap 非零不会让它失败**，它只报告） | `files 503 / decls 2127 / port 1693 / gap 433` | **机器复核**（§6） |
-| 6 | `node scripts/parityMatrix.mjs` | exit 0，且五个数字与 §6 一致（`MISSING` 归零是交付门槛，不是它的退出码） | `rows=503 PORTED=173 EQUIVALENT=145 ADAPTED=0 MISSING=185` | **机器复核**（§6） |
+| 5 | `node scripts/parityLedger.mjs` | exit 0，且四条计数与 §6 一致（**gap 非零不会让它失败**，它只报告） | `files 507 / decls 2141 / port 2140 / gap 0` | **机器复核**（§6） |
+| 6 | `node scripts/parityMatrix.mjs` | exit 0，且五个数字与 §6 一致（`MISSING` 归零是交付门槛，不是它的退出码） | `rows=507 PORTED=282 EQUIVALENT=225 ADAPTED=0 MISSING=0` | **机器复核**（§6） |
 | 7 | `node scripts/audit-color-mix.mjs --strict` | exit 0（**不带 `--strict` 时它永远 exit 0**，那就不是门禁） | exit 0：627 个 color-mix 折叠点、硬编码白 101/101 已登记、主题六色与 `tokens.ts` 一致 | 散文（§7） |
-| 8 | `node scripts/android-baseline.mjs verify` | `… · verified N reference files`，且 N 与 §6 一致 | `Android 1.6.9 a9c3baa454 · verified 511 reference files`，exit 0 | **机器复核**（§6） |
+| 8 | `node scripts/android-baseline.mjs verify` | `… · verified N reference files`，且 N 与 §6 一致 | `Android 1.6.11 4df54b3656 · verified 515 reference files`，exit 0 | **机器复核**（§6） |
 
 **新门禁不许挂 `continue-on-error`。** 门禁腐坏的方式不是被删掉，是被悄悄降级：`continue-on-error: true`、`|| true`、`sleep 300`、
 范围从 `src tests` 缩回 `src`、`vitest run` 后面多一个路径参数。这些改动在 diff 里只有一两行，Actions 上永远是绿，
@@ -161,7 +161,7 @@ node scripts/android-baseline.mjs verify
 `tests/reference/android/**` 里的快照写成该提交的字节，并把 `tests/reference/android/manifest.json` 写成六件：
 
 ```
-purpose / androidCommit(40 位小写 SHA) / androidVersion(1.6.9) / androidVersionCode(正整数) / fileCount / files[{path, sha256}]
+purpose / androidCommit(40 位小写 SHA) / androidVersion(1.6.11) / androidVersionCode(正整数) / fileCount / files[{path, sha256}]
 ```
 
 `androidVersionCode` 从该提交的 `app/build.gradle.kts` 读（`versionCode`），`fileCount` 恒等于 `files[]` 长度。
@@ -198,18 +198,18 @@ node scripts/parityMatrix.mjs
 
 <!-- CONTRACT-NUMBERS-START -->
 ```text
-ledger.files = 503
-ledger.decls = 2127
-ledger.port = 2126
+ledger.files = 507
+ledger.decls = 2141
+ledger.port = 2140
 ledger.gap = 0
-matrix.rows = 503
+matrix.rows = 507
 matrix.PORTED = 282
-matrix.EQUIVALENT = 221
+matrix.EQUIVALENT = 225
 matrix.ADAPTED = 0
 matrix.MISSING = 0
-pin.version = 1.6.9
-pin.commit = a9c3baa454
-pin.referenceFiles = 511
+pin.version = 1.6.11
+pin.commit = 4df54b3656
+pin.referenceFiles = 515
 ```
 <!-- CONTRACT-NUMBERS-END -->
 
@@ -217,16 +217,16 @@ pin.referenceFiles = 511
 另外：`ledger.gap` / `matrix.MISSING` 不是 CI 门禁 —— `parityLedger.mjs` 与 `parityMatrix.mjs` 无论 gap 多少都 exit 0，
 它们只**报告**缺口。把 `MISSING` 压到 0 是交付门槛（人工判据），不是这两条命令的退出码。
 
-> **2026-11-28 收口记录：** 上面这组数是缺口清零后的实测值 —— `port 2126 + adapt 1 = decls 2127`、
-> `gap 0`、矩阵 `MISSING 0`（`PORTED 282 + EQUIVALENT 221 = 503`）。此前长期挂着的
-> `1736 / 390 / 189 / 161 / 153` 是「口径已修正、缺口尚未补完」那个时点的快照，已被本组取代。
+> **2026-11-29 1.6.11 重跑记录：** 上面这组数换成 Android pin `1.6.11 / 4df54b3656`（515 个参考文件）
+> 之后的实测值 —— `port 2140 + adapt 1 = decls 2141`、`gap 0`、矩阵 `MISSING 0`
+> （`PORTED 282 + EQUIVALENT 225 = 507`）。此前 `503 / 2127 / 2126 / 221` 是 1.6.9 快照的旧值。
 > 抄数规则不变：任何一条命令重跑后与这里不符，测试立刻红。
 
-> **为什么是 1693 / 433 / 185，而不是 2127 / 0 / 0：** 这几个数记录的是**当前树**的实测值。拍下这组数时，
+> **历史记录（2026-11-28，已被上面的 1.6.11 数字取代）：** 当时这组数记录的是**当时树**的实测值。拍下那组数时，
 > 工作区里 `src/core/source/js/jsSourcePatches49.ts` 与 `tests/unit/jsSourcePatches49.test.ts` 已被删除
 > （`git status` 记为 ` D`），于是 `port` 从 2127 降到 1693、`gap` 升到 433、矩阵 `MISSING` 升到 185。
-> 这不是文档写错，是本文拒绝把「记忆里的旧值」当成事实：把那两个文件恢复（`git checkout -- <path>`）后，
-> 重跑上面两条命令、重抄六行，数字自然回到 2127 / 0 / 0。
+> 那不是文档写错，是本文拒绝把「记忆里的旧值」当成事实：把那两个文件恢复（`git checkout -- <path>`）后，
+> 重跑上面两条命令、重抄六行，数字回到 2127 / 0 / 0（1.6.11 之前的口径）。
 >
 > 顺带说明一条**必须写下来**的边界：`parityLedger.mjs` / `parityMatrix.mjs` 无论 gap 多少都 exit 0，
 > 所以它们**不是**「缺口已清零」的门禁。`MISSING = 0` 是交付门槛（人工判据），不是退出码。

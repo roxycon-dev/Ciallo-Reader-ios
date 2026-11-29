@@ -53,6 +53,7 @@ import { ReaderPrivacyGate } from '@ui/components/privacy/ReaderPrivacyGate';
 import { comicSourceImportIo, createSourceManagementIo } from '@ui/sourceManagementRuntime';
 import { AppBottomTabBar } from '@ui/components/AppBottomTabBar';
 import { CacheManagementPage } from '@ui/pages/CacheManagementPage';
+import { CredentialVaultRoute } from '@ui/pages/CredentialVaultRoute';
 import { ComicChaptersPage } from '@ui/pages/ComicChaptersPage';
 import { OnlineReaderRoute } from '@ui/pages/OnlineReaderRoute';
 import { LocalComicReaderRoute } from '@ui/pages/LocalComicReaderRoute';
@@ -154,6 +155,7 @@ const ROUTE_NAME_BY_KEY: Readonly<Partial<Record<AppRoute, RouteName | null>>> =
   themePalette: ROUTES.themePalette,
   cardAppearance: ROUTES.cardAppearance,
   deviceTransfer: ROUTES.deviceTransfer,
+  credentialVault: ROUTES.credentialVault,
 };
 
 /**
@@ -772,6 +774,16 @@ export function App() {
         {route === 'themePalette' ? <ThemePaletteRoute /> : null}
         {route === 'cardAppearance' ? <CardAppearanceRoute /> : null}
         {route === 'deviceTransfer' ? <DeviceTransferPage /> : null}
+        {/*
+          1.6.11 `MainActivity.kt:2050` 的 `paperComposable("credential_vault", revealContent = true)`：
+            com.example.ui.CredentialVaultScreen(
+                sources = sourceViewModel.allSources.collectAsStateWithLifecycle().value,
+                onBack = { navController.dismissPaperPage() },
+            )
+          `sources` 取全部源（密码箱内部再按 `requiresLogin` 过滤，见 vaultSourceOptions）；
+          `onBack` = Kotlin 的 `dismissPaperPage()`，iOS 侧等价物是回上一个 Tab。
+        */}
+        {route === 'credentialVault' ? <CredentialVaultRoute /> : null}
         </WenkuPageEntrance>
       </div>
       <Toast />
