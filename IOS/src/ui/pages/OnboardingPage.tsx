@@ -1,7 +1,5 @@
 import { useCallback, useRef, useState, type CSSProperties } from 'react';
 import { stepCounter, tr } from '@core/i18n';
-import { AppButton } from '@ui/components/AppButton';
-import { WenkuIcon } from '@ui/components/wenku/WenkuIcon';
 import { WenkuIconButton, WenkuTextButton } from '@ui/components/wenku/WenkuGlass';
 import { WenkuSectionHeader } from '@ui/components/wenku/WenkuSectionHeader';
 import { mascotAssetUrl } from '@core/mascot/index';
@@ -79,22 +77,23 @@ const HEADER_MIN_HEIGHT = 54;
 /** Kotlin L112 `padding(horizontal = 22.dp)`。 */
 const PAGE_HORIZONTAL_PADDING = 22;
 
+/*
+ * Kotlin L183 `val imageSize = (viewportHeight * .40f).coerceIn(96.dp, 190.dp)`：
+ * 这个尺寸约束的是**图片**，不是卡片 —— 卡片是 `WenkuContentPanel(Modifier.fillMaxWidth())`。
+ * 旧实现把 200×200 套在卡片上、图片又被写死 140px，于是卡片变成一个居中的方块，
+ * 而 Android 是全宽卡片里放一张居中的 190dp 立绘（实测 diff 里立绘周围整片红）。
+ *
+ * `40vh` 近似 `40% × 内容区高度`（内容区 ≈ 视口 - 54 头部 - 85 底部），本机恒落到
+ * 190px 上界，与 Android 一致；短屏时随视口收缩，仍落在 96..190 区间内。
+ */
 const ILLUSTRATION_STYLE: CSSProperties = {
-  display: 'inline-flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  boxSizing: 'border-box',
-  width: 140,
-  height: 140,
-  padding: 8,
-};
-
-const ILLUSTRATION_IMG_STYLE: CSSProperties = {
-  width: '100%',
-  height: '100%',
+  display: 'block',
+  width: 'clamp(96px, 40vh, 190px)',
+  height: 'clamp(96px, 40vh, 190px)',
   objectFit: 'contain',
 };
 
+/** Kotlin L149-151 `Row(horizontalArrangement = Arrangement.spacedBy(5.dp))`。 */
 const DOTS_ROW_STYLE: CSSProperties = {
   display: 'flex',
   alignItems: 'center',
@@ -191,26 +190,33 @@ export function OnboardingPage() {
             title={tr(page.rawLabel)}
           />
 
-          <div className="onboarding-spacer-24" />
+          <div className="onboarding-spacer-14" />
 
-          {/* Kotlin L186-195 `WenkuContentPanel` + `Image(size(imageSize), contentDescription = null)` */}
+          {/*
+            Kotlin L186-195 `WenkuContentPanel(Modifier.fillMaxWidth()) { Image(size(imageSize)) }`
+            —— 卡片是**全宽面板**，里面放一张限高的立绘。间距走 Kotlin L217 的
+            `Arrangement.spacedBy(14.dp)`，不是这里的 24/32/16 三档混用。
+          */}
           <div
             className="onboarding-card"
             data-testid={`onboarding_illustration_card_${currentPage}`}
           >
-            <span className="onboarding-mascot" style={ILLUSTRATION_STYLE}>
-              <img src={mascotAssetUrl(page.imageRes)} alt="" style={ILLUSTRATION_IMG_STYLE} />
-            </span>
+            <img
+              className="onboarding-mascot"
+              src={mascotAssetUrl(page.imageRes)}
+              alt=""
+              style={ILLUSTRATION_STYLE}
+            />
           </div>
 
-          <div className="onboarding-spacer-32" />
+          <div className="onboarding-spacer-14" />
 
-          {/* Kotlin L197-203 `Text(page.title, headlineSmall, ExtraBold)` */}
+          {/* Kotlin L197-203 `Text(page.title, headlineSmall, ExtraBold)` → 18sp / 800 */}
           <h2 className="onboarding-title">{tr(page.rawTitle)}</h2>
 
-          <div className="onboarding-spacer-16" />
+          <div className="onboarding-spacer-14" />
 
-          {/* Kotlin L204-210 `Text(page.description, bodyMedium, onSurfaceVariant)` */}
+          {/* Kotlin L204-210 `Text(page.description, bodyMedium, onSurfaceVariant)` → 14sp / lh21 */}
           <p className="onboarding-desc">{tr(page.rawDescription)}</p>
         </div>
       </div>
@@ -245,24 +251,19 @@ export function OnboardingPage() {
           })}
         </div>
 
-        {/* Kotlin L165-173 —— 末页「立即开启阅读之旅」+ Book，其余「下一步」+ Forward */}
-        <AppButton
-          variant="primary"
-          size="lg"
-          fullWidth
-          disabled={finishing}
-          data-testid="onboarding_action_button"
+        {/* Kotlin L165-173 —— `WenkuTextButton(…, selected = true, fullWidth)`。
+            注意**不是** `AppButton variant="primary"`：Kotlin 的选中态是
+            `WenkuGlassSurface(tint = lerp(panel, primary, .17f))` —— 面板色掺 17% 主色的
+            淡薄荷底 + 深色字，不是蓝绿渐变白字。实测像素 diff 里那一整块红就是这一处。 */}
+        <WenkuTextButton
+          text={last ? tr('立即开启阅读之旅') : tr('下一步')}
+          selected
+          enabled={!finishing}
+          symbol={last ? CTA_SYMBOL_LAST : CTA_SYMBOL_NEXT}
           onClick={handleAction}
-          icon={
-            <WenkuIcon
-              symbol={last ? CTA_SYMBOL_LAST : CTA_SYMBOL_NEXT}
-              size={18}
-              tint="currentColor"
-            />
-          }
-        >
-          {last ? tr('立即开启阅读之旅') : tr('下一步')}
-        </AppButton>
+          testId="onboarding_action_button"
+          style={{ width: '100%' }}
+        />
       </div>
     </div>
   );

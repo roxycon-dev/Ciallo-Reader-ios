@@ -267,6 +267,70 @@
      truth for the same decision. */
 }
 
+/* ═══════════════════════════════════════════════════════════════════════════════
+   排版层级 —— `ui/theme/Type.kt:23-139` 的 15 个槽位，**逐值**
+   ═══════════════════════════════════════════════════════════════════════════════
+
+   为什么要有这一层：iOS 侧此前没有字号体系，每个 `.css` 各自硬编码
+   `font-size: 16px` 再加一句「titleMedium」这样的行内注 —— 注里写着槽位名、值却凭手感填。
+   结果同一屏里 Android 用 18sp 的 `headlineSmall`、iOS 用 24px，标题明显偏大、
+   纵向全错位（引导页像素 diff 8.73%，主要来自这里）。
+
+   用法：`font-size: var(--type-headline-small-size)` 等四件套，或整组
+   `font: var(--type-title-medium)`。Compose 的 `sp` 在默认字体缩放下等于 CSS `px`，
+   数值直取，不做单位换算。
+
+   `.copy(fontWeight = …)` 的语义：字号/行高/字距仍取槽位，**只换** `-weight`。
+   例：`titleMedium.copy(fontWeight = FontWeight.Bold)` → 16px / **700** / 22px / -0.15px。
+
+   权威来源同时有 TS 版本：`src/core/ui/typography.ts` 的 `TYPE_SCALE`
+   （`tests/unit/typeScale.test.ts` 两边对拍，改一个漏一个就红）。 */
+:root {
+  /* display：iOS Large Title */
+  --type-display-large-size: 34px;  --type-display-large-weight: 700; --type-display-large-line: 41px; --type-display-large-tracking: -0.4px;
+  --type-display-medium-size: 28px; --type-display-medium-weight: 700; --type-display-medium-line: 34px; --type-display-medium-tracking: -0.3px;
+  --type-display-small-size: 24px;  --type-display-small-weight: 600; --type-display-small-line: 30px; --type-display-small-tracking: -0.25px;
+
+  /* headline：区块标题 */
+  --type-headline-large-size: 22px;  --type-headline-large-weight: 700; --type-headline-large-line: 28px; --type-headline-large-tracking: -0.25px;
+  --type-headline-medium-size: 20px; --type-headline-medium-weight: 600; --type-headline-medium-line: 26px; --type-headline-medium-tracking: -0.2px;
+  --type-headline-small-size: 18px;  --type-headline-small-weight: 600; --type-headline-small-line: 24px; --type-headline-small-tracking: -0.2px;
+
+  /* title：列表主标题 / 卡片标题 */
+  --type-title-large-size: 17px;  --type-title-large-weight: 600; --type-title-large-line: 24px; --type-title-large-tracking: -0.2px;
+  --type-title-medium-size: 16px; --type-title-medium-weight: 500; --type-title-medium-line: 22px; --type-title-medium-tracking: -0.15px;
+  --type-title-small-size: 14px;  --type-title-small-weight: 500; --type-title-small-line: 20px; --type-title-small-tracking: -0.1px;
+
+  /* body：正文（中文取 16sp 比 iOS 的 17sp 稳） */
+  --type-body-large-size: 16px;  --type-body-large-weight: 400; --type-body-large-line: 23px; --type-body-large-tracking: -0.1px;
+  --type-body-medium-size: 14px; --type-body-medium-weight: 400; --type-body-medium-line: 21px; --type-body-medium-tracking: 0px;
+  --type-body-small-size: 13px;  --type-body-small-weight: 400; --type-body-small-line: 19px; --type-body-small-tracking: 0px;
+
+  /* label：按钮 / 副标题 / 脚注 */
+  --type-label-large-size: 15px;  --type-label-large-weight: 600; --type-label-large-line: 20px; --type-label-large-tracking: -0.1px;
+  --type-label-medium-size: 13px; --type-label-medium-weight: 500; --type-label-medium-line: 18px; --type-label-medium-tracking: 0px;
+  --type-label-small-size: 11px;  --type-label-small-weight: 500; --type-label-small-line: 16px; --type-label-small-tracking: 0.06px;
+}
+
+/* 整组简写：`font: var(--type-title-medium)` —— 顺序必须是 size / line-height / weight。 */
+:root {
+  --type-display-large: var(--type-display-large-size) / var(--type-display-large-line) var(--type-display-large-weight);
+  --type-display-medium: var(--type-display-medium-size) / var(--type-display-medium-line) var(--type-display-medium-weight);
+  --type-display-small: var(--type-display-small-size) / var(--type-display-small-line) var(--type-display-small-weight);
+  --type-headline-large: var(--type-headline-large-size) / var(--type-headline-large-line) var(--type-headline-large-weight);
+  --type-headline-medium: var(--type-headline-medium-size) / var(--type-headline-medium-line) var(--type-headline-medium-weight);
+  --type-headline-small: var(--type-headline-small-size) / var(--type-headline-small-line) var(--type-headline-small-weight);
+  --type-title-large: var(--type-title-large-size) / var(--type-title-large-line) var(--type-title-large-weight);
+  --type-title-medium: var(--type-title-medium-size) / var(--type-title-medium-line) var(--type-title-medium-weight);
+  --type-title-small: var(--type-title-small-size) / var(--type-title-small-line) var(--type-title-small-weight);
+  --type-body-large: var(--type-body-large-size) / var(--type-body-large-line) var(--type-body-large-weight);
+  --type-body-medium: var(--type-body-medium-size) / var(--type-body-medium-line) var(--type-body-medium-weight);
+  --type-body-small: var(--type-body-small-size) / var(--type-body-small-line) var(--type-body-small-weight);
+  --type-label-large: var(--type-label-large-size) / var(--type-label-large-line) var(--type-label-large-weight);
+  --type-label-medium: var(--type-label-medium-size) / var(--type-label-medium-line) var(--type-label-medium-weight);
+  --type-label-small: var(--type-label-small-size) / var(--type-label-small-line) var(--type-label-small-weight);
+}
+
 /* ═══════════════════════════════════════════════════════════════════════════
    夜间模式 —— 逐行对照 Android `Theme.kt:98-116` 的 darkColorScheme
    触发方式：`MainActivity.kt` L213 `MyApplicationTheme(darkTheme = autoNightMode)`，
@@ -1601,62 +1665,19 @@ button.glass-card {
   50% { opacity: 1; transform: scale(1.04); }
 }
 
-/* ── Onboarding ── */
-.onboarding-page {
-  min-height: 100dvh;
-  display: flex;
-  flex-direction: column;
-  padding: 24px 20px calc(24px + var(--safe-bottom));
-  background: var(--color-light-bg);
-}
+/* ── Onboarding ──
+   ⚠️ 2026-11-29：这里曾有一整段**遗留的旧引导页样式**（`.onboarding-page` /
+   `.onboarding-track` / `.onboarding-slide` / `.onboarding-slide h2, p` /
+   `.onboarding-dots` / `.onboarding-dot` / `.onboarding-dot-active`），
+   与 `styles/onboarding.css` 里的正式实现**重复定义同一批类名**。
 
-.onboarding-track {
-  flex: 1;
-  display: flex;
-  overflow: hidden;
-}
+   危害不是"冗余"而是**静默覆盖**：`.onboarding-slide h2 { font-size: 26px }` 的
+   特异性 (0,1,1) 高于 `.onboarding-title` 的 (0,1,0)，于是 `onboarding.css` 里
+   按 `Type.kt` 写对的 `font-size: var(--type-headline-small-size)`（18sp）
+   在计算时被 26px 顶掉 —— 实测 `getComputedStyle` 返回 26px，而 `:root` 上的
+   变量明明是 18px。同一段还给出 `.onboarding-dot { 8px }`（Kotlin 是 5dp 高）。
 
-.onboarding-slide {
-  min-width: 100%;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 16px;
-  padding: 12px 4px;
-}
-
-.onboarding-slide h2 {
-  margin: 0;
-  font-size: 26px;
-  color: var(--color-on-light);
-}
-
-.onboarding-slide p {
-  margin: 0;
-  font-size: 15px;
-  line-height: 1.7;
-  color: var(--color-medium-gray);
-}
-
-.onboarding-dots {
-  display: flex;
-  justify-content: center;
-  gap: 8px;
-  margin: 18px 0;
-}
-
-.onboarding-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--color-divider-gray);
-}
-
-.onboarding-dot-active {
-  background: var(--color-primary);
-  width: 20px;
-  border-radius: 999px;
-}
+   这段整体删除，引导页唯一的样式来源是 `styles/onboarding.css`。 */
 
 /* ── Toast ──
    底部避让用 `--app-bottom-inset`（= AppInsets.kt L20-21 `LocalAppBottomInset`，

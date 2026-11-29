@@ -78,6 +78,10 @@
   font-weight: 700;
 }
 
+.onboarding-spacer-14 {
+  height: 14px;   /* Kotlin L217 `Arrangement.spacedBy(14.dp)` */
+}
+
 .onboarding-spacer-24 {
   height: 24px;
 }
@@ -90,40 +94,57 @@
   height: 16px;
 }
 
-/* Illustration Card: size(200.dp), RoundedCornerShape(24.dp), surface, shadow 4dp */
+/*
+ * 插画面板 —— Kotlin L186-188 `WenkuContentPanel(Modifier.fillMaxWidth())`。
+ *
+ * ⚠️ 这里曾经是 `width: 200px; height: 200px`：把 Kotlin 的
+ * `Image(…, Modifier.size(imageSize))` 误读成了**卡片**尺寸。实际卡片是 `fillMaxWidth()`，
+ * 立绘才有上限（`imageSize = (viewportHeight * .40f).coerceIn(96.dp, 190.dp)`）。
+ * 后果是引导页插画变成一个居中方块，而 Android 是全宽面板里一张居中 190dp 立绘 ——
+ * 像素 diff 里立绘周围整片红就是这一处。
+ *
+ * 内边距 14px：Android 卡片高约 218dp、立绘 190dp，(218-190)/2 = 14。
+ */
 .onboarding-card {
-  width: 200px;
-  height: 200px;
-  border-radius: 24px;
-  background: var(--color-surface, var(--wenku-panel));   /* Kotlin: WenkuTokens.kt:33 PanelLight / :39 PanelDark */
-  box-shadow: 0 4px 12px color-mix(in srgb, var(--wenku-ink) 10%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
+  width: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
+  box-sizing: border-box;
+  padding: 14px;
+  border-radius: 24px;
+  background: var(--color-surface, var(--wenku-panel));   /* Kotlin: WenkuTokens.kt:33 PanelLight / :39 PanelDark */
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--wenku-ink) 10%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
 }
 
-/* Image size(140.dp).padding(8.dp) */
+/* 立绘本身的尺寸由 JSX 的 `ILLUSTRATION_STYLE` 给出（clamp 96..190）；这里只兜底布局。 */
 .onboarding-mascot {
-  font-size: 84px;
-  line-height: 1;
+  display: block;
+  object-fit: contain;
 }
 
-/* Title: 24sp Bold, onBackground, center, padding(horizontal 8) */
+/* Title：Kotlin L197-201 `headlineSmall.copy(fontWeight = ExtraBold)` → 18sp / 800。
+   旧值 24px/700 是把 `headlineSmall` 当成了 M3 默认的 24sp，而本仓 Type.kt:62-68
+   把它重写成了 18sp；字重也漏了 `.copy(ExtraBold)`。 */
 .onboarding-title {
   margin: 0;
   padding: 0 8px;
-  font-size: 24px;
-  font-weight: 700;
+  font-size: var(--type-headline-small-size);
+  font-weight: 800;
+  line-height: var(--type-headline-small-line);
+  letter-spacing: var(--type-headline-small-tracking);
   color: var(--color-on-light, var(--wenku-ink));   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
   text-align: center;
 }
 
-/* Description: 14sp, onSurfaceVariant, center, lineHeight 22sp, padding(horizontal 16) */
+/* Description：Kotlin L204-210 `bodyMedium` → 14sp / lh 21 / onSurfaceVariant。 */
 .onboarding-desc {
   margin: 0;
   padding: 0 16px;
-  font-size: 14px;
-  line-height: 22px;
+  font-size: var(--type-body-medium-size);
+  font-weight: var(--type-body-medium-weight);
+  line-height: var(--type-body-medium-line);
+  letter-spacing: var(--type-body-medium-tracking);
   color: var(--color-medium-gray, var(--wenku-ink-secondary));   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
   text-align: center;
 }
@@ -142,23 +163,31 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding-bottom: 24px;
+  /* Kotlin L151 `Arrangement.spacedBy(5.dp)`；间距由 inline style 的 gap 给，这里不重复。 */
 }
 
-/* dot: padding(horizontal 4), size(if selected 18x8 else 8x8), CircleShape */
+/*
+ * 步骤点 —— Kotlin L153-163 逐值：
+ *   `Box(Modifier.size(width.dp, 5.dp).background(color, CircleShape))`
+ *   `width = if (index == page) 22f else 7f`，`color = primary / colors.outline`
+ *
+ * ⚠️ 两处曾经的错：
+ *   ① 高度写成 8px（Kotlin 是 5.dp），激活宽度 18（Kotlin 22）；
+ *   ② 文件末尾还有一条 `.onboarding-dot { background: inkSecondary@30% }`，
+ *      它与 `--selected` 同特异性(0,1,0)且**在后面**，于是把选中点的主色绿色覆盖成灰褐色 ——
+ *      实测截图里第一个点是灰的，正是这条。现在把颜色收进这一处，末尾那条已删除。
+ */
 .onboarding-dot {
   display: inline-block;
-  width: 8px;
-  height: 8px;
-  margin: 0 4px;
+  flex: 0 0 auto;
+  height: 5px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--wenku-ink-secondary) 30%, transparent);   /* Kotlin: WenkuGlass.kt:143 inkSecondary@α */
+  background: var(--color-outline, #b9b4a8);   /* Kotlin Theme.kt:89 outline */
   transition: width var(--motion-normal, 250ms) var(--ease-out, ease),
     background var(--motion-normal, 250ms) var(--ease-out, ease);
 }
 
 .onboarding-dot--selected {
-  width: 18px;
   background: var(--color-primary, #059669);
 }
 
@@ -183,15 +212,7 @@
   border: 1px solid var(--wenku-outline);
 }
 
-/* 分页点：OnboardingScreen.kt:159/221 `onSurfaceVariant.copy(alpha = 0.3f)`。
-   亮色 onSurfaceVariant = WenkuTokens.kt:36 InkSecondaryLight(#646B62)，
-   深色 = :45 InkSecondaryDark(#B7B7B7)。统一写成 ink-secondary 的 30% 档。 */
-.onboarding-dot {
-  background: color-mix(in srgb, var(--wenku-ink-secondary) 30%, transparent);
-}
-
-/* 权重兜底：`[data-theme='dark'] .onboarding-dot`（0-2-0）高于
-   `.onboarding-dot--selected`（0-1-0），选中点的主色会被基础规则吃掉。 */
-[data-theme='dark'] .onboarding-dot--selected {
-  background: var(--color-primary, #059669);
-}
+/* 分页点的亮/暗两档颜色已收进上面的 `.onboarding-dot` / `--selected` 两条规则，
+   深色下不再需要特殊覆盖：`--color-outline` / `--color-primary` 本身随主题切换。
+   曾经这里有一条重复的 `.onboarding-dot { background: inkSecondary@30% }`，
+   它把选中点的主色覆盖掉了（同特异性、在后面）—— 已删。 */

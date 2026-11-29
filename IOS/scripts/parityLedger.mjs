@@ -354,7 +354,7 @@ const DECL_ANCHORS = {
   'com/example/ui/CacheManagementScreen.kt::CacheManagementScreen': { target: 'src/ui/pages/CacheManagementPage.tsx', line: 718, symbol: 'CacheManagementPage', }, // Composable 缓存管理屏幕 → CacheManagementPage 页面组件（扫描/清理逻辑在 core/cache）
   'com/example/ui/CardAppearanceScreen.kt::CardAppearanceScreen': { target: 'src/ui/pages/CardAppearancePage.tsx', line: 138, symbol: 'CardAppearancePage', }, // Composable 卡片参数屏幕 → CardAppearancePage 页面组件
   'com/example/ui/HomeScreen.kt::TodayReadTimeText': { target: 'src/core/home/homeViewModel.ts', line: 724, symbol: 'todayReadTimeText', }, // 同一条今日已阅读文案的字符串实现；数字滚动组件在 HomePage 内联，故此处只落文案半边
-  'com/example/ui/OnboardingScreen.kt::OnboardingScreen': { target: 'src/ui/pages/OnboardingPage.tsx', line: 109, symbol: 'OnboardingPage', }, // Composable 引导屏幕 → OnboardingPage 页面组件
+  'com/example/ui/OnboardingScreen.kt::OnboardingScreen': { target: 'src/ui/pages/OnboardingPage.tsx', line: 108, symbol: 'OnboardingPage', }, // Composable 引导屏幕 → OnboardingPage 页面组件
   'com/example/ui/OnboardingScreen.kt::onboardingPages': { target: 'src/core/onboarding/onboardingPages.ts', line: 58, symbol: 'ONBOARDING_PAGES', }, // 顶层 val 列表 → ONBOARDING_PAGES；注意 cardDent.ts 另有一份同名旧副本，权威落点是本文件
   'com/example/ui/OnlineComicReaderScreen.kt::OnlineComicReaderScreen': { target: 'src/ui/pages/ComicReaderOnlinePage.tsx', line: 961, symbol: 'OnlineComicReaderPage', }, // Composable 在线漫画阅读屏幕 → OnlineComicReaderPage（加载/错误/空态/页码/翻页齐备）
   'com/example/ui/OnlineComicReaderScreen.kt::buildComicImageLoader': { target: 'src/ui/pages/ComicReaderOnlinePage.tsx', line: 398, symbol: 'createComicImagePipeline', }, // ImageLoader 拦截链的 fetch 等价物：UA/Accept 注入、3 次重试、32MiB 上限、AVIF 回退、mhttu 解密

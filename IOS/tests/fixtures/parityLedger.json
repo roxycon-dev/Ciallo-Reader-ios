@@ -14053,7 +14053,7 @@
      "status": "port",
      "ios": {
       "file": "src/ui/pages/OnboardingPage.tsx",
-      "line": 109,
+      "line": 108,
       "symbol": "OnboardingScreen"
      },
      "note": ""

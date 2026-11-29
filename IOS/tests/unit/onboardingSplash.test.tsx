@@ -175,11 +175,16 @@ describe('OnboardingScreen — page count, order and copy', () => {
     m.unmount();
   });
 
-  it('the action button is the Large size (AppButtonSize.Large = 52dp), not the md default', () => {
+  it('the action button is the selected WenkuTextButton, not AppButton primary', () => {
+    // Kotlin L166-173 用的是 `WenkuTextButton(…, selected = true, …)`，不是 `AppButton`。
+    // 选中态是 `WenkuGlassSurface(tint = lerp(panel, primary, .17f))` —— 面板掺 17% 主色的
+    // 淡薄荷底 + 深色字。旧断言钉 `app-button--lg` / `app-button--primary`（蓝绿渐变白字），
+    // 与 Android 截图里的实心浅绿深字不符，是移植时的选型错误。
     const m = mount(<OnboardingPage />);
     const cta = m.host.querySelector('[data-testid="onboarding_action_button"]');
-    expect(cta?.className).toContain('app-button--lg');
-    expect(cta?.className).toContain('app-button--primary');
+    expect(cta?.className).toContain('wenku-text-button');
+    expect(cta?.className).toContain('wenku-text-button--selected');
+    expect(cta?.className).not.toContain('app-button');
     m.unmount();
   });
 

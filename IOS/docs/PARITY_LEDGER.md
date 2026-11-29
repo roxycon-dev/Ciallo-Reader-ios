@@ -2970,7 +2970,7 @@ iOS 归属：`src/core/components/cardDent.ts` / `src/ui/pages/OnboardingPage.ts
 |---|---|---|---|---|---|
 | 45 | `OnboardingPage` | type | port | `src/core/components/cardDent.ts:172` |  |
 | 57 | `onboardingPages` | val | port | `src/core/onboarding/onboardingPages.ts:58` |  |
-| 89 | `OnboardingScreen` | fun | port | `src/ui/pages/OnboardingPage.tsx:109` |  |
+| 89 | `OnboardingScreen` | fun | port | `src/ui/pages/OnboardingPage.tsx:108` |  |
 | 180 | `OnboardingStory` | fun | port | `src/core/components/cardDent.ts:227` |  |
 
 ## com/example/ui/OnlineComicReaderScreen.kt (441 行, 9 声明)
