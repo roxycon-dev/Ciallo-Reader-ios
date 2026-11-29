@@ -7,6 +7,28 @@ const DEFAULT_HEADERS: HttpHeader = {
   Accept: 'application/json, text/plain, */*',
 };
 
+/**
+ * 浏览器直连被**同源策略**挡住时的回退通道。
+ *
+ * 事实依据（2026-11-29 实测）：MangaDex 的 `search` 在 Node 里两次请求拿回 30 条，
+ * 而在 web 预览页面里是 `Failed to fetch` —— 源站不返回 `Access-Control-Allow-Origin`，
+ * 请求根本到不了。iOS 原生走 Capacitor 的 URLSession（不受 CORS 约束），
+ * 所以这不是移植缺陷；但 web 预览里就意味着**所有漫画源都不可用**。
+ *
+ * 回退策略：先按原样直连，只在 `fetch` 抛 TypeError（网络层拒绝，典型就是 CORS）
+ * 时，改用同源服务 `/__proxy?url=…`（`scripts/serve-web.mjs` 实现）。
+ * 这样：
+ *   · 原生 / 无代理环境：行为完全不变，一次请求；
+ *   · 预览环境：多一跳即恢复可用，且不需要在构建期开关。
+ */
+const PROXY_PATH = '/__proxy?url=';
+
+function proxyUrlFor(target: string): string | null {
+  if (typeof window === 'undefined' || typeof window.location === 'undefined') return null;
+  if (target.startsWith(window.location.origin)) return null;
+  return `${window.location.origin}${PROXY_PATH}${encodeURIComponent(target)}`;
+}
+
 function toBodyInit(body: string | Uint8Array): BodyInit {
   if (typeof body === 'string') {
     return body;
@@ -49,7 +71,17 @@ export class FetchHttpClient implements HttpClient {
     }
 
     try {
-      const res = await fetch(req.url, init);
+      let res: Response;
+      try {
+        res = await fetch(req.url, init);
+      } catch (error) {
+        // CORS 拒绝在浏览器里表现为 TypeError("Failed to fetch")，且**不区分**
+        // 网络断开与跨域。这里只在有代理可用时重试一次；重试也失败就把原始错误抛回去，
+        // 不掩盖真实原因。
+        const via = proxyUrlFor(req.url);
+        if (!(error instanceof TypeError) || via === null) throw error;
+        res = await fetch(via, init);
+      }
       // Keep the browser's optimized whole-body path for ordinary preview
       // requests. Source Workers explicitly request a bounded streaming body.
       const body = req.maxResponseBytes === undefined ? new Uint8Array(await res.arrayBuffer()) : await readHttpResponseBytes(res, maximum, controller.signal);
@@ -58,7 +90,7 @@ export class FetchHttpClient implements HttpClient {
         status: res.status,
         headers: collectHeaders(res),
         body,
-        url: res.url !== '' ? res.url : req.url,
+        url: res.headers.get('x-proxy-final-url') ?? (res.url !== '' ? res.url : req.url),
       };
     } finally {
       if (timer !== undefined) {

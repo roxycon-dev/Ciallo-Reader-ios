@@ -29,6 +29,97 @@ import { networkInterfaces } from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 
+/* ───────────────────────── CORS 代理 ───────────────────────── */
+
+/** 允许代理的协议：只放 http/https，杜绝 file:// 之类的本地读。 */
+function isProxyableTarget(value) {
+  try {
+    const target = new URL(value);
+    return target.protocol === 'http:' || target.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 把浏览器的请求原样转给源站，再把响应（含状态码与 Content-Type）带回来。
+ *
+ * 关键点：
+ * - **透传请求体与 Content-Type**：不少站点按 POST + JSON 搜索。
+ * - **不回传源站的 Set-Cookie**：cookie 由 App 自己的 JsCookieJar 管，
+ *   代理若把站点 cookie 塞进浏览器反而会在同一域上互相污染。
+ * - **加 `Access-Control-Allow-Origin: *`**：这正是这个代理存在的理由。
+ * - 上限 32 MiB，防止一次误调的巨型响应把预览进程拖垮。
+ */
+async function handleProxy(req, res) {
+  const incoming = new URL(req.url ?? '/', 'http://127.0.0.1');
+  const target = incoming.searchParams.get('url');
+  if (target === null || !isProxyableTarget(target)) {
+    res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('bad proxy target\n');
+    return;
+  }
+
+  const chunks = [];
+  let size = 0;
+  const TOO_BIG = 32 * 1024 * 1024;
+  try {
+    for await (const chunk of req) {
+      size += chunk.length;
+      if (size > TOO_BIG) {
+        res.writeHead(413, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('request too large\n');
+        return;
+      }
+      chunks.push(chunk);
+    }
+  } catch {
+    res.writeHead(400).end('read error\n');
+    return;
+  }
+
+  // 转发请求头，但去掉逐跳字段与 Host（由 fetch 按目标重算）。
+  const forwarded = {};
+  for (const [name, value] of Object.entries(req.headers)) {
+    const key = name.toLowerCase();
+    if (['host', 'connection', 'content-length', 'accept-encoding', 'origin', 'referer'].includes(key)) continue;
+    forwarded[name] = value;
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 60_000);
+  try {
+    const upstream = await fetch(target, {
+      method: req.method ?? 'GET',
+      headers: forwarded,
+      ...(chunks.length === 0 ? {} : { body: Buffer.concat(chunks) }),
+      redirect: 'follow',
+      signal: controller.signal,
+    });
+
+    const body = new Uint8Array(await upstream.arrayBuffer());
+    const headers = {
+      'Content-Type': upstream.headers.get('content-type') ?? 'application/octet-stream',
+      'Content-Length': String(body.length),
+      'Access-Control-Allow-Origin': '*',
+      'Cache-Control': 'no-store',
+      // 让前端能读到源站的重定向落点与状态
+      'X-Proxy-Final-Url': upstream.url,
+    };
+    res.writeHead(upstream.status, headers);
+    res.end(Buffer.from(body));
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    res.writeHead(502, {
+      'Content-Type': 'text/plain; charset=utf-8',
+      'Access-Control-Allow-Origin': '*',
+    });
+    res.end(`proxy error: ${message}\n`);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 const root = path.resolve(import.meta.dirname, '..');
 
 /** 命令行参数。 */
@@ -115,6 +206,24 @@ let currentPort = wantPort;
 
 const server = createServer((req, res) => {
   const urlPath = req.url ?? '/';
+
+  // ── CORS 代理：/__proxy?url=<encoded> ──────────────────────────────────────
+  //
+  // 为什么需要：web 预览跑在浏览器里，所有书源请求都受**同源策略**约束。
+  // 实测 MangaDex 的搜索在 Node 里 2 个请求拿回 30 条，在预览页面里却是
+  //   "MangaDex 搜索服务暂时不可用: Failed to fetch"
+  // —— 站点不返回 Access-Control-Allow-Origin，请求根本到不了源站。
+  // iOS 原生走 Capacitor 的 URLSession（不受 CORS 限制），所以这不是移植缺陷；
+  // 但**在 web 预览里就等于所有漫画源都不可用**。这个端点补上那一层：
+  // 浏览器 → 本地服务端 → 源站，服务端没有同源限制。
+  //
+  // 只允许 http/https，且只在本机回环地址上监听（见 server.listen 的 host），
+  // 避免变成开放代理。
+  if (urlPath.startsWith('/__proxy')) {
+    void handleProxy(req, res);
+    return;
+  }
+
   let file = resolveFile(urlPath);
 
   // SPA fallback：前端路由（/library、/reader/1 …）一律回 index.html

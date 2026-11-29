@@ -14,7 +14,6 @@ import {
   setImportedComicSourceHost,
 } from '@platform/importedComicSourceRuntime';
 import type { PlatformBundle } from '@platform/index';
-import { getPlatformKind } from '@platform/index';
 import { EnginePreferences, SourceWorkerEngine, decodeImage } from './sourceWorker/engine';
 import { preferencePort, sourceFileStorage } from './sourceWorker/storage';
 import { createWorkerDomParser } from './sourceWorker/dom';
@@ -198,8 +197,28 @@ export async function installAppJsSources(manager: SourceManager, platform: Plat
   }),
   };
   services.set(manager, service);
-  // Keep cached/bundled sources immediately usable while repairing stale or
-  // incomplete repositories. Failure preserves the installed sources for retry.
-  if (getPlatformKind() === 'ios-native' && JsSourceRepo.needsRepair(deps, true)) void service.refresh().catch((error: unknown) => console.warn('[sources] 书源后台修复失败，已保留现有书源', error instanceof Error ? error.message : error));
+  // Android `LibraryViewModel.kt:297-307` 的等价接线：
+  //
+  //   val cachedJsSources = JsSourceRepo.loadCached(application, prefs.showAdultSources)
+  //   val refreshedJsSources = if (cachedJsSources.isEmpty() ||
+  //       JsSourceRepo.needsRepair(application, prefs.showAdultSources)) {
+  //       JsSourceRepo.install(application, prefs.jsSourceRepoUrl, prefs.showAdultSources)
+  //   } else emptyList()
+  //
+  // 这里原来把条件收窄成 `getPlatformKind() === 'ios-native'`，后果是 **web 预览永远不装远端仓库**：
+  // 只有 6 个内置 `js_extra` 源（bilimanga / vomic / pufei / aimanhua / nineteen / xipi），
+  // 远端 venera-configs 的 33 个漫画源（拷贝漫画 / Komiic / 包子漫画 …）一个都不出现。
+  // 实测：`fetch('https://raw.githubusercontent.com/venera-app/venera-configs/main/index.json')`
+  // 在浏览器里 200 / CORS 放行 / 返回 33 条 —— 说明不是网络原因，纯粹是这行把关。
+  //
+  // 现在按 Android 的条件在所有平台装一次。首次启动缓存必然为空（`needsRepair` 返回 true），
+  // 所以这里**等**安装结果（Android 也是在 diagnosedStartupTask 里 await 完才置
+  // `_sourcesReady`），但加 25s 上限：网络被墙时不能把整页启动卡死，超时就转后台继续。
+  if (JsSourceRepo.needsRepair(deps, true)) {
+    const boot = service.refresh().catch((error: unknown) => {
+      console.warn('[sources] 漫画源仓库安装失败，已保留现有书源', error instanceof Error ? error.message : error);
+    });
+    await Promise.race([boot, new Promise<void>((resolve) => setTimeout(resolve, 25_000))]);
+  }
   return service;
 }
