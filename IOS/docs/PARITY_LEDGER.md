@@ -8,8 +8,8 @@
 | 项 | 值 |
 |---|---|
 | Kotlin 文件 | 503 |
-| Kotlin 物理行 | 138875 |
-| Kotlin 非空行 | 128982 |
+| Kotlin 物理行 | 138774 |
+| Kotlin 非空行 | 128896 |
 | 顶层声明 | 2127 |
 | `port` | 2126 |
 | `named` | 0 |
@@ -201,7 +201,7 @@ iOS 归属：`src/core/data/startupDiagnostics.ts` / `src/ui/state/bookImport.ts
 | 9 | `BookImportReport` | type | port | `src/core/data/startupDiagnostics.ts:36` |  |
 | 18 | `importBookBatch` | fun | port | `src/core/data/startupDiagnostics.ts:70` |  |
 
-## com/example/data/BookRepository.kt (907 行, 1 声明)
+## com/example/data/BookRepository.kt (915 行, 1 声明)
 
 iOS 归属：`src/core/library/bookRepository.ts` / `src/core/library/libraryAssembly.ts` / `src/platform/localBookImport.ts` / `src/ui/components/library/DownloadCenter.tsx`
 
@@ -219,7 +219,7 @@ iOS 归属：`src/core/app/mainViewModel.ts` / `src/core/data/chapterMerger.ts` 
 | 9 | `LogicalChapterBook` | type | port | `src/core/data/chapterMerger.ts:29` |  |
 | 33 | `ChapterMerger` | type | port | `src/core/app/mainViewModel.ts:1859` |  |
 
-## com/example/data/CharsetSniffer.kt (153 行, 1 声明)
+## com/example/data/CharsetSniffer.kt (44 行, 1 声明)
 
 iOS 归属：`src/core/data/markupBookImporter.ts` / `src/core/parser/charsetSniffer.ts`
 
@@ -1339,7 +1339,7 @@ iOS 归属：`src/core/library/uiHelpers.ts` / `src/ui/pages/LibraryPage.tsx` / 
 
 ## com/example/library/GenericCoverLoader.kt (59 行, 1 声明)
 
-iOS 归属：`src/core/library/genericCoverLoader.ts` / `src/ui/components/ReadingRecordCover.tsx` / `src/ui/pages/LibraryPage.tsx`
+iOS 归属：`src/ui/hooks/useSourceCover.ts` / `src/core/library/genericCoverLoader.ts` / `src/ui/components/ReadingRecordCover.tsx` / `src/ui/pages/LibraryPage.tsx`
 
 | Kotlin:行 | 声明 | 种类 | 状态 | iOS 位置 | 备注 |
 |---|---|---|---|---|---|

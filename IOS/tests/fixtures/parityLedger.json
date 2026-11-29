@@ -1,8 +1,8 @@
 {
  "authority": "novel-reader/app/src/main/java",
  "files": 503,
- "lines": 138875,
- "nonBlank": 128982,
+ "lines": 138774,
+ "nonBlank": 128896,
  "decls": 2127,
  "port": 2126,
  "named": 0,
@@ -786,8 +786,8 @@
   },
   {
    "rel": "com/example/data/BookRepository.kt",
-   "lines": 907,
-   "nonBlank": 849,
+   "lines": 915,
+   "nonBlank": 855,
    "owners": [
     "src/core/library/bookRepository.ts",
     "src/core/library/libraryAssembly.ts",
@@ -859,8 +859,8 @@
   },
   {
    "rel": "com/example/data/CharsetSniffer.kt",
-   "lines": 153,
-   "nonBlank": 134,
+   "lines": 44,
+   "nonBlank": 42,
    "owners": [
     "src/core/data/markupBookImporter.ts",
     "src/core/parser/charsetSniffer.ts"
@@ -7159,6 +7159,7 @@
    "lines": 59,
    "nonBlank": 52,
    "owners": [
+    "src/ui/hooks/useSourceCover.ts",
     "src/core/library/genericCoverLoader.ts",
     "src/ui/components/ReadingRecordCover.tsx",
     "src/ui/pages/LibraryPage.tsx"

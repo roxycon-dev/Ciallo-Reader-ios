@@ -8065,3 +8065,98 @@ ode scripts/android-baseline.mjs verify | Android 1.6.9 a9c3baa454 · verified 5
 - **mistral（vibe）通道**：实测 402 预算耗尽（三把 key 中 MISTRAL_API_KEY / _3 在
   chat/completions 均 402，只有 _3 可用；ibe-relay 走的 conversations 路径三把全 402）。
   本轮收口由主控直接完成，未再依赖该通道。
+
+---
+
+## 第 79 轮 —— 补齐两项遗留缺口 + 账本改钉快照（2026-11-29 12:20–13:00）
+
+本轮不追上游更新，只关两张「一直挂着的」表里还能动的两条，另一条查完是过期记录。
+
+### 1. 通用封面请求头：GenericCoverLoader 从「移植品无人调用」到真正接线
+
+PORT_STATUS 长期挂着：**「通用封面的 <img> 带不上请求头（headersFor(url) → etch → lob: 未接线）| 开」**。
+依据是 core/library/genericCoverLoader.ts 里的 uildGenericCoverHeaders / GenericCoverLoader.get
+在 src/ 内零生产调用方 —— 只有 	ests/parity/genericCoverLoaderParity.test.ts 在调。
+
+后果是实的，不是纸面：GenericCoverLoader.kt L29-43 那个 OkHttp interceptor
+**补 Android 验证过的 UA、补 Cookie**。没接线时封面请求两样都没有，部分站点直接 403。
+
+修法（src/ui/hooks/useSourceCover.ts）：按 Kotlin 的两步用法接上 ——
+① GenericCoverLoader.get(deps)（Kotlin L18-22 的单例缓存）；
+② uildGenericCoverHeaders({ url, cookie, existingHeaders })（Kotlin L29-43 的 interceptor 本体），
+把源自己给的头（JS 源经 onThumbnailLoad 会带 Referer / Cookie）作为 existingHeaders，
+按「只补缺、不覆盖」补齐。
+
+Cookie 传 
+ull 是**如实**的：iOS 侧的源级 cookie 已经由 source.getCoverHeaders() 走
+mediaHeaders 合进 existingHeaders；这里再读一次共享 jar 会把 A 源会话带到 B 源
+（Kotlin 的 JsCookieJar.preferences(context, sourceScope) 是按 scope 分文件的）。
+
+同时新增门禁 	ests/unit/wiredPortedModules.test.ts（3 条）挡住这一类回归：
+「移植文件在、测试全绿、但零生产调用方」——以前只能靠人读 PORT_STATUS 发现。
+只钉对外入口（uildGenericCoverHeaders / GenericCoverLoader），不钉内部实现
+（要求生产代码 import uildGenericCoverLoader 属于过度约束，本轮踩过一次）。
+
+实测（真浏览器，Playwright）：MangaDex 搜 one piece 返回 One Piece / One Piece Academy 等条目，
+**7 张封面全部加载成功（loaded 7 / broken 0）**。
+
+### 2. AppButton 的 disabledAlpha —— 查证是过期记录，不是缺口
+
+PORT_STATUS:996 记「AppButton 的 disabledAlpha=0.4f 未接线（交给浏览器默认 disabled 样式）」。
+实测**已接线**：src/core/components/appButtonStyle.ts:123 的 APP_BUTTON_DISABLED_ALPHA = 0.4
+在 AppButton.tsx:89 被使用（注释即引 AppButton.kt:208）。该条按过期处理，不改代码。
+
+### 3. 账本改钉**快照**而不是活动工作树（这是本轮最重要的结构性修复）
+
+上游在 2026-11-29 新增了 4 个 Kotlin 文件：
+
+`
+com/example/data/CredentialVault.kt            (2 声明)
+com/example/library/ZLibraryWebLoginDialog.kt (5 声明)
+com/example/ui/CredentialVaultScreen.kt       (3 声明)
+com/example/ui/reader/VoicePickerDialog.kt    (3 声明)
+`
+
+parityLedger.mjs 原本扫活动的 ../novel-reader/app/src/main/java，于是账本瞬间从
+iles 503 / gap 0 变成 **iles 507 / gap 13**，连带 	hreeEndContract、
+parityLedgerSelfCheck、parityGapProposals 一片红。
+
+按用户指示「安卓端更新了但不必理会，继续补之前确定的缺口」，这个漂移不该进账本。
+改成扫**钉住的快照** 	ests/reference/android/app/src/main/java（就是
+ndroid-baseline.mjs verify 守着的那 511 个参考文件、其中 503 个 .kt，对应 pin 1.6.9 / a9c3baa454）。
+
+好处不只是「数字回去了」：
+- 账本与 pin 一致，不再随工作树漂移；
+- 上游真升级时先 ndroid-baseline.mjs refresh 换快照，账本自然跟着换 —— **入口唯一**，
+  不会再出现「账本按新树、测试按快照」两套口径打架；
+- 想临时按活动树排查用 PARITY_KT_ROOT=../novel-reader/app/src/main/java。
+
+### 4. 本轮门禁实测
+
+| 门禁 | 结果 |
+|---|---|
+| 
+px tsc --noEmit | **0 error** |
+| 
+px eslint src tests --max-warnings=0 | **0 problem** |
+| 
+px vitest run | **688 文件 / 12643 用例全绿**（346.84s） |
+| 
+px vite build | 成功 |
+| 
+ode scripts/parityLedger.mjs | files 503 / decls 2127 / port 2126 / named 0 / adapt 1 / **gap 0** |
+| 
+ode scripts/parityMatrix.mjs | rows=503 **PORTED 282 / EQUIVALENT 221 / MISSING 0** |
+| 
+ode scripts/android-baseline.mjs verify | Android 1.6.9 a9c3baa454 · verified 511 reference files |
+| 
+px vitest run 三个账本用例 | 43/43 通过 |
+
+### 5. 仍未完成（如实）
+
+- **上游那 4 个新文件未移植**：CredentialVault / ZLibraryWebLoginDialog /
+  CredentialVaultScreen / VoicePickerDialog。按本轮指示不追（它们不在 pin 里，
+  已由「账本钉快照」从账面上隔离）。要跟就按 ANDROID_IOS_UPDATES.md 的基线命令先换 pin。
+- **NovelDetailSheet 缺 lightKey**（PORT_STATUS:3139）：TS 侧本来没有封面飞行动画，
+  补了也无消费者；维持「不新增死 prop」的判断，仍是已定位未接线。
+- **iOS 真机 / 模拟器验收**：Windows 边界，出不了 IPA 也跑不了 Xcode，本轮未涉及。

@@ -4,7 +4,7 @@
 > （由 `node scripts/parityLedger.mjs` 从 `novel-reader/app/src/main/java/**` 生成）。
 > **不要手改本文件。**
 
-## 实测口径（2026-11-28）
+## 实测口径（2026-11-29）
 
 | 项 | 值 | 依据 |
 |---|---|---|
@@ -166,7 +166,7 @@
 | com/example/library/DownloadedCover.kt | 74 | `src/core/library/downloadedCover.ts`<br>`src/core/library/libraryComicLocalImporter.ts`<br>`src/core/download/downloadWorker.ts` | EQUIVALENT | 1/1 声明有对应；行为等价（测试直接 import：`src/core/library/downloadedCover.ts`、`src/core/library/libraryComicLocalImporter.ts`、`src/core/download/downloadWorker.ts`） |
 | com/example/library/FavoriteShareHelper.kt | 80 | `src/core/library/uiHelpers.ts`<br>`src/core/library/favoriteShare.ts` | PORTED | 1/1 声明有对应；强断言测试：`tests/parity/favoriteShareAndFaqParity.test.ts` |
 | com/example/library/FormatPickerDialog.kt | 213 | `src/core/library/uiHelpers.ts`<br>`src/ui/pages/LibraryPage.tsx`<br>`src/core/library/libraryDisplay.ts` | EQUIVALENT | 2/2 声明有对应；行为等价（测试直接 import：`src/core/library/uiHelpers.ts`、`src/ui/pages/LibraryPage.tsx`、`src/core/library/libraryDisplay.ts`） |
-| com/example/library/GenericCoverLoader.kt | 59 | `src/core/library/genericCoverLoader.ts`<br>`src/ui/components/ReadingRecordCover.tsx`<br>`src/ui/pages/LibraryPage.tsx` | PORTED | 1/1 声明有对应；强断言测试：`tests/parity/genericCoverLoaderParity.test.ts` |
+| com/example/library/GenericCoverLoader.kt | 59 | `src/ui/hooks/useSourceCover.ts`<br>`src/core/library/genericCoverLoader.ts`<br>`src/ui/components/ReadingRecordCover.tsx`<br>`src/ui/pages/LibraryPage.tsx` | PORTED | 1/1 声明有对应；强断言测试：`tests/parity/genericCoverLoaderParity.test.ts` |
 | com/example/library/ImageBytes.kt | 155 | `src/core/library/libraryImageBytes.ts`<br>`src/ui/pages/ComicReaderOnlinePage.tsx` | EQUIVALENT | 1/1 声明有对应；行为等价（测试直接 import：`src/core/library/libraryImageBytes.ts`、`src/ui/pages/ComicReaderOnlinePage.tsx`） |
 | com/example/library/KeywordSearchPreview.kt | 179 | `src/core/library/uiHelpers.ts`<br>`src/core/ui/parityNames2.ts`<br>`src/ui/pages/LibraryPage.tsx`<br>`src/core/library/libraryDisplay.ts` | EQUIVALENT | 3/3 声明有对应；行为等价（测试直接 import：`src/core/library/uiHelpers.ts`、`src/core/ui/parityNames2.ts`、`src/ui/pages/LibraryPage.tsx` …） |
 | com/example/library/LibraryError.kt | 13 | `src/core/library/libraryTypes.ts`<br>`src/core/library/libraryDisplay.ts`<br>`src/core/library/libraryViewModel.ts` | PORTED | 1/1 声明有对应；强断言测试：`tests/parity/smallTypesAndModelsParity.test.ts` |

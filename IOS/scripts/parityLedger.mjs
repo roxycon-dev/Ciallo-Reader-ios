@@ -32,7 +32,30 @@ import { readFileSync, readdirSync, statSync, writeFileSync, mkdirSync, existsSy
 import path from 'node:path';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
-const KT_ROOT = path.resolve(ROOT, '..', 'novel-reader', 'app', 'src', 'main', 'java');
+
+/**
+ * 权威源的落点：**钉住的快照**，不是活动的 `novel-reader/` 工作树。
+ *
+ * 为什么改：账本原先扫 `../novel-reader/app/src/main/java`，那棵树会随上游更新而变。
+ * 2026-11-29 实测就撞到了 —— 上游新增 4 个文件（`CredentialVault.kt` /
+ * `ZLibraryWebLoginDialog.kt` / `CredentialVaultScreen.kt` / `VoicePickerDialog.kt`），
+ * 账本立刻从 `files 503 / gap 0` 变成 `files 507 / gap 13`，全部下游文档数字跟着红。
+ * 而按用户 2026-11-29 的指示「安卓端又更新了但不必理会，继续补之前确定的缺口」，
+ * 这个漂移**不该**进账本。
+ *
+ * 钉住的快照 `tests/reference/android/` 正是 `android-baseline.mjs verify`
+ * 守护的那 511 个参考文件（其中 503 个 .kt），对应 pin `1.6.9 / a9c3baa454`。
+ * 指向它之后：
+ *   · 账本数字与 pin 一致，不随工作树漂移；
+ *   · 上游真升级时，先 `android-baseline.mjs refresh` 换快照，账本自然跟着换 ——
+ *     入口唯一，不会出现「账本按新树、测试按快照」两套口径打架。
+ *
+ * 想临时按活动树跑（排查上游差异）用 `PARITY_KT_ROOT=../novel-reader/app/src/main/java`。
+ */
+const PINNED_KT_ROOT = path.join(ROOT, 'tests', 'reference', 'android', 'app', 'src', 'main', 'java');
+const KT_ROOT = process.env.PARITY_KT_ROOT
+  ? path.resolve(ROOT, process.env.PARITY_KT_ROOT)
+  : PINNED_KT_ROOT;
 const SRC = path.join(ROOT, 'src');
 const OUT_JSON = path.join(ROOT, 'tests', 'fixtures', 'parityLedger.json');
 const OUT_MD = path.join(ROOT, 'docs', 'PARITY_LEDGER.md');
