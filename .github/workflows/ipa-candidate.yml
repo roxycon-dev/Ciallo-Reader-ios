@@ -1,0 +1,52 @@
+name: iOS IPA candidate
+on:
+  push:
+    branches: ['codex/ios-1.6.13-275-ipa-20261204']
+permissions:
+  contents: read
+concurrency:
+  group: ipa-candidate-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  ipa:
+    name: Build iPhoneOS arm64 IPA
+    runs-on: macos-26
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+        working-directory: IOS
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: IOS/.nvmrc
+          cache: npm
+          cache-dependency-path: IOS/package-lock.json
+      - name: Install locked dependencies
+        run: |
+          npm install -g npm@11.13.0
+          npm ci
+      - name: Archive and package the unsigned IPA
+        run: |
+          set -o pipefail
+          mkdir -p build
+          bash scripts/build-ipa.sh --unsigned 2>&1 | tee build/ipa-ci.log
+      - name: Verify the IPA and device architecture
+        run: |
+          set -euo pipefail
+          unzip -t build/ipa/CialloReader-1.6.13-275-unsigned.ipa >/dev/null
+          xcrun lipo -archs build/App.xcarchive/Products/Applications/App.app/App | grep -qw arm64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ciallo-ios-ipa-unsigned
+          path: IOS/build/ipa/CialloReader-1.6.13-275-unsigned.ipa
+          retention-days: 30
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: ipa-build-diagnostics
+          path: IOS/build/ipa-ci.log
+          retention-days: 7
+          if-no-files-found: ignore
