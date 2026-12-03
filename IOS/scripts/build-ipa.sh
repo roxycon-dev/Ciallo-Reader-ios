@@ -51,7 +51,7 @@ for arg in "$@"; do
       exit 0
       ;;
     *)
-      echo "未知参数：$arg（用 --help 看用法）" >&2
+      echo "未知参数：${arg}（用 --help 看用法）" >&2
       exit 2
       ;;
   esac
@@ -100,7 +100,7 @@ MARKETING_VERSION="$(grep -m1 'MARKETING_VERSION = ' "$PROJECT/project.pbxproj" 
 BUILD_NUMBER="$(grep -m1 'CURRENT_PROJECT_VERSION = ' "$PROJECT/project.pbxproj" | tr -dc '0-9' || true)"
 [ -n "$MARKETING_VERSION" ] || fail "读不到 MARKETING_VERSION"
 [ -n "$BUILD_NUMBER" ] || fail "读不到 CURRENT_PROJECT_VERSION"
-echo "  版本：$MARKETING_VERSION ($BUILD_NUMBER)，配置：$CONFIG，模式：$MODE"
+echo "  版本：$MARKETING_VERSION ($BUILD_NUMBER)，配置：${CONFIG}，模式：${MODE}"
 
 # 可选装载开关：只接受未设 / 空 / 0 / 1。写成 "true" 或 "yes" 这种「看着像开」
 # 的值直接报错，而不是悄悄当成关闭 —— 否则开发者以为模型进包了，装到设备上却
@@ -109,7 +109,7 @@ echo "  版本：$MARKETING_VERSION ($BUILD_NUMBER)，配置：$CONFIG，模式�
 BUNDLE_MANGAJANAI="${CIALLO_BUNDLE_MANGAJANAI:-0}"
 case "$BUNDLE_MANGAJANAI" in
   0|1) : ;;
-  *) fail "CIALLO_BUNDLE_MANGAJANAI 只接受 0 或 1（当前：$BUNDLE_MANGAJANAI）" ;;
+  *) fail "CIALLO_BUNDLE_MANGAJANAI 只接受 0 或 1（当前：${BUNDLE_MANGAJANAI}）" ;;
 esac
 
 # ── 1. Web 产物 + Capacitor 同步 ───────────────────────────────────────────
@@ -158,13 +158,13 @@ ENTRY="$(grep -o 'src="/assets/[^"]*\.js"' ios/App/App/public/index.html | head 
 BUNDLED_DIR="ios/App/App/public/comic_enhancement"
 BUNDLED_MODEL="ios/App/App/public/comic_enhancement/janai-span-mobile.onnx"
 if [ "$BUNDLE_MANGAJANAI" = "1" ]; then
-  [ -f "$BUNDLED_MODEL" ] || fail "同步后缺失 $BUNDLED_MODEL（cap sync 没把 dist/comic_enhancement 带过来）"
+  [ -f "$BUNDLED_MODEL" ] || fail "同步后缺失 ${BUNDLED_MODEL}（cap sync 没把 dist/comic_enhancement 带过来）"
   # 复验用的是 stager 的 --check，它比的是**钉死的字节数 + SHA-256**，不是「文件存在」。
   bash "$STAGER" --check "$BUNDLED_MODEL" >/dev/null \
     || fail "同步后的 $BUNDLED_MODEL 字节不对（$STAGER --check 失败）"
   # 署名/许可是 CC BY-NC 4.0 的硬要求：只带上权重而漏掉 NOTICE 等于不合规发布。
   for f in MangaJaNai-NOTICE.txt MangaJaNai-CC-BY-NC-4.0.txt PROVENANCE.txt; do
-    [ -s "$BUNDLED_DIR/$f" ] || fail "同步后缺失署名文件 $BUNDLED_DIR/$f（CC BY-NC 4.0 要求随权重一起分发）"
+    [ -s "$BUNDLED_DIR/$f" ] || fail "同步后缺失署名文件 $BUNDLED_DIR/${f}（CC BY-NC 4.0 要求随权重一起分发）"
   done
   echo "  public/comic_enhancement/janai-span-mobile.onnx：1,673,288 B，sha256 已复核"
 else
