@@ -6,7 +6,8 @@
  *   1. 文件协议：`Documents/mangajanai/jobs/<uuid>/{input,output}.argb`，LE 打包 Uint32 ARGB。
  *   2. 强度归一化：调用方给的 0..100 → 桥只看到 0..1（Kotlin `coerceIn(0,100)/100f`）。
  *   3. 上限：输入 > 16_777_216 px 直接拒绝，绝不写文件、绝不调桥。
- *   4. 清理：成功、桥报错、结果非法 —— 三条路径都只删本作业自己的两个文件。
+ *   4. 清理：成功、桥报错、结果非法 —— 三条路径都只删本作业自己的两个文件；
+ *      宿主支持 `removeDirectory` 时连本作业自己的空目录一起删，兄弟作业不受影响。
  *   5. 失败语义：**不**把原图当增强结果返回（否则加载器会把它当成功写进缓存）。
  *   6. 可用性：`false` 起步、订阅/退订幂等、并发 refresh 只打一次桥、监听者抛错不外溢。
  *   7. 有界分块：宿主提供 `appendFile` / `readRange` 时按 1 MiB 走，字节序是小端。
@@ -61,6 +62,19 @@ class ChunkedFileSystem extends MemoryFileSystem {
   async readRange(path: string, offset: number, length: number): Promise<Uint8Array> {
     this.readRangeCalls.push(length);
     return (await this.readFile(path)).subarray(offset, offset + length);
+  }
+}
+
+/**
+ * iOS 适配器还有 `removeDirectory`（`Filesystem.rmdir(recursive)`）。内存版不建模空目录，
+ * 所以这里把每次目录删除记录下来；删除目录时一并清掉其下文件，模拟原生递归删除。
+ */
+class JobDirectoryFileSystem extends ChunkedFileSystem {
+  readonly removedDirectories: string[] = [];
+
+  async removeDirectory(dir: string): Promise<void> {
+    this.removedDirectories.push(dir);
+    for (const name of await this.list(dir)) await this.delete(`${dir}/${name}`);
   }
 }
 
@@ -196,6 +210,34 @@ describe('runMobileMangaJaNaiJob：写读删与结果校验', () => {
     expect([...result.data]).toEqual([...produced.data]);
     expect(await fs.exists(INPUT)).toBe(false);
     expect(await fs.exists(OUTPUT)).toBe(false);
+  });
+
+  it('成功后删掉本作业自己的空目录，活动的兄弟作业与模型文件原样保留', async () => {
+    const fs = new JobDirectoryFileSystem();
+    const sibling = `${MANGA_JANAI_JOB_ROOT}/11111111-2222-4333-8444-555555555555`;
+    await fs.writeFile(`${sibling}/${MANGA_JANAI_INPUT_FILE}`, new Uint8Array(8));
+    await fs.writeFile(MANGA_JANAI_FULL_MODEL_PATH, new Uint8Array(4));
+    const { port } = fakeBridge(fs, { produce: () => sample() });
+
+    await runMobileMangaJaNaiJob({ fs, bridge: port, randomId: () => JOB_ID }, sample(), 0.5);
+
+    expect(fs.removedDirectories).toEqual([DIR]);
+    expect(await fs.exists(`${sibling}/${MANGA_JANAI_INPUT_FILE}`)).toBe(true);
+    expect(await fs.exists(MANGA_JANAI_FULL_MODEL_PATH)).toBe(true);
+    // jobs/ 父目录与模型根目录不在清理范围内
+    expect(fs.removedDirectories).not.toContain(MANGA_JANAI_JOB_ROOT);
+    expect(fs.removedDirectories).not.toContain('mangajanai');
+  });
+
+  it('桥报错时同样删掉本作业自己的目录（错误路径不留空壳）', async () => {
+    const fs = new JobDirectoryFileSystem();
+    const { port } = fakeBridge(fs, { fail: new Error('原生会话已关闭') });
+
+    await expect(
+      runMobileMangaJaNaiJob({ fs, bridge: port, randomId: () => JOB_ID }, sample(), 0.5),
+    ).rejects.toThrow('原生会话已关闭');
+    expect(fs.removedDirectories).toEqual([DIR]);
+    expect(await fs.exists(INPUT)).toBe(false);
   });
 
   it('桥报错：抛错、不返回原图、两个文件仍然被删掉', async () => {

@@ -27,7 +27,8 @@
  *  811  PageBitmapState               → core/PageBitmapState
  *  818  rememberPageBitmap            → useComicPageBitmap (L~560)
  *  905  fadeCancelOffset              → core/fadeCancelOffset
- *  918  fadeCrossAlpha                → core/fadeCrossAlpha
+ *  1148 fadeCrossAlpha (1.6.12/274)   → core/fadeCrossAlpha
+ *  1155 fadeZIndex (1.6.12/274)       → core/fadeZIndex
  *  922  ComicPagedReader              → ComicPagedReader (L~1000)
  *  1078 dampEdgeDrag                  → core/dampEdgeDrag
  *  1094 magneticTargetShift           → core/magneticTargetShift
@@ -216,6 +217,7 @@ import {
   enhanceHintFor,
   fadeCancelOffset,
   fadeCrossAlpha,
+  fadeZIndex,
   fittedSizeWithCustom,
   geometryHasWork,
   imagePipelineFingerprint,
@@ -250,6 +252,17 @@ import {
   type PageBitmapState,
 } from '@core/comic/comicReaderCore';
 import { ComicSettingsStore, comicPrefsKey, type ComicKeyValueStore } from '@core/comic/comicSettingsStore';
+// 长按放大过渡（Android 1.6.12 / 92b7f922 `ComicZoomGesture.animateHoldZoomIn`）：
+// 仅漫画阅读器专用，纯数学在 core，不碰共享的小说翻页引擎。
+import {
+  COMIC_ZOOM_ANIM_MS,
+  COMIC_ZOOM_MIN_SCALE,
+  comicHoldZoomTargetScale,
+  comicZoomTransitionFrame,
+  comicZoomTransitionSettled,
+  planComicZoomTransition,
+  type ComicZoomTransition,
+} from '@core/comic/comicHoldZoom';
 import {
   COMIC_DIRECTION_LABEL,
   COMIC_MODE_LABEL,
@@ -275,9 +288,23 @@ import { comicZoneAllowsEngineSwipe } from '@core/comic/comicSwipeGesture';
 import { TouchZoneEditor } from '@ui/components/reader/TouchZoneEditor';
 // E43：WebGL2 卷页渲染器（harism CurlGL 的 Web 实现）。
 import { htmlImageToPixImage, WebCurlGl } from '@platform/web/webCurlGl';
-// E43：`CurlPageSink.setTexture` 的 side 常量。
-import { CURL_SIDE_FRONT } from '@core/comic/comicHarismCurl';
+// E43：`CurlPageSink.setTexture` 的 side 常量 + 指针动作常量（父级 pager 指针流
+// 转成 `CurlInputEvent` 时用，与 Android `MotionEvent` 的 action 同值）。
+import {
+  ACTION_CANCEL,
+  ACTION_DOWN,
+  ACTION_MOVE,
+  ACTION_UP,
+  CURL_SIDE_FRONT,
+  curlPageRects,
+  curlRigidPageDecider,
+  curlViewSetup,
+  pageRectsClose,
+  rawSlotDisplaySize,
+} from '@core/comic/comicHarismCurl';
 import { DECODE_MAX_EDGE } from '@core/comic/comicPageLoader';
+// 显式页面矩形的纯几何类型（`curlPageRects` 的返回值，设备像素坐标系）。
+import type { RectF } from '@core/comic/comicPortTypes';
 // E68：区域重解码的 `targetEdge` 常量，必须与 core 的 `sampleSizeFor` 同源，
 // 否则页面与解码器会算出不同的采样率。
 import { decodeRegionWeb } from '@platform/web/webRegionDecoder';
@@ -395,6 +422,16 @@ function describeError(error: unknown): string {
 /** Kotlin L594 帧计数上限 / L596 的 240ms 挂钟淡入 */
 const ENGINE_FADE_MAX_TICKS = 90;
 const ENGINE_FADE_DURATION_MS = 240;
+
+/**
+ * `fadeZIndex` 的 CSS 量化系数。
+ *
+ * Android 1.6.12 `ComicReaderCore.kt` L1155-1159（92b7f922 选带）的 `fadeZIndex(off) = -off`
+ * 是 Float，Compose 允许小数 zIndex；CSS `z-index` 只接受整数，因此按同一
+ * 单调函数 ×100 取整 —— 符号与两页相对层序不变（进场页在上、离场页在下），
+ * 只在 0.01 量级以下合并了同层。
+ */
+const FADE_Z_QUANTUM = 100;
 
 /** Kotlin L1393 换章节流节流：3 秒内不重复触发 */
 const REACH_END_COOLDOWN_MS = 3000;
@@ -1267,6 +1304,14 @@ interface ZoomLayerProps {
   readonly contentWidth: number;
   readonly contentHeight: number;
   readonly stretch: boolean;
+  /**
+   * 双页位置修正的屏幕空间平移（Kotlin `DoubleSpreadContent` 的 `shiftXPx/YPx`）。
+   * Compose `graphicsLayer` 的 translation 与 scale 同层、不乘 scale；因此它必须
+   * 并入本层 translate，不能写进被 scale 的子层（否则 shift 会随缩放漂移）。
+   * 单页保持默认 0（Kotlin 单页分支没有位置修正）。
+   */
+  readonly shiftX?: number;
+  readonly shiftY?: number;
   readonly children: ReactNode;
 }
 
@@ -1277,10 +1322,11 @@ function ZoomableImageLayer({
   contentWidth,
   contentHeight,
   stretch,
+  shiftX = 0,
+  shiftY = 0,
   children,
 }: ZoomLayerProps): ReactNode {
-  // Kotlin L2041-2052: contentSize 未落值时兜底 fillMaxSize；
-  // 否则 requiredWidth/Height 不过父约束（超尺寸档不被压扁）。
+  // Kotlin L2041-2052: contentSize 未落值时兜底 fillMaxSize；  // 否则 requiredWidth/Height 不过父约束（超尺寸档不被压扁）。
   const inner: CSSProperties =
     stretch || contentWidth <= 0 || contentHeight <= 0
       ? { width: '100%', height: '100%' }
@@ -1290,7 +1336,7 @@ function ZoomableImageLayer({
     <div
       className="comic-zoom-layer"
       style={{
-        transform: `translate(${String(offsetX)}px, ${String(offsetY)}px) scale(${String(scale)})`,
+        transform: `translate(${String(offsetX + shiftX)}px, ${String(offsetY + shiftY)}px) scale(${String(scale)})`,
       }}
     >
       <div className="comic-zoom-content" style={inner}>
@@ -1462,12 +1508,13 @@ function seedBitmapState(loader: ComicPageLoaderPort, cacheKey: string | null): 
 
 const DOUBLE_TAP_TOLERANCE_MS = 300;
 const DOUBLE_TAP_DIST_PX = 40;
-const LONG_PRESS_MS = 420;
+/** Kotlin `ComicZoomGesture.kt` L417 `longPressTimeout = 380L`。 */
+const LONG_PRESS_MS = 380;
 const LONG_PRESS_SLOP_PX = 12;
+/** CURL 档：父级 pager 手势转给 GL 前必须越过的横向 slop（避免点按/抖动误开局）。 */
+const CURL_GESTURE_SLOP_PX = 8;
 /** Kotlin ComicZoomGesture：从 1x 合拢 < 0.62 → 退出请求 */
 const PINCH_CLOSE_RATIO = 0.62;
-/** QuickZoom: dy × 0.004/px（telephoto 同款） */
-const QUICK_ZOOM_FACTOR = 0.004;
 /** Kotlin ComicZoomState(maxScale = 5f) */
 const ZOOM_MAX = 5;
 /** 回弹动画时长（近似 spring(dampingRatio = 0.85, stiffness = 380)） */
@@ -1550,6 +1597,17 @@ interface SpreadCellProps {
    * `zones = null`（无自定义区 ⇒ 放行）。
    */
   readonly zones?: TouchZoneConfig;
+  /**
+   * CURL 档静态层排版上下文：**只有** `ComicPagedReader` 传入，其它 pager 保持
+   * `undefined`（不改变它们的单/双页 DOM）。
+   *
+   * `DOUBLE` 引擎按左右两个物理半页排版，即使当前 spread 只有一槽（封面/末页）：
+   * GL 侧 `curlPageRects` 把 actual solo 放在 LTR 左 / RTL 右，伙伴留白。静态
+   * DOM 必须复用同一个槽位矩形，否则它会按「单页 spread」居中铺满整屏，卷页
+   * 交接时页面尺寸/位置会跳。这里只传布局域标记，矩形仍在 cell 内用**已加载**
+   * 的成品内禀算 —— 与 GL 的 `intrinsicByKey` 同源。
+   */
+  readonly curlStatic?: { readonly twoPage: boolean };
 }
 
 function ComicSpreadCell(props: SpreadCellProps): ReactNode {
@@ -1566,6 +1624,7 @@ function ComicSpreadCell(props: SpreadCellProps): ReactNode {
     isCurrentPage,
     transferFor,
     zones = null,
+    curlStatic,
   } = props;
 
   /** 手机档增强的真实就绪状态（原生桥未就绪 ⇒ 加载占位说「不可用」）。 */
@@ -1605,22 +1664,76 @@ function ComicSpreadCell(props: SpreadCellProps): ReactNode {
 
   // Kotlin L1758-1760 / L1906-1914: 适配尺寸在 render 期同步求值
   const gapPx = config.doubleGapDp;
-  const fitOne = (intrinsic: ComicSize): ComicSize => {
-    if (intrinsic.width === 0 && intrinsic.height === 0) return COMIC_SIZE_ZERO;
-    if (container.width <= 0 || container.height <= 0) return COMIC_SIZE_ZERO;
-    const availW = (container.width - gapPx) / 2;
-    const s = Math.min(availW / intrinsic.width, container.height / intrinsic.height);
-    return { width: intrinsic.width * s, height: intrinsic.height * s };
-  };
-  const fittedA = isDouble
-    ? fitOne(intrinsicA)
-    : fittedSizeWithCustom(
-        intrinsicA,
-        container,
-        config.fit,
-        config.customFitScale,
-        config.customFitBase,
-      );
+  // Kotlin L2238-2243: 每页各自按 `config.fit`（含 CUSTOM 档）适配到半栏宽度，
+  // 不是固定 contain——FIT_WIDTH/FILL/CUSTOM 在双页里也必须按各自定义贴合。
+  const fitOne = (intrinsic: ComicSize): ComicSize =>
+    fittedSizeWithCustom(
+      intrinsic,
+      { width: Math.max(1, (container.width - gapPx) / 2), height: container.height },
+      config.fit,
+      config.customFitScale,
+      config.customFitBase,
+    );
+  /**
+   * DOUBLE 引擎的**单槽** spread（封面/末页）在 GL 里仍是两个物理半页：actual
+   * solo 占 LTR 左 / RTL 右，伙伴留白。静态 DOM 的单页分支原本按「整块容器」
+   * contain（居中铺满），与 GL 的槽位矩形不同尺寸、不同中心。这里复用纯函数
+   * `curlPageRects(true, …)` 的槽位矩形（density=1：cell 是 CSS px 域，GL 的
+   * 设备 px 域按 DPR 同比例缩放，几何等价），只作用于传入了 `curlStatic` 的
+   * CURL pager。
+   */
+  const curlStaticSoloRect: RectF | null =
+    curlStatic?.twoPage === true &&
+    config.mode === 'DOUBLE' &&
+    spread.slots.length === 1 &&
+    slotA !== null &&
+    container.width > 0 &&
+    container.height > 0
+      ? (() => {
+          const rects = curlPageRects(
+            true,
+            spread,
+            config,
+            container.width,
+            container.height,
+            1,
+            () => intrinsicA,
+          );
+          if (rects === null) return null;
+          return rtl ? rects[1] : rects[0];
+        })()
+      : null;
+  const curlStaticSoloSize: ComicSize | null =
+    curlStaticSoloRect === null
+      ? null
+      : { width: rectfWidth(curlStaticSoloRect), height: rectfHeight(curlStaticSoloRect) };
+  /** 槽位中心相对 cell 中心的屏幕空间偏移（与 GL 的物理左/右半页一致）。 */
+  const curlStaticShift: { readonly x: number; readonly y: number } | null =
+    curlStaticSoloRect === null || curlStaticSoloSize === null
+      ? null
+      : {
+          x:
+            curlStaticSoloRect.left +
+            curlStaticSoloSize.width / 2 -
+            container.width / 2,
+          y:
+            curlStaticSoloRect.top +
+            curlStaticSoloSize.height / 2 -
+            container.height / 2,
+        };
+
+  const fittedA =
+    curlStaticSoloSize !== null
+      ? curlStaticSoloSize
+      : isDouble
+        ? fitOne(intrinsicA)
+        : fittedSizeWithCustom(
+            intrinsicA,
+            container,
+            config.fit,
+            config.customFitScale,
+            config.customFitBase,
+          );
   const fittedB = fitOne(intrinsicB);
 
   // Kotlin L1917-1921: 双页拼合的 contentSize
@@ -1649,8 +1762,38 @@ function ComicSpreadCell(props: SpreadCellProps): ReactNode {
   const lastTapRef = useRef<{ t: number; x: number; y: number } | null>(null);
   const longPressTimerRef = useRef<number | null>(null);
   const panOriginRef = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null);
-  const quickZoomRef = useRef<{ y: number; scale: number } | null>(null);
   const movedRef = useRef(false);
+  /**
+   * 长按放大会话（Kotlin `92b7f922 ComicZoomGesture.kt` `animateHoldZoomIn`）：
+   * `transition` 是本次动画的起止状态，`panX/Y` 是动画期间累计的跟手量。
+   * 动画 220ms；结束后 `progress = 1`，跟手量按落定帧合成。
+   */
+  const holdZoomRef = useRef<{
+    transition: ComicZoomTransition;
+    panX: number;
+    panY: number;
+    progress: number;
+    /** 上一个指针位置（与 Kotlin `point - previous` 同义）。 */
+    lastX: number;
+    lastY: number;
+    /** 长按放大（而非双击回档/松手还原）：期间消费指针并累计平移。 */
+    holding: boolean;
+  } | null>(null);
+  /** 过渡的 rAF 句柄与代次（新手势或松手立即作废旧帧）。 */
+  const zoomFrameRef = useRef<number | null>(null);
+  const zoomTokenRef = useRef(0);
+
+  // 卸载即停帧：过渡可能还在跑，避免对已卸载组件 setZoom。
+  useEffect(
+    () => () => {
+      zoomTokenRef.current += 1;
+      if (zoomFrameRef.current !== null) {
+        window.cancelAnimationFrame(zoomFrameRef.current);
+        zoomFrameRef.current = null;
+      }
+    },
+    [],
+  );
 
   const panLimitX = Math.max(0, (contentSize.width * zoom.scale - container.width) / 2);
   const panLimitY = Math.max(0, (contentSize.height * zoom.scale - container.height) / 2);
@@ -1779,8 +1922,161 @@ function ComicSpreadCell(props: SpreadCellProps): ReactNode {
     onZoomChanged(target > 1.02);
   };
 
+  /** 作废尚未结束的过渡帧（Kotlin `transformToken++` 的等价物）。 */
+  const cancelZoomAnimation = (): void => {
+    zoomTokenRef.current += 1;
+    if (zoomFrameRef.current !== null) {
+      window.cancelAnimationFrame(zoomFrameRef.current);
+      zoomFrameRef.current = null;
+    }
+  };
+
+  /**
+   * 长按放大（`ComicZoomGesture.kt` `animateHoldZoomIn`，Android 1.6.12 / 92b7f922）：
+   * 220ms 内从当前倍率渐变到 `min(2.8, mediumScale())`，焦点钉在长按点；
+   * 动画期间手指位移累计到 `holdZoomRef.panX/Y`，由帧合成，不直接写 offset。
+   */
+  const animateHoldZoomIn = (
+    targetScale: number,
+    focal: { readonly x: number; readonly y: number },
+  ): void => {
+    cancelZoomAnimation();
+    const token = zoomTokenRef.current;
+    const transition = planComicZoomTransition(
+      {
+        containerWidth: container.width,
+        containerHeight: container.height,
+        contentWidth: contentSize.width,
+        contentHeight: contentSize.height,
+      },
+      { scale: zoom.scale, offsetX: zoom.offsetX, offsetY: zoom.offsetY },
+      targetScale,
+      focal,
+    );
+    holdZoomRef.current = {
+      transition,
+      panX: 0,
+      panY: 0,
+      progress: 0,
+      lastX: focal.x,
+      lastY: focal.y,
+      holding: true,
+    };
+    const started = window.performance.now();
+    const step = (): void => {
+      zoomFrameRef.current = null;
+      const session = holdZoomRef.current;
+      // 代次已过期（松手还原 / 新手势接管）：只停帧，不再写变换
+      if (session === null || token !== zoomTokenRef.current) return;
+      const elapsed = window.performance.now() - started;
+      const progress = Math.min(1, Math.max(0, elapsed / COMIC_ZOOM_ANIM_MS));
+      session.progress = progress;
+      const frame = comicZoomTransitionFrame(transition, progress, {
+        x: session.panX,
+        y: session.panY,
+      });
+      setZoom((prev) => ({
+        ...prev,
+        scale: frame.scale,
+        offsetX: frame.offsetX,
+        offsetY: frame.offsetY,
+      }));
+      onZoomChanged(frame.scale > 1.02);
+      if (progress < 1) {
+        zoomFrameRef.current = window.requestAnimationFrame(step);
+      }
+    };
+    zoomFrameRef.current = window.requestAnimationFrame(step);
+  };
+
+  /**
+   * 长按期间的跟手平移：过渡未结束时只累计（动画帧负责合成），结束后回落为
+   * 带橡胶带的普通平移（`ComicZoomState.holdPanBy`）。
+   */
+  const holdZoomPanBy = (dx: number, dy: number): void => {
+    if (dx === 0 && dy === 0) return;
+    const session = holdZoomRef.current;
+    if (session !== null && session.progress < 1) {
+      session.panX += dx;
+      session.panY += dy;
+      return;
+    }
+    const scaleNow = zoom.scale;
+    const [ox, oy] = clampOffsets(scaleNow, zoom.offsetX + dx, zoom.offsetY + dy);
+    setZoom((prev) => ({ ...prev, offsetX: ox, offsetY: oy }));
+  };
+
+  /**
+   * 长按松手还原（`animateReset`）：从**当前**倍率/偏移出发，220ms 渐回 1x，
+   * 不是先跳回 1x 再淡出；中途松手因此连续，不闪跳。
+   */
+  const releaseHoldZoom = (): void => {
+    const session = holdZoomRef.current;
+    holdZoomRef.current = null;
+    if (session === null) {
+      releaseZoom(1);
+      return;
+    }
+    // 还原从**当前帧**出发：中途松手不得先跳到目标倍率再缩回
+    // （Kotlin 先 `pending?.cancel(); pending?.join()` 再 `animateReset()`，同义）。
+    const current =
+      session.progress >= 1
+        ? comicZoomTransitionSettled(session.transition, { x: session.panX, y: session.panY })
+        : comicZoomTransitionFrame(session.transition, session.progress, {
+            x: session.panX,
+            y: session.panY,
+          });
+    cancelZoomAnimation();
+    const token = zoomTokenRef.current;
+    const transition = planComicZoomTransition(
+      {
+        containerWidth: container.width,
+        containerHeight: container.height,
+        contentWidth: contentSize.width,
+        contentHeight: contentSize.height,
+      },
+      { scale: current.scale, offsetX: current.offsetX, offsetY: current.offsetY },
+      COMIC_ZOOM_MIN_SCALE,
+    );
+    const started = window.performance.now();
+    const step = (): void => {
+      zoomFrameRef.current = null;
+      if (token !== zoomTokenRef.current) return;
+      const elapsed = window.performance.now() - started;
+      const progress = Math.min(1, Math.max(0, elapsed / COMIC_ZOOM_ANIM_MS));
+      const frame = comicZoomTransitionFrame(transition, progress);
+      setZoom((prev) => ({
+        ...prev,
+        scale: frame.scale,
+        offsetX: frame.offsetX,
+        offsetY: frame.offsetY,
+        gestureActive: progress < 1,
+        // 缩回过程中保持「动画进行中」信号：区域重解码等空闲逻辑要继续让位
+        releaseAnimating: progress < 1,
+      }));
+      if (progress >= 1) {
+        setZoom((prev) => ({
+          ...prev,
+          scale: 1,
+          offsetX: 0,
+          offsetY: 0,
+          gestureActive: false,
+          releaseAnimating: false,
+          gestureEpoch: prev.gestureEpoch + 1,
+        }));
+        onZoomChanged(false);
+        return;
+      }
+      zoomFrameRef.current = window.requestAnimationFrame(step);
+    };
+    zoomFrameRef.current = window.requestAnimationFrame(step);
+  };
+
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>): void => {
     if (event.pointerType === 'mouse' && event.button !== 0) return;
+    // `transformToken++`：新手势立即接管，旧过渡帧自停
+    cancelZoomAnimation();
+    holdZoomRef.current = null;
     // jsdom / 旧 WebView 缺 setPointerCapture —— 缺失时降级为普通事件流
     if (typeof event.currentTarget.setPointerCapture === 'function') {
       event.currentTarget.setPointerCapture(event.pointerId);
@@ -1820,7 +2116,7 @@ function ComicSpreadCell(props: SpreadCellProps): ReactNode {
     //     if (!moved && !transformMode && pointers == 1) {
     //         if (latestConfig.longPressZoom) {         // ← 放大优先
     //             holdZoomFired = true; holdZoomConsuming = true; state.holdZoomActive = true
-    //             …
+    //             … animateHoldZoomIn / holdPanBy …     // 1.6.12 / 92b7f922
     //         } else if (latestConfig.gestureLongPressPanel) {   // ← 放大关掉才轮到「呼出控制层」
     //             panelLongPressed = true; holdZoomConsuming = true
     //             latestCallbacks.onLongPress(down.position)
@@ -1834,9 +2130,21 @@ function ComicSpreadCell(props: SpreadCellProps): ReactNode {
     //     长按会**同时**进入 QuickZoom 与呼出控制栏 —— Android 只放大，不动控制栏；
     //   · 关掉长按放大、打开「长按呼出控制层」时，长按反而什么都不做。
     // 现在按 Kotlin 的优先级重排：放大优先，两者都关则不装定时器。
+    const downX = event.clientX;
+    const downY = event.clientY;
     if (config.longPressZoom) {
       longPressTimerRef.current = window.setTimeout(() => {
-        quickZoomRef.current = { y: event.clientY, scale: zoom.scale };
+        const origin = panOriginRef.current;
+        // 与 Kotlin 相同的门：未移动、单指、未进双指变换
+        if (movedRef.current || pointersRef.current.size !== 1) return;
+        if (origin !== null) {
+          // 长按点相对缩放内容的坐标（容器局部坐标 = client - host 原点）
+          const rect = hostRef.current?.getBoundingClientRect();
+          animateHoldZoomIn(
+            comicHoldZoomTargetScale(mediumScale(contentSize, container)),
+            { x: downX - (rect?.left ?? 0), y: downY - (rect?.top ?? 0) },
+          );
+        }
       }, LONG_PRESS_MS);
     } else if (config.gestureLongPressPanel) {
       longPressTimerRef.current = window.setTimeout(() => {
@@ -1879,19 +2187,20 @@ function ComicSpreadCell(props: SpreadCellProps): ReactNode {
       return;
     }
 
-    // 双击第二击按住上下拖 → QuickZoom（dy × 0.004）
-    const quick = quickZoomRef.current;
-    if (quick !== null) {
-      const scale = Math.min(
-        ZOOM_MAX,
-        Math.max(1, quick.scale * (1 - (event.clientY - quick.y) * QUICK_ZOOM_FACTOR)),
-      );
-      const [ox, oy] = clampOffsets(scale, zoom.offsetX, zoom.offsetY);
-      setZoom((prev) => ({ ...prev, scale, offsetX: ox, offsetY: oy }));
+    // 长按放大会话（`holdZoomRef.holding`）同样在移动里消费：动画未走完时
+    // 位移累计到 holdPan，走完后回落为普通平移（与 Kotlin `holdPanBy` 一致）。
+    // 位移取「本次点 − 上次点」，不是相对按下点，避免累计值被重复叠加。
+    const holdingSession = holdZoomRef.current;
+    if (holdingSession !== null && holdingSession.holding) {
+      const dx = event.clientX - holdingSession.lastX;
+      const dy = event.clientY - holdingSession.lastY;
+      holdingSession.lastX = event.clientX;
+      holdingSession.lastY = event.clientY;
+      holdZoomPanBy(dx, dy);
       return;
     }
 
-    if (longPressTimerRef.current !== null && quickZoomRef.current === null) {
+    if (longPressTimerRef.current !== null) {
       const origin = panOriginRef.current;
       if (origin !== null && Math.hypot(event.clientX - origin.x, event.clientY - origin.y) > LONG_PRESS_SLOP_PX) {
         window.clearTimeout(longPressTimerRef.current);
@@ -1950,6 +2259,7 @@ function ComicSpreadCell(props: SpreadCellProps): ReactNode {
       edge !== null &&
       edge.active &&
       !isZoomed &&
+      holdZoomRef.current === null &&
       event.clientX - edge.x > 96 &&
       comicZoneAllowsEngineSwipe(
         zones,
@@ -1975,10 +2285,9 @@ function ComicSpreadCell(props: SpreadCellProps): ReactNode {
       Math.hypot(event.clientX - prev.x, event.clientY - prev.y) < DOUBLE_TAP_DIST_PX;
     lastTapRef.current = { t: event.timeStamp, x: event.clientX, y: event.clientY };
 
-    // 长按放大松手还原
-    if (quickZoomRef.current !== null) {
-      quickZoomRef.current = null;
-      releaseZoom(1);
+    // 长按放大松手还原（`animateReset`：从当前倍率 220ms 渐回 1x）
+    if (holdZoomRef.current !== null) {
+      releaseHoldZoom();
       return;
     }
 
@@ -2044,6 +2353,11 @@ function ComicSpreadCell(props: SpreadCellProps): ReactNode {
           contentWidth={contentSize.width}
           contentHeight={contentSize.height}
           stretch={config.fit === 'STRETCH'}
+          // Kotlin L2276-2281: DoubleSpreadContent 的 shiftXPx/YPx 与 zoom offset
+          // 同在 graphicsLayer 里相加（translation 不乘 scale）——屏幕空间平移，
+          // 必须并进外层 translate，不能放在被 scale 的子层上。
+          shiftX={curlStaticShift?.x ?? (isDouble ? config.doubleShiftXDp : 0)}
+          shiftY={curlStaticShift?.y ?? (isDouble ? config.doubleShiftYDp : 0)}
         >
           {isDouble ? (
             // Kotlin L1880-2006 DoubleSpreadContent
@@ -2052,8 +2366,6 @@ function ComicSpreadCell(props: SpreadCellProps): ReactNode {
               style={{
                 gap: `${String(gapPx)}px`,
                 alignItems: align,
-                // Kotlin L1944-1950: 位移修正只做平移, offset 不乘 scale
-                transform: `translate(${String(config.doubleShiftXDp)}px, ${String(config.doubleShiftYDp)}px)`,
               }}
             >
               {(rtl ? [...spread.slots].reverse() : [...spread.slots]).map((slot) => {
@@ -2861,12 +3173,30 @@ function supportsWebGL2(): boolean {
  * 接口（圆柱卷曲 + 背面镜像 + 掠射角压暗），故这里只负责：
  *   ① 建 canvas 与 `WebCurlGl`；
  *   ② 把 `loader` 产出的位图喂给它；
- *   ③ 把指针事件转成 `CurlInputEvent` 喂给它。
+ *   ③ 通过 `gestureRef` 收父级 pager 的指针**副本**（画布自身
+ *      `pointer-events: none`，不抢原生滚动/缩放/点按）；
+ *   ④ 用 `setCurlLifecycleObserver` 决定覆盖层何时显示：只在当前会话、
+ *      当前 spread 槽位纹理全部写入、且会话内新提交了有纹理的帧之后。
+ *      落定/取消/几何过期立即交回静态页 —— 这里**不**提交页码。
  *
  * **降级**：WebGL2 不可用时 `WebCurlGl` 显式抛错 —— 不静默回落 CSS 3D，
  * 否则用户会以为看到的是完整卷页（那正是 E43 登记的近似问题）。
  * 返回 `null` 由调用方继续用 CSS 3D 容器，与 Kotlin 的 GL 不可用降级一致。
  */
+/**
+ * 父级 pager 指针流 → GL 的最小端口。
+ *
+ * 画布是 `pointer-events: none`（手势归 pager 宿主），所以真实单指拖动由
+ * `ComicPagedReader` 的 down/move/up/cancel 转发到这里；Surface 挂载时写入、
+ * 卸载时清空。只负责 `onTouch`，不决定页码、不提交页。
+ */
+interface ComicCurlGesturePort {
+  down(x: number, y: number, downTime: number, eventTime: number): void;
+  move(x: number, y: number, downTime: number, eventTime: number): void;
+  up(x: number, y: number, downTime: number, eventTime: number): void;
+  cancel(eventTime: number): void;
+}
+
 function ComicCurlSurface(props: {
   readonly layout: ComicLayout;
   readonly loader: ComicPageLoaderPort;
@@ -2874,8 +3204,9 @@ function ComicCurlSurface(props: {
   readonly config: ComicReaderConfig;
   readonly bookState: ComicBookState;
   readonly sizes: Readonly<Record<string, ComicSizeInfo>>;
+  readonly gestureRef: RefObject<ComicCurlGesturePort | null>;
 }): ReactNode {
-  const { layout, loader, currentSpread, config, bookState, sizes } = props;
+  const { layout, loader, currentSpread, config, bookState, sizes, gestureRef } = props;
   const translation = useContext(ReaderTranslationContext);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   /**
@@ -2889,6 +3220,29 @@ function ComicCurlSurface(props: {
   const [glSupported] = useState(() => supportsWebGL2());
   const spreadCount = comicLayoutSpreadCount(layout);
   const glRef = useRef<WebCurlGl | null>(null);
+  /**
+   * 覆盖层可见性**不**走 React state：`onFrame` 是 GL 绘制同步回调，每帧
+   * setState 会把整页重渲染拖进热路径。这里直接写画布的 `data-curl-live`
+   * 属性（CSS 见 comic.css）—— 一个紧凑的 DOM 事实，测试可直接观察。
+   *
+   * 默认不存在 = 静态页拥有像素。只有「当前会话 + 当前 spread 的槽位纹理
+   * 全部写入 + 会话内新提交的有纹理帧」才置 '1'；`onCurlEnd` /
+   * `onCurlAborted` / 几何失效时立刻删除。
+   */
+  const curlSessionRef = useRef(0);
+  /** 会话开始时的帧纪元：只接受严格晚于它的帧。 */
+  const sessionBeginEpochRef = useRef(0);
+  /** 上一次已交接的 textured 帧纪元（去重同一帧的重复通知）。 */
+  const lastHandoffEpochRef = useRef(-1);
+  /**
+   * 本挂载的几何闭包（视口同步 + 页面矩形推送）。挂载 effect 里写入，
+   * 重排 / 换 spread / 改配置的 effect 通过它触发重算 —— 避免在第二个
+   * effect 里重新拼一份 layout/config 闭包，两份几何必然漂移。
+   */
+  const geometryRef = useRef<{
+    syncViewport(): void;
+    applyGeometry(): void;
+  } | null>(null);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -2902,97 +3256,421 @@ function ComicCurlSurface(props: {
       return;
     }
     glRef.current = gl;
-    gl.setViewMode(layout.spreads[currentSpread]?.slots.length === 2 ? 2 : 1);
+    // Kotlin `AndroidView(factory = …)` 的视图级配置：RTL 镜像、单/双页模式、
+    // 步进与末页禁卷都由 **config.mode == DOUBLE** 决定，不能按当前 spread 的
+    // 槽位数推断（单槽 spread 会把双页引擎临时降成单页）。封面/封底按
+    // StPageFlip 硬页模型走刚体翻转。
+    const setup = curlViewSetup(config.direction, config.mode === 'DOUBLE');
+    gl.setRightToLeft(setup.rightToLeft);
+    gl.setViewMode(setup.viewMode);
+    gl.setSpreadStep(setup.spreadStep);
+    gl.setAllowLastPageCurl(setup.allowLastPageCurl);
+    gl.setRigidPageDecider(curlRigidPageDecider(spreadCount));
     gl.setCurrentIndex(currentSpread);
+    // IDLE：静态页拥有页面像素（与 Android `setPageMeshesVisible(false)` 同义）。
+    // 卷页首帧由 WebCurlGl 在确认位移时自己打开网格，交接观察者只负责决定
+    // **覆盖层**什么时候可见。
+    gl.setPageMeshesVisible?.(false);
+    /*
+     * ── 显式页面矩形（Kotlin `ComicHarismController.applyPageRects` L757–783）──
+     *
+     * 缺这段时 GL 的纸张 = 整块画布：信箱式页面（宽高比与视口不符）一进卷页就
+     * 被拉成整屏。这里用纯函数 `curlPageRects`（Kotlin L1258 逐行移植）把当前
+     * spread 的真实页面矩形算出来推进 GL —— 不实例化旧的 `ComicHarismController`。
+     *
+     * 三点坐标约定，缺一条都会错位：
+     *   · 视口 / 页面矩形 / 触摸点全部用**设备像素**（canvas backing store 坐标，
+     *     与 `gl.size()` 同域）；CSS px 只在读布局与指针时出现，进来立刻乘 DPR。
+     *   · `density` = devicePixelRatio：配置里的 dp（gap / shift）要乘它才是设备 px。
+     *   · 内禀尺寸优先用 loader 刚产出的**槽位成品**宽高（已拆半页、已旋转），
+     *     没有成品时才用 loader 原始内禀 + `rawSlotDisplaySize` 做权威换算兜底。
+     */
+    const deviceDensity = (): number => {
+      const ratio = typeof window === 'undefined' ? 1 : window.devicePixelRatio;
+      return Number.isFinite(ratio) && ratio > 0 ? ratio : 1;
+    };
+    let density = deviceDensity();
+    /** cacheKey → 成品位图显示尺寸（拆半页 / 旋转之后，即真正上传的尺寸）。 */
+    const intrinsicByKey = new Map<string, { readonly width: number; readonly height: number }>();
+    let lastAppliedRects: [RectF, RectF] | null = null;
+    /**
+     * `lastAppliedRects` 所属的几何域：视口 + density + spread + 单/双页。
+     * 只有同一域内的亚阈值变化才允许沿用已应用矩形；换视口 / 换页 / 换模式
+     * 必须重推。无内禀时的「保持上一次」也只在同域内成立 —— 否则会把上一页
+     * 或旧视口的纸张几何交给新页（stale-page handoff）。
+     */
+    let lastAppliedGeometryKey: string | null = null;
+    /** 会话进行中算出的新几何先挂起，落定后再推（不在交接中途重画旧纹理）。 */
+    let geometryPending = false;
+
+    const intrinsicOf = (slot: ComicSlot): { width: number; height: number } | null => {
+      const exact = intrinsicByKey.get(cacheKeyOf(slot, config, bookState));
+      if (exact !== undefined) return exact;
+      // 回退链（Kotlin L713–734）：loader 原始内禀 → 按槽位的拆页/旋转权威换算。
+      const raw = sizes[slot.ref.id];
+      if (raw === undefined || raw.width <= 0 || raw.height <= 0) return null;
+      return rawSlotDisplaySize(
+        { width: raw.width, height: raw.height, gutterPos: raw.gutterPos ?? null },
+        slot.half,
+        effectiveSplitPosition(config, raw.gutterPos ?? null),
+        effectiveRotation(config.bookRotation, pageRotationOf(bookState, slot.ref.id)),
+      );
+    };
+
+    /** 视口 = 画布 CSS 尺寸 × DPR；画布 backing store 与 GL 坐标都以此为准。 */
+    const syncViewport = (): void => {
+      density = deviceDensity();
+      const cssW = canvas.clientWidth;
+      const cssH = canvas.clientHeight;
+      if (cssW <= 0 || cssH <= 0) return;
+      // `setViewportSize` 会改 canvas 尺寸 → 清空 backing store。卷页进行中改它
+      // 等于在半途把画面擦掉，所以和矩形一样延后到落定。
+      if (curlSessionRef.current !== 0) {
+        geometryPending = true;
+        return;
+      }
+      gl.setViewportSize(
+        Math.max(1, Math.round(cssW * density)),
+        Math.max(1, Math.round(cssH * density)),
+      );
+    };
+
+    /**
+     * 重算并推送当前 spread 的页面矩形。会话/覆盖层活动期间只记脏，不推 ——
+     * `setPageRect` 会同步 redraw，中途推新矩形会让**上一张**纹理按新几何画出来。
+     */
+    const applyGeometry = (): void => {
+      if (curlSessionRef.current !== 0 || canvas.dataset.curlLive === '1') {
+        geometryPending = true;
+        return;
+      }
+      geometryPending = false;
+      syncViewport();
+      const spread = layout.spreads[currentSpread];
+      if (spread === undefined) return;
+      const view = gl.size();
+      const geometryKey =
+        `${view.width}x${view.height}@${density}:${currentSpread}:` +
+        `${config.mode === 'DOUBLE' ? 2 : 1}`;
+      const rects = curlPageRects(
+        config.mode === 'DOUBLE',
+        spread,
+        config,
+        view.width,
+        view.height,
+        density,
+        intrinsicOf,
+      );
+      if (rects === null) {
+        // 无内禀（还没探测到任何尺寸）：同一视口 / 当前 spread 下保持上一次
+        // 显式矩形 —— 与 Kotlin「临时 cache miss 绝不改回整屏纸张」一致。
+        // 几何域已变时旧矩形不再代表这一页，清空而不是把旧页纸张交给新页。
+        if (lastAppliedRects !== null && lastAppliedGeometryKey !== geometryKey) {
+          lastAppliedRects = null;
+          lastAppliedGeometryKey = null;
+          gl.setPageRect(null, null);
+        }
+        return;
+      }
+      const last = lastAppliedRects;
+      // 与**已推给渲染器**的矩形比较，而不是上一次观测值：四边差异都在
+      // 2dp × density 内时跳过重纹理，保持 last=已应用值。连续亚阈值漂移会
+      // 累计，超过 2dp 后仍会触发一次精修（Kotlin L769–777）。
+      if (
+        last !== null &&
+        lastAppliedGeometryKey === geometryKey &&
+        pageRectsClose(last, rects, 2 * density)
+      ) {
+        return;
+      }
+      lastAppliedRects = rects;
+      lastAppliedGeometryKey = geometryKey;
+      gl.setPageRect(rects[0], rects[1]);
+    };
+
+    syncViewport();
+    applyGeometry();
+    // 供重排/换页/改配置的 effect 调用：几何函数是本次挂载的闭包（绑定当前
+    // layout/config/sizes），所以必须经由 ref 暴露，而不是在外层重算一遍。
+    geometryRef.current = { syncViewport, applyGeometry };
+    /**
+     * 每个 harism 页（spread 索引）已写入真实纹理的阅读槽位集合。
+     *
+     * `WebCurlGl.isPageTextured` 只回答「至少一槽有纹理」；双页 spread 若另一槽
+     * 还在加载，提前显示覆盖层会让那一半露出纸面。这里按 provider 实际写入
+     * 的槽位计数，要求**当前 spread 的全部槽位**就绪才交接。
+     */
+    const readySlots = new Map<number, Set<number>>();
+    const expectedSlots = (index: number): number => {
+      const spread = layout.spreads[index];
+      if (spread === undefined || spread.slots.length === 0) return 1;
+      return config.mode === 'DOUBLE' ? Math.min(2, spread.slots.length) : 1;
+    };
+    const markSlotReady = (index: number, readingSlot: number): void => {
+      const slots = readySlots.get(index) ?? new Set<number>();
+      slots.add(readingSlot);
+      readySlots.set(index, slots);
+    };
+    /*
+     * ── static ↔ GL 交接（Android `ComicCurlView.onCurlBegin/onCurlEnd` +
+     *    `onDrawFrameFinished` epoch 的 Web 最小等价）──
+     *
+     * 只做一件事：决定画布覆盖层什么时候显示/隐藏。**不**从 observer 翻页 ——
+     * 页码始终由现有 pager 的原生滚动（`onScroll` → `onSpreadChanged`）或
+     * 跨章外翻提交；这里没有任何 `onSpreadChanged` 调用。
+     *
+     * 显示条件（全部满足）：
+     *   · 帧属于**本次**会话（`frame.session === curlSessionRef.current !== 0`）；
+     *   · 帧的页号 = 当前 spread（几何未过期）；
+     *   · 帧确实绑定了真实页纹理（`frame.textured` 且 `isPageTextured(index)`）；
+     *   · 当前 spread 的**每个应有槽位**都已写入（双页不露半张纸）；
+     *   · 帧纪元晚于会话开始（不接受 begin 前提交的旧帧）。
+     * 其余情况保持/回退静态页：IDLE（session 0）、加载/纯色纸面、过期几何。
+     */
+    gl.setCurlLifecycleObserver?.({
+      onCurlBegin: (session) => {
+        curlSessionRef.current = session;
+        sessionBeginEpochRef.current = gl.frameEpoch?.() ?? 0;
+        lastHandoffEpochRef.current = -1;
+        delete canvas.dataset.curlLive;
+      },
+      onFrame: (frame) => {
+        const session = curlSessionRef.current;
+        if (session === 0 || frame.session !== session) return;
+        if (frame.index !== currentSpread) {
+          // 页号已变（原生 pager 提交了新 spread）：旧几何，交回静态页。
+          delete canvas.dataset.curlLive;
+          return;
+        }
+        if (!frame.textured) return;
+        if (frame.epoch <= sessionBeginEpochRef.current) return;
+        if (frame.epoch === lastHandoffEpochRef.current) return;
+        if (gl.isPageTextured?.(frame.index) !== true) return;
+        // 当前 spread 的全部槽位都写入了纹理才交接（双页的另一半不能是纸面）。
+        const ready = readySlots.get(frame.index);
+        if (ready === undefined || ready.size < expectedSlots(frame.index)) return;
+        lastHandoffEpochRef.current = frame.epoch;
+        canvas.dataset.curlLive = '1';
+      },
+      // 落定 / 取消都只是「交回静态页」，提交页码仍是原生 pager 的事。
+      // 页面网格也一并藏起来（Android `setPageMeshesVisible(false)`）：IDLE 由
+      // 静态层拥有像素，GL 只画背景，画布覆盖层同时撤回。
+      onCurlEnd: (session) => {
+        if (session !== curlSessionRef.current) return;
+        curlSessionRef.current = 0;
+        lastHandoffEpochRef.current = -1;
+        delete canvas.dataset.curlLive;
+        gl.setPageMeshesVisible?.(false);
+        // 交接期间算出的几何在此刻才生效：先撤覆盖层再重画，用户看不到
+        // 「新矩形 + 旧纹理」的中间帧。
+        if (geometryPending) applyGeometry();
+      },
+      onCurlAborted: (session) => {
+        if (session !== curlSessionRef.current) return;
+        curlSessionRef.current = 0;
+        lastHandoffEpochRef.current = -1;
+        delete canvas.dataset.curlLive;
+        gl.setPageMeshesVisible?.(false);
+        if (geometryPending) applyGeometry();
+      },
+    });
+    /*
+     * 父级 pager 指针流 → GL 的端口。画布 `pointer-events: none`，所以坐标在
+     * 这里换算成画布局部坐标（画布 inset:0 覆盖同一宿主）。`downTime` 由
+     * `ComicPagedReader` 在 DOWN 时记录并原样传递，保证一次手势时间稳定
+     * （CANCEL 也复用它，而不是另取一个时间戳）。
+     */
+    let activeDownTime = 0;
+    let lastX = 0;
+    let lastY = 0;
+    const touchAt = (
+      action: number,
+      clientX: number,
+      clientY: number,
+      downTime: number,
+      eventTime: number,
+    ): void => {
+      const rect = canvas.getBoundingClientRect();
+      // GL 的坐标系是设备像素（canvas backing store / `gl.size()`），指针给的是
+      // CSS px。不乘 DPR 的话卷起点与页面矩形差一个比例，高 DPR 屏上卷曲会明显错位。
+      lastX = (clientX - rect.left) * density;
+      lastY = (clientY - rect.top) * density;
+      gl.onTouch({
+        action,
+        x: lastX,
+        y: lastY,
+        pointerCount: 1,
+        downTime,
+        eventTime,
+      });
+    };
+    gestureRef.current = {
+      down: (x, y, downTime, eventTime) => {
+        activeDownTime = downTime;
+        touchAt(ACTION_DOWN, x, y, downTime, eventTime);
+      },
+      move: (x, y, _downTime, eventTime) => {
+        if (activeDownTime === 0) return;
+        touchAt(ACTION_MOVE, x, y, activeDownTime, eventTime);
+      },
+      up: (x, y, _downTime, eventTime) => {
+        if (activeDownTime === 0) return;
+        touchAt(ACTION_UP, x, y, activeDownTime, eventTime);
+        activeDownTime = 0;
+      },
+      cancel: (eventTime) => {
+        if (activeDownTime === 0) return;
+        touchAt(ACTION_CANCEL, lastX, lastY, activeDownTime, eventTime);
+        activeDownTime = 0;
+      },
+    };
     // 纹理走 `setPageProvider`（对应 harism 的 `CurlView.PageProvider`）：
     // `ComicBitmap` 只有 {src,width,height}（无像素数组），故按 src 加载
-    // ImageBitmap 再交给 `page.setTexture`，与 Kotlin 侧 updatePage 时序一致。
-    const subscriptions = new Map<object, () => void>();
+    // ImageBitmap 再交给 `page.setSlotTexture`（双槽 spread，阅读顺序）或
+    // `page.setTexture`（单槽/封面旧路径），与 Kotlin 侧 updatePage 时序一致。
+    // 每个 harism 页（= 一个 spread 索引）持有一组槽位订阅：双页时两个槽位各有
+    // 自己的 cacheKey / 代次 / 翻译订阅，重新 updatePage 时逐槽位释放，
+    // 不能让旧槽位的解码结果覆盖新页。
+    const subscriptions = new Map<object, Array<() => void>>();
     gl.setPageProvider({
       getPageCount: () => spreadCount,
       updatePage: (page, _width, _height, index) => {
-        subscriptions.get(page)?.();
-        const slot = layout.spreads[index]?.slots[0];
-        if (!slot) return;
-        const cacheKey = cacheKeyOf(slot, config, bookState);
-        let epoch = 0;
-        let disposed = false;
-        const refresh = async () => {
-          const generation = ++epoch;
-          const bitmap = (config.translationEnabled ? translation?.get(cacheKey) : null) ?? await loader.loadForDisplay({
-            ref: slot.ref,
-            cacheKey,
-            geometry: {
-              half: slot.half,
-              splitPosition: effectiveSplitPosition(config, sizes[slot.ref.id]?.gutterPos ?? null),
-              rotationDeg: effectiveRotation(config.bookRotation, pageRotationOf(bookState, slot.ref.id)),
-              cropMode: config.cropMode,
-              manualCrop: config.manualCrop,
-            },
-            tone: toneOf(config),
-            visible: index === currentSpread,
-          });
-          const image = await loadImageElement(bitmap.src);
-          if (disposed || generation !== epoch || !image) return;
-          const pix = htmlImageToPixImage(image);
-          if (pix) page.setTexture(pix, CURL_SIDE_FRONT);
-        };
-        const render = () => { void refresh().catch(() => {}); };
-        const unsubscribe = translation?.subscribePage(cacheKey, render);
-        subscriptions.set(page, () => { disposed = true; unsubscribe?.(); });
-        render();
+        for (const unsubscribe of subscriptions.get(page) ?? []) unsubscribe();
+        subscriptions.delete(page);
+        // 重新取页 = 旧纹理不再代表这一页：槽位就绪集合清零。
+        readySlots.delete(index);
+        const spread = layout.spreads[index];
+        if (!spread) return;
+        // `setSlotTexture` 是纯增量的 WebCurlGl seam：槽号 = `spread.slots` 的
+        // **阅读顺序**，RTL 的物理左右映射由渲染器按 `curlPageRects` 同一条规则
+        // 处理，适配层不得自行 reverse。DOUBLE 下即使当前 spread 只有一槽
+        // （封面单独 / 跨页拆分后的单页）也走逐槽位：只写 slot0，邻槽留空由
+        // 渲染器画纸面 —— 否则 GL 仍按 `SHOW_TWO_PAGES` 把 legacy front 贴到
+        // 左右两半（Android `buildCurlFlatUnits` 的双槽模型正好是 slot0 + null）。
+        // 仅 config SINGLE 或缺 `setSlotTexture` 时保留旧的 `setTexture` 路径。
+        const useSlots =
+          typeof page.setSlotTexture === 'function' &&
+          config.mode === 'DOUBLE' &&
+          spread.slots.length > 0;
+        const targets: Array<{ readonly slot: ComicSlot; readonly readingSlot: 0 | 1 }> =
+          useSlots
+            ? [
+                { slot: spread.slots[0]!, readingSlot: 0 },
+                ...(spread.slots[1] === undefined
+                  ? []
+                  : [{ slot: spread.slots[1]!, readingSlot: 1 as const }]),
+              ]
+            : spread.slots.length > 0
+              ? [{ slot: spread.slots[0]!, readingSlot: 0 }]
+              : [];
+        if (targets.length === 0) return;
+        const disposers: Array<() => void> = [];
+        subscriptions.set(page, disposers);
+        for (const { slot, readingSlot } of targets) {
+          const cacheKey = cacheKeyOf(slot, config, bookState);
+          let epoch = 0;
+          let disposed = false;
+          const refresh = async () => {
+            const generation = ++epoch;
+            const bitmap = (config.translationEnabled ? translation?.get(cacheKey) : null) ?? await loader.loadForDisplay({
+              ref: slot.ref,
+              cacheKey,
+              geometry: {
+                half: slot.half,
+                splitPosition: effectiveSplitPosition(config, sizes[slot.ref.id]?.gutterPos ?? null),
+                rotationDeg: effectiveRotation(config.bookRotation, pageRotationOf(bookState, slot.ref.id)),
+                cropMode: config.cropMode,
+                manualCrop: config.manualCrop,
+              },
+              tone: toneOf(config),
+              visible: index === currentSpread,
+            });
+            const image = await loadImageElement(bitmap.src);
+            if (disposed || generation !== epoch || !image) return;
+            const pix = htmlImageToPixImage(image);
+            if (!pix) return;
+            // **实际**上传的槽位尺寸（loader 已按 half/splitPosition/rotation 产出
+            // 成品位图）。几何优先用这个，而不是重新猜原始内禀 —— 拆半页后的宽高
+            // 与原始图不同，用它算出的矩形才是这张纸真正要占的版面。
+            // 用 `<img>` 的自然尺寸而不是降采样后的 `pix`：后者带 2048 上限，
+            // 在 ORIGINAL / FILL 档会把矩形算小。
+            intrinsicByKey.set(cacheKey, {
+              width: image.naturalWidth,
+              height: image.naturalHeight,
+            });
+            // 当前 spread 的几何若还没算（挂载时尚无内禀 → 整幅纸张），在**上传前**
+            // 用真实尺寸补算一次。此刻仍是 IDLE、页面网格隐藏，静态层拥有像素，
+            // 不会出现「新矩形 + 旧纹理」的可见中间帧。
+            if (index === currentSpread) applyGeometry();
+            // 先记槽位就绪、再写纹理：`setSlotTexture` 内部的 upload 会同步 redraw
+            // 并触发 onFrame，若顺序反过来，那一帧看到的还是旧的就绪集合。
+            markSlotReady(index, useSlots ? readingSlot : 0);
+            if (useSlots) page.setSlotTexture?.(readingSlot, pix, CURL_SIDE_FRONT);
+            else page.setTexture(pix, CURL_SIDE_FRONT);
+          };
+          const render = () => { void refresh().catch(() => {}); };
+          const unsubscribe = translation?.subscribePage(cacheKey, render);
+          disposers.push(() => { disposed = true; unsubscribe?.(); });
+          render();
+        }
       },
     });
     return () => {
-      for (const unsubscribe of subscriptions.values()) unsubscribe();
+      gestureRef.current = null;
+      geometryRef.current = null;
+      gl.setCurlLifecycleObserver?.(null);
+      delete canvas.dataset.curlLive;
+      curlSessionRef.current = 0;
+      lastHandoffEpochRef.current = -1;
+      for (const disposers of subscriptions.values()) {
+        for (const unsubscribe of disposers) unsubscribe();
+      }
       gl.dispose();
       glRef.current = null;
     };
-  }, [layout, loader, spreadCount, currentSpread, glSupported, config, bookState, sizes, translation]);
+  }, [layout, loader, spreadCount, currentSpread, glSupported, config, bookState, sizes, translation, gestureRef]);
 
   useEffect(() => {
-    glRef.current?.setCurrentIndex(currentSpread);
-  }, [currentSpread]);
+    const gl = glRef.current;
+    if (gl === null) return;
+    // 外部翻页（目录/进度条）只换索引；方向/模式变化时按 Kotlin `update` 块
+    // 同样的 view-level 值一并重推。依赖只取原始值，避免父层对象身份抖动
+    // 导致每次渲染都重设 view mode（那会触发一次全量重绘）。
+    const setup = curlViewSetup(config.direction, config.mode === 'DOUBLE');
+    gl.setRightToLeft(setup.rightToLeft);
+    gl.setViewMode(setup.viewMode);
+    gl.setSpreadStep(setup.spreadStep);
+    gl.setCurrentIndex(currentSpread);
+    // 换 spread / 换模式 / 换方向后必须重算纸张矩形：沿用上一 spread 的矩形
+    // 会让新页按旧版面（单槽封面 vs 双页、RTL 左右）铺开，且不会自愈。
+    // `setViewMode` / `setRightToLeft` 内部已 redraw，这里补的是几何。
+    geometryRef.current?.syncViewport();
+    geometryRef.current?.applyGeometry();
+  }, [currentSpread, config.direction, config.mode, config.fit, config.customFitScale,
+    config.customFitBase, config.doubleGapDp, config.doubleAlign, config.doubleShiftXDp,
+    config.doubleShiftYDp]);
 
-  const emit = useCallback(
-    (action: number, event: ReactPointerEvent<HTMLCanvasElement>): void => {
-      const gl = glRef.current;
-      if (gl === null) return;
-      gl.onTouch({
-        action,
-        x: event.nativeEvent.offsetX,
-        y: event.nativeEvent.offsetY,
-        pointerCount: 1,
-        downTime: event.timeStamp,
-        eventTime: event.timeStamp,
-      });
-    },
-    [],
-  );
-
-  const onPointerDown = useCallback(
-    (event: ReactPointerEvent<HTMLCanvasElement>): void => {
-      event.currentTarget.setPointerCapture(event.pointerId);
-      emit(0, event);
-    },
-    [emit],
-  );
-  const onPointerMove = useCallback(
-    (event: ReactPointerEvent<HTMLCanvasElement>): void => {
-      if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
-      emit(2, event);
-    },
-    [emit],
-  );
-  const onPointerUp = useCallback(
-    (event: ReactPointerEvent<HTMLCanvasElement>): void => {
-      emit(1, event);
-      if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-        event.currentTarget.releasePointerCapture(event.pointerId);
-      }
-    },
-    [emit],
-  );
+  /**
+   * 视口尺寸变化（旋转 / 分屏 / 键盘 / 地址栏收放）：重设 GL 视口并按新视口
+   * 重算矩形。监听画布自身而不是 window —— 画布是 `inset: 0` 的覆盖层，它的
+   * 盒子就是真实视口；`ResizeObserver` 也能捕获不触发 window resize 的容器变化。
+   */
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (canvas === null || !glSupported) return;
+    const apply = (): void => {
+      geometryRef.current?.syncViewport();
+      geometryRef.current?.applyGeometry();
+    };
+    apply();
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', apply);
+      return () => { window.removeEventListener('resize', apply); };
+    }
+    const observer = new ResizeObserver(apply);
+    observer.observe(canvas);
+    return () => { observer.disconnect(); };
+  }, [glSupported]);
 
   if (!glSupported) return null;
   return (
@@ -3000,10 +3678,7 @@ function ComicCurlSurface(props: {
       ref={canvasRef}
       className="comic-curl-surface"
       data-testid="comic_curl_surface"
-      onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={onPointerUp}
-      onPointerCancel={onPointerUp}
+      aria-hidden
     />
   );
 }
@@ -3060,6 +3735,30 @@ function ComicPagedReader(props: PagedReaderProps): ReactNode {
 
   const hostRef = useRef<HTMLDivElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  /**
+   * CURL 档：父级 pager 的真实单指指针流 → `ComicCurlSurface` 的 GL 端口。
+   *
+   * 只有卷一档会写这个 ref（非 CURL 档恒为 null，端口里的调用全是 no-op）。
+   * 这里**不做**手势识别：不 preventDefault、不抓指针、不阻断原生滚动；
+   * 长按 / 双指 / 点按仍归现有缩放与点按层，这里只在「单指、非缩放、
+   * 未长按、横向」时把位移转给引擎。
+   */
+  const curlGestureRef = useRef<ComicCurlGesturePort | null>(null);
+  /**
+   * 本次单指手势的会话状态：`active` 表示已转给引擎（首帧确认后），
+   * `downTime` 在 DOWN 时记录一次，后续 move/up/cancel 全用它 ——
+   * 不能每个事件各取一个时间戳，否则引擎会把一次手势当成多次。
+   */
+  const curlGestureSessionRef = useRef<{
+    pointerId: number;
+    downX: number;
+    downY: number;
+    downTime: number;
+    /** 已越过横向 slop 并向引擎投递过 DOWN。 */
+    active: boolean;
+    /** 已判定不归卷页（竖向主导/被其他层接管），后续 move 直接忽略。 */
+    abandoned: boolean;
+  } | null>(null);
   const [offsetFraction, setOffsetFraction] = useState(0);
   /**
    * `offsetFraction` 的同步镜像：自动阅读的计时回调要读**落定那一刻**的值，
@@ -3221,6 +3920,87 @@ function ComicPagedReader(props: PagedReaderProps): ReactNode {
     },
   });
 
+  /* ── CURL：父级 pager 指针流 → GL 卷页（画布 pointer-events:none） ──────────
+   *
+   * 只转发「单指、横向主导、未被缩放/跨章/原生消费」的拖动；延迟到确认横向
+   * 位移超过 slop 才向引擎投递 DOWN，因此：
+   *   · 点按（无位移）完全不进引擎；
+   *   · 长按（竖向/静止 380ms）不进引擎，长按放大后 `childZoomed` 直接让位；
+   *   · 双指的第二根 pointerdown 会 CANCEL 已开始的会话（不是 UP）；
+   *   · 竖向主导直接放弃本次转发，原生纵向滚动 / 页面选择不受影响。
+   * 这里**不** preventDefault、不抓指针、不 stopPropagation：原生滚动、
+   * 缩放层、点按区、跨章外翻的现有所有权一概不变；引擎只拿到一份副本。
+   * 卷页落定/取消只隐藏覆盖层，页码仍由 `handleScroll`/原生 pager 提交。
+   */
+  const cancelCurlGesture = useCallback((eventTime: number): void => {
+    const session = curlGestureSessionRef.current;
+    curlGestureSessionRef.current = null;
+    if (session === null || !session.active) return;
+    curlGestureRef.current?.cancel(eventTime);
+  }, []);
+
+  const onCurlPointerDown = (event: ReactPointerEvent<HTMLDivElement>): void => {
+    if (!curl) return;
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    // 第二根手指 / 非主指针：立刻中止可能已开始的单指卷页（CANCEL 不是 UP）。
+    if (!event.isPrimary || curlGestureSessionRef.current !== null) {
+      cancelCurlGesture(event.timeStamp);
+      return;
+    }
+    if (childZoomed) return;
+    curlGestureSessionRef.current = {
+      pointerId: event.pointerId,
+      downX: event.clientX,
+      downY: event.clientY,
+      downTime: event.timeStamp,
+      active: false,
+      abandoned: false,
+    };
+  };
+
+  const onCurlPointerMove = (event: ReactPointerEvent<HTMLDivElement>): void => {
+    const session = curlGestureSessionRef.current;
+    if (!curl || session === null || session.pointerId !== event.pointerId) return;
+    // 缩放层 / 跨章 hook 已接管本手势：放弃转发（CANCEL 结束引擎侧会话）。
+    if (session.abandoned || childZoomed || event.defaultPrevented) {
+      cancelCurlGesture(event.timeStamp);
+      return;
+    }
+    const dx = event.clientX - session.downX;
+    const dy = event.clientY - session.downY;
+    if (!session.active) {
+      if (Math.abs(dx) <= CURL_GESTURE_SLOP_PX && Math.abs(dy) <= CURL_GESTURE_SLOP_PX) return;
+      if (Math.abs(dx) <= Math.abs(dy)) {
+        // 竖向主导：本次手势不归卷页引擎，原生滚动继续。
+        session.abandoned = true;
+        return;
+      }
+      session.active = true;
+      // 确认横向后才补投 DOWN：坐标用按下点，时间用按下时记录的同一个值。
+      curlGestureRef.current?.down(session.downX, session.downY, session.downTime, session.downTime);
+    }
+    curlGestureRef.current?.move(event.clientX, event.clientY, session.downTime, event.timeStamp);
+  };
+
+  const finishCurlPointer = (event: ReactPointerEvent<HTMLDivElement>, cancelled: boolean): void => {
+    const session = curlGestureSessionRef.current;
+    if (session === null || session.pointerId !== event.pointerId) return;
+    curlGestureSessionRef.current = null;
+    if (!session.active) return;
+    if (cancelled) curlGestureRef.current?.cancel(event.timeStamp);
+    else curlGestureRef.current?.up(event.clientX, event.clientY, session.downTime, event.timeStamp);
+  };
+
+  // 卸载/切档时结束未完成的引擎会话（CANCEL，不是 UP —— 不能伪造落定）。
+  useEffect(
+    () => () => {
+      const session = curlGestureSessionRef.current;
+      curlGestureSessionRef.current = null;
+      if (session !== null && session.active) curlGestureRef.current?.cancel(performance.now());
+    },
+    [],
+  );
+
   return (
     <div
       ref={hostRef}
@@ -3233,6 +4013,14 @@ function ComicPagedReader(props: PagedReaderProps): ReactNode {
       // ——「后抓者胜」，缩放与点按照旧；hook 的 move/up 监听在 window 上，
       // 不依赖捕获归属。
       onPointerDownCapture={(event) => chapterEdgePointerDown(chapterEdge, event)}
+      // CURL 档：把手势流**副本**转发给 GL（画布本身 pointer-events:none）。
+      // 挂在宿主冒泡阶段（子元素的事件都会冒泡到这里；跨章 hook 把指针抓到宿主
+      // 后，up/cancel 也会直接派发到宿主）——不抓指针、不 preventDefault，
+      // 原生滚动与缩放层照旧。竖向 pager（TTB）不接这支通道。
+      onPointerDown={ttb ? undefined : onCurlPointerDown}
+      onPointerMove={ttb ? undefined : onCurlPointerMove}
+      onPointerUp={ttb ? undefined : (event) => finishCurlPointer(event, false)}
+      onPointerCancel={ttb ? undefined : (event) => finishCurlPointer(event, true)}
       style={{
         paddingLeft: `${String(half)}px`,
         paddingRight: `${String(half)}px`,
@@ -3246,7 +4034,15 @@ function ComicPagedReader(props: PagedReaderProps): ReactNode {
       {/* E43：curl 档挂载 WebGL2 画布。未支持时 `WebCurlGl` 显式抛错并
           渲染 null，由外层 CSS 3D 容器接管（与 Kotlin 的 GL 不可用降级一致）。 */}
       {curl ? (
-        <ComicCurlSurface layout={layout} loader={loader} currentSpread={currentSpread} config={config} bookState={bookState} sizes={sizes} />
+        <ComicCurlSurface
+          layout={layout}
+          loader={loader}
+          currentSpread={currentSpread}
+          config={config}
+          bookState={bookState}
+          sizes={sizes}
+          gestureRef={curlGestureRef}
+        />
       ) : null}
       <div
         ref={scrollRef}
@@ -3275,6 +4071,10 @@ function ComicPagedReader(props: PagedReaderProps): ReactNode {
                 return {
                   transform: `translate(${String(tx)}%, ${String(ty)}%)`,
                   opacity: fadeCrossAlpha(pageOffset),
+                  // Kotlin L1259-1261 `.zIndex(fadeZIndex(off))`：进场页恒在上、
+                  // 离场页恒在下。CSS `z-index` 只接受整数，按同一单调函数量化
+                  // （×100 取整）——符号与相对层序和 Kotlin 完全一致。
+                  zIndex: Math.round(fadeZIndex(pageOffset) * FADE_Z_QUANTUM),
                 };
               })()
             : {};
@@ -3299,6 +4099,12 @@ function ComicPagedReader(props: PagedReaderProps): ReactNode {
                 isCurrentPage={idx === currentSpread}
                 transferFor={transferFor}
                 zones={zones}
+                // 只有真正挂载 GL 卷页且为 DOUBLE 排版时才对齐静态层：单槽
+                // spread（封面/末页）必须复用 GL 的物理半页槽位，否则交接时
+                // 页面会从整屏居中跳到左/右半页。SINGLE 及其它 pager 不传。
+                {...(curl && config.mode === 'DOUBLE'
+                  ? { curlStatic: { twoPage: true } as const }
+                  : {})}
               />
             </div>
           );

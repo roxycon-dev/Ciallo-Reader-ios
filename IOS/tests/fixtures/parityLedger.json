@@ -1,13 +1,13 @@
 {
  "authority": "novel-reader/app/src/main/java",
  "files": 507,
- "lines": 140377,
- "nonBlank": 130407,
- "decls": 2141,
- "port": 2140,
- "named": 0,
- "adapt": 1,
- "gap": 0,
+ "lines": 141224,
+ "nonBlank": 131202,
+ "decls": 2157,
+ "port": 2146,
+ "named": 2,
+ "adapt": 3,
+ "gap": 6,
  "scan": [
   {
    "rel": "com/example/MainActivity.kt",
@@ -533,7 +533,7 @@
      "status": "port",
      "ios": {
       "file": "src/core/backup/backupArchive.ts",
-      "line": 160,
+      "line": 131,
       "symbol": "BackupArchive"
      },
      "note": ""
@@ -558,7 +558,7 @@
      "status": "port",
      "ios": {
       "file": "src/core/backup/backupService.ts",
-      "line": 407,
+      "line": 412,
       "symbol": "BackupPayload"
      },
      "note": ""
@@ -570,7 +570,7 @@
      "status": "port",
      "ios": {
       "file": "src/core/backup/backupService.ts",
-      "line": 73,
+      "line": 74,
       "symbol": "BackupManager"
      },
      "note": ""
@@ -633,7 +633,7 @@
      "status": "port",
      "ios": {
       "file": "src/ui/state/appStore.ts",
-      "line": 116,
+      "line": 117,
       "symbol": "Book"
      },
      "note": ""
@@ -2506,8 +2506,8 @@
   },
   {
    "rel": "com/example/data/TtsManager.kt",
-   "lines": 877,
-   "nonBlank": 805,
+   "lines": 901,
+   "nonBlank": 826,
    "owners": [
     "src/core/data/ttsManager.ts",
     "src/ui/pages/NovelReaderOnlinePage.tsx",
@@ -2528,8 +2528,32 @@
      "note": ""
     },
     {
+     "name": "ttsFocusShouldPause",
+     "line": 876,
+     "kind": "fun",
+     "status": "adapt",
+     "ios": {
+      "file": "src/platform/ios-native/ttsPlugin.ts",
+      "line": 13,
+      "symbol": "ttsFocusShouldPause"
+     },
+     "note": "原生平台适配：iOS 用 AVAudioSession interruption began/ended 承接焦点暂停与恢复（ios/App/App/Plugins/TtsPlugin.swift:80-135），无 per-event 焦点回调"
+    },
+    {
+     "name": "ttsFocusShouldDuck",
+     "line": 879,
+     "kind": "fun",
+     "status": "adapt",
+     "ios": {
+      "file": "src/platform/ios-native/ttsPlugin.ts",
+      "line": 13,
+      "symbol": "ttsFocusShouldDuck"
+     },
+     "note": "原生平台适配：iOS 无 can-duck 回调，只有会话级 .duckOthers（ios/App/App/Plugins/TtsPlugin.swift:57-78 及调用点），不伪造 25% duck 桥"
+    },
+    {
      "name": "speechChunkEnd",
-     "line": 858,
+     "line": 882,
      "kind": "fun",
      "status": "port",
      "ios": {
@@ -2541,7 +2565,7 @@
     },
     {
      "name": "speechLocale",
-     "line": 868,
+     "line": 892,
      "kind": "fun",
      "status": "port",
      "ios": {
@@ -3730,7 +3754,8 @@
    "owners": [
     "src/ui/components/discover/DiscoverSettings.tsx",
     "src/core/discover/settingsModel.ts",
-    "src/ui/pages/SettingsPage.tsx"
+    "src/ui/pages/SettingsPage.tsx",
+    "src/ui/pages/DiscoverPage.tsx"
    ],
    "decls": [
     {
@@ -7172,7 +7197,7 @@
      "status": "port",
      "ios": {
       "file": "src/ui/pages/LibraryPage.tsx",
-      "line": 2129,
+      "line": 2131,
       "symbol": "FormatPickerDialog"
      },
      "note": ""
@@ -7269,7 +7294,7 @@
      "status": "port",
      "ios": {
       "file": "src/ui/pages/LibraryPage.tsx",
-      "line": 832,
+      "line": 834,
       "symbol": "KeywordSearchPreview"
      },
      "note": ""
@@ -7510,7 +7535,7 @@
      "status": "port",
      "ios": {
       "file": "src/ui/pages/LibraryPage.tsx",
-      "line": 576,
+      "line": 578,
       "symbol": "UnifiedSearchField"
      },
      "note": ""
@@ -7534,7 +7559,7 @@
      "status": "port",
      "ios": {
       "file": "src/ui/pages/LibraryPage.tsx",
-      "line": 641,
+      "line": 643,
       "symbol": "SearchHistoryPanel"
      },
      "note": ""
@@ -7558,7 +7583,7 @@
      "status": "port",
      "ios": {
       "file": "src/ui/pages/LibraryPage.tsx",
-      "line": 703,
+      "line": 705,
       "symbol": "HistoryChip"
      },
      "note": ""
@@ -7570,7 +7595,7 @@
      "status": "port",
      "ios": {
       "file": "src/ui/pages/LibraryPage.tsx",
-      "line": 1985,
+      "line": 1987,
       "symbol": "SourcePickerSheet"
      },
      "note": ""
@@ -7606,7 +7631,7 @@
      "status": "port",
      "ios": {
       "file": "src/ui/pages/LibraryPage.tsx",
-      "line": 2012,
+      "line": 2014,
       "symbol": "AggregateOptionItem"
      },
      "note": ""
@@ -7618,7 +7643,7 @@
      "status": "port",
      "ios": {
       "file": "src/ui/pages/LibraryPage.tsx",
-      "line": 2036,
+      "line": 2038,
       "symbol": "SourceOptionItem"
      },
      "note": ""
@@ -7630,7 +7655,7 @@
      "status": "port",
      "ios": {
       "file": "src/ui/pages/LibraryPage.tsx",
-      "line": 2208,
+      "line": 2210,
       "symbol": "LibraryWelcomeScreen"
      },
      "note": ""
@@ -7654,7 +7679,7 @@
      "status": "port",
      "ios": {
       "file": "src/ui/pages/LibraryPage.tsx",
-      "line": 988,
+      "line": 990,
       "symbol": "SearchResultFavoriteButton"
      },
      "note": ""
@@ -7666,7 +7691,7 @@
      "status": "port",
      "ios": {
       "file": "src/ui/pages/LibraryPage.tsx",
-      "line": 1012,
+      "line": 1014,
       "symbol": "LibraryBookCard"
      },
      "note": ""
@@ -7678,7 +7703,7 @@
      "status": "port",
      "ios": {
       "file": "src/ui/pages/LibraryPage.tsx",
-      "line": 452,
+      "line": 454,
       "symbol": "BookCoverPlaceholder"
      },
      "note": ""
@@ -7750,7 +7775,7 @@
      "status": "port",
      "ios": {
       "file": "src/ui/pages/LibraryPage.tsx",
-      "line": 1861,
+      "line": 1863,
       "symbol": "AggregateSourceHeader"
      },
      "note": ""
@@ -7762,7 +7787,7 @@
      "status": "port",
      "ios": {
       "file": "src/ui/pages/LibraryPage.tsx",
-      "line": 1895,
+      "line": 1897,
       "symbol": "AggregateExpandButton"
      },
      "note": ""
@@ -7798,7 +7823,7 @@
      "status": "port",
      "ios": {
       "file": "src/ui/pages/LibraryPage.tsx",
-      "line": 1921,
+      "line": 1923,
       "symbol": "AggregateJumpSheet"
      },
      "note": ""
@@ -7810,7 +7835,7 @@
      "status": "port",
      "ios": {
       "file": "src/ui/pages/LibraryPage.tsx",
-      "line": 1907,
+      "line": 1909,
       "symbol": "AggregateSourceError"
      },
      "note": ""
@@ -7981,7 +8006,7 @@
      "status": "port",
      "ios": {
       "file": "src/ui/pages/LibraryPage.tsx",
-      "line": 1199,
+      "line": 1201,
       "symbol": "NovelCover"
      },
      "note": ""
@@ -8005,7 +8030,7 @@
      "status": "port",
      "ios": {
       "file": "src/ui/pages/LibraryPage.tsx",
-      "line": 1243,
+      "line": 1245,
       "symbol": "NovelLabels"
      },
      "note": ""
@@ -8017,7 +8042,7 @@
      "status": "port",
      "ios": {
       "file": "src/ui/pages/LibraryPage.tsx",
-      "line": 1260,
+      "line": 1262,
       "symbol": "NovelSearchCard"
      },
      "note": ""
@@ -8029,7 +8054,7 @@
      "status": "port",
      "ios": {
       "file": "src/ui/pages/LibraryPage.tsx",
-      "line": 1296,
+      "line": 1298,
       "symbol": "NovelDetailContent"
      },
      "note": ""
@@ -8041,7 +8066,7 @@
      "status": "port",
      "ios": {
       "file": "src/ui/pages/LibraryPage.tsx",
-      "line": 1454,
+      "line": 1456,
       "symbol": "NovelDetailSheet"
      },
      "note": ""
@@ -8053,7 +8078,7 @@
      "status": "port",
      "ios": {
       "file": "src/ui/pages/LibraryPage.tsx",
-      "line": 1685,
+      "line": 1687,
       "symbol": "NovelUpdateSheet"
      },
      "note": ""
@@ -8074,8 +8099,8 @@
   },
   {
    "rel": "com/example/library/NovelDownloadPanel.kt",
-   "lines": 421,
-   "nonBlank": 407,
+   "lines": 476,
+   "nonBlank": 461,
    "owners": [
     "src/core/library/uiHelpers.ts",
     "src/core/ui/kotlinAuthorityConstants.ts",
@@ -8086,7 +8111,7 @@
    "decls": [
     {
      "name": "downloadBytes",
-     "line": 49,
+     "line": 50,
      "kind": "fun",
      "status": "port",
      "ios": {
@@ -8098,7 +8123,7 @@
     },
     {
      "name": "downloadStatusLabel",
-     "line": 56,
+     "line": 57,
      "kind": "fun",
      "status": "port",
      "ios": {
@@ -8110,19 +8135,19 @@
     },
     {
      "name": "DownloadCenter",
-     "line": 67,
+     "line": 68,
      "kind": "fun",
      "status": "port",
      "ios": {
       "file": "src/ui/components/library/DownloadCenter.tsx",
-      "line": 569,
+      "line": 739,
       "symbol": "DownloadCenter"
      },
      "note": ""
     },
     {
      "name": "TransferRow",
-     "line": 106,
+     "line": 107,
      "kind": "type",
      "status": "port",
      "ios": {
@@ -8134,7 +8159,7 @@
     },
     {
      "name": "NovelDownloadPanel",
-     "line": 118,
+     "line": 119,
      "kind": "fun",
      "status": "port",
      "ios": {
@@ -8145,8 +8170,20 @@
      "note": ""
     },
     {
+     "name": "SelectionActionBar",
+     "line": 317,
+     "kind": "fun",
+     "status": "named",
+     "ios": {
+      "file": "src/ui/components/library/DownloadCenter.tsx",
+      "line": 1050,
+      "symbol": "SelectionActionBar"
+     },
+     "note": "有同名导出，tests/ 中无该符号断言"
+    },
+    {
      "name": "DownloadTaskRow",
-     "line": 298,
+     "line": 353,
      "kind": "fun",
      "status": "port",
      "ios": {
@@ -8158,7 +8195,7 @@
     },
     {
      "name": "TransferStatusAction",
-     "line": 369,
+     "line": 424,
      "kind": "fun",
      "status": "port",
      "ios": {
@@ -8170,7 +8207,7 @@
     },
     {
      "name": "downloadRing",
-     "line": 396,
+     "line": 451,
      "kind": "fun",
      "status": "port",
      "ios": {
@@ -11026,8 +11063,8 @@
   },
   {
    "rel": "com/example/source/js/JsUiDialogs.kt",
-   "lines": 181,
-   "nonBlank": 173,
+   "lines": 193,
+   "nonBlank": 185,
    "owners": [
     "src/core/source/js/jsUiDialogs.ts"
    ],
@@ -11058,7 +11095,7 @@
     },
     {
      "name": "awaitWebsiteVerification",
-     "line": 110,
+     "line": 122,
      "kind": "fun",
      "status": "port",
      "ios": {
@@ -12599,6 +12636,7 @@
     "src/core/ui/parityMisc.ts",
     "src/core/transfer/portableFormat.ts",
     "src/core/backup/autoBackup.ts",
+    "src/ui/pages/SettingsPage.tsx",
     "src/core/transfer/archiveResources.ts"
    ],
    "decls": [
@@ -13030,7 +13068,7 @@
     "src/core/ui/parityMisc.ts",
     "src/core/ui/designTokens.ts",
     "src/ui/pages/DeviceTransferPage.tsx",
-    "src/platform/autoBackupRuntime.ts"
+    "src/ui/pages/SettingsPage.tsx"
    ],
    "decls": [
     {
@@ -13099,8 +13137,8 @@
      "kind": "fun",
      "status": "port",
      "ios": {
-      "file": "src/platform/autoBackupRuntime.ts",
-      "line": 338,
+      "file": "src/ui/pages/DeviceTransferPage.tsx",
+      "line": 63,
       "symbol": "bytes"
      },
      "note": ""
@@ -14546,7 +14584,7 @@
      "status": "port",
      "ios": {
       "file": "src/ui/pages/ReaderPage.tsx",
-      "line": 5832,
+      "line": 5886,
       "symbol": "ReaderScreen"
      },
      "note": ""
@@ -14558,7 +14596,7 @@
      "status": "port",
      "ios": {
       "file": "src/ui/pages/ReaderPage.tsx",
-      "line": 5851,
+      "line": 5905,
       "symbol": "BookmarkHangingRibbon"
      },
      "note": ""
@@ -14606,7 +14644,7 @@
      "status": "port",
      "ios": {
       "file": "src/ui/pages/ReaderPage.tsx",
-      "line": 5856,
+      "line": 5910,
       "symbol": "RenderSinglePage"
      },
      "note": ""
@@ -14630,7 +14668,7 @@
      "status": "port",
      "ios": {
       "file": "src/ui/pages/ReaderPage.tsx",
-      "line": 5861,
+      "line": 5915,
       "symbol": "ReaderThemePreviewCard"
      },
      "note": ""
@@ -14642,7 +14680,7 @@
      "status": "port",
      "ios": {
       "file": "src/ui/pages/ReaderPage.tsx",
-      "line": 5866,
+      "line": 5920,
       "symbol": "ReaderPageModeChip"
      },
      "note": ""
@@ -14654,7 +14692,7 @@
      "status": "port",
      "ios": {
       "file": "src/ui/pages/ReaderPage.tsx",
-      "line": 5871,
+      "line": 5925,
       "symbol": "ReaderFontOptionRow"
      },
      "note": ""
@@ -14704,7 +14742,7 @@
      "status": "port",
      "ios": {
       "file": "src/ui/pages/SettingsPage.tsx",
-      "line": 942,
+      "line": 1051,
       "symbol": "SettingsTabScreen"
      },
      "note": ""
@@ -14740,7 +14778,7 @@
      "status": "port",
      "ios": {
       "file": "src/ui/pages/SettingsPage.tsx",
-      "line": 676,
+      "line": 733,
       "symbol": "SettingsSectionHeader"
      },
      "note": ""
@@ -15368,18 +15406,18 @@
   },
   {
    "rel": "com/example/ui/comic/ComicHarismCurl.kt",
-   "lines": 1817,
-   "nonBlank": 1731,
+   "lines": 2338,
+   "nonBlank": 2226,
    "owners": [
     "src/core/ui/parityMisc.ts",
     "src/core/comic/comicHarismCurl.ts",
-    "src/platform/web/webCurlGl.ts",
-    "src/ui/pages/ComicReaderPage.tsx"
+    "src/ui/pages/ComicReaderPage.tsx",
+    "src/platform/web/webCurlGl.ts"
    ],
    "decls": [
     {
      "name": "ComicCurlView",
-     "line": 89,
+     "line": 93,
      "kind": "type",
      "status": "port",
      "ios": {
@@ -15390,200 +15428,280 @@
      "note": ""
     },
     {
+     "name": "curlTextureSize",
+     "line": 655,
+     "kind": "fun",
+     "status": "gap",
+     "ios": null,
+     "note": ""
+    },
+    {
      "name": "ComicHarismController",
-     "line": 571,
+     "line": 659,
      "kind": "type",
      "status": "port",
      "ios": {
       "file": "src/core/comic/comicHarismCurl.ts",
-      "line": 612,
+      "line": 790,
       "symbol": "ComicHarismController"
      },
      "note": ""
     },
     {
      "name": "slotCacheKey",
-     "line": 1011,
+     "line": 1112,
      "kind": "fun",
      "status": "port",
      "ios": {
       "file": "src/core/comic/comicHarismCurl.ts",
-      "line": 224,
+      "line": 311,
       "symbol": "slotCacheKey"
      },
      "note": ""
     },
     {
      "name": "pageBgInt",
-     "line": 1016,
+     "line": 1117,
      "kind": "fun",
      "status": "port",
      "ios": {
       "file": "src/core/comic/comicHarismCurl.ts",
-      "line": 259,
+      "line": 346,
       "symbol": "pageBgInt"
      },
      "note": ""
     },
     {
      "name": "applyCurlBackground",
-     "line": 1038,
+     "line": 1139,
      "kind": "fun",
      "status": "port",
      "ios": {
       "file": "src/core/comic/comicHarismCurl.ts",
-      "line": 486,
+      "line": 664,
       "symbol": "applyCurlBackground"
      },
      "note": ""
     },
     {
      "name": "ourIndexFor",
-     "line": 1082,
+     "line": 1183,
      "kind": "fun",
      "status": "port",
      "ios": {
       "file": "src/core/comic/comicHarismCurl.ts",
-      "line": 282,
+      "line": 369,
       "symbol": "ourIndexFor"
      },
      "note": ""
     },
     {
      "name": "flatUnitIndexFor",
-     "line": 1087,
+     "line": 1188,
      "kind": "fun",
      "status": "port",
      "ios": {
       "file": "src/core/comic/comicHarismCurl.ts",
-      "line": 287,
+      "line": 409,
       "symbol": "flatUnitIndexFor"
      },
      "note": ""
     },
     {
      "name": "adjacentBackFlat",
-     "line": 1100,
+     "line": 1201,
      "kind": "fun",
      "status": "port",
      "ios": {
       "file": "src/core/comic/comicHarismCurl.ts",
-      "line": 302,
+      "line": 424,
       "symbol": "adjacentBackFlat"
      },
      "note": ""
     },
     {
-     "name": "curlPageRects",
-     "line": 1116,
+     "name": "rectsCloseEnough",
+     "line": 1207,
      "kind": "fun",
      "status": "port",
      "ios": {
       "file": "src/core/comic/comicHarismCurl.ts",
-      "line": 312,
+      "line": 430,
+      "symbol": "rectsCloseEnough"
+     },
+     "note": ""
+    },
+    {
+     "name": "pageRectsClose",
+     "line": 1213,
+     "kind": "fun",
+     "status": "port",
+     "ios": {
+      "file": "src/core/comic/comicHarismCurl.ts",
+      "line": 440,
+      "symbol": "pageRectsClose"
+     },
+     "note": ""
+    },
+    {
+     "name": "rotatedSize",
+     "line": 1221,
+     "kind": "fun",
+     "status": "port",
+     "ios": {
+      "file": "src/core/comic/comicHarismCurl.ts",
+      "line": 449,
+      "symbol": "rotatedSize"
+     },
+     "note": ""
+    },
+    {
+     "name": "rawSlotDisplaySize",
+     "line": 1231,
+     "kind": "fun",
+     "status": "port",
+     "ios": {
+      "file": "src/core/comic/comicHarismCurl.ts",
+      "line": 459,
+      "symbol": "rawSlotDisplaySize"
+     },
+     "note": ""
+    },
+    {
+     "name": "curlPageRects",
+     "line": 1258,
+     "kind": "fun",
+     "status": "port",
+     "ios": {
+      "file": "src/core/comic/comicHarismCurl.ts",
+      "line": 482,
       "symbol": "curlPageRects"
      },
      "note": ""
     },
     {
+     "name": "curlZoomBounds",
+     "line": 1330,
+     "kind": "fun",
+     "status": "gap",
+     "ios": null,
+     "note": ""
+    },
+    {
+     "name": "CurlPagePlacement",
+     "line": 1342,
+     "kind": "type",
+     "status": "gap",
+     "ios": null,
+     "note": ""
+    },
+    {
+     "name": "curlStaticPlacements",
+     "line": 1350,
+     "kind": "fun",
+     "status": "gap",
+     "ios": null,
+     "note": ""
+    },
+    {
      "name": "harismIndexFor",
-     "line": 1188,
+     "line": 1430,
      "kind": "fun",
      "status": "port",
      "ios": {
       "file": "src/core/comic/comicHarismCurl.ts",
-      "line": 291,
+      "line": 413,
       "symbol": "harismIndexFor"
      },
      "note": ""
     },
     {
      "name": "CurlSyncPlan",
-     "line": 1191,
+     "line": 1433,
      "kind": "type",
      "status": "port",
      "ios": {
       "file": "src/core/comic/comicHarismCurl.ts",
-      "line": 407,
+      "line": 585,
       "symbol": "CurlSyncPlan"
      },
      "note": ""
     },
     {
      "name": "CURL_IMMEDIATE_WAIT_MS",
-     "line": 1201,
+     "line": 1443,
      "kind": "val",
      "status": "port",
      "ios": {
       "file": "src/core/comic/comicHarismCurl.ts",
-      "line": 415,
+      "line": 593,
       "symbol": "CURL_IMMEDIATE_WAIT_MS"
      },
      "note": ""
     },
     {
      "name": "curlSyncPlan",
-     "line": 1203,
+     "line": 1445,
      "kind": "fun",
      "status": "port",
      "ios": {
       "file": "src/core/comic/comicHarismCurl.ts",
-      "line": 418,
+      "line": 596,
       "symbol": "curlSyncPlan"
      },
      "note": ""
     },
     {
      "name": "buildCurlFlatUnits",
-     "line": 1215,
+     "line": 1457,
      "kind": "fun",
      "status": "port",
      "ios": {
       "file": "src/core/comic/comicHarismCurl.ts",
-      "line": 436,
+      "line": 614,
       "symbol": "buildCurlFlatUnits"
      },
      "note": ""
     },
     {
      "name": "spreadToHarismTwo",
-     "line": 1229,
+     "line": 1471,
      "kind": "fun",
      "status": "port",
      "ios": {
       "file": "src/core/comic/comicHarismCurl.ts",
-      "line": 454,
+      "line": 632,
       "symbol": "spreadToHarismTwo"
      },
      "note": ""
     },
     {
      "name": "harismToSpreadTwo",
-     "line": 1237,
+     "line": 1479,
      "kind": "fun",
      "status": "port",
      "ios": {
       "file": "src/core/comic/comicHarismCurl.ts",
-      "line": 461,
+      "line": 639,
       "symbol": "harismToSpreadTwo"
      },
      "note": ""
     },
     {
      "name": "pagePaperInt",
-     "line": 1243,
+     "line": 1485,
      "kind": "fun",
      "status": "port",
      "ios": {
       "file": "src/core/comic/comicHarismCurl.ts",
-      "line": 270,
+      "line": 357,
       "symbol": "pagePaperInt"
      },
      "note": ""
     },
     {
      "name": "CurlLayoutInputs",
-     "line": 1250,
+     "line": 1492,
      "kind": "type",
      "status": "port",
      "ios": {
@@ -15595,7 +15713,7 @@
     },
     {
      "name": "curlLayoutInputs",
-     "line": 1261,
+     "line": 1503,
      "kind": "fun",
      "status": "port",
      "ios": {
@@ -15607,7 +15725,7 @@
     },
     {
      "name": "ComicHarismCurlReader",
-     "line": 1271,
+     "line": 1513,
      "kind": "fun",
      "status": "port",
      "ios": {
@@ -15618,23 +15736,27 @@
      "note": ""
     },
     {
-     "name": "ComicCurlZoomOverlay",
-     "line": 1769,
+     "name": "finalPageBitmap",
+     "line": 2193,
      "kind": "fun",
-     "status": "port",
-     "ios": {
-      "file": "src/core/ui/parityMisc.ts",
-      "line": 1013,
-      "symbol": "ComicCurlZoomOverlay"
-     },
+     "status": "gap",
+     "ios": null,
+     "note": ""
+    },
+    {
+     "name": "ComicCurlStaticLayer",
+     "line": 2210,
+     "kind": "fun",
+     "status": "gap",
+     "ios": null,
      "note": ""
     }
    ]
   },
   {
    "rel": "com/example/ui/comic/ComicImagePipeline.kt",
-   "lines": 1207,
-   "nonBlank": 1126,
+   "lines": 1232,
+   "nonBlank": 1146,
    "owners": [
     "src/core/comic/comicReaderCore.ts",
     "src/ui/pages/ComicReaderPage.tsx",
@@ -15649,7 +15771,7 @@
      "status": "port",
      "ios": {
       "file": "src/core/comic/comicReaderCore.ts",
-      "line": 1143,
+      "line": 1155,
       "symbol": "ComicImagePipeline"
      },
      "note": ""
@@ -15888,18 +16010,18 @@
   },
   {
    "rel": "com/example/ui/comic/ComicPageLoader.kt",
-   "lines": 1118,
-   "nonBlank": 1051,
+   "lines": 1152,
+   "nonBlank": 1083,
    "owners": [
     "src/core/ui/parityMisc.ts",
     "src/ui/pages/ComicReaderPage.tsx",
-    "src/core/comic/comicPageLoader.ts",
-    "src/platform/raster/comicLoader.ts"
+    "src/platform/raster/comicLoader.ts",
+    "src/core/comic/comicPageLoader.ts"
    ],
    "decls": [
     {
      "name": "ComicPageLoader",
-     "line": 47,
+     "line": 48,
      "kind": "type",
      "status": "port",
      "ios": {
@@ -15911,7 +16033,7 @@
     },
     {
      "name": "comicDisplayLoadWithTimeout",
-     "line": 1114,
+     "line": 1148,
      "kind": "fun",
      "status": "port",
      "ios": {
@@ -16635,167 +16757,167 @@
   },
   {
    "rel": "com/example/ui/comic/ComicReaderCore.kt",
-   "lines": 2445,
-   "nonBlank": 2339,
+   "lines": 2457,
+   "nonBlank": 2350,
    "owners": [
     "src/ui/pages/ComicReaderPage.tsx",
     "src/core/comic/comicReaderCore.ts",
     "src/ui/components/comic/comicReaderChrome.tsx",
-    "src/ui/pages/ComicReaderOnlinePage.tsx"
+    "src/core/comic/comicHarismCurl.ts"
    ],
    "decls": [
     {
      "name": "ComicTocEntry",
-     "line": 129,
+     "line": 130,
      "kind": "type",
      "status": "port",
      "ios": {
       "file": "src/core/comic/comicReaderCore.ts",
-      "line": 64,
+      "line": 65,
       "symbol": "ComicTocEntry"
      },
      "note": ""
     },
     {
      "name": "ComicPanel",
-     "line": 132,
+     "line": 133,
      "kind": "type",
      "status": "port",
      "ios": {
       "file": "src/core/comic/comicReaderCore.ts",
-      "line": 70,
+      "line": 71,
       "symbol": "ComicPanel"
      },
      "note": ""
     },
     {
      "name": "LocalComicTranslationEpoch",
-     "line": 140,
+     "line": 141,
      "kind": "val",
      "status": "port",
      "ios": {
       "file": "src/ui/pages/ComicReaderPage.tsx",
-      "line": 5270,
+      "line": 6008,
       "symbol": "LocalComicTranslationEpoch"
      },
      "note": ""
     },
     {
      "name": "curlEngineActive",
-     "line": 151,
+     "line": 152,
      "kind": "fun",
      "status": "port",
      "ios": {
       "file": "src/core/comic/comicReaderCore.ts",
-      "line": 205,
+      "line": 206,
       "symbol": "curlEngineActive"
      },
      "note": ""
     },
     {
      "name": "panelGlassSamplingActive",
-     "line": 164,
+     "line": 165,
      "kind": "fun",
      "status": "port",
      "ios": {
       "file": "src/core/comic/comicReaderCore.ts",
-      "line": 225,
+      "line": 226,
       "symbol": "panelGlassSamplingActive"
      },
      "note": ""
     },
     {
      "name": "ComicVolumeKeyBridge",
-     "line": 177,
+     "line": 178,
      "kind": "type",
      "status": "port",
      "ios": {
       "file": "src/core/comic/comicReaderCore.ts",
-      "line": 272,
+      "line": 273,
       "symbol": "ComicVolumeKeyBridge"
      },
      "note": ""
     },
     {
      "name": "ComicReaderCore",
-     "line": 201,
+     "line": 202,
      "kind": "fun",
      "status": "port",
      "ios": {
       "file": "src/ui/pages/ComicReaderPage.tsx",
-      "line": 5273,
+      "line": 6011,
       "symbol": "ComicReaderCore"
      },
      "note": ""
     },
     {
      "name": "toneOf",
-     "line": 967,
+     "line": 968,
      "kind": "fun",
      "status": "port",
      "ios": {
       "file": "src/core/comic/comicReaderCore.ts",
-      "line": 303,
+      "line": 304,
       "symbol": "toneOf"
      },
      "note": ""
     },
     {
      "name": "effectiveSplitPosition",
-     "line": 985,
+     "line": 986,
      "kind": "fun",
      "status": "port",
      "ios": {
-      "file": "src/core/comic/comicReaderCore.ts",
-      "line": 406,
+      "file": "src/core/comic/comicHarismCurl.ts",
+      "line": 1425,
       "symbol": "effectiveSplitPosition"
      },
      "note": ""
     },
     {
      "name": "resolveTapAction",
-     "line": 1003,
+     "line": 1004,
      "kind": "fun",
      "status": "port",
      "ios": {
       "file": "src/core/comic/comicReaderCore.ts",
-      "line": 423,
+      "line": 424,
       "symbol": "resolveTapAction"
      },
      "note": ""
     },
     {
      "name": "PageBitmapState",
-     "line": 1040,
+     "line": 1041,
      "kind": "type",
      "status": "port",
      "ios": {
       "file": "src/core/comic/comicReaderCore.ts",
-      "line": 510,
+      "line": 511,
       "symbol": "PageBitmapState"
      },
      "note": ""
     },
     {
      "name": "rememberPageBitmap",
-     "line": 1047,
+     "line": 1048,
      "kind": "fun",
      "status": "port",
      "ios": {
       "file": "src/ui/pages/ComicReaderPage.tsx",
-      "line": 5281,
+      "line": 6019,
       "symbol": "rememberPageBitmap"
      },
      "note": ""
     },
     {
      "name": "fadeCancelOffset",
-     "line": 1135,
+     "line": 1136,
      "kind": "fun",
      "status": "port",
      "ios": {
       "file": "src/core/comic/comicReaderCore.ts",
-      "line": 529,
+      "line": 530,
       "symbol": "fadeCancelOffset"
      },
      "note": ""
@@ -16807,199 +16929,211 @@
      "status": "port",
      "ios": {
       "file": "src/core/comic/comicReaderCore.ts",
-      "line": 547,
+      "line": 549,
       "symbol": "fadeCrossAlpha"
      },
      "note": ""
     },
     {
+     "name": "fadeZIndex",
+     "line": 1159,
+     "kind": "fun",
+     "status": "port",
+     "ios": {
+      "file": "src/core/comic/comicReaderCore.ts",
+      "line": 560,
+      "symbol": "fadeZIndex"
+     },
+     "note": ""
+    },
+    {
      "name": "ComicPagedReader",
-     "line": 1152,
+     "line": 1162,
      "kind": "fun",
      "status": "port",
      "ios": {
       "file": "src/ui/pages/ComicReaderPage.tsx",
-      "line": 3039,
+      "line": 3652,
       "symbol": "ComicPagedReader"
      },
      "note": ""
     },
     {
      "name": "dampEdgeDrag",
-     "line": 1318,
+     "line": 1330,
      "kind": "fun",
      "status": "port",
      "ios": {
       "file": "src/core/comic/comicReaderCore.ts",
-      "line": 558,
+      "line": 570,
       "symbol": "dampEdgeDrag"
      },
      "note": ""
     },
     {
      "name": "magneticTargetShift",
-     "line": 1334,
+     "line": 1346,
      "kind": "fun",
      "status": "port",
      "ios": {
       "file": "src/core/comic/comicReaderCore.ts",
-      "line": 580,
+      "line": 592,
       "symbol": "magneticTargetShift"
      },
      "note": ""
     },
     {
      "name": "ComicMagneticPager",
-     "line": 1354,
+     "line": 1366,
      "kind": "fun",
      "status": "port",
      "ios": {
       "file": "src/ui/pages/ComicReaderPage.tsx",
-      "line": 3336,
+      "line": 4074,
       "symbol": "ComicMagneticPager"
      },
      "note": ""
     },
     {
      "name": "ComicVerticalList",
-     "line": 1544,
+     "line": 1556,
      "kind": "fun",
      "status": "port",
      "ios": {
       "file": "src/ui/pages/ComicReaderPage.tsx",
-      "line": 2394,
+      "line": 2644,
       "symbol": "ComicVerticalList"
      },
      "note": ""
     },
     {
      "name": "ComicVerticalItem",
-     "line": 1794,
+     "line": 1806,
      "kind": "fun",
      "status": "port",
      "ios": {
       "file": "src/ui/pages/ComicReaderPage.tsx",
-      "line": 2253,
+      "line": 2503,
       "symbol": "ComicVerticalItem"
      },
      "note": ""
     },
     {
      "name": "ComicSpreadCell",
-     "line": 1870,
+     "line": 1882,
      "kind": "fun",
      "status": "port",
      "ios": {
       "file": "src/ui/pages/ComicReaderPage.tsx",
-      "line": 1555,
+      "line": 1603,
       "symbol": "ComicSpreadCell"
      },
      "note": ""
     },
     {
      "name": "fittedSize",
-     "line": 1961,
+     "line": 1973,
      "kind": "fun",
      "status": "port",
      "ios": {
       "file": "src/core/comic/comicReaderCore.ts",
-      "line": 600,
+      "line": 612,
       "symbol": "fittedSize"
      },
      "note": ""
     },
     {
      "name": "visibleIntrinsicRect",
-     "line": 2015,
+     "line": 2027,
      "kind": "fun",
      "status": "port",
      "ios": {
       "file": "src/core/comic/comicReaderCore.ts",
-      "line": 678,
+      "line": 690,
       "symbol": "visibleIntrinsicRect"
      },
      "note": ""
     },
     {
      "name": "SinglePageContent",
-     "line": 2037,
+     "line": 2049,
      "kind": "fun",
      "status": "port",
      "ios": {
       "file": "src/ui/pages/ComicReaderPage.tsx",
-      "line": 5289,
+      "line": 6027,
       "symbol": "SinglePageContent"
      },
      "note": ""
     },
     {
      "name": "DoubleSpreadContent",
-     "line": 2201,
+     "line": 2213,
      "kind": "fun",
      "status": "port",
      "ios": {
       "file": "src/ui/pages/ComicReaderPage.tsx",
-      "line": 5297,
+      "line": 6035,
       "symbol": "DoubleSpreadContent"
      },
      "note": ""
     },
     {
      "name": "ComicRefinementFeedback",
-     "line": 2329,
+     "line": 2341,
      "kind": "fun",
      "status": "port",
      "ios": {
       "file": "src/ui/pages/ComicReaderPage.tsx",
-      "line": 1202,
+      "line": 1239,
       "symbol": "ComicRefinementFeedback"
      },
      "note": ""
     },
     {
      "name": "ZoomableImageLayer",
-     "line": 2347,
+     "line": 2359,
      "kind": "fun",
      "status": "port",
      "ios": {
       "file": "src/ui/pages/ComicReaderPage.tsx",
-      "line": 1273,
+      "line": 1318,
       "symbol": "ZoomableImageLayer"
      },
      "note": ""
     },
     {
      "name": "PagePlaceholder",
-     "line": 2381,
+     "line": 2393,
      "kind": "fun",
      "status": "port",
      "ios": {
       "file": "src/ui/pages/ComicReaderPage.tsx",
-      "line": 1230,
+      "line": 1267,
       "symbol": "PagePlaceholder"
      },
      "note": ""
     },
     {
      "name": "ComicLoadingFeedback",
-     "line": 2413,
+     "line": 2425,
      "kind": "fun",
      "status": "port",
      "ios": {
       "file": "src/ui/pages/ComicReaderPage.tsx",
-      "line": 1147,
+      "line": 1184,
       "symbol": "ComicLoadingFeedback"
      },
      "note": ""
     },
     {
      "name": "enhanceHintFor",
-     "line": 2440,
+     "line": 2452,
      "kind": "fun",
      "status": "port",
      "ios": {
       "file": "src/core/comic/comicReaderCore.ts",
-      "line": 812,
+      "line": 824,
       "symbol": "enhanceHintFor"
      },
      "note": ""
@@ -17645,7 +17779,7 @@
      "status": "port",
      "ios": {
       "file": "src/core/comic/comicReaderCore.ts",
-      "line": 760,
+      "line": 772,
       "symbol": "ComicScrollTarget"
      },
      "note": ""
@@ -17833,18 +17967,30 @@
   },
   {
    "rel": "com/example/ui/comic/ComicZoomGesture.kt",
-   "lines": 857,
-   "nonBlank": 807,
+   "lines": 973,
+   "nonBlank": 910,
    "owners": [
     "src/core/ui/parityMisc.ts",
     "src/ui/pages/ComicReaderPage.tsx",
     "src/core/comic/comicZoomGesture.ts",
-    "src/core/comic/comicReaderCore.ts"
+    "src/core/comic/comicHoldZoom.ts"
    ],
    "decls": [
     {
+     "name": "COMIC_ZOOM_ANIM_MS",
+     "line": 52,
+     "kind": "val",
+     "status": "port",
+     "ios": {
+      "file": "src/core/comic/comicHoldZoom.ts",
+      "line": 17,
+      "symbol": "COMIC_ZOOM_ANIM_MS"
+     },
+     "note": ""
+    },
+    {
      "name": "ComicZoomState",
-     "line": 62,
+     "line": 65,
      "kind": "type",
      "status": "port",
      "ios": {
@@ -17856,7 +18002,7 @@
     },
     {
      "name": "limitScaleWithRubberBand",
-     "line": 351,
+     "line": 473,
      "kind": "fun",
      "status": "port",
      "ios": {
@@ -17868,19 +18014,19 @@
     },
     {
      "name": "ComicGestureCallbacks",
-     "line": 372,
+     "line": 494,
      "kind": "type",
      "status": "port",
      "ios": {
-      "file": "src/core/comic/comicReaderCore.ts",
-      "line": 821,
+      "file": "src/core/comic/comicZoomGesture.ts",
+      "line": 188,
       "symbol": "ComicGestureCallbacks"
      },
      "note": ""
     },
     {
      "name": "comicZoomable",
-     "line": 394,
+     "line": 516,
      "kind": "fun",
      "status": "port",
      "ios": {
@@ -17892,7 +18038,7 @@
     },
     {
      "name": "comicEdgeSwipe",
-     "line": 751,
+     "line": 867,
      "kind": "fun",
      "status": "port",
      "ios": {
@@ -17904,7 +18050,7 @@
     },
     {
      "name": "comicVerticalGestures",
-     "line": 793,
+     "line": 909,
      "kind": "fun",
      "status": "port",
      "ios": {
@@ -20102,8 +20248,8 @@
   },
   {
    "rel": "com/example/ui/components/PullOutHosts.kt",
-   "lines": 458,
-   "nonBlank": 430,
+   "lines": 481,
+   "nonBlank": 452,
    "owners": [
     "src/core/components/pullOut.ts",
     "src/ui/components/PullOut.tsx",
@@ -20220,20 +20366,44 @@
      "note": ""
     },
     {
-     "name": "dismissPaperPage",
-     "line": 149,
-     "kind": "fun",
+     "name": "PAPER_POP_MS",
+     "line": 150,
+     "kind": "val",
      "status": "port",
      "ios": {
       "file": "src/core/components/pullOut.ts",
       "line": 793,
+      "symbol": "PAPER_POP_MS"
+     },
+     "note": ""
+    },
+    {
+     "name": "paperPopAt",
+     "line": 152,
+     "kind": "val",
+     "status": "named",
+     "ios": {
+      "file": "src/core/components/pullOut.ts",
+      "line": 797,
+      "symbol": "paperPopAt"
+     },
+     "note": "有同名导出，tests/ 中无该符号断言"
+    },
+    {
+     "name": "dismissPaperPage",
+     "line": 162,
+     "kind": "fun",
+     "status": "port",
+     "ios": {
+      "file": "src/core/components/pullOut.ts",
+      "line": 818,
       "symbol": "dismissPaperPage"
      },
      "note": ""
     },
     {
      "name": "pageEase",
-     "line": 153,
+     "line": 172,
      "kind": "val",
      "status": "port",
      "ios": {
@@ -20245,7 +20415,7 @@
     },
     {
      "name": "paperPageEnter",
-     "line": 154,
+     "line": 173,
      "kind": "fun",
      "status": "port",
      "ios": {
@@ -20257,7 +20427,7 @@
     },
     {
      "name": "paperPageExit",
-     "line": 160,
+     "line": 179,
      "kind": "fun",
      "status": "port",
      "ios": {
@@ -20269,7 +20439,7 @@
     },
     {
      "name": "paperPagePopEnter",
-     "line": 166,
+     "line": 185,
      "kind": "fun",
      "status": "port",
      "ios": {
@@ -20281,7 +20451,7 @@
     },
     {
      "name": "paperPagePopExit",
-     "line": 172,
+     "line": 191,
      "kind": "fun",
      "status": "port",
      "ios": {
@@ -20293,7 +20463,7 @@
     },
     {
      "name": "PaperPageWallpaper",
-     "line": 178,
+     "line": 197,
      "kind": "type",
      "status": "port",
      "ios": {
@@ -20305,7 +20475,7 @@
     },
     {
      "name": "LocalPaperPageWallpaper",
-     "line": 179,
+     "line": 198,
      "kind": "val",
      "status": "port",
      "ios": {
@@ -20317,7 +20487,7 @@
     },
     {
      "name": "PaperPageSurface",
-     "line": 183,
+     "line": 202,
      "kind": "fun",
      "status": "port",
      "ios": {
@@ -20329,7 +20499,7 @@
     },
     {
      "name": "paperComposable",
-     "line": 198,
+     "line": 217,
      "kind": "fun",
      "status": "port",
      "ios": {
@@ -20341,7 +20511,7 @@
     },
     {
      "name": "PullOutPageContent",
-     "line": 213,
+     "line": 236,
      "kind": "fun",
      "status": "port",
      "ios": {
@@ -20353,7 +20523,7 @@
     },
     {
      "name": "PaperPageBackground",
-     "line": 240,
+     "line": 263,
      "kind": "fun",
      "status": "port",
      "ios": {
@@ -20365,7 +20535,7 @@
     },
     {
      "name": "WindowPaperFinalizer",
-     "line": 259,
+     "line": 282,
      "kind": "fun",
      "status": "port",
      "ios": {
@@ -20377,7 +20547,7 @@
     },
     {
      "name": "PullOutDialog",
-     "line": 274,
+     "line": 297,
      "kind": "fun",
      "status": "port",
      "ios": {
@@ -20389,7 +20559,7 @@
     },
     {
      "name": "DisablePlatformWindowMotion",
-     "line": 288,
+     "line": 311,
      "kind": "fun",
      "status": "port",
      "ios": {
@@ -20401,7 +20571,7 @@
     },
     {
      "name": "PullOutBottomSheet",
-     "line": 322,
+     "line": 345,
      "kind": "fun",
      "status": "port",
      "ios": {
@@ -20413,7 +20583,7 @@
     },
     {
      "name": "PullOutAlertDialog",
-     "line": 347,
+     "line": 370,
      "kind": "fun",
      "status": "port",
      "ios": {
@@ -20425,7 +20595,7 @@
     },
     {
      "name": "PullOutDropdownMenu",
-     "line": 368,
+     "line": 391,
      "kind": "fun",
      "status": "port",
      "ios": {
@@ -20437,7 +20607,7 @@
     },
     {
      "name": "LocalPaperButtonAction",
-     "line": 414,
+     "line": 437,
      "kind": "val",
      "status": "port",
      "ios": {
@@ -20449,7 +20619,7 @@
     },
     {
      "name": "LocalPaperVisibility",
-     "line": 415,
+     "line": 438,
      "kind": "val",
      "status": "port",
      "ios": {
@@ -20461,7 +20631,7 @@
     },
     {
      "name": "LocalPaperVisibleTarget",
-     "line": 416,
+     "line": 439,
      "kind": "val",
      "status": "port",
      "ios": {
@@ -20473,7 +20643,7 @@
     },
     {
      "name": "LocalPaperSheetDrag",
-     "line": 417,
+     "line": 440,
      "kind": "val",
      "status": "port",
      "ios": {
@@ -20485,19 +20655,19 @@
     },
     {
      "name": "paperSheetDragHandle",
-     "line": 421,
+     "line": 444,
      "kind": "fun",
      "status": "port",
      "ios": {
       "file": "src/core/components/pullOut.ts",
-      "line": 999,
+      "line": 1025,
       "symbol": "paperSheetDragHandle"
      },
      "note": ""
     },
     {
      "name": "PullOutInlineOverlay",
-     "line": 425,
+     "line": 448,
      "kind": "fun",
      "status": "port",
      "ios": {
@@ -20509,24 +20679,24 @@
     },
     {
      "name": "paperClick",
-     "line": 438,
+     "line": 461,
      "kind": "fun",
      "status": "port",
      "ios": {
       "file": "src/core/components/pullOut.ts",
-      "line": 988,
+      "line": 1014,
       "symbol": "paperClick"
      },
      "note": ""
     },
     {
      "name": "paperDismiss",
-     "line": 455,
+     "line": 478,
      "kind": "fun",
      "status": "port",
      "ios": {
       "file": "src/core/components/pullOut.ts",
-      "line": 993,
+      "line": 1019,
       "symbol": "paperDismiss"
      },
      "note": ""
@@ -20563,7 +20733,7 @@
      "status": "port",
      "ios": {
       "file": "src/core/components/pullOut.ts",
-      "line": 831,
+      "line": 857,
       "symbol": "PullOutSource"
      },
      "note": ""
@@ -20575,7 +20745,7 @@
      "status": "port",
      "ios": {
       "file": "src/core/components/pullOut.ts",
-      "line": 936,
+      "line": 962,
       "symbol": "PullOutSources"
      },
      "note": ""
@@ -20671,7 +20841,7 @@
      "status": "port",
      "ios": {
       "file": "src/core/components/pullOut.ts",
-      "line": 925,
+      "line": 951,
       "symbol": "rememberPaperTrigger"
      },
      "note": ""
@@ -23240,8 +23410,8 @@
   },
   {
    "rel": "com/example/ui/pageturn/PageCurlReaderContainer.kt",
-   "lines": 411,
-   "nonBlank": 392,
+   "lines": 422,
+   "nonBlank": 403,
    "owners": [
     "src/ui/components/pageturn/PageCurlReaderContainer.tsx",
     "src/ui/pages/ReaderPage.tsx",
@@ -23256,7 +23426,7 @@
      "status": "port",
      "ios": {
       "file": "src/ui/components/pageturn/PageCurlReaderContainer.tsx",
-      "line": 58,
+      "line": 59,
       "symbol": "BACK_PAGE_CONTENT_ALPHA"
      },
      "note": ""
@@ -23268,7 +23438,7 @@
      "status": "port",
      "ios": {
       "file": "src/ui/components/pageturn/PageCurlReaderContainer.tsx",
-      "line": 130,
+      "line": 131,
       "symbol": "PageCurlReaderContainer"
      },
      "note": ""
@@ -23292,7 +23462,7 @@
      "status": "port",
      "ios": {
       "file": "src/ui/pages/ReaderPage.tsx",
-      "line": 5835,
+      "line": 5889,
       "symbol": "PaperFlipPlayer"
      },
      "note": ""
@@ -29434,8 +29604,8 @@
   },
   {
    "rel": "com/example/ui/wenku/WenkuPageEntrance.kt",
-   "lines": 46,
-   "nonBlank": 43,
+   "lines": 60,
+   "nonBlank": 57,
    "owners": [
     "src/ui/components/wenku/WenkuPageEntrance.tsx",
     "src/App.tsx",
@@ -29445,7 +29615,7 @@
    "decls": [
     {
      "name": "WenkuPageEntrance",
-     "line": 20,
+     "line": 22,
      "kind": "fun",
      "status": "port",
      "ios": {
@@ -29457,7 +29627,7 @@
     },
     {
      "name": "wenkuPagePart",
-     "line": 46,
+     "line": 60,
      "kind": "fun",
      "status": "port",
      "ios": {
@@ -30488,7 +30658,7 @@
      "status": "port",
      "ios": {
       "file": "src/ui/components/pageturn/PageCurlReaderContainer.tsx",
-      "line": 918,
+      "line": 954,
       "symbol": "PageCurl"
      },
      "note": ""

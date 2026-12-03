@@ -125,14 +125,40 @@
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
+  /* FADE 的 zIndex = -off 允许负值（离场页在下）。这里建立层叠上下文，
+   * 让负 z 的子槽位只在自己这一层里排到兄弟之下，而不会沉到
+   * `.comic-core` 的黑色背景之后（否则离场页会整页不可见）。 */
+  isolation: isolate;
 }
 
+/* GL 卷页画布：默认不显示、永不接指针。
+ *
+ * CURL 档的静止/放大/加载页由 React 静态页（`.comic-pager-scroll` 里的
+ * `ComicSpreadCell`）绘制，画布只是卷页会话期间的临时覆盖层。默认
+ * `visibility: hidden` 让静态页保持拥有像素；只有 `ComicCurlSurface` 的
+ * 生命周期观察者收到**当前会话 + 有真实纹理**的帧后，才写入
+ * `data-curl-live="1"` 把覆盖层显出来（见 ComicReaderPage.tsx）。
+ *
+ * `pointer-events: none` 仍必须保留：手势走父级 pager 的指针流，画布自己
+ * 不抢事件，长按 / 双指 / 点按仍归现有缩放与点按层。
+ *
+ * 层序：画布与 `.comic-pager-scroll` 是同一 pager host 里的兄弟，且画布在
+ * DOM 中**先于**滚动容器。二者的 `z-index` 若同为 `auto`，按树序绘制会让
+ * 静态页盖住活动中的卷页画布。这里只在本地给画布一个显式 `z-index: 1`：
+ * 高于 auto 的滚动容器，但仍远低于外层 `.comic-chrome`（fixed，z-index 20）
+ * 与设置/神回弹层（z-index 110），因此不会遮住 chrome。空闲时仍是
+ * `visibility: hidden`，不参与绘制。 */
 .comic-curl-surface {
   position: absolute;
   inset: 0;
+  z-index: 1;
   width: 100%;
   height: 100%;
   pointer-events: none;
+  visibility: hidden;
+}
+.comic-curl-surface[data-curl-live='1'] {
+  visibility: visible;
 }
 
 .comic-pager-scroll::-webkit-scrollbar {
@@ -147,9 +173,11 @@
   align-items: center;
   justify-content: center;
   /* FADE 位移抵消用百分比：1 单位 = 槽位自身宽/高（Kotlin L1018 用 px × w/h） */
-  transition:
-    transform 200ms cubic-bezier(0.2, 0.8, 0.3, 1),
-    opacity 200ms linear;
+  /* alpha 不挂 transition：Android 1.6.12 / 92b7f922（选带）的 fadeCrossAlpha 在
+   * graphicsLayer 里逐帧直写（无 tween），CSS 侧也必须逐帧直写 —— 200ms
+   * opacity 过渡会把交叉淡化拖成滞后拖影。transform 过渡只服务既有 SLIDE，
+   * 不参与 FADE。 */
+  transition: transform 200ms cubic-bezier(0.2, 0.8, 0.3, 1);
 }
 
 /* ── 磁吸模式（Kotlin L1162-1283 三窗口 offset + spring 回弹） ──

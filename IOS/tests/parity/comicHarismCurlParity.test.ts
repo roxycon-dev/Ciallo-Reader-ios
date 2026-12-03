@@ -7,7 +7,7 @@
  *   · 纯函数 / 常量（`pagePaperInt` / `CurlSyncPlan` / `applyCurlBackground` /
  *     `CurlLayoutInputs` / `curlLayoutInputs`）：**真调**，与 Kotlin 原文解析出的值比对；
  *   · 类 / Composable（`ComicCurlView` / `ComicHarismController` / `ComicHarismCurlReader` /
- *     `ComicCurlZoomOverlay`）：断言 Kotlin 侧签名原文 + iOS 侧对应物确实存在，
+ *     `ComicCurlStaticLayer`）：断言 Kotlin 侧签名原文 + iOS 侧对应物确实存在，
  *     并注明 iOS 用 `ComicCurlViewArbiter` + 命令式步骤替换了 View 子类与 @Composable。
  *
  * 三个必须钉死的数值：
@@ -340,8 +340,8 @@ describe('ComicHarismCurl.kt：CurlLayoutInputs（L1252）/ curlLayoutInputs（L
   });
 });
 
-describe('ComicHarismCurl.kt：ComicHarismCurlReader（L1273）/ ComicCurlZoomOverlay（L1772）', () => {
-  it('两个 Composable 的签名在 Kotlin 侧存在；iOS 侧不移植 Compose，改为命令式步骤', () => {
+describe('ComicHarismCurl.kt：ComicHarismCurlReader（L1513）/ ComicCurlStaticLayer（L2210）', () => {
+  it('Reader 签名 + S6 静态层原地放大；iOS 侧不移植 Compose，改为命令式步骤', () => {
     expect(KT).toContain('internal fun ComicHarismCurlReader(');
     for (const param of [
       'layout: ComicLayout,',
@@ -355,8 +355,24 @@ describe('ComicHarismCurl.kt：ComicHarismCurlReader（L1273）/ ComicCurlZoomOv
     ]) {
       expect(KT).toContain(param);
     }
-    expect(KT).toContain('internal fun ComicCurlZoomOverlay(');
-    expect(KT).toContain('zoomState: ComicZoomState,');
+
+    // 1.6.13 / S6：全屏 ComicCurlZoomOverlay 已删除，放大改为静态层原地 graphicsLayer 变换。
+    expect(KT).not.toContain('internal fun ComicCurlZoomOverlay(');
+    expect(KT).toContain('// S6：放大 = 静态层原地变换（不再有全屏覆盖层）。返回键退出放大。');
+    expect(KT).toContain('internal fun ComicCurlStaticLayer(');
+    const staticLayer = KT.slice(KT.indexOf('internal fun ComicCurlStaticLayer('));
+    for (const param of [
+      'spreadIndex: Int,',
+      'zoomState: ComicZoomState,',
+      'alpha: Float,',
+      'onRectsChanged: (Pair<RectF, RectF>?) -> Unit,',
+    ]) {
+      expect(staticLayer.slice(0, 800)).toContain(param);
+    }
+    // 缩放来自 ComicZoomState，在 draw 阶段直接喂 graphicsLayer（不重组、不开覆盖层）。
+    expect(staticLayer).toContain('val scale = zoomState.scale');
+    expect(staticLayer).toContain('scaleX = scale');
+    expect(staticLayer).toContain('translationX = (originX - container.width / 2f) * (1f - scale) + zoomState.offsetX');
 
     // 对应的命令式替身：布局更新 / 外部同步 / 预载 / 自动翻页 / 页面 provider
     expect(SRC).toContain('export function applyCurlLayoutUpdate(');
@@ -364,7 +380,9 @@ describe('ComicHarismCurl.kt：ComicHarismCurlReader（L1273）/ ComicCurlZoomOv
     expect(SRC).toContain('export async function preloadCurlWindow(');
     expect(SRC).toContain('export async function runAutoReadLoop(');
     expect(SRC).toContain('export function buildCurlPageProvider(');
-    // 缩放层的四条中文文案保留为常量（adapter 直接用）
+    // iOS 侧仍保留的中文文案常量：失败/重试对应静态层上方的加载失败 UI；
+    // ZOOM_* 仅为 iOS adapter 自有常量（Android 的全屏缩放覆盖层已随 S6 删除），
+    // 此处只断言 iOS 侧导出仍在，不主张与已删覆盖层的运行时等价。
     expect(SRC).toContain("export const CURL_LOAD_FAILED_TEXT = '本页加载失败'");
     expect(SRC).toContain("export const CURL_RETRY_TEXT = '点击重试'");
     expect(SRC).toContain("export const ZOOM_IMAGE_DESCRIPTION = '放大查看'");

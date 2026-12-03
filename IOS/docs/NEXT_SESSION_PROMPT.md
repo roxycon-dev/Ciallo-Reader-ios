@@ -1,19 +1,21 @@
 # 下一个会话的交接提示词
 
-> 直接复制下面「提示词正文」整段粘到新会话即可。本文档本身不需要再被读。
+> 直接复制下面「提示词正文」整段粘到新会话即可。
 >
-> 生成时间：2026-11-20 · 重写 **2026-11-28**（原文通篇是 Android 1.6.4 / `f603470` 口径，已整段换成现行 pin）
+> 生成时间：2026-11-20 · 最近刷新 **2026-12-03**（此前正文仍是 Android 1.6.9 / `a9c3baa454` / 270 口径，已过期）
 >
-> 现行 pin：**Android 1.6.9 / `versionCode = 270` / commit `a9c3baa4540457888824d46a67454c90a9be9e59`**
-> （`node scripts/android-baseline.mjs verify` → `Android 1.6.11 4df54b3656 · verified 515 reference files`，exit 0）。
-> iOS 侧 HEAD 当时是 `fbffc72`（CI 出 IPA 修复记录），工作区 1063 条改动未 stage。
+> 现行 pin：**Android 1.6.13 / `versionCode = 275` / commit `48df76026a211507b390509cd16637daa89f7714` / 515 份参考文件**。
+> 核查时 iOS HEAD：**`0adefa8478a61a324f8f5dfdfe2253e73c0cac93`**（只读；本会话未做任何 Git 写操作）。
+> 核查时工作区快照：**100 条改动**（65 tracked，含本文件；35 untracked），均未 stage。兄弟 agent 仍在改 `src/**`，数字会变，新会话自己重数 `git status`。
+>
+> 命令与证据以 **`docs/THREE_END_UPDATE_CONTRACT.md`** 和 **`docs/ANDROID_IOS_UPDATES.md`** 为准；本文只留交接口径、硬约束和仍未关闭的事项，不重复抄命令输出。
 
 ---
 
 ## 提示词正文
 
 ```
-你在 Windows 工作区 `C:\Users\GuanXingRen\Downloads\novel-reader (1)` 里继续一个已进行很久的移植工程。只读权威源是 `novel-reader/`（Android 1.6.9 / versionCode 270 / commit a9c3baa454，503 个 .kt / 138,774 物理行 / 2,127 个顶层声明），移植目标是 `IOS/`（TypeScript + Vite + React 19 + Capacitor 8，iOS 16.0，引擎是 WebKit）。
+你在 Windows 工作区 `C:\Users\GuanXingRen\Downloads\novel-reader (1)` 里继续一个已进行很久的移植工程。只读权威源是 `novel-reader/`（Android 1.6.13 / versionCode 275 / commit 48df76026a211507b390509cd16637daa89f7714，参考快照 515 份文件），移植目标是 `IOS/`（TypeScript + Vite + React 19 + Capacitor 8，iOS 16.0，引擎是 WebKit）。
 
 硬约束（不可谈判）
 1. `novel-reader/` 只读，一个字节都不改。
@@ -22,112 +24,63 @@
 4. 不用「Web 没有对应能力」收尾；缺端口就补 interfaces.ts + web/ + ios-native/ 三层。
 5. 中文回答。
 
-口径（2026-11-20 用户已确认，别再改回去）
-docs/PARITY_MATRIX.md 四态，由 scripts/parityMatrix.mjs 机器判定：
-- PORTED     = gap 0 且 TEST_COVERED 里登记了读 Kotlin 原文的强断言测试
-- EQUIVALENT = gap 0 且 owners 里至少一个文件被 tests/** 直接 import（脚本递归扫 import，按 @core/@ui/@platform/@ 四个别名解析）
-- ADAPTED    = gap 0 但两者皆无
-- MISSING    = 仍有 gap 声明
-当前：rows=503 PORTED=282 / EQUIVALENT=221 / ADAPTED=0 / MISSING=0。账本 `node scripts/parityLedger.mjs`：
-files 503 / lines 138774 / nonBlank 128896 / decls 2127 / port 2127 / named 0 / adapt 0 / gap 0
-（port+named 恰好等于 decls 2127，`.tmp/parity_gaps.json` 与 `.tmp/parity_named.json` 都是 `[]`）。
-另：全仓现有 253 个 *.test.* 真正 import/调用 androidReference()（tests/** 里出现该标识符的文件 254 个，第 254 个是 helper 自身），不是「9 个样板」。
+当前口径（2026-12-03 交接视图，先读再引用）
+- pin 的三个不可变值：`1.6.13` / `275` / `48df76026a211507b390509cd16637daa89f7714`，参考文件 `515`。`tests/reference/android/manifest.json` 的 `androidCommit` / `androidVersion` / `androidVersionCode` / `fileCount` 与 `files[]` 长度都是这组值。
+- 2026-12-03 本会话只读复核：`node scripts/sync-ios-version.mjs --check` → `iOS pbxproj 1.6.13 (275) · Android 1.6.13 (275) · 48df76026a · in sync`，exit 0；`npx tsc --noEmit` → 0 error，exit 0。除这两条外没有重跑门禁。
+- 不要再说 Android 1.6.9 / 270、511 份参考文件或 503 个 Kotlin 文件：那是 2026-11-28 的旧快照。1.6.11 / 272 也只是 2026-11-29 的上一版 pin（`4df54b3656`），保留为历史。
+- 不要直接引用「gap 0 / port 2127 / PORTED 282 / EQUIVALENT 221」这组 1.6.9 数字。当前 `THREE_END_UPDATE_CONTRACT.md` 的生成物（2026-12-04 00:40 当场各重跑一次）是：
+  ledger `files 507 / decls 2157 / port 2146 / gap 6`（`named 2 / adapt 3`）；
+  matrix `rows=507 / PORTED=281 / EQUIVALENT=225 / ADAPTED=0 / MISSING=1`。
+  这组数是 2026-12-04 本轮当场重跑的实测值（两条命令都 exit 0）；比上一组 `port 2144 / gap 8` 多的两条正是 `rectsCloseEnough` / `pageRectsClose`。`MISSING=0` 是人工交付门槛，不是 `parityLedger.mjs` / `parityMatrix.mjs` 的退出码。
+- 四态口径不变（2026-11-20 用户确认）：PORTED = gap 0 且 TEST_COVERED 有读 Kotlin 原文的强断言；EQUIVALENT = gap 0 且 owners 至少一个文件被 tests/** 直接 import；ADAPTED = gap 0 但两者皆无；MISSING = 仍有 gap。
+- **46 tests / build 是 2026-12-03 的定向门与构建记录，不是新的全量测试数。** `4 files / 46 tests` 加 `vite build` / `cap copy ios` 只能当定向门和构建证据（`ANDROID_IOS_UPDATES.md` 对应小节的标题仍写 2026-12-02）；本轮未重跑，当前全量测试文件数/用例数未知。最终收口门是 2026-12-03 的 typecheck/lint 加 **45 tests**；`46` 是此前记录的 4 文件定向门数，两者都不当全量基线。旧 `604 files / 11417 tests` 是 2026-11-28 1.6.9 口径，已过期，不能搬用。
 
-当前门禁基线（别再往下掉；数字都带来源，跨窗口不要复用）
-- npx tsc --noEmit                                → 0 error
-- npx eslint src tests --max-warnings=0            → 0 problem
-- npx vite build                                  → 成功（vite 8.3.2，979 modules，dist/index.html 9.54 kB，1.48s）
-- npx vitest run                                  → 604 文件 / 11417 用例全绿（Duration 289.31s）
-- node scripts/parityLedger.mjs                   → 上面那组 files/decls/port/named/gap
-- node scripts/parityMatrix.mjs                   → rows=503 PORTED=282 EQUIVALENT=221 ADAPTED=0 MISSING=0
-- node scripts/audit-color-mix.mjs --strict       → color-mix() 折叠点 627 / 已登记 101 / 未登记 0 / [audit] 全部通过
-- node scripts/android-baseline.mjs verify        → Android 1.6.11 4df54b3656 · verified 515 reference files
-- npx vitest run tests/parity/exceptionsAudit.test.ts → 230 条 / 607 引用 / kotlinLocator 100.0%
-- npx vitest run tests/unit/coreLayerPurity.test.ts   → src/core/** 不引用 DOM 全局
-- npx playwright test --project=iphone-14-pro-webkit → 逐 spec 单跑全过（tests/e2e/ 现有 20 个 *.spec.ts）
-以上除最后一条外，逐字来源是 docs/PORT_STATUS.md 2026-11-28 第十轮 §1/§2（实测窗口 04:43–04:53，Node 24.16.0，
-工作目录 IOS/）。**兄弟 agent 会在窗口外继续改 src/**，所以任何一条都要自己重跑再引用**；本轮（05:00 后）复跑
-`npx tsc --noEmit` 就撞到过 ReaderPrivacyGate.tsx / shelfSelectionHostDrag.test.tsx 的瞬时错误，那不是基线。
+- **本轮验证补充（已核实，不需再翻旧日志）：** Settings 自有阶段恢复为 `3 files / 18 tests` 的定向门，仍留精确的「receipt 前 kill 窗口」未闭合；Android fixture 重导出后已核对 pinned receiver 的检查项，但 Android 真实导入仍未做，且 pinned Android receiver 仍会丢失 `local_<bookId>` 引用；更早的 Web Edge smoke 中 onboarding、shelf、settings 均显示 `1.6.13`。
+
+- **Settings 残留窗口（2026-12-03 补充）：** receipt 之前的那段原生窄窗口只在 receipt 之后被 18 个用例覆盖，属已知残留，不是新缺口。
+- **跨端归档字节（2026-12-03 补充）：** 已审计跨平台归档字节与 Android receiver 的对应关系；`local_<bookId>` 仍是当前 Android 侧问题，原生导入仍未执行。
 
 下一步（按这个顺序）
-1. 三条「无同名导出」的 UI composable 收口：DiscoverGlass / DiscoverEmptyState / GodThumbCache（平台差异，
-   目前记在第四轮「仍未完成」表里）。要么补同名导出并进 TEST_COVERED，要么写进 ADAPTATIONS 并给出
-   「Kotlin 文件:行号 → iOS 文件:行号 + 平台原因」，不许继续挂在表里。
-2. 真机 / 模拟器验收（Windows 边界，本地一律只能记「未验证」）：
-   WKWebView 锁屏媒体元数据、AVAudioPlayer 真播放、Taptic 触感、xcodebuild / codesign、整轮 Playwright e2e。
-   `ci.yml` 里 cap-sync / ios-build / ios-device 三个 job 只能在 macOS runner 上跑。
-3. 字面量 / 常量名两道弱门禁的真实状态先量再谈：
-   `npx vitest run tests/parity/kotlinLiterals.test.ts tests/parity/constNameBinding.test.ts`。
-   仓库根有个 `kotlin-literal-offenders.txt`（mtime 2026-11-28 00:26），内容已过期 —— 它点名的
-   `ShelfVolumeRender.kt` 缺 880/720，而 `src/core/wenku/tokens.ts:259-260` 早就有 `openMs: 880` / `closeMs: 720`，
-   且该文件在 FILE_MAP 的 owners 里。**先看这个 txt 是不是这次跑出来的，再判断红绿**，别拿旧文件当结论。
-   1.6.4→1.6.9 那 9 个上游新文件（MarkupBookImporter / MdxDictionary / MobiDictionary / ReaderDictionaryStore /
-   ReaderDictionarySheet / ReaderListeningPanel / ReaderSelection / VerticalNovelBody / WebViewPageLoader）
-   已全部有同名 TS 模块，上一版文档里「补 9 个上游新文件」这条待办已经关了。
-4. 两条 P0 纪律（第十轮 §6 登记，都还没落地）：
-   ① 全仓严格 UTF-8 校验进 CI —— 实测到过一次 `E2 80 3F`（`—` 第三字节变 `?`）141 处，
-      tsc 报 TS1490 File appears to be binary + 一片 TS1005，把真正的语义错误全盖住；
-   ② `src/ui/state/` 文件名全小写断言 —— 曾有 AppStore.ts vs appStore.ts，Windows/macOS 上按旧名新建就复发，
-      macOS 的 APFS 大小写不敏感会给「静默的另一份文件」，比报错更糟。
-5. 交接卫生：工作区 1063 条改动全部未 stage；`tests/unit/__tmp_probe.test.ts` 是 2026-11-26 的遗留探针，
-   仍会被 vitest 当成一个测试文件收进去。
+1. 先处理账本里仍开着的 `MISSING=1` / `gap=6`（全部落在 `com/example/ui/comic/ComicHarismCurl.kt`）。用 `node scripts/parityScope.mjs <old> <new> --strict` 和 `tests/fixtures/parityLedger.json` 的 `owners[]` 定位；未映射先补 `scripts/parityLedger.mjs` 的 `FILE_MAP`，不许手改 fixture，也不许为了让数字变绿而删 gap 声明。
+2. 三条「无同名导出」的 UI composable 仍未收口：`DiscoverGlass` / `DiscoverEmptyState` / `GodThumbCache`（`GodThumbCache` 是 12MB LruCache，Web 归宿主）。要么补同名导出并进 `TEST_COVERED`，要么写进 `ADAPTATIONS` 并给出「Kotlin 文件:行号 → iOS 文件:行号 + 平台原因」。
+3. 原生验收的记录方式改成「同源码状态」而不是笼统的「真机未验证」。当前缺的是三件可复核信息：
+   ① 实际 Xcode 版本/路径（工程要求 Xcode 26+；`ci.yml` / `build-ipa.sh` 都断言 `Xcode 26.`，CI 的 `native-ios.yml` 跑在 `macos-26`）；
+   ② 实际模拟器或设备（`scripts/select-ios-simulator.py` 只给候选优先级 iPhone 16e → iPhone SE (3rd generation) → iPhone 17 → iPhone 16，未记录本轮 UDID / iOS runtime）；
+   ③ 与当前 `dist/` / `ios/App/App/public/` 同一状态下的启动截图、`reader-capabilities.json` 终态与日志。`native-ios.yml` 的 artifact 是受支持的证据来源；本地 Xcode 或真机在**同一份源码状态**下产出的等价日志与截图同样有效。
+   在拿到这三项之前，只能写「未验证」，不能写「原生一致」或「像素级一致」。
+4. 两条 P0 纪律仍未落地，先量再谈：① 全仓严格 UTF-8 校验进 CI（曾出现 `E2 80 3F` 导致 TS1490 + 一片 TS1005）；② `src/ui/state/` 文件名全小写断言（`AppStore.ts` vs `appStore.ts` 在 APFS 上会变成静默的另一份文件）。现有 CI 没有这两道守卫。
+5. 交接卫生：核查时工作区 100 条改动（65 tracked，含本文件；35 untracked）全部未 stage；兄弟 agent 还在改 `src/**`，新会话先自己重数。不要在交接轮里清理或提交。旧记录里的 `tests/unit/__tmp_probe.test.ts` 现已不存在，不要再当待办。
 
-IPA 出包（已完成，不需要重做）
-- 未签名 ipa 走 artifact ciallo-ios-ipa-unsigned，零 secret；最近一次成功是 run #40（44770428423，commit f208185），
-  `build/ci-ipa/CialloReader-1.6.4-264-unsigned.ipa`。要已签名就配三个 secret
-  （IOS_CERT_P12_BASE64 / IOS_CERT_PASSWORD / IOS_PROVISIONING_PROFILE_BASE64）并在 workflow_dispatch 勾 sign_device。
-- ci.yml 拓扑：gates（八道，独立，不阻塞产物）与 web-build → cap-sync → {ios-build, ios-archive} 并行。
-  **八道门禁任何一道都不许被 continue-on-error 掩盖**；全仓真正生效的 continue-on-error 只剩 1 处
-  （`ci.yml:263`，Playwright e2e）。历史那处 Ruby 安装已改为 `if: steps.pkgmgr.outputs.mode == 'Cocoapods'`
-  条件守卫（`ci.yml:342-349`，SPM 模式直接跳过，装不上就真红）。
-- docs/IPA_SECURITY_DECLARATION.md + ios/App/App/PrivacyInfo.xcprivacy +
-  tests/unit/ipaSecurityDeclaration.test.ts（18 条）三方互锁：改 plist 就必须同步改文档。
-- 构建/运行手册在 docs/BUILD_AND_RUN.md；Windows 双击 IOS/run-web.bat 就能跑生产产物
-  （scripts/serve-web.mjs 零依赖静态服务，会打印局域网地址，手机同 Wi-Fi 可直接开）。
-
-JS 书源补丁基线（已完成，不需要重做）
-- 基线是 **51**：`src/core/source/js/jsSourcePatches51.ts`（`LEGACY_PATCH_VERSION = 50` 只是历史别名，
-  不要当成活跃基线），Kotlin 侧 `JsSourceRepo.kt:78` `PATCH_VERSION = 51`，`scripts/sync-js-source-patches.py:16`
-  的护栏已经断言 `version[1] == '51'`。patchJm（`:485`）与 patchWnacgInit（`:826`）都已在 TS 侧落地。
+门禁与证据（不要重抄，去源文档看）
+- 八道门禁命令、通过判据、`continue-on-error` 边界：`docs/THREE_END_UPDATE_CONTRACT.md` §4；数字区块在该文件 §6，改完 `src/**` 或 `tests/**` 后按 §6 重跑并重抄。
+- pin 变更、`refresh` / `verify`、`CIALLO_ANDROID_ROOT` 的 EPERM 降级路径：`THREE_END_UPDATE_CONTRACT.md` §5 与 `docs/ANDROID_IOS_UPDATES.md`「当前状态」的「仍存的边界」。
+- 1.6.13 的构建产物、46 tests 定向门、pbxproj 版本号证据：`docs/ANDROID_IOS_UPDATES.md`「当前状态（2026-12-02 收口）」§1.6.13 最终门。
+- 历史 IPA 记录（run #40、`1.6.4-264`、commit `f208185`）只属于 2026-11 的旧轮次，不能当作 1.6.13/275 已出包；当前 Windows 本机没有 Xcode，原生出包与安装未验证。
+- 当前 `node scripts/parityLedger.mjs` / `node scripts/parityMatrix.mjs` **不是只读**：会重写 `docs/PARITY_LEDGER.md`、`docs/PARITY_MATRIX.md`、`tests/fixtures/parityLedger.json` 与 `.tmp` 下两个 json。声称「只读复跑账本」前先承认这一点。
 
 已知的坑（都踩过）
-- novel-reader/ 的 Kotlin 是 CRLF：跨行断言必须用 /…\r?\n\s+…/，不能写裸 \n。
+- `novel-reader/` 的 Kotlin 是 CRLF：跨行断言必须用 /…\r?\n\s+…/，不能写裸 \n。
 - PowerShell 双引号里的 `r / `v / `n 会被当转义符吃掉注释文本。注释一律用 write 工具写。
 - 行级替换要先 split(/\r?\n/) 再按原 eol 回写，否则 CRLF 文件的锚点全部不匹配。
 - not.toContain(...) 会命中你自己刚写的注释（已踩 6 次）。负断言前先滤掉以 * 或 // 开头的行。
 - 块注释里嵌 `/** … */` 会把外层注释提前闭合，tsc 报一片 TS1109/TS1005（已踩 2 次）。
-- src/core/** 不许出现 document.（coreLayerPurity 用文本匹配）。把 jsoup 的 Document 局部变量
-  命名为 document 会红。
+- src/core/** 不许出现 document.（coreLayerPurity 用文本匹配）。把 jsoup 的 Document 局部变量命名为 document 会红。
 - tests/parity/ 的 include 里没有 .test.tsx，UI 测试要用 .test.ts + createElement。
-- PARITY_EXCEPTIONS.md 里写 pending.json / settings.json 会被 exceptionsAudit 当成 iOS 文件路径
-  判缺失，要写成 pending·json。
+- PARITY_EXCEPTIONS.md 里写 pending.json / settings.json 会被 exceptionsAudit 当成 iOS 文件路径判缺失，要写成 pending·json。
 - 测试标题里嵌单引号会 PARSE_ERROR，用括号或中文引号。
-- **`node scripts/parityLedger.mjs` 与 `node scripts/parityMatrix.mjs` 不是只读**：实测会重写
-  docs/PARITY_LEDGER.md、docs/PARITY_MATRIX.md、tests/fixtures/parityLedger.json（还有 .tmp 两个 json）。
-  声称「只读复跑账本」之前先承认这一点；同一分钟内连跑两次是逐字节相同的，跨分钟不同只说明 src/ 被改了。
-- 最高产的三类真 bug：① 同名占位（TS 里有同名符号但字段/方法全不对，已发现 9 例）；
-  ② 端口照着旧版 Kotlin 写（文件头自述行数不对，要重新数一遍）；③ 用 grep | Select-Object -First N
-  截断后误判「零实现」。
-- 别给 pwsh 传 run_in_background / timeoutMs 这类布尔或数字参数（会被拒）；长命令让默认超时
-  把它转成后台 job，再用 job_output 收。
+- 最高产的三类真 bug：① 同名占位（TS 里有同名符号但字段/方法全不对，已发现 9 例）；② 端口照着旧版 Kotlin 写（文件头自述行数不对，要重新数一遍）；③ 用 grep | Select-Object -First N 截断后误判「零实现」。
+- Windows DSH 沙箱里由 Vitest 再起 node / git 会 `spawnSync EPERM`；`android-baseline.mjs verify` 直接跑可能 exit 1。按 `THREE_END_UPDATE_CONTRACT.md` §5 的 `CIALLO_ANDROID_ROOT` 指向不存在目录跑快照核验，并如实记录 pin 交叉核对被跳过。
+- 别给 pwsh 传 run_in_background / timeoutMs 这类参数；长命令让默认超时把它转成后台 job，再用 job_output 收。
 
-每轮结束把总结追加到 docs/PORT_STATUS.md：PORTED 前后数字、门禁实测表、本轮自己写错的地方。
+每轮结束把总结追加到 docs/PORT_STATUS.md：PORTED 前后数字、门禁实测表、本轮自己写错的地方。没有重跑的命令一律写「未重跑」，不要把上一轮的通过数搬过来。
 ```
 
 ---
 
 ## 这份提示词为什么这么写
 
-- **数字全是实测的**，不是记忆里的：503 个 Kotlin 文件 / 138,774 行 / 2127 声明 / port 2127 / named 0 / gap 0
-  来自 `node scripts/parityLedger.mjs` 的 stdout 与 `tests/fixtures/parityLedger.json` 顶层（并由
-  `tests/parity/parityLedgerSelfCheck.test.ts` 逐项重算对账）；门禁逐条结果来自 `docs/PORT_STATUS.md`
-  2026-11-28 第十轮 §1/§2 的实跑窗口。上一版写的 497 个 Kotlin 文件 / 2108 声明 / 377-378 文件 7477-7478 用例 /
-  275 文件 31.28 MB 构建 / 228 条 592 引用 全是 1.6.4 时代的口径。
-- **四态口径单独成段**，因为它是用户明确改过的决定，下个会话最容易「好心」改回「逐行等价」。
-  旧版写的「PORTED 282 / EQUIVALENT 197 / ADAPTED 8 / MISSING 10，gap 46」已被当前矩阵取代
-  （ADAPTED 0 / MISSING 0 / gap 0）。
-- **下一步给到文件级 + 行级**，避免下个会话重新做一遍调研：三条无同名导出的 composable 是「仍未完成」表里
-  唯一还没收口的移植项，其余都是 Windows 边界上的验收与两条 P0 纪律。上一版的「补 9 个上游新文件」「JS 补丁
-  49→51」两项已完成，照抄会把下个会话引去做无用功。
-- **坑列表是"错误历史"的浓缩**，每一条都对应本工程真实踩过的失败，比泛泛的"注意代码风格"有用得多。
-  这一版新增两条最贵的：账本脚本不是只读、块注释嵌套提前闭合。
+- **pin 是从清单读出来的，不是记忆：** `tests/reference/android/manifest.json` 的 `androidCommit` / `androidVersion` / `androidVersionCode` / `fileCount` 本会话逐项核对为 `48df76026a211507b390509cd16637daa89f7714` / `1.6.13` / `275` / `515`；`sync-ios-version.mjs --check` 的输出也逐字相同。旧版的 1.6.9 / 270 / 511、1.6.11 / 272 只作为历史保留。
+- **46 tests / build 被单独钉住语义：** 它是 1.6.13 收口时的定向门加构建记录，不是全量测试数，也不是本轮重跑结果。旧版把 604 文件 / 11417 用例当基线，属于 1.6.9 时代，必须过期处理。
+- **原生缺口写成可复核的三项：** Xcode 版本、模拟器/设备身份、同源码状态下的截图与终态报告。只写「Windows 边界」会让下个会话误以为随便一台 Mac 跑一次就算验收；只写「真机未验证」又无法判断到底缺哪一环。
+- **命令与证据只指向两份源文档：** `THREE_END_UPDATE_CONTRACT.md` 是可执行契约（八道门禁、`parityScope`、`CONTRACT-NUMBERS`），`ANDROID_IOS_UPDATES.md` 是交接记录（1.6.13 最终门、边界、历史）。这样避免第三份文档再长出会漂移的命令副本。
+- **历史 IPA 与旧门禁数字都带日期：** run #40 / `1.6.4-264` / `f208185` 只属于 2026-11；保留它是为了不重复出包，而不是声称当前已出包。

@@ -4,9 +4,10 @@ import { usePaperPalette } from './PaperPalette';
 import { PageCurlRenderer } from '@platform/web/webPageCurl';
 import { TouchGestureDecision, type TouchAction, type TouchZoneConfig } from '@core/reader/touchZones';
 import { systemReduceMotion } from '@core/glass/motion';
-import { WENKU_MOTION } from '@core/wenku/tokens';
+import { WENKU_MOTION, WenkuReaderPhysics } from '@core/wenku/tokens';
 import {
   PAGE_CURL_TAP_EDGE,
+  PAGED_TOUCH_DENSITY,
   PagedVelocityTracker,
   customPageCommit,
   customZoneSwipeAction,
@@ -174,6 +175,9 @@ export function PageCurlReaderContainer(props: PageCurlReaderContainerProps) {
       if (forward) props.onNextPage();
       else props.onPrevPage();
       // snapTo(1) — the reset LaunchedEffect in Kotlin.
+      // 拖动轴与 `offset` state 是两份存储：只清 state 会让下一次手势从上一笔
+      // 的残余位移起算（10px 微拖也会越过 15% 阈值直接翻页）。
+      offsetRef.current = 0;
       committedRef.current = false;
       setOffset(0);
     },
@@ -279,6 +283,9 @@ export function PageCurlReaderContainer(props: PageCurlReaderContainerProps) {
         offsetRef.current = 0;
         setOffset(0);
       }
+      // 上一笔拖动回弹 / 交互动画可能还在跑：从 0 起算，不继承残余位移。
+      offsetRef.current = 0;
+      setOffset(0);
       const screenHeight = size.h;
       const startX = e.clientX;
       const startY = e.clientY;
@@ -397,7 +404,11 @@ export function PageCurlReaderContainer(props: PageCurlReaderContainerProps) {
           setPull(v);
         } else if (isDrag && activeMode === 1 && !zoneOwned) {
           // activeMode==1：放行给同节点上 pagecurl 的 Main-pass 手势
-          const next = Math.max(-screenWidth, Math.min(0, offsetRef.current + dx));
+          // 双向卷页（Kotlin 1.6.11 / 273 `GestureDragInteraction`：方向由拖动
+          // 方向决定，而不是起手落在左半屏还是右半屏）。负 = 前进（下一页），
+          // 正 = 后退（上一页）；`computeCurlGeometry` 正是按 `dragPx` 符号选
+          // `isNext` / 锚点边，所以这里只需不再把正值夹成 0。
+          const next = Math.max(-screenWidth, Math.min(screenWidth, offsetRef.current + dx));
           offsetRef.current = next;
           setOffset(next);
           ev.preventDefault();
@@ -460,18 +471,25 @@ export function PageCurlReaderContainer(props: PageCurlReaderContainerProps) {
 
         if (isDrag) {
           if (activeMode === 1) {
-            const threshold = screenWidth * 0.15;
-            // nativeCommit = 本容器自己的完成判定（0.15 × 容器宽）；再由
-            // `fastPageCommit(zone?.distanceDp, …)` 覆盖 —— `distanceDp == null`
-            // 时原样返回 ⇒ 未配置距离的调用方判定与改造前逐值相同。
+            // 1.6.11 / 273 `dragRelease`：引擎只按方向判 `isDragSucceed`、没有
+            // 距离概念，Android 用文字阅读器的提交物理补回慢速短拖门槛
+            // （10% 视口宽，夹在 28–48dp；≥360dp/s 才算快甩）。再交给
+            // `fastPageCommit(zone?.distanceDp, …)` 覆盖自定义校准距离。
+            const velocity = tracker.velocity();
+            const physics = WenkuReaderPhysics.commit(
+              screenWidth,
+              { x: totalX, y: totalY },
+              velocity,
+              PAGED_TOUCH_DENSITY,
+            );
             // 多指取消时一律回弹（Kotlin `!cancelled && fastPageCommit(...)`）。
             const commit =
               !cancelled &&
               customPageCommit(
                 zone,
                 { x: totalX, y: totalY },
-                tracker.velocity(),
-                Math.abs(offsetRef.current) > threshold,
+                velocity,
+                physics,
               );
             if (commit) tapTurn(offsetRef.current < 0);
             else animateBack(() => setOffset(0));
@@ -611,18 +629,36 @@ function PageCurlDragLayer(props: {
   // 逐行移植）；渲染面在 E7 升级为 WebGL2（见文件头注）。
   // WebGL2 不可用时 `PageCurlGlLayer` 返回 null，这里继续用 CSS 近似 ——
   // 与 Kotlin 的 GL 不可用降级一致，且**不静默冒充**完整卷页。
+  //
+  // 双向：`offset < 0` = 前进（从右边缘卷起），`offset > 0` = 后退（从左边缘
+  // 卷起）。GL 着色器只认「折角左侧被卷起」，所以后退时把折角放到
+  // `|offset|` 处、正面换成上一页、背面换成当前页 —— 与
+  // `Simulate3DCurlLayout` 的 `isNext = dragPx < 0` 同一套符号语义。
+  const isNext = props.offset < 0;
   return (
     <>
       <PageCurlGlLayer
         widthPx={props.widthPx}
         heightPx={props.heightPx}
-        foldX={Math.max(0, props.widthPx - Math.abs(props.offset))}
+        foldX={
+          isNext
+            ? Math.max(0, props.widthPx - Math.abs(props.offset))
+            : Math.min(props.widthPx, Math.abs(props.offset))
+        }
         foldY={props.touchDownY}
         // dragPx/widthPx = 翻页进度（Kotlin 的 curlProgress 语义）
         progress={Math.min(1, Math.abs(props.offset) / Math.max(1, props.widthPx))}
         radiusScale={1}
-        front={snapshotCanvas(props.currentContent, props.widthPx, props.heightPx)}
-        back={snapshotCanvas(props.nextContent, props.widthPx, props.heightPx)}
+        front={snapshotCanvas(
+          isNext ? props.currentContent : props.prevContent,
+          props.widthPx,
+          props.heightPx,
+        )}
+        back={snapshotCanvas(
+          isNext ? props.nextContent : props.currentContent,
+          props.widthPx,
+          props.heightPx,
+        )}
       />
       <Simulate3DCurlLayout
         dragPx={props.offset}

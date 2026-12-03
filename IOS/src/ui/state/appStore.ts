@@ -32,6 +32,7 @@ import { resolveShelfCategory } from '@core/home/homeViewModel';
 import type { BootstrapAniListResult } from '@core/startup/bootstrapAnilist';
 // E50：shared-element 转场（对应 Kotlin `MainActivity.kt:472` 的 `SharedTransitionLayout`）。
 import { closeLibraryPaperRoute } from '@ui/shared/paperRouteHost';
+import { claimPaperPop } from '@core/components/pullOut';
 import { withSharedElementTransition } from '@ui/shared/viewTransitions';
 import { wenkuVolumeFlightBridge } from '@ui/components/wenku/WenkuVolumeFlightBridge';
 import { CLOSE_COVER_IN_MS } from '@core/wenku/volumeRender';
@@ -497,6 +498,11 @@ export const useAppStore = create<AppState>((set, get) => ({
       wenkuVolumeFlightBridge.cancel();
     }
     if (isLibrarySearchRoute(current) && closeLibraryPaperRoute(current, commit)) return;
+    // `PullOutHosts.kt:164-168`：整页退场（320ms）期间页面仍可点。第二次「返回」若
+    // 穿透到刚落回来的那一页，会把栈底也弹掉（issue #14 灰屏）。Kotlin 在
+    // `dismissPaperPage()` 里把退场窗口内的重复调用折叠成一次；iOS 的整页返回入口
+    // 是 `goBack`，所以在真正提交路由之前复用同一条守卫。`setRoute` / tab 切换不受影响。
+    if (routeHistory.length > 0 && !claimPaperPop()) return;
     changePaperRoute(current, route, commit);
   },
   setTab: (activeTab) => set({ activeTab }),

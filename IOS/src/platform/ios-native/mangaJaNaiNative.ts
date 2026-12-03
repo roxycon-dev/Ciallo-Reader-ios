@@ -5,7 +5,8 @@
  *   • 与 `ReaderMangaModels` 插件对话（签名逐字如下）。
  *   • 在自己的 UUID 作业目录里搬运 `input.argb` / `output.argb`（LE 打包 Uint32 ARGB）。
  *   • 校验尺寸与结果；任何失败都抛错，**绝不**把原图当成"已增强"返回。
- *   • 无论成功/失败/取消，只删除本作业自己写出的两个文件。
+ *   • 无论成功/失败/取消，只删除本作业自己写出的两个文件，并在宿主支持时
+ *     删除本作业自己的空目录（不动 `jobs/` 父目录、兄弟作业或模型）。
  *   • 对外提供可被 UI 订阅的可用性快照（`available` / `subscribe` / `refresh`）。
  *
  * ── 两档共用一条作业路径 ──────────────────────────────────────────────────────────
@@ -527,18 +528,44 @@ async function assertFileBytes(fs: FileSystemApi, path: string, bytes: number): 
 }
 
 /**
- * 只删本作业自己的两个文件。
- *
- * 刻意不 `list()` + 通删、也不删父目录：`mangajanai/` 下可能还有模型文件，
- * 而 `jobs/<uuid>` 是本函数独占的。删除失败（已经没了 / 只读）不影响结果。
+ * `removeDirectory` 是 iOS 适配器（`Filesystem.rmdir(recursive)`）与内存测试替身
+ * 已有的能力，但不在 `FileSystemApi` 端口上；按能力取用，缺失时只清文件。
  */
-async function discardJobFiles(fs: FileSystemApi, paths: readonly string[]): Promise<void> {
+interface RemovableJobDirectoryFs {
+  removeDirectory?(path: string): Promise<void>;
+}
+
+/**
+ * 删本作业自己的两个文件，再删**本作业自己的** `jobs/<uuid>` 目录。
+ *
+ * 刻意不 `list(jobs)` + 通删、也不删 `jobs/` 父目录：`mangajanai/` 下可能还有模型
+ * （`full/full.onnx`）、OCR 或别的数据，`jobs/` 下也可能有并发作业的目录。
+ * 这里只传 `mangaJaNaiJobDirectory(jobId)`，兄弟作业（哪怕此刻正在写）不会被碰到。
+ * 刻意**不做**「扫一遍 `jobs/` 删空目录」的遗留清理：并发作业刚 `createDirectory`、
+ * 还没写出 `input.argb` 的那个瞬间，它的目录同样是空的；没有可靠的年龄/归属判据时
+ * 扫空目录就会删掉活动作业，因此遗留空壳只能靠本作业自己的 finally 收掉。
+ *
+ * 宿主没有 `removeDirectory` 时保持旧行为（只删文件）；删除失败（已经没了 / 只读）
+ * 一律吞掉，不覆盖真正要抛给调用方的错误，也不把路径拼进新的错误消息。
+ */
+async function discardJobFiles(
+  fs: FileSystemApi,
+  directory: string,
+  paths: readonly string[],
+): Promise<void> {
   for (const path of paths) {
     try {
       await fs.delete(path);
     } catch {
       /* 清理是尽力而为；失败不能覆盖真正要抛给调用方的错误 */
     }
+  }
+  const removeDirectory = (fs as FileSystemApi & RemovableJobDirectoryFs).removeDirectory;
+  if (typeof removeDirectory !== 'function') return;
+  try {
+    await removeDirectory.call(fs, directory);
+  } catch {
+    /* 目录可能已经不存在（例如上一次清理已成功），不视为作业失败 */
   }
 }
 
@@ -582,7 +609,8 @@ function callFullEnhance(
 }
 
 /**
- * 跑一次作业：写 `input.argb` → 调桥 → 读 `output.argb` → 无论成败删掉两个文件。
+ * 跑一次作业：写 `input.argb` → 调桥 → 读 `output.argb` → 无论成败删掉两个文件和
+ * 本作业目录。
  *
  * 两档只差**桥方法**（`enhanceMangaJaNaiMobile` / `enhanceMangaJaNaiFull`）：Swift 侧
  * 完整档用的就是同一个 `mangajanai/jobs/<uuid>/{input,output}.argb` 契约与同一个
@@ -635,7 +663,7 @@ export async function runMobileMangaJaNaiJob(
     const data = await readPixels(fs, outputPath, resultWidth, resultHeight);
     return { width: resultWidth, height: resultHeight, data };
   } finally {
-    await discardJobFiles(fs, [inputPath, outputPath]);
+    await discardJobFiles(fs, directory, [inputPath, outputPath]);
   }
 }
 

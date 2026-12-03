@@ -3,13 +3,16 @@ import UniformTypeIdentifiers
 import Capacitor
 import PDFKit
 import CryptoKit
+import Darwin
 
 // File-provider URLs never cross the JavaScript bridge. Copy once in bounded
 // chunks while hashing; the archive inspector consumes this immutable copy.
 private enum TransferDocumentIO {
     static func failure(_ text: String) -> NSError { NSError(domain: "ReaderTransferFile", code: 1, userInfo: [NSLocalizedDescriptionKey: text]) }
-    static func copy(_ source: URL, root: URL, maximum: Int64 = 4 * 1024 * 1024 * 1024, cancelled: () -> Bool) throws -> [String: Any] {
+    static func validId(_ id: String) -> Bool { UUID(uuidString: id)?.uuidString.lowercased() == id }
+    static func copy(_ source: URL, root: URL, sessionId: String? = nil, maximum: Int64 = 4 * 1024 * 1024 * 1024, cancelled: () -> Bool) throws -> [String: Any] {
         guard source.isFileURL else { throw failure("请选择本地或文件提供商中的迁移包") }
+        if let requested = sessionId, !validId(requested) { throw failure("迁移会话标识无效") }
         let scoped = source.startAccessingSecurityScopedResource()
         defer { if scoped { source.stopAccessingSecurityScopedResource() } }
         var coordinationError: NSError?, outcome: Result<[String: Any], Error>?
@@ -25,13 +28,27 @@ private enum TransferDocumentIO {
                 guard directory.standardizedFileURL.resolvingSymlinksInPath().path == directory.path else { throw failure("迁移缓存目录无效") }
                 let free = try directory.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity ?? 0
                 guard free >= expected else { throw failure("空间不足，无法暂存迁移包") }
-                let id = UUID().uuidString.lowercased(), relative = "transfer/\(id).incoming"
+                let id = sessionId ?? UUID().uuidString.lowercased()
+                guard validId(id) else { throw failure("迁移会话标识无效") }
+                let relative = "transfer/\(id).incoming"
                 let destination = canonical.appendingPathComponent(relative), partial = destination.appendingPathExtension("part")
-                var published = false
-                defer { if !published { try? FileManager.default.removeItem(at: partial); try? FileManager.default.removeItem(at: destination) } }
-                guard FileManager.default.createFile(atPath: partial.path, contents: nil, attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication]) else { throw failure("无法创建迁移缓存") }
+                // A supplied identity reserves exactly its own copy. Never adopt
+                // (or later delete) a final/partial file created by another task.
+                guard !FileManager.default.fileExists(atPath: destination.path),
+                      !FileManager.default.fileExists(atPath: partial.path) else { throw failure("迁移会话已存在，请先确认当前文件") }
+                var ownsPartial = false, published = false
+                defer {
+                    if !published {
+                        if ownsPartial { try? FileManager.default.removeItem(at: partial) }
+                    }
+                }
+                let descriptor = partial.path.withCString { Darwin.open($0, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, S_IRUSR | S_IWUSR) }
+                guard descriptor >= 0 else { throw failure("迁移会话已存在或无法创建迁移缓存") }
+                ownsPartial = true
+                let output = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+                try FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: partial.path)
                 let input = try FileHandle(forReadingFrom: coordinated); defer { try? input.close() }
-                let output = try FileHandle(forWritingTo: partial); defer { try? output.close() }
+                defer { try? output.close() }
                 var count: Int64 = 0, hash = SHA256()
                 while true {
                     if cancelled() { throw failure("已取消选择迁移文件") }
@@ -134,6 +151,7 @@ public class ReaderDocumentsPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPicke
         CAPPluginMethod(name: "writeAtomic", returnType: CAPPluginReturnPromise)
     ]
     private var pending: CAPPluginCall?
+    private var pendingTransferId: String?
     private var exportDirectory: URL?
     private var transferPicker = false
     private var transferActivity: UIActivityViewController?
@@ -160,9 +178,11 @@ public class ReaderDocumentsPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPicke
     private func cancelGeneration() { transferLock.lock(); transferGeneration += 1; transferLock.unlock() }
 
     @objc func pickTransfer(_ call: CAPPluginCall) {
+        let sessionId = call.getString("sessionId")
+        if let sessionId = sessionId, !TransferDocumentIO.validId(sessionId) { call.reject("迁移会话标识无效"); return }
         DispatchQueue.main.async {
             guard self.pending == nil, self.transferShareCall == nil else { call.reject("文件操作正在使用中"); return }
-            self.pending = call; self.transferPicker = true
+            self.pending = call; self.pendingTransferId = sessionId; self.transferPicker = true
             // Some providers register .ciallo as generic data instead of ZIP.
             let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.zip, .data], asCopy: false)
             picker.allowsMultipleSelection = false; self.present(picker, call: call)
@@ -252,6 +272,28 @@ public class ReaderDocumentsPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPicke
                 guard rejected, try FileManager.default.contentsOfDirectory(atPath: privateDirectory.path).isEmpty else { throw TransferDocumentIO.failure("Symlink cache redirected transfer") }
                 let names = try FileManager.default.contentsOfDirectory(atPath: documents.appendingPathComponent("transfer").path)
                 guard names.count == 1, !names.contains(where: { $0.hasSuffix(".part") }) else { throw TransferDocumentIO.failure("Cancelled archive leaked temporary files") }
+                // Exact-ID reservation: a caller-supplied identity is used
+                // verbatim, a duplicate never adopts or alters the winner, and
+                // malformed IDs and foreign .part files are refused untouched.
+                let reservedId = UUID().uuidString.lowercased()
+                let reserved = try TransferDocumentIO.copy(source, root: documents, sessionId: reservedId, cancelled: { false })
+                guard reserved["sessionId"] as? String == reservedId, reserved["path"] as? String == "transfer/\(reservedId).incoming" else { throw TransferDocumentIO.failure("Supplied transfer identity was not preserved") }
+                let reservedURL = documents.appendingPathComponent("transfer/\(reservedId).incoming")
+                let original = try Data(contentsOf: reservedURL)
+                var reused = false
+                do { _ = try TransferDocumentIO.copy(source, root: documents, sessionId: reservedId, cancelled: { false }) } catch { reused = true }
+                let afterReuse = try Data(contentsOf: reservedURL)
+                guard reused, afterReuse == original else { throw TransferDocumentIO.failure("Reused transfer identity replaced the original") }
+                var malformed = false
+                do { _ = try TransferDocumentIO.copy(source, root: documents, sessionId: "not-a-uuid", cancelled: { false }) } catch { malformed = true }
+                let partialId = UUID().uuidString.lowercased()
+                let partialURL = documents.appendingPathComponent("transfer/\(partialId).incoming.part")
+                let foreign = Data("owned-by-another-operation".utf8); try foreign.write(to: partialURL)
+                var conflicted = false
+                do { _ = try TransferDocumentIO.copy(source, root: documents, sessionId: partialId, cancelled: { false }) } catch { conflicted = true }
+                let afterConflict = try Data(contentsOf: partialURL)
+                guard malformed, conflicted, afterConflict == foreign,
+                      !FileManager.default.fileExists(atPath: documents.appendingPathComponent("transfer/\(partialId).incoming").path) else { throw TransferDocumentIO.failure("Malformed or conflicting transfer identity was not rejected") }
                 func readOpened(_ take: Bool) throws -> [String: Any]? {
                     let semaphore = DispatchSemaphore(value: 0); var result: Result<[String: Any]?, Error>?
                     ReaderTransferOpenInbox.read(take: take) { result = $0; semaphore.signal() }
@@ -262,7 +304,7 @@ public class ReaderDocumentsPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPicke
                       let claimed = try readOpened(true), claimed["sessionId"] as? String == pending["sessionId"] as? String, try readOpened(false) == nil,
                       let path = claimed["path"] as? String else { throw TransferDocumentIO.failure("Persisted OS archive handoff failed") }
                 let appDocuments = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]; try FileManager.default.removeItem(at: appDocuments.appendingPathComponent(path))
-                call.resolve(["detail": "streamed copy, digest, cancellation, limits, OS inbox and symlink rejection verified"])
+                call.resolve(["detail": "streamed copy, digest, cancellation, limits, OS inbox, exact-ID reservation, malformed/reuse rejection and symlink rejection verified"])
             } catch { call.reject(error.localizedDescription) }
         }
         #else
@@ -440,6 +482,7 @@ public class ReaderDocumentsPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPicke
         DispatchQueue.main.async {
             guard self.pending == nil else { call.reject("文件选择器正在使用中"); return }
             self.pending = call
+            self.pendingTransferId = nil
             let accept = call.getString("accept") ?? "*/*"
             var types = accept.split(separator: ",").compactMap { part -> UTType? in
                 let value = part.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -466,6 +509,7 @@ public class ReaderDocumentsPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPicke
         DispatchQueue.main.async {
             guard self.pending == nil else { call.reject("文件选择器正在使用中"); return }
             self.pending = call
+            self.pendingTransferId = nil
             do {
                 let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
                 self.exportDirectory = directory
@@ -482,11 +526,11 @@ public class ReaderDocumentsPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPicke
         if exportDirectory != nil { finish(); return }
         if transferPicker {
             guard let source = urls.first, urls.count == 1, let call = pending else { finish(error: "请选择一个迁移文件"); return }
-            let generation = self.generation()
+            let generation = self.generation(), sessionId = self.pendingTransferId
             DispatchQueue.global(qos: .userInitiated).async {
                 do {
                     let root = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-                    let file = try TransferDocumentIO.copy(source, root: root, cancelled: { self.generation() != generation })
+                    let file = try TransferDocumentIO.copy(source, root: root, sessionId: sessionId, cancelled: { self.generation() != generation })
                     DispatchQueue.main.async {
                         guard self.pending === call, self.generation() == generation else {
                             if let path = file["path"] as? String { try? FileManager.default.removeItem(at: root.appendingPathComponent(path)) }; return
@@ -535,6 +579,7 @@ public class ReaderDocumentsPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPicke
     private func finish(files: [[String: String]]? = nil, error: String? = nil, transferFile: Any? = nil) {
         let call = pending
         pending = nil
+        pendingTransferId = nil
         transferPicker = false
         if let directory = exportDirectory { try? FileManager.default.removeItem(at: directory) }
         exportDirectory = nil

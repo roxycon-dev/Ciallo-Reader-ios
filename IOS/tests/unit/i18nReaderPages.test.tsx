@@ -426,6 +426,55 @@ describe('ReaderPage — 控制栏 / 底栏 / 目录面板的语言接线', () =
     expect(host.textContent).toContain('Reading theme');
     expect(host.textContent).toContain('Page turn');
   });
+
+  it('排版面板有关闭按钮；Escape 只关最近一层覆盖层，不触发「重置」也不动阅读位置', async () => {
+    const { host } = await mountReader();
+    await openReaderBars(host);
+    click(byLabel(host, '更多'));
+    click(buttonContaining(host, '.rd-menu-item', '排版设置'));
+    await settle();
+
+    const panel = host.querySelector<HTMLElement>('.rd-sheet--settings');
+    expect(panel).not.toBeNull();
+    expect(panel?.getAttribute('role')).toBe('dialog');
+    expect(panel?.getAttribute('aria-modal')).toBe('true');
+    // ReaderScreen.kt:3731 的 explicit named close —— 词表里已本地化的 key。
+    expect(panel?.querySelector('[aria-label="关闭阅读排版"]')).not.toBeNull();
+    const chapterBefore = host.querySelector('.rd-bar-title')?.textContent;
+
+    // 更近的一层 dialog 存在时，Escape 属于它，排版面板不抢。
+    const nested = document.createElement('div');
+    nested.setAttribute('role', 'dialog');
+    document.body.append(nested);
+    await act(async () => {
+      nested.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(host.querySelector('.rd-sheet--settings')).not.toBeNull();
+    nested.remove();
+
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    });
+    await settle();
+    expect(host.querySelector('.rd-sheet--settings')).toBeNull();
+    // 关闭只收起面板：重置的 toast 不出现，阅读位置（章节标题）也没变。
+    expect(host.textContent).not.toContain('排版参数已重置');
+    expect(host.querySelector('.rd-bar-title')?.textContent).toBe(chapterBefore);
+  });
+
+  it('排版面板的命名关闭按钮收起面板（保留「重置」入口）', async () => {
+    const { host } = await mountReader();
+    await openReaderBars(host);
+    click(byLabel(host, '更多'));
+    click(buttonContaining(host, '.rd-menu-item', '排版设置'));
+    await settle();
+
+    expect(buttonByText(host, '.rd-text-btn', '重置')).not.toBeNull();
+    click(byLabel(host, '关闭阅读排版'));
+    await settle();
+    expect(host.querySelector('.rd-sheet--settings')).toBeNull();
+    expect(host.textContent).not.toContain('排版参数已重置');
+  });
 });
 
 /* ══════════════════════════════════════════════════════════════════════════════

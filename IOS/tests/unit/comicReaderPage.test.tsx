@@ -17,6 +17,7 @@ import { unzipSync } from 'fflate';
 import { ComicReaderPage } from '@ui/pages/ComicReaderPage';
 import { TRANSLATION_CONFIG, TRANSLATION_NETWORK, translationFailureException } from '@core/mangatranslate/translationFailure';
 import { getMangaTranslationRuntime, type MangaTranslationRuntime } from '@platform/ios-native/mangaTranslationRuntime';
+import { androidReference } from '../helpers/androidReference';
 import {
   DEFAULT_COMIC_READER_CONFIG,
   type ComicBitmap,
@@ -265,6 +266,121 @@ describe('ComicReaderPage — 组合结构', () => {
       />,
     );
     expect(m.host.querySelectorAll('.comic-pager-slot')).toHaveLength(3);
+    await unmount(m);
+  });
+
+  it('双页每槽按 config.fit 适配而非固定 contain（ComicReaderCore.kt L2238-2243）', async () => {
+    // 400×800 容器、gap 8 ⇒ 半栏 196 宽。100×1000 的位图在 FIT_WIDTH 下应为
+    // 196×1960（竖向自然溢出），固定 contain 则会是 80×800。
+    const loader = fastLoader({ src: PIXEL, width: 100, height: 1000 });
+    const m = await mount(
+      <ComicReaderPage
+        pages={localPages(2)}
+        bookKey={null}
+        loader={loader}
+        store={storeWithConfig({ mode: 'DOUBLE', fit: 'FIT_WIDTH' })}
+      />,
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const imgs = [...m.host.querySelectorAll<HTMLImageElement>('.comic-double-row img')];
+    expect(imgs).toHaveLength(2);
+    for (const img of imgs) {
+      expect(img.style.width).toBe('196px');
+      expect(img.style.height).toBe('1960px');
+    }
+    await unmount(m);
+  });
+
+  it('双页位置修正在缩放层做屏幕空间平移（ComicReaderCore.kt L2276-2281 / L2368-2373）', async () => {
+    const core = readFileSync(
+      androidReference('app/src/main/java/com/example/ui/comic/ComicReaderCore.kt'),
+      'utf8',
+    );
+    // 钉住权威语义：双页把 shift 直接加进同一 graphicsLayer 的 translation
+    // （不乘 scale）；ZoomableImageLayer 自身 translation 只取 offset。
+    const doubleSpread = core.slice(
+      core.indexOf('internal fun DoubleSpreadContent'),
+      core.indexOf('internal fun ComicRefinementFeedback'),
+    );
+    expect(doubleSpread).toContain('translationX = zoomState.offsetX + shiftXPx');
+    expect(doubleSpread).toContain('translationY = zoomState.offsetY + shiftYPx');
+    expect(doubleSpread).toContain('val shiftXPx = with(density) { config.doubleShiftXDp.dp.toPx() }');
+    const zoomLayer = core.slice(
+      core.indexOf('internal fun ZoomableImageLayer'),
+      core.indexOf('private fun PagePlaceholder'),
+    );
+    expect(zoomLayer).toContain('translationX = zoomState.offsetX');
+    expect(zoomLayer).toContain('translationY = zoomState.offsetY');
+    expect(zoomLayer).not.toContain('shiftX');
+
+    const m = await mount(
+      <ComicReaderPage
+        pages={localPages(4)}
+        bookKey={null}
+        loader={fastLoader()}
+        store={storeWithConfig({ mode: 'DOUBLE', doubleShiftXDp: 12, doubleShiftYDp: -7 })}
+      />,
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    const layer = m.host.querySelector('.comic-zoom-layer') as HTMLElement | null;
+    const row = m.host.querySelector('.comic-double-row') as HTMLElement | null;
+    expect(layer).not.toBeNull();
+    expect(row).not.toBeNull();
+    // 平移与 scale 同层：初始为 shift 本身（不是 0，也不是 shift × scale）。
+    expect(layer?.style.transform).toMatch(/^translate\(12px, -7px\) scale\(1\)$/);
+    // 被 scale 的子层不再二次承载 shift（旧实现会把 shift 随缩放放大/漂移）。
+    expect(row?.style.transform).toBe('');
+
+    // 放大后：translate 仍是同一屏幕空间量，不随 scale 变化。
+    const cell = m.host.querySelector('.comic-spread-cell-zoom') as HTMLElement;
+    const down = (id: number, x: number): void => {
+      cell.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          bubbles: true,
+          pointerId: id,
+          pointerType: 'touch',
+          clientX: x,
+          clientY: 100,
+        }),
+      );
+    };
+    await act(async () => {
+      down(1, 100);
+      down(2, 200);
+      cell.dispatchEvent(
+        new PointerEvent('pointermove', {
+          bubbles: true,
+          pointerId: 2,
+          pointerType: 'touch',
+          clientX: 300,
+          clientY: 100,
+        }),
+      );
+    });
+    expect(layer?.style.transform).toMatch(/^translate\(12px, -7px\) scale\((1\.[0-9]+|2(\.0+)?)\)$/);
+    await act(async () => {
+      cell.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1 }));
+      cell.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 2 }));
+    });
+    await unmount(m);
+  });
+
+  it('单页不应用双页位置修正（DoubleSpreadContent 独占 shift）', async () => {
+    const m = await mount(
+      <ComicReaderPage
+        pages={localPages(2)}
+        bookKey={null}
+        loader={fastLoader()}
+        store={storeWithConfig({ mode: 'SINGLE', doubleShiftXDp: 12, doubleShiftYDp: -7 })}
+      />,
+    );
+    const layer = m.host.querySelector('.comic-zoom-layer') as HTMLElement | null;
+    expect(layer?.style.transform).toMatch(/^translate\(0px, 0px\) scale\(1\)$/);
+    expect(m.host.querySelector('.comic-single-page')).not.toBeNull();
     await unmount(m);
   });
 

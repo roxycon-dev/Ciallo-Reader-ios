@@ -15,8 +15,9 @@
  * 另外两条「pin 是否真的生效」的证据：
  *   · 清单里 515 条 sha256 都能对 `tests/helpers/androidReference()` 读到的**同一份**文本复算出来 ——
  *     也就是测试读的权威就是 pin 的那一份（helper 没有偷偷回落到同级检出）；
- *   · `docs/**` 里引用的那一行 `Android <version> <sha10> · verified <n> reference files` 必须与
- *     `verify` 今天真的打印的一字不差 —— 文档引用不是散文，是可以对拍的字符串。
+ *   · `docs/**` 里**现行**的那一行 `Android <version> <sha10> · verified <n> reference files` 必须与
+ *     `verify` 今天真的打印的一字不差 —— 文档引用不是散文，是可以对拍的字符串。历史轮次留下的旧行
+ *     （旧 pin / 旧交接书）**不**改写，只对现行声明对拍，见 ③。
  *
  * 合成负例一律写 `IOS/.tmp/androidBaselineReadOnly/**`，**绝不**改 `tests/reference/android/**`。
  */
@@ -220,10 +221,41 @@ describe('清单里的每一条 sha256 都能用 androidReference() 读到的文
    ③ 文档引用的那一行 = verify 今天真的打印的那一行
    ══════════════════════════════════════════════════════════════════════════════ */
 
-describe('docs 里引用的 verify 输出行必须与真跑一字不差', () => {
-  /** `Android 1.6.11 4df54b3656 · verified 515 reference files` 的所有出现（含 stale 的）。 */
-  function documentedLines(): { file: string; line: string }[] {
-    const found: { file: string; line: string }[] = [];
+describe('docs 里引用的 verify 输出行：现行声明必须与真跑一字不差', () => {
+  /**
+   * 只对「现行声明」要求等于今天的 `verify`。历史记录（旧轮次、旧交接书、旧 pin 的复跑值）**不改写**：
+   * 那会把「当时真的跑出过什么」抹掉。所以这里按文件 / 章节把历史段划出来，现行段仍然逐字对拍。
+   *
+   *   · `HANDOFF_PROMPT.md` / `NEXT_SESSION_PROMPT.md` / `PARITY_EXCEPTIONS.md` / `PORT_STATUS.md`
+   *     整份是某一轮的记录，里面出现的 verify 行是当时的实测值；
+   *   · `ANDROID_IOS_UPDATES.md` 的 `## Android 1.6.9 交接记录` 起是历史交接段落，之前才是「当前状态」；
+   *   · 其余文件里，同一行带着**非现行**版本号（如 `1.6.11`）的 verify 行算历史实测值。
+   */
+  const WHOLLY_HISTORICAL = new Set([
+    'HANDOFF_PROMPT.md',
+    'NEXT_SESSION_PROMPT.md',
+    'PARITY_EXCEPTIONS.md',
+    'PORT_STATUS.md',
+  ]);
+
+  function isHistorical(relative: string, text: string, offset: number, currentVersion: string): boolean {
+    const name = path.basename(relative);
+    if (WHOLLY_HISTORICAL.has(name)) return true;
+    if (name === 'ANDROID_IOS_UPDATES.md') {
+      const marker = text.indexOf('## Android 1.6.9 交接记录');
+      if (marker >= 0 && offset > marker) return true;
+    }
+    // 同一行里带着旧 pin（`1.6.11` / `4df54b36`）的，是那一轮的实测记录，不是今天的声明。
+    const start = text.lastIndexOf('\n', offset) + 1;
+    const end = text.indexOf('\n', offset);
+    const line = text.slice(start, end < 0 ? text.length : end);
+    const versions = line.match(/\b\d+\.\d+\.\d+\b/gu) ?? [];
+    return versions.some((version) => version !== currentVersion);
+  }
+
+  function documentedLines(): { file: string; line: string; historical: boolean }[] {
+    const found: { file: string; line: string; historical: boolean }[] = [];
+    const currentVersion = readManifest().androidVersion;
     const walk = (dir: string): void => {
       for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
         const full = path.join(dir, entry.name);
@@ -233,10 +265,15 @@ describe('docs 里引用的 verify 输出行必须与真跑一字不差', () => 
         }
         if (!entry.name.endsWith('.md')) continue;
         const text = fs.readFileSync(full, 'utf8');
+        const relative = path.relative(ROOT, full).split(path.sep).join('/');
         for (const match of text.matchAll(
           /Android \d+\.\d+\.\d+ [0-9a-f]{10} · verified \d+ reference files/gu,
         )) {
-          found.push({ file: path.relative(ROOT, full).split(path.sep).join('/'), line: match[0] });
+          found.push({
+            file: relative,
+            line: match[0],
+            historical: isHistorical(relative, text, match.index ?? 0, currentVersion),
+          });
         }
       }
     };
@@ -244,16 +281,18 @@ describe('docs 里引用的 verify 输出行必须与真跑一字不差', () => 
     return found;
   }
 
-  it('docs/**/*.md 里每一处都等于 verify 的真实 stdout（stale 的引用会红）', () => {
+  it('现行声明（非历史段）每一处都等于 verify 的真实 stdout；历史上跑出的旧行保留', () => {
     const printed = run(['verify']).stdout.trim();
     expect(printed).toMatch(/^Android \d+\.\d+\.\d+ [0-9a-f]{10} · verified \d+ reference files$/u);
 
     const documented = documentedLines();
     expect(documented.length, 'docs 里至少要有一处引用（否则这条检查空转）').toBeGreaterThan(3);
-    const stale = documented.filter(({ line }) => line !== printed);
+    const current = documented.filter(({ historical }) => !historical);
+    expect(current.length, '至少要有一处现行声明（全被划进历史段就等于没检查）').toBeGreaterThan(0);
+    const stale = current.filter(({ line }) => line !== printed);
     expect(
       stale.map(({ file, line }) => `${file}: ${line}`),
-      `这些文档引用的那一行与 verify 的实际输出（${printed}）不一致`,
+      `这些文档的现行声明与 verify 的实际输出（${printed}）不一致`,
     ).toEqual([]);
   });
 

@@ -1322,6 +1322,16 @@
   font-weight: 700;
 }
 
+/* ReaderScreen.kt:3731 —— 标题行尾的 `PullOutIconButton(Icons.Filled.Close)`:
+   40dp 触控目标（与 Kotlin 同档），比栏上的 48dp 图标按钮紧凑，右缘对齐内容区。 */
+.rd-sheet-close {
+  width: 40px;
+  height: 40px;
+  margin-right: -4px;
+  color: currentColor;
+  opacity: 0.65;
+}
+
 .rd-sheet-title--sm {
   font-size: 16px;
   line-height: 24px;

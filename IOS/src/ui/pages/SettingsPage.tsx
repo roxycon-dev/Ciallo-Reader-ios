@@ -113,29 +113,32 @@ import { getPrivacyService } from '@platform/privacyRuntime';
  *   L143–159 the export launcher body — `java.io.File(cacheDir, "backup_${UUID}.zip")`,
  *          `contentResolver.openOutputStream(uri)`, `Dispatchers.IO`, the `64*1024`
  *          `copyTo` buffer, `finally { temp.delete(); backupBusy = false }`.
- *          Web adaptation: the browser's file system is reached through
- *          `platform.fs` inside `BackupService.exportBackup()`; there is no SAF
- *          destination URI and no cache temp file.
- *          2026-10-11（E79 接线）：`BackupService.exportBackup` 产出对齐
- *          `BackupManager.exportBackupJson`（BackupManager.kt L50-80）的 JSON 信封，
- *          暂存路径为 `backups/novel_reader_backup.json`（Kotlin L77 文件名）；恢复入口
- *          按内容分发 ZIP / 信封，入口行为（按钮、对话框、toast）不变。
+ *          2026-11 修订（Android 1.6.13）：`BackupManager.exportArchive` /
+ *          `importArchive` 与 `TransferScreen` 的本地备份都改走 `PortableArchive`，
+ *          因此 iOS 原生调用的是同一条流式管线 —— `exportNativeArchive`（行/资源
+ *          不整包进 JS）→ `ReaderDocuments.shareTransfer` 保存为 `.ciallo`，导入走
+ *          `ReaderDocuments.pickTransfer` → `NativePortableArchivePort.inspect`
+ *          （原生解包 + 清单/行/父关联校验）→ `importNativeArchive(..., 'REPLACE')`。
+ *          旧 JSON 信封仍由 `BackupService.importBackup` 处理（`恢复旧版 JSON`），
+ *          浏览器预览也保持既有 JSON / ZIP 兜底；`.ciallo` 在没有原生桥时明确报
+ *          不支持，不再静默送错入口。
  *   L160–162 `ActivityResultContracts.OpenDocument()` with
- *          `arrayOf("application/zip","application/octet-stream")` → a hidden
- *          `<input type="file" accept="application/zip,application/octet-stream">`.
+ *          `arrayOf("application/zip","application/octet-stream")` → 原生
+ *          `ReaderDocuments.pickTransfer`（只复制到私有 `transfer/` 并回传路径/摘要）
+ *          或浏览器隐藏 `<input type="file">`。
  *   L167–195 the restore body — the manual `ByteArray(64*1024)` read loop,
  *          `require(total <= 4L*1024*1024*1024) { "备份文件过大" }`,
  *          `check(backupManager.restoreBackupArchive(temp)) { "备份恢复失败" }`.
- *          Web adaptation: `BackupService.importBackup()` does the streaming; the 4 GiB
- *          guard is re-implemented in TS over `File.size` and throws "备份文件过大",
- *          and a falsy result throws "备份恢复失败".
+ *          便携归档路径：4 GiB / 单条目 512 MiB / 4.7 万条目上限由原生解包执行
+ *          （`TransferZip`），TS 侧只持有预览元数据；旧 JSON 路径仍按 `File.size`
+ *          重实现 4 GiB 闸门。
  *   L172    `context.contentResolver.openInputStream(uri) ?: error("无法打开备份")`
  *          — no `contentResolver` on the web. The `<input type="file">` either yields a
  *          `File` or yields nothing at all, so this branch cannot fail; the string is
  *          kept in the catch arms for parity.
  *   L184–190 `restoreUri = null` + `AppToast("恢复完成")` + the relaunch intent
  *          (`FLAG_ACTIVITY_NEW_TASK or FLAG_ACTIVITY_CLEAR_TASK`) → `restoreFile = null`,
- *          `showToast('恢复完成')`, `io.relaunchApp()`.
+ *          `showToast('恢复完成')`, `relaunchAfterRestore()`（端口 + iOS WebView 重载）。
  *   L187–190 `context.packageManager.getLaunchIntentForPackage(...)` — Android-only.
  *   L246–274 `posterLauncher` body — copying the picked stream into
  *          `filesDir/custom_poster_${System.currentTimeMillis()}.jpg` and deleting the
@@ -234,8 +237,11 @@ import { getPrivacyService } from '@platform/privacyRuntime';
  *   L1291   `text = if (backupBusy) "正在处理…" else "导出备份"` → unchanged.
  *   L1358–1362 `context.packageManager.getPackageInfo(context.packageName, 0)
  *            ?.versionName ?: BuildConfig.VERSION_NAME` with a `catch` fallback →
- *            `platform.appInfo.versionName()` (AppInfoPort). The web has no PackageManager
- *            and no `BuildConfig`; the port throws explicitly until wired.
+ *            `platform.appInfo.versionName()` (AppInfoPort) + `str.version(name)`.
+ *            Native reads CFBundleShortVersionString; the browser preview has no
+ *            PackageManager, so its port reports the pinned baseline versionName
+ *            (the `BuildConfig.VERSION_NAME` equivalent). A failed read degrades to
+ *            `版本 未知`, never to a raw exception message.
  *   L1369–1384 the 检查更新 `AppActionButton` (`"检查中…"`, `enabled = !updateChecking`)
  *            + `updateChecker.check(versionName)` + `result.release?.let { appUpdate.offer(it) }`
  *            + `finally { updateChecking = false }` → RESTORED, calling
@@ -310,12 +316,28 @@ import { showToast } from '@ui/toast';
 import { useAppStore } from '@ui/state/appStore';
 import { openExternalUrl } from '@ui/lib/openExternalUrl';
 import { getPlatform } from '@platform/index';
+import { getPlatformKind } from '@platform/index';
+import type { PlatformBundle } from '@platform/index';
 import {
   AUTO_BACKUP_FOLDER_LABEL,
   getAutoBackupRuntime,
   type AutoBackupCardState,
 } from '@platform/autoBackupRuntime';
 import { BackupService } from '@core/backup/backupService';
+import { PLATFORM_DATA_FILES_ROOT } from '@core/backup/backupArchiveFormat';
+import { randomUuid } from '@core/update/appUpdateStore';
+import {
+  createSettingsBackupAdapter,
+  settingsBackupFormat,
+  SETTINGS_BACKUP_SELECTION,
+  type SettingsBackupAdapter,
+} from '@platform/ios-native/settingsBackupAdapter';
+import type { PickedTransferArchive } from '@platform/ios-native/archiveFilePort';
+import type { InspectedPortableArchive } from '@platform/ios-native/portableArchivePort';
+import {
+  acquireSettingsStageReceipt,
+  releaseSettingsStageReceipt,
+} from '@platform/ios-native/settingsStageReceipt';
 import { SettingsRepository } from '@core/settings/settingsRepository';
 import { GodMomentRepository } from '@core/god/godMomentRepository';
 import { setGodStyleSettingsJumpPending } from '@core/god/godRankingSettings';
@@ -512,6 +534,35 @@ export interface SettingsPageProps {
    * 缺省走 `@platform/ios-native/startupDiagnostics` + `DocumentPort.saveFile`。
    */
   diagnosticsExportIo?: SettingsDiagnosticsExportIo;
+  /**
+   * 手动备份的原生端口缝（测试 / 未来换落地实现）。
+   *
+   * 缺省走 `@platform/ios-native/settingsBackupAdapter`，即设备互传页同一条
+   * `ReaderDocuments` + `ReaderTransferArchive` 流式管线；显式注入时也视为原生可用。
+   */
+  backupAdapter?: SettingsBackupAdapter;
+}
+
+/**
+ * 便携归档暂存/副本的唯一所有者。
+ *
+ * `picked` 是系统文件选择器复制到 `transfer/<id>.incoming` 的副本，`stageId`
+ * 是原生解包后的 `transfer/staging/<id>`。两者都只在第一次成功释放后置空，
+ * 保证任何路径（PIN 失败、取消、卸载、晚到结果、导入完成/回滚）最多各删一次，
+ * 且只删自己持有的这两个 UUID。
+ */
+interface PortableRestoreOwner {
+  picked: PickedTransferArchive | null;
+  stageId: string | null;
+  /** 导入进行中时暂存必须留到事务完成/回滚，不能被卸载清理提前删除。 */
+  importing: boolean;
+  /**
+   * 原生 `inspect` 进行中：原生可能还在打开/读取 `picked` 副本，卸载清理不得
+   * 提前 unlink 它。本轮 `pickPortableArchive` 的晚到成功/失败路径是唯一释放点。
+   */
+  inspecting: boolean;
+  /** 同一 owner 的并发清理合并成一次，避免 dismiss 与新 pick 双删。 */
+  releasing: Promise<void> | null;
 }
 
 /**
@@ -580,18 +631,30 @@ interface AppServices {
   backup: BackupService;
 }
 
-function createServices(): AppServices {
-  const platform = getPlatform();
+/**
+ * The exact Settings-tab runtime assembly (manual backup included). Exported so the
+ * regression can drive the production factory rather than re-creating `BackupService`
+ * with test-only arguments; `platform` is injectable for a real-SQLite / real-disk host.
+ */
+export function createServices(
+  platform: Pick<PlatformBundle, 'db' | 'fs'> = getPlatform(),
+): AppServices {
   const settings = new SettingsRepository(platform.db);
   // 2026-10-11（E79 接线）：对齐 Kotlin MainViewModel 的装配
   // `BackupManager(application, prefs, godRepository)`（BackupManager.kt L16-20 +
   // MainViewModel.kt L25）—— 神回仓库注入 BackupService，信封导出才带 14 字段 godMoments、
   // 轻量恢复才导入神回。
+  //
+  // `filesRoot` 是本轮补上的 owned-asset 通路：iOS 的 `platform.fs` 已经以 Capacitor
+  // `Directory.Data` 为根，库里的 `imports/…` / `epub_covers/…` 都是**相对该根**的路径，
+  // 没有可替换的绝对前缀。`PLATFORM_DATA_FILES_ROOT`（`.`）显式声明「已配置且就是平台
+  // Data 根」—— 它与 `''`（未配置、不扫描也不改写）不同，因此 `BackupArchive.export`
+  // 会把 owned 目录打进 `files/**`，restore 会把 `@FILES@/…` 还原成根相对路径写回磁盘。
   const backup = new BackupService(
     platform.db,
     platform.fs,
     settings,
-    '',
+    PLATFORM_DATA_FILES_ROOT,
     new GodMomentRepository(platform.db),
   );
   return { settings, backup };
@@ -780,15 +843,41 @@ function PrivacyManageOverlay(props: {
     onChangePin={props.onChangePin} onDisablePrivacy={props.onDisablePrivacy} onDismiss={props.onDismiss} />;
 }
 
+/** Kotlin `TransferScreen.kt:698` `summary(preview)` 的等价预览行。 */
+export function portableRestoreSummary(preview: {
+  readonly counts: Readonly<Record<string, number>>;
+  readonly expandedBytes: number;
+}): string {
+  const total = Object.values(preview.counts).reduce((sum, count) => sum + count, 0);
+  const bytes =
+    preview.expandedBytes >= 1024 ** 3
+      ? `${(preview.expandedBytes / 1024 ** 3).toFixed(2)} GiB`
+      : preview.expandedBytes >= 1024 ** 2
+        ? `${(preview.expandedBytes / 1024 ** 2).toFixed(1)} MiB`
+        : preview.expandedBytes >= 1024
+          ? `${(preview.expandedBytes / 1024).toFixed(0)} KiB`
+          : `${preview.expandedBytes} B`;
+  return `${preview.counts.books ?? 0} 本书 · ${preview.counts.favorites ?? 0} 项收藏 · ${total} 条数据 · 解包约 ${bytes}`;
+}
+
 /* ── Restore-backup confirm — Kotlin SettingsTabScreen.kt:163–198 ──
- * Kotlin chains `importBackupLauncher` → `restoreUri` → this `AlertDialog`; on the web
- * the hidden file input hands us a `File` directly, so `restoreUri` is the picked file
- * and the dialog's confirm button runs the restore. Every string is verbatim. */
+ * Kotlin chains `importBackupLauncher` → `restoreUri` → this `AlertDialog`; here the
+ * restored source is either a browser `File` (legacy JSON/ZIP fallback) or a native
+ * staged `.ciallo` whose manifest was already inspected natively. Every string is
+ * verbatim; the preview/protected lines are additive and only appear for portable
+ * archives. */
 function RestoreBackupDialog(props: {
   busy: boolean;
+  /** Native portable preview (undefined for the legacy JSON/ZIP path). */
+  summary?: string | null;
+  warnings?: readonly string[];
+  /** `PortableArchive` preview contains protected rows but this device has no PIN. */
+  needsPin?: boolean;
+  onEnablePrivacy?: () => void;
   onConfirm: () => void;
   onDismiss: () => void;
 }) {
+  const needsPin = props.needsPin === true;
   return (
     <div className="settings-dialog-scrim" role="presentation" onClick={props.onDismiss}>
       <div
@@ -803,6 +892,21 @@ function RestoreBackupDialog(props: {
           <p className="settings-dialog__text">
             恢复将替换当前书架、标注、收藏和阅读记录，暂停正在下载的任务，并重新打开应用。
           </p>
+          {props.summary !== null && props.summary !== undefined ? (
+            <p className="settings-dialog__text" data-testid="restore_summary">
+              {props.summary}
+            </p>
+          ) : null}
+          {(props.warnings ?? []).slice(0, 5).map((warning) => (
+            <p className="settings-dialog__text" key={warning}>
+              {warning}
+            </p>
+          ))}
+          {needsPin ? (
+            <p className="settings-dialog__text" role="alert">
+              备份包含受保护内容，请先在本机设置隐私 PIN 再恢复。
+            </p>
+          ) : null}
         </div>
         <div className="settings-dialog__actions">
           <button
@@ -812,9 +916,20 @@ function RestoreBackupDialog(props: {
             onClick={props.onDismiss}
           >
             {tr('取消')}</button>
-          <AppButton size="sm" variant="primary" disabled={props.busy} onClick={props.onConfirm}>
-            {props.busy ? '正在恢复…' : '恢复并重新打开'}
-          </AppButton>
+          {needsPin ? (
+            <AppButton
+              size="sm"
+              variant="primary"
+              disabled={props.busy}
+              {...(props.onEnablePrivacy !== undefined ? { onClick: props.onEnablePrivacy } : {})}
+            >
+              先设置本机隐私保护
+            </AppButton>
+          ) : (
+            <AppButton size="sm" variant="primary" disabled={props.busy} onClick={props.onConfirm}>
+              {props.busy ? '正在恢复…' : '恢复并重新打开'}
+            </AppButton>
+          )}
         </div>
       </div>
     </div>
@@ -1049,8 +1164,9 @@ export function SettingsPage(props: SettingsPageProps = {}) {
     hasPackage: false,
   });
 
-  /* ── Kotlin L1358–1362: versionName 经 `AppInfoPort` 读取（未接线时显式抛错，
-        不再硬编码 / 不再有 PackageManager 旁路）。 ── */
+  /* ── Kotlin L1358–1362: versionName 经 `AppInfoPort` 读取。
+        原生读 CFBundleShortVersionString；Web 预览由该端口给出 pin 的基线 versionName
+        （等价 Kotlin 的 `BuildConfig.VERSION_NAME` 兜底），因此正常预览不会落到错误分支。 ── */
   const [appVersion, setAppVersion] = useState<string | null>(null);
   const [appVersionError, setAppVersionError] = useState<string | null>(null);
   useEffect(() => {
@@ -1072,6 +1188,26 @@ export function SettingsPage(props: SettingsPageProps = {}) {
 
   /* ── Kotlin L142 `restoreUri`: the picked file awaiting the confirm dialog ── */
   const [restoreFile, setRestoreFile] = useState<File | null>(null);
+  /**
+   * 原生便携归档（`.ciallo` / `.zip`）的待确认恢复。
+   *
+   * `archive` 是 `ReaderTransferArchive.extract` 在原生侧解包并校验后的预览；
+   * 解包完成后 stage 已自包含（`rows` / `promote` 只读 `transfer/staging/<id>`），
+   * 因此进入预览前就会释放 `transfer/<id>.incoming` 副本。清理归属统一交给
+   * `portableOwnerRef`，UI 状态不再持有删除职责。
+   */
+  const [restorePortable, setRestorePortable] = useState<
+    { archive: InspectedPortableArchive } | null
+  >(null);
+  /** 原生解包/校验进行中（与 legacy 的 `backupBusy` 分开，便于对话框显示真实状态）。 */
+  const [restoreInspecting, setRestoreInspecting] = useState(false);
+  /** 便携归档含受保护内容而本机未开隐私 PIN 时，引导到现有 PIN 设置流程。 */
+  const [restoreNeedsPrivacy, setRestoreNeedsPrivacy] = useState(false);
+  /** 当前唯一的 stage/副本所有者；`null` 表示没有需要清理的原生资源。 */
+  const portableOwnerRef = useRef<PortableRestoreOwner | null>(null);
+  /** 卸载后晚到的 pick/inspect 结果必须自行释放，不能写回已卸载的页面。 */
+  const portableEpochRef = useRef(0);
+  const portableUnmountedRef = useRef(false);
 
   /* ── Kotlin L219–220: showAddCategoryDialog / newCategoryText ── */
   const [showAddCategoryDialog, setShowAddCategoryDialog] = useState(false);
@@ -1080,8 +1216,90 @@ export function SettingsPage(props: SettingsPageProps = {}) {
   const posterFileRef = useRef<HTMLInputElement | null>(null);
   const bgFileRef = useRef<HTMLInputElement | null>(null);
   const restoreFileRef = useRef<HTMLInputElement | null>(null);
+  /** 惰性创建：浏览器预览不会碰 `ReaderTransferArchive` 插件。 */
+  const backupAdapterRef = useRef<SettingsBackupAdapter | null>(null);
+  const getBackupAdapter = useCallback((): SettingsBackupAdapter => {
+    if (props.backupAdapter !== undefined) return props.backupAdapter;
+    if (backupAdapterRef.current === null) backupAdapterRef.current = createSettingsBackupAdapter();
+    return backupAdapterRef.current;
+  }, [props.backupAdapter]);
+  const nativeBackupAvailable = props.backupAdapter !== undefined || getPlatformKind() === 'ios-native';
+
+  /**
+   * 释放当前 owner 持有的 stage/副本，且每个字段只在释放成功后置空——
+   * 失败时保留引用，后续显式清理还能重试；绝不会按目录扫描或删除别人的 UUID。
+   */
+  const releasePortableOwner = useCallback(async (owner: PortableRestoreOwner | null): Promise<void> => {
+    if (owner === null) return;
+    // inspect 仍在原生侧打开/读取 picked：清理会把副本从脚下抽走。本轮 inspect
+    // 的 finally 会在落定后以同一 owner 重试，因而不丢资源。
+    if (owner.inspecting) return;
+    if (owner.releasing !== null) {
+      await owner.releasing;
+      return;
+    }
+    const adapter = getBackupAdapter();
+    const run = (async (): Promise<void> => {
+      if (owner.stageId !== null) {
+        const stageId = owner.stageId;
+        try {
+          await adapter.discard(stageId);
+          // 只有原生按精确 ID 丢弃成功后才清回执；回执写/删失败时保留
+          // owner.stageId，下一次显式清理重试（启动恢复同样会兜底）。
+          await releaseSettingsStageReceipt(getPlatform().fs, stageId);
+          owner.stageId = null;
+        } catch {
+          /* 保留引用，让下一次显式清理重试 */
+        }
+      }
+      if (owner.picked !== null) {
+        const picked = owner.picked;
+        try {
+          await adapter.removePicked(picked);
+          owner.picked = null;
+        } catch {
+          /* 保留引用，让下一次显式清理重试 */
+        }
+      }
+      if (owner.stageId === null && owner.picked === null && portableOwnerRef.current === owner) {
+        portableOwnerRef.current = null;
+      }
+    })();
+    owner.releasing = run;
+    try {
+      await run;
+    } finally {
+      owner.releasing = null;
+    }
+  }, [getBackupAdapter]);
+
+  useEffect(() => {
+    portableUnmountedRef.current = false;
+    return () => {
+      portableUnmountedRef.current = true;
+      // 让卸载后晚到的 inspect 结果走「epoch 已变」分支自行释放。
+      portableEpochRef.current += 1;
+      const owner = portableOwnerRef.current;
+      // 导入已开始、或 inspect 仍在原生侧读取副本时，暂存/副本必须留到
+      // 事务提交/回滚或 inspect 落定；对应操作的 finally 是唯一释放点。
+      if (owner !== null && !owner.importing && !owner.inspecting) void releasePortableOwner(owner);
+    };
+  }, [releasePortableOwner]);
 
   const updateIo = props.updateIo ?? NULL_SETTINGS_UPDATE_IO;
+
+  /**
+   * 恢复完成后的「重新打开应用」。
+   *
+   * `updateIo.relaunchApp()` 是 Android `FLAG_ACTIVITY_CLEAR_TASK` 的端口；iOS 的
+   * `createIosSettingsUpdateIo` 目前是 no-op（APK 更新专用），所以原生侧再补一次
+   * WebView 重载 —— 与 `DeviceTransferPage` / 自动备份恢复的 `reload()` 同一语义，
+   * 让刚 REPLACE 的书库与设置从磁盘重新水合。
+   */
+  const relaunchAfterRestore = useCallback((): void => {
+    updateIo.relaunchApp();
+    if (getPlatformKind() === 'ios-native') window.location.reload();
+  }, [updateIo]);
 
   /* Kotlin L1038 `StartupDiagnosticsExportButton(Modifier.fillMaxWidth())` ——
    * 端口对象保持引用稳定，避免 AppButton 每帧重建。 */
@@ -1203,32 +1421,194 @@ export function SettingsPage(props: SettingsPageProps = {}) {
     };
   }, [getServices, setSplashPureModePreference]);
 
+  /**
+   * Kotlin `SettingsTabScreen.kt:143–159` 的导出入口。
+   *
+   * Android 1.6.13 的 `BackupManager.exportArchive` 走 `PortableArchive`（含
+   * `manifest.json`、`files/**` 与分类清单），只有旧的 `exportBackupJson`
+   * 才写 JSON 信封。这里因此按平台分流：
+   *   · iOS 原生 → `exportNativeArchive`（与设备互传页同一条流式管线）→
+   *     `ReaderDocuments.shareTransfer` 以 `Ciallo-backup.ciallo` 保存/分享；
+   *   · 浏览器预览 → 保持既有 JSON 信封 + `saveFile` 兜底。
+   * 导出成功后立刻清理 `transfer/<stage>.outgoing` 暂存，不留孤儿大文件。
+   */
   const handleExport = useCallback(async () => {
     if (backupBusy) return;
     setBackupBusy(true);
     try {
-      await getServices().backup.exportBackup(BACKUP_PATH);
       const platform = getPlatform();
-      await platform.documents.saveFile({
-        fileName: BACKUP_PATH.split('/').pop() ?? 'ciallo_backup.json',
-        mime: 'application/json', bytes: await platform.fs.readFile(BACKUP_PATH),
-      });
+      if (nativeBackupAvailable) {
+        const adapter = getBackupAdapter();
+        const prepared = await adapter.exportArchive(SETTINGS_BACKUP_SELECTION);
+        try {
+          await adapter.share(prepared.path, `Ciallo-backup-${new Date().toISOString().slice(0, 10)}.ciallo`);
+        } finally {
+          // 系统分享面板只复制一份到临时目录；暂存副本无论成败都清掉。
+          await adapter.removeExported(prepared).catch(() => {});
+        }
+      } else {
+        await getServices().backup.exportBackup(BACKUP_PATH);
+        await platform.documents.saveFile({
+          fileName: BACKUP_PATH.split('/').pop() ?? 'ciallo_backup.json',
+          mime: 'application/json', bytes: await platform.fs.readFile(BACKUP_PATH),
+        });
+      }
       showToast(tr('备份已保存'));
     } catch (error) {
       showToast(error instanceof Error ? `备份失败：${error.message}` : '备份失败');
     } finally {
       setBackupBusy(false);
     }
-  }, [backupBusy, getServices]);
+  }, [backupBusy, getBackupAdapter, getServices, nativeBackupAvailable]);
+
+  /**
+   * 原生便携归档：预留回执 → `pick` → `inspect`（原生解包 + 清单/行校验）
+   * → 预览对话框。
+   *
+   * 所有权规则：
+   *   · 先用两个本地生成的 UUID 预留回执（v2：stage + 待复制副本 session），
+   *     **在调用任何原生创建动作之前**落盘；随后 `pick`/`inspect` 必须使用
+   *     这两个已预留的 ID，冷启动只能按回执里的精确 ID 清理；
+   *   · `owner.inspecting` 在等待回执前就置位，直到 picker+inspect 都落定，
+   *     期间卸载/取消清理不得提前删除原生正在读写的副本；
+   *   · `pick` 成功即登记副本；`inspect` 成功后 stage 已自包含，立刻释放副本；
+   *   · 取消 picker / inspect 失败 / PIN 失败 / 晚到结果 / 卸载都会释放本次
+   *     登记的资源；失败时保留非空字段，下一次显式清理重试；
+   *   · 只有进入确认对话框后仍保留 stage，直到导入提交/回滚或用户放弃。
+   */
+  const pickPortableArchive = useCallback(async (): Promise<void> => {
+    if (backupBusy || restoreInspecting) return;
+    const epoch = ++portableEpochRef.current;
+    // 上一次未确认的预览先丢弃，避免重复点「恢复备份」时泄漏旧 stage/副本。
+    const stale = portableOwnerRef.current;
+    if (stale !== null) {
+      setRestorePortable(null);
+      setRestoreNeedsPrivacy(false);
+      await releasePortableOwner(stale);
+      if (stale.stageId !== null || stale.picked !== null) {
+        showToast('上一次备份的临时文件未能清理，请重试');
+        return;
+      }
+    }
+    setRestoreInspecting(true);
+    const owner: PortableRestoreOwner = {
+      picked: null,
+      stageId: null,
+      importing: false,
+      // Busy from before the receipt lease: neither the picker nor the native
+      // inspect may run while an unmount cleanup could release their inputs.
+      inspecting: true,
+      releasing: null,
+    };
+    // Two secure canonical lowercase UUIDs: one native staging id and one
+    // picker session id. Both are reserved durably before any native artifact
+    // is created, so a kill before pick/inspect returns remains recoverable.
+    const stageId = randomUuid().toLowerCase();
+    const pickedSessionId = randomUuid().toLowerCase();
+    let settled = false;
+    try {
+      const adapter = getBackupAdapter();
+      // Reserve the receipt BEFORE `pick` copies `transfer/<session>.incoming`
+      // and before `inspect` creates `transfer/staging/<stage>`.
+      await acquireSettingsStageReceipt(getPlatform().fs, stageId, pickedSessionId);
+      owner.stageId = stageId;
+      // Only now is this owner the current one; an unrelated old owner is never
+      // marked with the freshly reserved ids.
+      portableOwnerRef.current = owner;
+      if (portableEpochRef.current !== epoch || portableUnmountedRef.current) {
+        // 页面已卸载/已开始新一轮：不再创建任何原生产物，直接释放回执。
+        return;
+      }
+      const picked = await adapter.pick(pickedSessionId);
+      if (picked === null) return; // 用户取消：finally 清除回执与预留副本
+      owner.picked = picked;
+      if (portableEpochRef.current !== epoch || portableUnmountedRef.current) {
+        // 选择器返回前页面已卸载/已开始新一轮：不再解包，直接释放副本。
+        return;
+      }
+      // Keep `owner.inspecting` true through the picker AND inspect so an
+      // unmount cleanup never unlinks the file inspect is still reading.
+      const inspected: InspectedPortableArchive = await adapter.inspect(
+        picked.path,
+        picked.sha256,
+        stageId,
+      );
+      // 运行时证明副本不再被依赖：`extract` 已把全部条目写入
+      // `transfer/staging/<stageId>`，`rows`/`promote` 只读 stage。确认框打开期间
+      // 只保留 stage；副本先释放，磁盘占用减半。
+      if (owner.picked !== null) {
+        try {
+          await adapter.removePicked(owner.picked);
+          owner.picked = null;
+        } catch {
+          /* 保留引用，由后续清理重试 */
+        }
+      }
+      const privacy = await getPrivacyService().ready();
+      if (portableEpochRef.current !== epoch || portableUnmountedRef.current) {
+        // 页面已卸载（或已有更新的一轮）：晚到结果由本轮自行释放。
+        return;
+      }
+      setRestoreNeedsPrivacy(inspected.preview.containsProtected && !privacy.enabled);
+      setRestorePortable({ archive: inspected });
+      // The dialog owns the durable reservation from here; keep the receipt
+      // until import/cancel settles and releases it.
+      settled = true;
+    } catch (error) {
+      // Acquisition failed before any native artifact existed, or inspect/PIN
+      // failed after it: release whatever this round actually reserved. Failed
+      // releases keep their fields for a retry (and startup recovery).
+      if (portableEpochRef.current === epoch && !portableUnmountedRef.current) {
+        showToast(error instanceof Error ? `无法读取备份：${error.message}` : '无法读取备份');
+      }
+    } finally {
+      // Picker+inspect (and the privacy probe) have settled: only now may a
+      // cleanup touch this owner's native artifacts.
+      owner.inspecting = false;
+      // Keep the confirmed preview's stage, but release when this round did not
+      // reach the dialog or the page is already gone / superseded (the early
+      // unmount cleanup could not touch an inspecting owner).
+      const stillCurrent = portableEpochRef.current === epoch && !portableUnmountedRef.current;
+      if (!settled || !stillCurrent) await releasePortableOwner(owner);
+      if (stillCurrent) setRestoreInspecting(false);
+    }
+  }, [backupBusy, getBackupAdapter, releasePortableOwner, restoreInspecting]);
 
   /* ── Kotlin L160–162: `OpenDocument()` → `restoreUri = uri` (opens the confirm dialog) ── */
   const onRestorePicked = useCallback(
     (file: File | undefined) => {
-      if (file === undefined || backupBusy) return;
+      if (file === undefined || backupBusy || restoreInspecting) return;
+      const format = settingsBackupFormat(file.name, nativeBackupAvailable);
+      if (format === 'unsupported') {
+        // 不能静默失败：把真实原因告诉用户，且不改动当前书库。
+        showToast(
+          file.name.toLowerCase().endsWith('.ciallo')
+            ? '当前环境不支持恢复 .ciallo 备份，请在 iOS 应用内操作'
+            : '不支持的备份格式，请选择 .ciallo 或 .json 备份',
+        );
+        return;
+      }
+      if (format === 'portable') {
+        // 原生侧重新打开系统文件选择器（`ReaderDocuments.pickTransfer` 只复制
+        // 到私有 transfer/ 目录并回传路径/摘要，绝不把归档读进 JS）。
+        void pickPortableArchive();
+        return;
+      }
       setRestoreFile(file);
     },
-    [backupBusy],
+    [backupBusy, nativeBackupAvailable, pickPortableArchive, restoreInspecting],
   );
+
+  /** 收起便携归档对话框并丢弃本轮拥有的原生暂存/副本。 */
+  const dismissPortableRestore = useCallback(() => {
+    if (backupBusy) return;
+    const owner = portableOwnerRef.current;
+    setRestorePortable(null);
+    setRestoreNeedsPrivacy(false);
+    // 引用由 `releasePortableOwner` 在两项都释放成功后清空；失败时保留，
+    // 下一次 pick/卸载还能重试。
+    void releasePortableOwner(owner);
+  }, [backupBusy, releasePortableOwner]);
 
   /* ── Kotlin L167–195: the restore `AlertDialog`'s confirmButton body ── */
   const handleImport = useCallback(async () => {
@@ -1257,19 +1637,78 @@ export function SettingsPage(props: SettingsPageProps = {}) {
       // Kotlin L185–190: `restoreUri = null` → toast → relaunch through a cleared task
       setRestoreFile(null);
       showToast('恢复完成');
-      updateIo.relaunchApp();
+      relaunchAfterRestore();
     } catch (error) {
       // Kotlin L193: `AppToast.makeText(context, "恢复失败：${e.message}", LENGTH_LONG)`
       showToast(error instanceof Error ? `恢复失败：${error.message}` : '恢复失败：无法打开备份');
     } finally {
       setBackupBusy(false);
     }
-  }, [backupBusy, getServices, restoreFile, updateIo]);
+  }, [backupBusy, getServices, relaunchAfterRestore, restoreFile]);
 
   const dismissRestore = useCallback(() => {
     if (backupBusy) return;
     setRestoreFile(null);
   }, [backupBusy]);
+
+  /**
+   * 便携归档的恢复确认：`importNativeArchive(..., 'REPLACE')`。
+   *
+   * `REPLACE` 与 Android `BackupManager.restoreBackupArchive` 的
+   * `importArchive(archive, ImportMode.REPLACE)` 一致；事务、回退快照、下载暂停、
+   * 受保护内容检查都在 `importNativeArchive` 内部完成。成功后刷新视觉资源、清掉
+   * 原生暂存与复制副本、提示并重开应用；失败时事务已整体回滚，同样清掉已消费的
+   * 暂存并明确报错，用户重新选择文件即可。
+   *
+   * stage 在导入 Promise 落定（提交或回滚）前保持 `importing`，卸载清理不会提前
+   * 删除它；导入完成后的 finally 是唯一释放点。
+   */
+  const handleImportPortable = useCallback(async () => {
+    const pending = restorePortable;
+    const owner = portableOwnerRef.current;
+    if (backupBusy || restoreInspecting || pending === null || owner === null || owner.stageId === null) return;
+    setBackupBusy(true);
+    const adapter = getBackupAdapter();
+    owner.importing = true;
+    let requiresReload = false;
+    let succeeded = false;
+    try {
+      const imported = await adapter.importArchive(pending.archive, 'REPLACE');
+      requiresReload = imported.requiresReload;
+      succeeded = true;
+      // 导入已提交；视觉资源/主题的刷新即使失败，也绝不能报「恢复失败」——
+      // 那会让用户以为数据没恢复而重复导入。
+      try {
+        await reloadVisualAssets();
+        const { settings } = getServices();
+        const state = useAppStore.getState();
+        const [primary, secondary, turn] = await Promise.all([
+          settings.getInt('color_primary_index', state.primaryIndex),
+          settings.getInt('color_secondary_index', state.secondaryIndex),
+          settings.getInt('page_turn_mode', state.pageTurnMode),
+        ]);
+        useAppStore.setState({ primaryIndex: primary, secondaryIndex: secondary, pageTurnMode: turn });
+      } catch (error) {
+        console.warn('[backup] 恢复后刷新界面状态失败', error);
+      }
+    } catch (error) {
+      showToast(error instanceof Error ? `恢复失败：${error.message}` : '恢复失败：无法打开备份');
+    } finally {
+      // 导入事务已提交/回滚，暂存可以安全删除；失败时
+      // `importNativeArchive` 的日志已整体回滚，但暂存 stage 已被消费，
+      // 留着只会让「重试」看起来可用、实际必败；用户可重新选择文件。
+      setRestorePortable(null);
+      setRestoreNeedsPrivacy(false);
+      owner.importing = false;
+      await releasePortableOwner(owner);
+      setBackupBusy(false);
+    }
+    if (succeeded) showToast('恢复完成');
+    if (succeeded && requiresReload) {
+      // 清理完成后再重开，避免页面卸载打断暂存删除。
+      relaunchAfterRestore();
+    }
+  }, [backupBusy, getBackupAdapter, getServices, relaunchAfterRestore, releasePortableOwner, restoreInspecting, restorePortable]);
 
   /* ═══════════════════════════════════════════════════════════════════════
    * 自动备份卡片（Android `TransferScreen.kt` L186-193 / L405-430 +
@@ -1438,7 +1877,8 @@ export function SettingsPage(props: SettingsPageProps = {}) {
     void (async () => {
       try {
         if (appVersion === null) {
-          setUpdateMessage(appVersionError ?? '版本号尚未读取完成，请稍后重试。');
+          // 不把端口内部异常原文抛给用户；与 Kotlin 的静默兜底一致，只提示稍后重试。
+          setUpdateMessage('版本号尚未读取完成，请稍后重试。');
           return;
         }
         const result = await updateIo.check(appVersion);
@@ -1453,7 +1893,7 @@ export function SettingsPage(props: SettingsPageProps = {}) {
         setUpdateChecking(false);
       }
     })();
-  }, [updateChecking, updateIo, appVersion, appVersionError]);
+  }, [updateChecking, updateIo, appVersion]);
 
   /* ── Kotlin L140: `appUpdate.state.collectAsStateWithLifecycle()` ── */
   useEffect(() => {
@@ -2125,13 +2565,19 @@ export function SettingsPage(props: SettingsPageProps = {}) {
                 {backupBusy ? '正在处理…' : '导出备份'}
               </AppButton>
               {/* Kotlin L1293–1295: `importBackupLauncher.launch(arrayOf(...))` —
-                  picking a file only sets `restoreFile`; the restore itself waits for
-                  the confirm dialog's 恢复并重新打开 button (L163–198). */}
+                  picking a file only opens the confirm dialog; the restore itself waits for
+                  the confirm button (L163–198).
+                  iOS 原生：`.ciallo` / `.zip` 必须走 `ReaderDocuments.pickTransfer`，
+                  由原生复制 + `ReaderTransferArchive.extract` 校验，绝不整包读进 JS。 */}
               <AppButton
                 size="sm"
                 variant="secondary"
-                disabled={backupBusy}
+                disabled={backupBusy || restoreInspecting}
                 onClick={() => {
+                  if (nativeBackupAvailable) {
+                    void pickPortableArchive();
+                    return;
+                  }
                   void getPlatform().documents.pickFile({ accept: '.json,.zip,.ciallo', multiple: false })
                     .then((files) => {
                       const file = files[0];
@@ -2139,8 +2585,26 @@ export function SettingsPage(props: SettingsPageProps = {}) {
                     }).catch((error: unknown) => showToast(error instanceof Error ? error.message : '无法打开备份文件'));
                 }}
               >
-                恢复备份
+                {restoreInspecting ? '正在读取…' : '恢复备份'}
               </AppButton>
+              {/* 旧导出通道是 JSON 信封；原生文件选择器只接受 ZIP/数据包，
+                  因此保留一条显式的旧版 JSON 入口（读取量受 16 MiB 信封上限约束）。 */}
+              {nativeBackupAvailable ? (
+                <AppButton
+                  size="sm"
+                  variant="tertiary"
+                  disabled={backupBusy || restoreInspecting}
+                  onClick={() => {
+                    void getPlatform().documents.pickFile({ accept: '.json', multiple: false })
+                      .then((files) => {
+                        const file = files[0];
+                        if (file !== undefined) onRestorePicked(new File([file.bytes as Uint8Array<ArrayBuffer>], file.name, { type: file.mime }));
+                      }).catch((error: unknown) => showToast(error instanceof Error ? error.message : '无法打开备份文件'));
+                  }}
+                >
+                  恢复旧版 JSON
+                </AppButton>
+              ) : null}
             </div>
           </div>
         </GlassCard>
@@ -2234,14 +2698,16 @@ export function SettingsPage(props: SettingsPageProps = {}) {
             <h3 className="settings-about__name">Ciallo Reader</h3>
             <div className="settings-spacer-4" />
             {/* Kotlin L1358–1367: `packageManager.getPackageInfo(...).versionName
-                ?: BuildConfig.VERSION_NAME` with a catch fallback — 此处由
-                `platform.appInfo.versionName()`（AppInfoPort）提供，未接线时
-                显式抛错而不是退回硬编码字面量。 */}
+                ?: BuildConfig.VERSION_NAME` with a `catch` fallback, rendered as
+                `str.version(versionName)`. The port supplies the value (native =
+                CFBundleShortVersionString, preview = pinned baseline); on failure the
+                row degrades to a neutral "版本 未知" instead of surfacing the raw
+                internal exception (Kotlin never shows one — it falls back to a version). */}
             <p className="settings-about__version">
               {appVersion !== null
-                ? `版本 ${appVersion}`
+                ? `${tr('版本')} ${appVersion}`
                 : appVersionError !== null
-                  ? `版本读取失败：${appVersionError}`
+                  ? `${tr('版本')} ${tr('状态未知')}`
                   : '版本读取中…'}
             </p>
             <div className="settings-spacer-10" />
@@ -2402,6 +2868,27 @@ export function SettingsPage(props: SettingsPageProps = {}) {
             void handleImport();
           }}
           onDismiss={dismissRestore}
+        />
+      ) : null}
+
+      {/* ── 便携归档（`.ciallo`）的恢复确认：预览来自原生解包校验，
+          确认后才以 REPLACE 模式导入；含受保护内容时先引导设置本机 PIN。 ── */}
+      {restorePortable !== null ? (
+        <RestoreBackupDialog
+          busy={backupBusy}
+          summary={portableRestoreSummary(restorePortable.archive.preview)}
+          warnings={restorePortable.archive.preview.warnings}
+          needsPin={restoreNeedsPrivacy}
+          onEnablePrivacy={() => {
+            dismissPortableRestore();
+            setNewPinMode('setup');
+            setPrivacySwitchPending(true);
+            setShowPinSetup(true);
+          }}
+          onConfirm={() => {
+            void handleImportPortable();
+          }}
+          onDismiss={dismissPortableRestore}
         />
       ) : null}
 

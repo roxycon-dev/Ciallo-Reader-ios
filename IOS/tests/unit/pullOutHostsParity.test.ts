@@ -13,11 +13,12 @@
  *   ④ 文档断言：首轮的错误结论已从登记表里消失，更正记录已写入。
  */
 import { readFileSync } from 'node:fs';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { androidReference } from '../helpers/androidReference';
 // 只在这一段用真实 store 断言「回退到底做了什么」——
 // 文本断言只能证明写法还在，证明不了行为。
 import { useAppStore } from '@ui/state/appStore';
+import { PAPER_POP_MS, resetPaperPopForTest } from '@core/components/pullOut';
 import {
   PAPER_TRANSITION_CONFIG,
   paperLayerDepth,
@@ -301,6 +302,44 @@ describe('dismissPaperLayer（NavController.dismissPaperPage 的等价层）', (
     retry.resolve('finished');
     await flush();
     expect(calls).toEqual(['third']);
+  });
+
+  it('整页返回：320ms 退场窗口内的第二次 goBack 被折叠（issue #14 根因）', () => {
+    // 权威文本：`PAPER_POP_MS = 320L` + 「上一次关闭不足 320ms 就 return」。
+    expect(PULL_OUT_HOSTS_KT).toContain('private const val PAPER_POP_MS = 320L');
+    expect(PULL_OUT_HOSTS_KT).toContain('if (last != null && now - last < PAPER_POP_MS) return');
+    expect(PAPER_POP_MS).toBe(320);
+
+    // 用户可达的两级栈：书架 → 神回排行榜 → 设置（排行榜的「样式设置」入口）。
+    vi.useFakeTimers();
+    vi.setSystemTime(10_000);
+    try {
+      resetPaperPopForTest();
+      useAppStore.setState({ route: 'main', routeHistory: [], volumeShelfEntry: null });
+      useAppStore.getState().setRoute('godRanking');
+      useAppStore.getState().setRoute('settings');
+      expect(useAppStore.getState().routeHistory).toEqual(['main', 'godRanking']);
+
+      // 第一次返回：关掉设置，落回排行榜。
+      useAppStore.getState().goBack();
+      expect(useAppStore.getState().route).toBe('godRanking');
+      expect(useAppStore.getState().routeHistory).toEqual(['main']);
+
+      // 退场动画未结束时的第二次返回：被丢弃，不会把栈底的主壳也弹掉。
+      vi.advanceTimersByTime(PAPER_POP_MS - 1);
+      useAppStore.getState().goBack();
+      expect(useAppStore.getState().route).toBe('godRanking');
+      expect(useAppStore.getState().routeHistory).toEqual(['main']);
+
+      // 窗口过去后，独立发起的一次返回照常生效。
+      vi.advanceTimersByTime(1);
+      useAppStore.getState().goBack();
+      expect(useAppStore.getState().route).toBe('main');
+      expect(useAppStore.getState().routeHistory).toEqual([]);
+    } finally {
+      resetPaperPopForTest();
+      vi.useRealTimers();
+    }
   });
 });
 
@@ -688,11 +727,21 @@ describe('paperPage* 四向路由转场（PullOutHosts.kt L151-175）', () => {
     });
   });
 
-  it('revealContent → WenkuPageEntrance：首次呈现 + 420ms 线性 + decorativeMotion 闸门', () => {
+  it('revealContent → WenkuPageEntrance：首次呈现 + 420ms 线性 + 840ms 独立兜底 + decorativeMotion 闸门', () => {
     expect(WENKU_PAGE_ENTRANCE_KT).toContain('tween(WenkuMotion.ENTER_MS, easing = LinearEasing)');
     expect(WENKU_PAGE_ENTRANCE_KT).toContain('rememberSaveable { mutableStateOf(false) }');
     expect(WENKU_PAGE_ENTRANCE_KT).toContain('rememberWenkuAccessibility().decorativeMotion');
-    expect(WENKU_PAGE_ENTRANCE_KT).toContain('WenkuContentClock(progress, content)');
+    // 1.6.13 兜底：路由时钟可能停摆（0 进度 = 一像素都不画），另挂一条 840ms 独立时钟，
+    // 内容时钟取两者较大值；不能再退回只读 route progress 的旧写法。
+    expect(WENKU_PAGE_ENTRANCE_KT).not.toContain('WenkuContentClock(progress, content)');
+    expect(WENKU_PAGE_ENTRANCE_KT).toContain('val fallback = remember { Animatable(0f) }');
+    expect(WENKU_PAGE_ENTRANCE_KT).toContain(
+      'fallback.animateTo(1f, tween(WenkuMotion.ENTER_MS * 2, easing = LinearEasing))',
+    );
+    expect(WENKU_PAGE_ENTRANCE_KT).toContain(
+      'derivedStateOf { maxOf(progress.value, fallback.value) }',
+    );
+    expect(WENKU_PAGE_ENTRANCE_KT).toContain('WenkuContentClock(clock, content)');
 
     expect(paperPageRevealSpec()).toEqual({
       durationMs: 420,

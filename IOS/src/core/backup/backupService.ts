@@ -20,6 +20,7 @@ import {
 import {
   BACKUP_TABLES_ORDER,
   MAX_ROWS,
+  filesRootFsPath,
   parseBoundedLines,
   parseRowLine,
   restoreFilesPath,
@@ -320,9 +321,13 @@ export class BackupService {
    */
   private async restoreFileAssets(files: Map<string, Uint8Array>): Promise<void> {
     if (this.filesRoot === '') return;
+    // The platform Data root (`.` on iOS) resolves to the rooted FS path `''`; an
+    // absolute Android root keeps its prefix. Joining `.` naively would write
+    // `./imports/…`, which is not the path the restored DB rows point at.
+    const root = filesRootFsPath(this.filesRoot);
     for (const [name, data] of files) {
       const rel = name.slice('files/'.length);
-      await this.fs.writeFile(`${this.filesRoot.replace(/\/+$/, '')}/${rel}`, data);
+      await this.fs.writeFile(root === '' ? rel : `${root}/${rel}`, data);
     }
   }
 

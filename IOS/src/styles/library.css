@@ -2920,6 +2920,44 @@
 /* Kotlin L396-420 `Modifier.downloadRing` 的 SVG 承载：色归主题，几何全在 SVG 属性里。 */
 .download-center__ring { flex: none; color: var(--lib-primary, #5452a6); }
 .download-center__list { list-style: none; margin: 0; padding: 12px 0; overflow: auto; overscroll-behavior: contain; }
+/*
+ * Kotlin L211-226 / L267-277：多选底栏是浮在列表之上的覆盖层，列表视口用普通
+ * `padding(bottom = barPushDp)` 同步让出空间（L317-350 `SelectionActionBar` 负责 220ms 升入）。
+ * 这里同样只做「覆盖 + 底部留白」，但留白必须是**实测底栏高度**：本地化文案变长或
+ * 系统大字号让两个按钮换行后，底栏比固定 64px 高，最后一行会被盖住。
+ * React 侧用 `ResizeObserver` 实测（含 `env(safe-area-inset-bottom)`）后写入
+ * `--download-center-selection-bar-height`；实测前的首帧用默认单行高度兜底：
+ * 上内边距 16px + 按钮最小高度 44px + 下内边距 12px = 72px，再加安全区。
+ */
+.download-center__list--selecting {
+  padding-bottom: var(--download-center-selection-bar-height, calc(72px + env(safe-area-inset-bottom, 0px)));
+  scroll-padding-bottom: var(--download-center-selection-bar-height, calc(72px + env(safe-area-inset-bottom, 0px)));
+}
+.download-center__selection-bar {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px 8px;
+  padding: 16px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  background: transparent; /* Safari 16.0/16.1 无 color-mix：退化为和 Kotlin 一样的纯覆盖层。 */
+  background: linear-gradient(to top, color-mix(in srgb, var(--wenku-panel) 72%, transparent) 0 55%, transparent 100%);
+  animation: download-center-selection-bar-in 220ms cubic-bezier(.2, .8, .2, 1) both;
+}
+/* Kotlin L340-347 的两个按钮保持原字号/颜色/禁用逻辑，只补最小点击高度。 */
+.download-center__selection-bar .lib-sheet__text-button { min-height: 44px; padding: 0 12px; border-radius: 12px; }
+.download-center__selection-bar .lib-sheet__text-button:disabled { opacity: .5; cursor: default; }
+@keyframes download-center-selection-bar-in {
+  from { opacity: 0; transform: translateY(100%); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .download-center__selection-bar { animation: none; }
+}
 .download-center__task { padding: 10px 0; border-bottom: 1px solid rgb(130 130 140 / 26%); }
 .download-center__task .lib-icon-button { font-size: 20px; min-width: 38px; min-height: 38px; }
 .download-center__status { color: var(--lib-primary, #5452a6); }

@@ -163,9 +163,13 @@ async function mountStatistics(): Promise<HTMLElement> {
 
 /** 打开「今日」那一格的当日明细。 */
 async function openTodaySheet(host: HTMLElement): Promise<HTMLElement> {
-  const day = todayStr().slice(8);
+  // 日历格显示的是**未补零**的日号（`{props.day}`，与 Kotlin `DayCell` 一致），
+  // 所以不能拿 `yyyy-MM-dd` 的 `slice(8)`（"02"）去比 DOM 文本（"2"）。
+  const day = new Date().getDate();
   const cells = Array.from(host.querySelectorAll<HTMLButtonElement>('.cal-day'));
-  const target = cells.find((cell) => cell.querySelector('.cal-day__num')?.textContent === day);
+  const target = cells.find(
+    (cell) => Number(cell.querySelector('.cal-day__num')?.textContent) === day,
+  );
   expect(target, '日历里应能找到今天那一格').toBeTruthy();
   await act(async () => {
     target?.click();

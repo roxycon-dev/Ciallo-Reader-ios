@@ -14,6 +14,7 @@
  *  3. 每页的 title / description / imageRes / label / code 与顺序。
  */
 import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { androidReference } from '../helpers/androidReference';
@@ -28,6 +29,14 @@ import {
   onboardingPageAt,
   onboardingStory,
 } from '../../src/core/onboarding/onboardingPages';
+
+/** 仓库内的 iOS 源文件（同级 `../..`，与 `androidReference()` 同一个相对基准）。 */
+function iosSource(relative: string): string {
+  return readFileSync(path.resolve(import.meta.dirname, '../..', relative), 'utf8');
+}
+
+const ONBOARDING_CSS = iosSource('src/styles/onboarding.css');
+const ONBOARDING_TSX = iosSource('src/ui/pages/OnboardingPage.tsx');
 
 const ONBOARDING_KT = readFileSync(
   androidReference('app/src/main/java/com/example/ui/OnboardingScreen.kt'),
@@ -243,5 +252,53 @@ describe('OnboardingScreen.kt L180-242 —— OnboardingStory 与序号', () => 
     expect(onboardingStory(1.9).index).toBe(1);
     expect(onboardingStory(Number.NaN).index).toBe(0);
     expect(onboardingPageAt(99).code).toBe('ROXY');
+  });
+});
+
+/* ══════════════ 横向内缩与安全区（本次改动的回归锚点） ══════════════ */
+
+describe('OnboardingScreen.kt L107-147 / L216 —— 根层安全区与两处横向内缩', () => {
+  it('根 Box 有 `.safeDrawingPadding()`（L107），Web 侧只在根层消费一次 safe-area', () => {
+    expect(ONBOARDING_KT).toContain('.safeDrawingPadding()');
+    // `.onboarding-page` 用 env() 派生变量，不写死 dp。
+    expect(ONBOARDING_CSS).toMatch(
+      /\.onboarding-page\s*\{[^}]*padding:\s*var\(--safe-top, 0px\) 0 var\(--safe-bottom, 0px\);/s,
+    );
+    // 「跳过」是 16dp 贴边，不能自己再叠一次 safe-top（否则 iOS 上会顶进状态栏）。
+    expect(ONBOARDING_CSS).toMatch(/\.onboarding-skip\s*\{[^}]*top:\s*16px;/s);
+    expect(ONBOARDING_CSS).not.toMatch(/\.onboarding-skip\s*\{[^}]*top:\s*calc\(16px \+ var\(--safe-top/s);
+  });
+
+  it('头部 / 底部用根 Column 的 22dp，story 再叠加自己的 2dp = 24dp', () => {
+    // 根 Column L112 `padding(horizontal = 22.dp)`；OnboardingStory L216 另有 `horizontal = 2.dp`。
+    expect(ONBOARDING_KT).toContain('padding(horizontal = 22.dp)');
+    expect(ONBOARDING_KT).toContain('.padding(horizontal = 2.dp, vertical = 14.dp)');
+    // 头部行：inline 的 22。
+    expect(ONBOARDING_TSX).toContain('paddingLeft: PAGE_HORIZONTAL_PADDING');
+    // 内容区：CSS 的 24（= 22 + 2），且不再被 inline 覆盖。
+    expect(ONBOARDING_CSS).toMatch(/\.onboarding-content\s*\{[^}]*padding:\s*0 24px;/s);
+    expect(ONBOARDING_TSX).not.toContain('paddingLeft: PAGE_HORIZONTAL_PADDING + 2');
+    // 底部 Column L144-147 没有横向 padding，22 来自父级。
+    expect(ONBOARDING_KT).toContain('.padding(top = 8.dp, bottom = 14.dp)');
+    expect(ONBOARDING_CSS).toMatch(/\.onboarding-bottom\s*\{[^}]*padding:\s*0 22px;/s);
+  });
+
+  it('标题 / 描述不叠加逐文本横向 padding，文案宽度 = 共享 story 宽度', () => {
+    // Kotlin 的两处文本都只有 `fillMaxWidth().wenkuPagePart(n)`；后者是入场 reveal，不加 padding。
+    expect(ONBOARDING_KT).toContain('modifier = Modifier.fillMaxWidth().wenkuPagePart(2)');
+    expect(ONBOARDING_KT).toContain('modifier = Modifier.fillMaxWidth().wenkuPagePart(3)');
+    expect(ONBOARDING_CSS).not.toMatch(/\.onboarding-title\s*\{[^}]*\bpadding\s*:/s);
+    expect(ONBOARDING_CSS).not.toMatch(/\.onboarding-desc\s*\{[^}]*\bpadding\s*:/s);
+  });
+
+  it('插画卡走 WenkuContentPanel：4dp 面板圆角、16dp 内边距、发丝描边、无投影', () => {
+    expect(ONBOARDING_KT).toContain('WenkuContentPanel(');
+    expect(ONBOARDING_CSS).toMatch(/\.onboarding-card\s*\{[^}]*padding:\s*16px;/s);
+    expect(ONBOARDING_CSS).toMatch(/\.onboarding-card\s*\{[^}]*border-radius:\s*4px;/s);
+    expect(ONBOARDING_CSS).toMatch(
+      /\.onboarding-card\s*\{[^}]*border:\s*0\.7px solid color-mix\(in srgb, var\(--wenku-outline\) 42%, transparent\);/s,
+    );
+    // 旧的 0 4px 12px 投影在 Kotlin 的 WenkuContentPanel 里不存在。
+    expect(ONBOARDING_CSS).not.toMatch(/\.onboarding-card\s*\{[^}]*box-shadow:/s);
   });
 });

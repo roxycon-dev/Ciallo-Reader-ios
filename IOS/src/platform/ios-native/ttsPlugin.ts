@@ -1,3 +1,15 @@
+/**
+ * 系统语音合成（`AVSpeechSynthesizer`）的 Capacitor 适配器。
+ *
+ * 中断语义**完全在原生插件里**（`ios/App/App/Plugins/TtsPlugin.swift`）：
+ * `AVAudioSession.interruptionNotification` 的 began/ended（含 `.shouldResume`）
+ * 由 Swift 侧消费，系统按原生偏好暂停，App 只在允许且用户没有显式暂停时恢复。
+ *
+ * 这里刻意**不**新增 `duck()` / `onAudioFocusChange()` 之类的方法：iOS 没有
+ * Android `AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK` 的等价回调，AVAudioSession 只发布
+ * 中断与「次要音频静音提示」通知。伪造一个 25% duck 的桥方法会让 TS 侧以为
+ * 平台支持它，属于假的原生能力声明。见 `tests/unit/ttsInterruptionNative.test.ts`。
+ */
 import type { TtsEngine, TtsSpeakOptions, TtsVoice } from '@platform/interfaces';
 import { nonThenablePlugin } from './pluginProxy';
 

@@ -338,6 +338,7 @@ const DECL_ANCHORS = {
   'com/example/library/ComicDownloadWorker.kt::ComicDownloadWorker': { target: 'src/core/library/libraryComicDownload.ts', line: 659, symbol: 'runWorkerForTask', }, // Worker.doWork 的等价单任务执行体（taskLock + 状态流转 + 前台受限降级）；通知/前台服务是不可移植部分
   'com/example/library/ComicLocalImporter.kt::ComicLocalImporter': { target: 'src/core/library/libraryComicLocalImporter.ts', line: 325, symbol: 'importComicChapter', }, // object ComicLocalImporter.importChapter 的等价实现（UA/并发/封面头逐条对齐）
   'com/example/library/DownloadedCover.kt::DownloadedCover': { target: 'src/core/library/downloadedCover.ts', line: 70, symbol: 'downloadedCoverWidth', }, // object DownloadedCover.width 的等价实现（竖版 7/10 裁剪口径）；候选/头/择优函数同文件
+  'com/example/library/NovelDownloadPanel.kt::SelectionActionBar': { target: 'src/ui/components/library/DownloadCenter.tsx', line: 1050, symbol: 'selectionBarRef', }, // private Composable 多选底栏（浮层 + 高度回报）→ DownloadCenter 的绝对定位底栏；onSizeChanged 对应 ResizeObserver 实测高度写 CSS 变量，故落点是底栏节点而非同名 alias
   'com/example/library/LibraryScreen.kt::LibraryBookCard': { target: 'src/ui/pages/LibraryPage.tsx', line: 1012, symbol: 'LibraryBookCardItem', }, // Composable 书本卡片 → LibraryBookCardItem（下载态按钮/封面/头像同构）
   'com/example/library/LibraryScreen.kt::LibraryScreen': { target: 'src/ui/pages/LibraryPage.tsx', line: 2493, symbol: 'LibraryPage', }, // Composable 屏幕 → 页面组件 LibraryPage
   'com/example/mangatranslate/MangaTranslationCore.kt::TranslationCache': { target: 'src/core/mangatranslate/translationCore.ts', line: 280, symbol: 'planTranslationCacheTrim', }, // object TranslationCache 的 LRU 上限/清理/读写键拆成同文件多个纯函数，本行是容量裁剪主流程
@@ -826,6 +827,28 @@ for (const file of tsFiles) {
 }
 
 const ADAPTATIONS = {
+  /**
+   * 原生平台适配：Android 的音频焦点回调没有 iOS 等价物，落点是原生插件而非 TS 方法。
+   * `ttsFocusShouldPause`（Kotlin L876-877：LOSS / LOSS_TRANSIENT → pause）在 iOS 由
+   * `AVAudioSession.interruptionNotification` 的 began/ended 承接（系统按原生偏好暂停，
+   * App 只在 `.shouldResume` 且用户未显式暂停时恢复），实现见
+   * `ios/App/App/Plugins/TtsPlugin.swift:80-135`；TS 桥（`src/platform/ios-native/ttsPlugin.ts`）
+   * 刻意不新增 pause-on-focus 方法。
+   */
+  'com/example/data/TtsManager.kt::ttsFocusShouldPause': {
+    target: 'src/platform/ios-native/ttsPlugin.ts',
+    note: '原生平台适配：iOS 用 AVAudioSession interruption began/ended 承接焦点暂停与恢复（ios/App/App/Plugins/TtsPlugin.swift:80-135），无 per-event 焦点回调',
+  },
+  /**
+   * `ttsFocusShouldDuck`（Kotlin L879-880：仅 LOSS_TRANSIENT_CAN_DUCK）没有 iOS 等价回调：
+   * AVAudioSession 不发布 can-duck 事件，也不提供“压到 25%”的桥。这里只登记平台原语：
+   * 会话级 `.duckOthers` 开关（`TtsPlugin.swift:57-78`，调用点 :102/:120/:128/:160/:211/:228/:242）
+   * 控制本 App 是否压混其他 App，暂停/停止时撤销以还原对方增益。**不伪造** 25% duck 方法。
+   */
+  'com/example/data/TtsManager.kt::ttsFocusShouldDuck': {
+    target: 'src/platform/ios-native/ttsPlugin.ts',
+    note: '原生平台适配：iOS 无 can-duck 回调，只有会话级 .duckOthers（ios/App/App/Plugins/TtsPlugin.swift:57-78 及调用点），不伪造 25% duck 桥',
+  },
   'com/example/i18n/Strings.kt::tr': {
     target: 'src/core/i18n/strings.ts',
     note: '平台/命名差异：`tr(key)` 在 iOS 侧叫 `t(key)`（参数与回退语义一致）',

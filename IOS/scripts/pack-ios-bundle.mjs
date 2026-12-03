@@ -22,8 +22,19 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { zipSync } from 'fflate';
 
+import { checkVersion } from './sync-ios-version.mjs';
+
 const root = path.resolve(import.meta.dirname, '..');
 const webOnly = process.argv.includes('--web-only');
+
+// 快照文件名里的版本号来自 pbxproj；先与 Android pin 的 manifest 对齐，
+// 避免打出一个版本号已漂移的源码包、到 Mac 上才被 build-ipa.sh 拒绝。
+try {
+  checkVersion();
+} catch (error) {
+  console.error(error instanceof Error ? error.message : String(error));
+  process.exit(1);
+}
 
 /** 这些目录一律不进包：依赖、本地产物、缓存、测试残留。 */
 const SKIP_DIRS = new Set([
@@ -106,7 +117,14 @@ function dirSize(dir) {
 walk(root);
 
 const wanted = webOnly
-  ? collected.filter((rel) => rel.startsWith('ios/') || rel === 'package.json' || rel === 'package-lock.json' || rel.startsWith('scripts/'))
+  ? collected.filter(
+      (rel) =>
+        rel.startsWith('ios/') ||
+        rel === 'package.json' ||
+        rel === 'package-lock.json' ||
+        rel === 'tests/reference/android/manifest.json' ||
+        rel.startsWith('scripts/'),
+    )
   : collected;
 
 if (wanted.length === 0) {

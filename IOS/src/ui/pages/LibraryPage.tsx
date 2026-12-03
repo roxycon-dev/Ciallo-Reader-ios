@@ -150,6 +150,8 @@ import type { LibraryRuntime } from '@core/library/libraryRuntime';
 import { getLibraryRuntime } from '@core/library/libraryRuntime';
 import { nodeDomain } from '@core/library/zLibraryNodeConfig';
 import { LibraryLoginDialog } from '@ui/library/LibraryLoginDialog';
+import { LibrarySearchNotice } from '@ui/components/library/LibrarySearchNotice';
+import type { WenkuSymbol } from '@ui/components/wenku/WenkuIcon';
 import { requestFavoriteAdd, subscribeFavoriteCommitted } from '@core/library/favoriteAddController';
 import type { LibrarySearchRequest } from '@ui/state/appStore';
 import {
@@ -2948,8 +2950,23 @@ export function LibraryPage(props: LibraryPageProps = {}) {
     if (target !== undefined && !target.loading) pendingJumpSourceId.current = null;
   }, [aggResults, keywordPreviewCount, scrollToGroup]);
 
-  const isSearching = uiState.kind === 'Searching';
+  /**
+   * LibraryScreen.kt:232-233
+   * `val isSearching = uiState is Searching ||
+   *  (uiState as? SearchResults)?.let { it.loading && it.results.isEmpty() } == true`
+   *
+   * The `loading && results.isEmpty()` arm matters: a first page that is still loading is
+   * a spinner, not the "未找到结果" body. A refresh that already has rows keeps those rows
+   * on screen (the result-list branch below), which is Android's old-result preservation.
+   */
+  const isSearching =
+    uiState.kind === 'Searching' ||
+    (uiState.kind === 'SearchResults' && uiState.loading && uiState.results.length === 0);
   const errorCopy = uiState.kind === 'Error' ? libraryErrorCopy(uiState.error) : null;
+  const searchErrorSymbol: WenkuSymbol =
+    uiState.kind === 'Error' && uiState.error.kind === 'AuthenticationRequired'
+      ? 'Shield'
+      : 'Refresh';
   const currentSourceId = currentSource?.id ?? null;
   const sourceLabel = aggregateMode
     ? aggregateKind === 'novel'
@@ -3254,11 +3271,16 @@ export function LibraryPage(props: LibraryPageProps = {}) {
                 <ChasingDots size={52} />
               </div>
             ) : errorCopy !== null ? (
-              <MascotEmptyState
+              // LibraryScreen.kt:946-965 — the six `LibraryError` branches all land in the
+              // same notice; `libraryErrorCopy` owns the title/description/action split.
+              // Only AuthenticationRequired routes to login management, every other
+              // failure retries the pinned query. Symbol: Shield for login, Refresh else.
+              <LibrarySearchNotice
                 title={errorCopy.title}
                 description={errorCopy.description}
-                actionLabel={errorCopy.action}
-                testTagPrefix="search_error_state"
+                action={errorCopy.action}
+                tag="search_error_state"
+                symbol={searchErrorSymbol}
                 onAction={() => {
                   if (uiState.kind === 'Error' && uiState.error.kind === 'AuthenticationRequired') {
                     setRoute('sourceManagement');
@@ -3268,15 +3290,18 @@ export function LibraryPage(props: LibraryPageProps = {}) {
                 }}
               />
             ) : (
-              <MascotEmptyState
+              // LibraryScreen.kt:966-979 — a blank query is the "检索图书" invitation;
+              // a non-blank query with no rows is "未找到结果" for that exact query.
+              <LibrarySearchNotice
                 title={searchQuery.trim() === '' ? tr('检索图书') : tr('未找到结果')}
                 description={
                   searchQuery.trim() === ''
                     ? tr('在上方输入书名、作者或关键词')
                     : `未找到与“${searchQuery}”匹配的内容，请尝试更换关键词或书源`
                 }
-                actionLabel={tr('管理与导入书源')}
-                testTagPrefix="search_empty_state"
+                action={tr('管理与导入书源')}
+                tag="search_empty_state"
+                symbol="Folder"
                 onAction={() => {
                   setRoute('sourceManagement');
                 }}

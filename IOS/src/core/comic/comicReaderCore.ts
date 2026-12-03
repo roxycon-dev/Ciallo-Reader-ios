@@ -32,7 +32,8 @@
  *   788-807    resolveTapAction             → resolveTapAction
  *   811-815    PageBitmapState              → PageBitmapState
  *   905-910    fadeCancelOffset             → fadeCancelOffset
- *   918-919    fadeCrossAlpha               → fadeCrossAlpha
+ *   1148-1153  fadeCrossAlpha               → fadeCrossAlpha（1.6.12/274 分段曲线，选带）
+ *   1155-1159  fadeZIndex                   → fadeZIndex（1.6.12/274 进场页 z 在上，选带）
  *   1078-1088  dampEdgeDrag                 → dampEdgeDrag
  *   1094-1111  magneticTargetShift          → magneticTargetShift
  *   1642-1689  fittedSize (x2)              → fittedSize / fittedSizeWithCustom
@@ -539,14 +540,25 @@ export function fadeCancelOffset(
 }
 
 /**
- * FADE 真交叉淡化 alpha（第 5 条，纯函数可单测）：离场页（off≥0）保持
- * 不透明作底，进场页（off<0）alpha=1+off 自 0 淡入；进场页层序在上，
- * 合成恒为 (1-p)·旧页 + p·新页，中点不下陷发黑（旧版两页同衰减到 0.08，
- * 拖拽中段整屏发黑即此病）。
+ * FADE 交叉淡化 alpha（Android 1.6.12 / 92b7f922 `ComicReaderCore.kt`
+ * L1148-1153 的逐行移植；参考 pin 仍为 1.6.11 / 4df54b36）：进场页在前半段淡入，
+ * 离场页在后半段淡出。
+ * 进场页到达不透明后旧页才退场，信箱区不会因两页同时衰减而发黑，
+ * 也避免旧页在 off=1 时从 1 瞬间跳到 0。
  */
 export function fadeCrossAlpha(pageOffset: number): number {
-  if (pageOffset >= 0) return 1;
-  return Math.min(1, Math.max(0, 1 + pageOffset));
+  if (pageOffset <= -1) return 0;
+  if (pageOffset < -0.5) return Math.min(1, Math.max(0, 2 * (1 + pageOffset)));
+  if (pageOffset < 0.5) return 1;
+  return Math.min(1, Math.max(0, 2 * (1 - pageOffset)));
+}
+
+/**
+ * FADE 层序（Android 1.6.12 / 92b7f922 L1155-1159，选带）：进场页（off<0）zIndex
+ * 恒为正、离场页（off>0）恒为负，不再依赖 pager 索引顺序"碰巧正确"。
+ */
+export function fadeZIndex(pageOffset: number): number {
+  return -pageOffset;
 }
 
 /* ─────────────────────────── 磁吸模式 ─────────────────────────── */

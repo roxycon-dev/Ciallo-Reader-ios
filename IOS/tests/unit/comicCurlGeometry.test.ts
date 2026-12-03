@@ -14,8 +14,12 @@ import {
   type CurlGL,
   type CurlInputEvent,
   type Scheduler,
+  SHOW_ONE_PAGE,
+  SHOW_TWO_PAGES,
   curlPageRects,
+  curlRigidPageDecider,
   curlSyncPlan,
+  curlViewSetup,
   drawSpreadFit,
   effectiveSplitPosition,
   harismIndexFor,
@@ -883,5 +887,43 @@ describe('RectF', () => {
     const c = new RectF()
     c.copyFrom(r)
     expect(c.equalsRect(r)).toBe(true)
+  })
+})
+
+/**
+ * `ComicHarismCurl.kt` `AndroidView(factory)` 的视图级配置：
+ * 原移植的 `ComicCurlSurface` 按「当前 spread 的槽位数」推 view mode，且从不推
+ * RTL 镜像 / spread step / 末页禁卷 / 刚体页 —— 双页与 RTL 下 GL 几何因此与
+ * Kotlin 的 factory 配置不一致。
+ */
+describe('curlViewSetup / curlRigidPageDecider（factory 的视图级配置）', () => {
+  it('单页 LTR：单页模式、步进 1、末页禁卷', () => {
+    expect(curlViewSetup('LTR', false)).toEqual({
+      rightToLeft: false,
+      viewMode: SHOW_ONE_PAGE,
+      spreadStep: 1,
+      allowLastPageCurl: false,
+    })
+  })
+
+  it('双页 RTL：双页模式、步进 2、RTL 镜像、末页仍禁卷', () => {
+    expect(curlViewSetup('RTL', true)).toEqual({
+      rightToLeft: true,
+      viewMode: SHOW_TWO_PAGES,
+      spreadStep: 2,
+      allowLastPageCurl: false,
+    })
+  })
+
+  it('镜像只由 RTL 决定，与模式无关', () => {
+    expect(curlViewSetup('TTB', false).rightToLeft).toBe(false)
+    expect(curlViewSetup('LTR', true).rightToLeft).toBe(false)
+    expect(curlViewSetup('TTB', true).viewMode).toBe(SHOW_TWO_PAGES)
+  })
+
+  it('封面/封底是刚体页（硬页模型只认首末索引）', () => {
+    const decider = curlRigidPageDecider(4)
+    // 0 与 count-1 是封面/封底；越界索引不命中（Kotlin `idx == 0 || idx == count - 1`）
+    expect([0, 1, 2, 3, -1, 4].map(decider)).toEqual([true, false, false, true, false, false])
   })
 })

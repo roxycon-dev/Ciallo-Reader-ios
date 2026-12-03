@@ -4,18 +4,18 @@
 > （由 `node scripts/parityLedger.mjs` 从 `novel-reader/app/src/main/java/**` 生成）。
 > **不要手改本文件。**
 
-## 实测口径（2026-11-29）
+## 实测口径（2026-12-03）
 
 | 项 | 值 | 依据 |
 |---|---|---|
 | Kotlin 文件 | **507** | `Get-ChildItem novel-reader/app/src/main/java -Recurse -Filter *.kt` |
-| Kotlin 物理行 | **140377** | 逐文件 `Measure-Object -Line` 求和 |
-| Kotlin 非空行 | **130407** | 去空行求和 |
-| 顶层声明 | **2141** | 词法器剥注释/字符串后按花括号深度 0 抓取 |
-| `port`（有对应实现） | **2140** | 见下表判据 |
-| `named`（有同名导出、无断言） | **0** | 不计入 `port`；明细在 `.tmp/parity_named.json` |
-| `adapt` | **1** | 手写归类表（当前为空） |
-| `gap`（真缺口） | **0** | 仍无同名/改名实现 |
+| Kotlin 物理行 | **141224** | 逐文件 `Measure-Object -Line` 求和 |
+| Kotlin 非空行 | **131202** | 去空行求和 |
+| 顶层声明 | **2157** | 词法器剥注释/字符串后按花括号深度 0 抓取 |
+| `port`（有对应实现） | **2146** | 见下表判据 |
+| `named`（有同名导出、无断言） | **2** | 不计入 `port`；明细在 `.tmp/parity_named.json` |
+| `adapt` | **3** | 手写归类表（当前为空） |
+| `gap`（真缺口） | **6** | 仍无同名/改名实现 |
 
 ## 四态口径
 
@@ -26,15 +26,15 @@
 | `ADAPTED` | 有意不同（平台限制）或**尚缺读 Kotlin 的测试** | 该文件 `gap == 0` 但没有测试 |
 | `MISSING` | 还没做 | 该文件仍有 `gap` 声明 |
 
-**当前统计**：`PORTED 282` / `EQUIVALENT 225` / `ADAPTED 0` / `MISSING 0`
+**当前统计**：`PORTED 281` / `EQUIVALENT 225` / `ADAPTED 0` / `MISSING 1`
 （合计 507 = 507 个 Kotlin 文件）。
 
 > **当前状态（如实记录）**
-> - `MISSING = 0` —— 该文件的声明里仍有 `gap`：**iOS 侧没有同名代码行实现**。
+> - `MISSING = 1` —— 该文件的声明里仍有 `gap`：**iOS 侧没有同名代码行实现**。
 >   2026-11-28 口径修正前这里是 `0`，那个 0 是假的 —— 落点索引把注释也算命中，
 >   而每个移植文件的头部「Kotlin 行号映射」注释都把 Kotlin 声明名逐条列了一遍。
->   修正后 2141 条声明里有 0 条落到 `gap`，缺口清单见 `.tmp/parity_gaps_report.json`。
-> - `PORTED = 282` —— 有**强断言**（逐符号、逐常量、逐文案对拍）测试覆盖的文件数。
+>   修正后 2157 条声明里有 6 条落到 `gap`，缺口清单见 `.tmp/parity_gaps_report.json`。
+> - `PORTED = 281` —— 有**强断言**（逐符号、逐常量、逐文案对拍）测试覆盖的文件数。
 > - `EQUIVALENT = 225` —— **行为等价**：实现存在且被 `tests/**` 直接 import；
 >   口径依据用户 2026-11-20 指令「前后端行为一致即可，无需严格逐行移植」。
 >   它证明「模块被测试执行过」，不证明「每个字面量都对」—— 强断言仍归 PORTED。
@@ -99,7 +99,7 @@
 | com/example/data/ReadingTimeSlices.kt | 32 | `src/core/data/readingTimeSlices.ts`<br>`src/core/app/mainViewModel.ts`<br>`src/core/library/readingTimeSlices.ts`<br>`src/core/reader/readingStatisticsWriter.ts` | PORTED | 2/2 声明有对应；强断言测试：`tests/parity/smallSourceAndDownloadParity.test.ts` |
 | com/example/data/SearchLocator.kt | 102 | `src/core/app/mainViewModel.ts`<br>`src/ui/pages/ReaderPage.tsx`<br>`src/core/data/searchLocator.ts` | EQUIVALENT | 1/1 声明有对应；行为等价（测试直接 import：`src/core/app/mainViewModel.ts`、`src/ui/pages/ReaderPage.tsx`、`src/core/data/searchLocator.ts`） |
 | com/example/data/StartupDiagnostics.kt | 220 | `src/core/data/startupDiagnostics.ts`<br>`src/platform/ios-native/startupDiagnostics.ts`<br>`src/ui/components/StartupDiagnosticsExportButton.tsx`<br>`src/core/ui/parityMisc.ts` | EQUIVALENT | 3/3 声明有对应；行为等价（测试直接 import：`src/core/data/startupDiagnostics.ts`、`src/ui/components/StartupDiagnosticsExportButton.tsx`、`src/core/ui/parityMisc.ts`） |
-| com/example/data/TtsManager.kt | 877 | `src/core/data/ttsManager.ts`<br>`src/ui/pages/NovelReaderOnlinePage.tsx`<br>`src/ui/pages/ReaderPage.tsx`<br>`src/ui/reader/listeningHost.ts` | EQUIVALENT | 3/3 声明有对应；行为等价（测试直接 import：`src/core/data/ttsManager.ts`、`src/ui/pages/NovelReaderOnlinePage.tsx`、`src/ui/pages/ReaderPage.tsx` …） |
+| com/example/data/TtsManager.kt | 901 | `src/core/data/ttsManager.ts`<br>`src/ui/pages/NovelReaderOnlinePage.tsx`<br>`src/ui/pages/ReaderPage.tsx`<br>`src/ui/reader/listeningHost.ts` | EQUIVALENT | 5/5 声明有对应；行为等价（测试直接 import：`src/core/data/ttsManager.ts`、`src/ui/pages/NovelReaderOnlinePage.tsx`、`src/ui/pages/ReaderPage.tsx` …） |
 | com/example/data/TtsPlaybackService.kt | 155 | `src/core/ui/parityMisc.ts`<br>`src/core/data/ttsManager.ts`<br>`src/ui/reader/listeningHost.ts`<br>`src/platform/web/ttsMediaSession.ts` | PORTED | 1/1 声明有对应；强断言测试：`tests/parity/smallReadingWindowParity.test.ts` |
 | com/example/data/favorite/ChapterCatalog.kt | 45 | `src/core/library/favoriteRepository.ts`<br>`src/ui/pages/ComicChaptersPage.tsx`<br>`src/core/library/chapterCatalog.ts` | PORTED | 1/1 声明有对应；强断言测试：`tests/parity/smallReadingWindowParity.test.ts` |
 | com/example/data/favorite/ComicChapterMatching.kt | 53 | `src/core/library/comicChapterMatching.ts`<br>`src/core/library/favoriteTypes.ts`<br>`src/core/library/favoriteAddController.ts`<br>`src/core/library/favoriteDao.ts` | PORTED | 2/2 声明有对应；强断言测试：`tests/parity/smallMatchingAndTlsParity.test.ts` |
@@ -117,7 +117,7 @@
 | com/example/discover/DiscoverPanels.kt | 184 | `src/ui/components/discover/DiscoverPanels.tsx` | EQUIVALENT | 5/5 声明有对应；行为等价（测试直接 import：`src/ui/components/discover/DiscoverPanels.tsx`）；E136：ModalBottomSheet → 固定定位面板 |
 | com/example/discover/DiscoverPartition.kt | 21 | `src/core/library/libraryViewModel.ts`<br>`src/ui/pages/LibraryPage.tsx`<br>`src/core/source/zlibrary/zLibrarySource.ts`<br>`src/core/library/libraryReadingRecords.ts` | PORTED | 3/3 声明有对应；强断言测试：`tests/parity/kotlinEnums.test.ts + tests/parity/enumTablesParity.test.ts` |
 | com/example/discover/DiscoverScreen.kt | 484 | `src/core/discover/cards.ts`<br>`src/core/ui/parityMisc.ts`<br>`src/ui/pages/DiscoverPage.tsx`<br>`src/ui/components/discover/DiscoverCards.tsx`<br>`src/core/discover/status.ts` | EQUIVALENT | 7/7 声明有对应；行为等价（测试直接 import：`src/core/discover/cards.ts`、`src/core/ui/parityMisc.ts`、`src/ui/pages/DiscoverPage.tsx` …） |
-| com/example/discover/DiscoverSettings.kt | 75 | `src/ui/components/discover/DiscoverSettings.tsx`<br>`src/core/discover/settingsModel.ts`<br>`src/ui/pages/SettingsPage.tsx` | PORTED | 2/2 声明有对应；强断言测试：`tests/parity/discoverSettingsParity.test.ts` |
+| com/example/discover/DiscoverSettings.kt | 75 | `src/ui/components/discover/DiscoverSettings.tsx`<br>`src/core/discover/settingsModel.ts`<br>`src/ui/pages/SettingsPage.tsx`<br>`src/ui/pages/DiscoverPage.tsx` | PORTED | 2/2 声明有对应；强断言测试：`tests/parity/discoverSettingsParity.test.ts` |
 | com/example/discover/DiscoverStatusScope.kt | 34 | `src/core/discover/statusScope.ts`<br>`src/core/discover/status.ts`<br>`src/ui/pages/DiscoverPage.tsx` | PORTED | 2/2 声明有对应；强断言测试：`tests/parity/sourceAvatarAndStatusScopeParity.test.ts` |
 | com/example/discover/DiscoverStore.kt | 124 | `src/core/ui/parityMisc.ts`<br>`src/ui/components/discover/DiscoverSettings.tsx`<br>`src/core/discover/settingsModel.ts`<br>`src/core/discover/controller.ts` | EQUIVALENT | 2/2 声明有对应；行为等价（测试直接 import：`src/core/ui/parityMisc.ts`、`src/core/discover/settingsModel.ts`、`src/core/discover/controller.ts`） |
 | com/example/discover/DiscoverTaxonomy.kt | 138 | `src/core/discover/taxonomy.ts`<br>`src/ui/components/discover/DiscoverPanels.tsx`<br>`src/core/discover/cards.ts` | EQUIVALENT | 3/3 声明有对应；行为等价（测试直接 import：`src/core/discover/taxonomy.ts`、`src/ui/components/discover/DiscoverPanels.tsx`、`src/core/discover/cards.ts`）；E135：CjkFoldMap.fold + normalize 由同义 TS 实现提供 |
@@ -178,7 +178,7 @@
 | com/example/library/LibraryViewModel.kt | 1408 | `src/core/library/uiHelpers.ts`<br>`src/core/library/libraryViewModel.ts`<br>`src/core/library/libraryAssembly.ts`<br>`src/core/library/libraryDisplay.ts` | EQUIVALENT | 5/5 声明有对应；行为等价（测试直接 import：`src/core/library/uiHelpers.ts`、`src/core/library/libraryViewModel.ts`、`src/core/library/libraryAssembly.ts` …） |
 | com/example/library/MhttuImageDecryptor.kt | 47 | `src/core/library/libraryImageBytes.ts`<br>`src/platform/web/webCrypto.ts`<br>`src/core/library/libraryComicLocalImporter.ts`<br>`src/ui/pages/ComicReaderOnlinePage.tsx` | PORTED | 1/1 声明有对应；强断言测试：`tests/parity/smallImageAndDomainParity.test.ts` |
 | com/example/library/NovelBookUi.kt | 470 | `src/core/library/uiHelpers.ts`<br>`src/ui/pages/LibraryPage.tsx`<br>`src/core/library/libraryDisplay.ts`<br>`src/core/source/impl/htmlNovelDiscovery.ts` | PORTED | 10/10 声明有对应；强断言测试：`tests/parity/novelBookUiParity.test.ts` |
-| com/example/library/NovelDownloadPanel.kt | 421 | `src/core/library/uiHelpers.ts`<br>`src/core/ui/kotlinAuthorityConstants.ts`<br>`src/ui/components/library/DownloadCenter.tsx`<br>`src/core/library/bookRepository.ts`<br>`src/ui/pages/LibraryPage.tsx` | PORTED | 8/8 声明有对应；强断言测试：`tests/parity/novelDownloadPanelParity.test.ts` |
+| com/example/library/NovelDownloadPanel.kt | 476 | `src/core/library/uiHelpers.ts`<br>`src/core/ui/kotlinAuthorityConstants.ts`<br>`src/ui/components/library/DownloadCenter.tsx`<br>`src/core/library/bookRepository.ts`<br>`src/ui/pages/LibraryPage.tsx` | PORTED | 9/9 声明有对应；强断言测试：`tests/parity/novelDownloadPanelParity.test.ts` |
 | com/example/library/ReadingRecordMetadata.kt | 50 | `src/core/library/libraryReadingRecords.ts`<br>`src/core/library/libraryViewModel.ts`<br>`src/core/library/libraryAssembly.ts`<br>`src/ui/pages/LibraryPage.tsx` | PORTED | 1/1 声明有对应；强断言测试：`tests/parity/smallTransferAndSearchParity.test.ts` |
 | com/example/library/ReadingRecordResolver.kt | 81 | `src/core/library/libraryReadingRecords.ts`<br>`src/core/library/libraryViewModel.ts` | PORTED | 1/1 声明有对应；强断言测试：`tests/parity/keywordCacheAndRecordResolverParity.test.ts` |
 | com/example/library/SharedWorkLink.kt | 32 | `src/core/ui/parityMisc.ts`<br>`src/core/library/favoriteShare.ts` | PORTED | 1/1 声明有对应；强断言测试：`tests/parity/smallSourceAndDownloadParity.test.ts` |
@@ -268,7 +268,7 @@
 | com/example/source/js/JsSourcePayload.kt | 33 | `src/core/source/sourceText.ts`<br>`src/core/source/js/jsSourcePayload.ts` | PORTED | 1/1 声明有对应；强断言测试：`tests/parity/smallInsetsAndBudgetParity.test.ts` |
 | com/example/source/js/JsSourceProxy.kt | 240 | `src/core/source/js/jsMessageHandler.ts`<br>`src/core/source/js/jsSourceProxy.ts`<br>`src/core/library/genericCoverLoader.ts`<br>`src/core/source/impl/sourceHttp.ts` | EQUIVALENT | 1/1 声明有对应；行为等价（测试直接 import：`src/core/source/js/jsMessageHandler.ts`、`src/core/library/genericCoverLoader.ts`、`src/core/source/impl/sourceHttp.ts`） |
 | com/example/source/js/JsSourceRepo.kt | 1552 | `src/core/source/js/jsSourcePatches.ts`<br>`src/core/source/js/jsSourceEngine.ts`<br>`src/core/source/js/jsSourceRepo.ts`<br>`src/platform/jsSourceAssembly.ts`<br>`src/core/source/sourceViewModel.ts` | EQUIVALENT | 1/1 声明有对应；行为等价（测试直接 import：`src/core/source/js/jsSourceEngine.ts`、`src/core/source/js/jsSourceRepo.ts`、`src/platform/jsSourceAssembly.ts` …） |
-| com/example/source/js/JsUiDialogs.kt | 181 | `src/core/source/js/jsUiDialogs.ts` | EQUIVALENT | 3/3 声明有对应；行为等价（测试直接 import：`src/core/source/js/jsUiDialogs.ts`） |
+| com/example/source/js/JsUiDialogs.kt | 193 | `src/core/source/js/jsUiDialogs.ts` | EQUIVALENT | 3/3 声明有对应；行为等价（测试直接 import：`src/core/source/js/jsUiDialogs.ts`） |
 | com/example/source/js/MxsSpacerPages.kt | 32 | `src/core/source/js/mxsSpacerPages.ts`<br>`src/core/source/js/jsComicSource.ts` | PORTED | 2/2 声明有对应；强断言测试：`tests/parity/smallModulesParity.test.ts` |
 | com/example/source/js/MyComicBrowserReader.kt | 137 | `src/core/source/sourceText.ts`<br>`src/core/ui/kotlinAuthorityConstants.ts` | EQUIVALENT | 1/1 声明有对应；行为等价（测试直接 import：`src/core/source/sourceText.ts`、`src/core/ui/kotlinAuthorityConstants.ts`） |
 | com/example/source/js/QuickJsAsyncLifecycle.kt | 39 | `src/core/source/js/jsSourceEngine.ts`<br>`src/core/source/js/quickJsAsyncLifecycle.ts` | EQUIVALENT | 1/1 声明有对应；行为等价（测试直接 import：`src/core/source/js/jsSourceEngine.ts`、`src/core/source/js/quickJsAsyncLifecycle.ts`） |
@@ -321,14 +321,14 @@
 | com/example/transfer/IncomingChapterIndex.kt | 60 | `src/core/transfer/nearby.ts` | PORTED | 1/1 声明有对应；强断言测试：`tests/parity/smallMatchingAndTlsParity.test.ts` |
 | com/example/transfer/NearbyConnector.kt | 100 | `src/core/transfer/nearby.ts`<br>`src/core/transfer/nearbyConnector.ts` | PORTED | 3/3 声明有对应；强断言测试：`tests/parity/anilistModelsAndNearbyConnectorParity.test.ts`；E137：DataOutputStream.writeUTF → TextEncoder |
 | com/example/transfer/NearbyHandshake.kt | 33 | `src/core/transfer/nearby.ts`<br>`src/core/transfer/transferConnection.ts` | PORTED | 2/2 声明有对应；强断言测试：`tests/unit/roundTwoParity.test.ts` |
-| com/example/transfer/PortableArchive.kt | 317 | `src/core/ui/parityMisc.ts`<br>`src/core/transfer/portableFormat.ts`<br>`src/core/backup/autoBackup.ts`<br>`src/core/transfer/archiveResources.ts` | EQUIVALENT | 1/1 声明有对应；行为等价（测试直接 import：`src/core/ui/parityMisc.ts`、`src/core/transfer/portableFormat.ts`、`src/core/backup/autoBackup.ts` …） |
+| com/example/transfer/PortableArchive.kt | 317 | `src/core/ui/parityMisc.ts`<br>`src/core/transfer/portableFormat.ts`<br>`src/core/backup/autoBackup.ts`<br>`src/ui/pages/SettingsPage.tsx`<br>`src/core/transfer/archiveResources.ts` | EQUIVALENT | 1/1 声明有对应；行为等价（测试直接 import：`src/core/ui/parityMisc.ts`、`src/core/transfer/portableFormat.ts`、`src/core/backup/autoBackup.ts` …） |
 | com/example/transfer/PortableSettings.kt | 141 | `src/core/transfer/portableSettings.ts`<br>`src/platform/ios-native/archiveExportSettings.ts`<br>`src/core/transfer/archiveImporter.ts`<br>`src/core/transfer/importJournalLayout.ts` | PORTED | 1/1 声明有对应；强断言测试：`tests/parity/portableSettingsParity.test.ts + tests/unit/portableSettings.test.ts` |
 | com/example/transfer/TransferConnection.kt | 84 | `src/core/transfer/nearby.ts`<br>`src/core/transfer/transferConnection.ts` | PORTED | 1/1 声明有对应；强断言测试：`tests/parity/transferConnectionAndGodSettingsParity.test.ts` |
 | com/example/transfer/TransferDiscovery.kt | 281 | `src/core/transfer/nearby.ts` | EQUIVALENT | 1/1 声明有对应；行为等价（测试直接 import：`src/core/transfer/nearby.ts`） |
 | com/example/transfer/TransferManager.kt | 603 | `src/core/ui/parityNames2.ts`<br>`src/core/transfer/transferSession.ts`<br>`src/ui/pages/DeviceTransferPage.tsx` | EQUIVALENT | 1/1 声明有对应；行为等价（测试直接 import：`src/core/ui/parityNames2.ts`、`src/core/transfer/transferSession.ts`、`src/ui/pages/DeviceTransferPage.tsx`） |
 | com/example/transfer/TransferModels.kt | 76 | `src/core/transfer/transferModels.ts`<br>`src/core/transfer/nearby.ts`<br>`src/core/transfer/transferRoutes.ts`<br>`src/core/backup/autoBackup.ts`<br>`src/core/transfer/transferSession.ts` | PORTED | 22/22 声明有对应；强断言测试：`tests/unit/roundThreeParity.test.ts`；E137：Model 类是纯数据，逐字段移植 |
 | com/example/transfer/TransferRoutes.kt | 17 | `src/core/transfer/transferRoutes.ts` | PORTED | 2/2 声明有对应；强断言测试：`tests/parity/smallModulesParity.test.ts` |
-| com/example/transfer/TransferScreen.kt | 699 | `src/core/ui/parityMisc.ts`<br>`src/core/ui/designTokens.ts`<br>`src/ui/pages/DeviceTransferPage.tsx`<br>`src/platform/autoBackupRuntime.ts` | EQUIVALENT | 8/8 声明有对应；行为等价（测试直接 import：`src/core/ui/parityMisc.ts`、`src/core/ui/designTokens.ts`、`src/ui/pages/DeviceTransferPage.tsx` …） |
+| com/example/transfer/TransferScreen.kt | 699 | `src/core/ui/parityMisc.ts`<br>`src/core/ui/designTokens.ts`<br>`src/ui/pages/DeviceTransferPage.tsx`<br>`src/ui/pages/SettingsPage.tsx` | EQUIVALENT | 8/8 声明有对应；行为等价（测试直接 import：`src/core/ui/parityMisc.ts`、`src/core/ui/designTokens.ts`、`src/ui/pages/DeviceTransferPage.tsx` …） |
 | com/example/transfer/TransferService.kt | 50 | `src/core/transfer/transferNotification.ts`<br>`src/platform/interfaces.ts`<br>`src/core/ui/kotlinAuthorityConstants.ts` | PORTED | 1/1 声明有对应；强断言测试：`tests/parity/smallTransferAndSearchParity.test.ts` |
 | com/example/transfer/TransferTls.kt | 75 | `src/core/ui/parityNames2.ts`<br>`src/core/ui/kotlinAuthorityConstants.ts`<br>`src/core/transfer/transferWire.ts`<br>`src/core/transfer/transferTls.ts` | PORTED | 1/1 声明有对应；强断言测试：`tests/parity/transferTlsParity.test.ts` |
 | com/example/transfer/TransferWire.kt | 26 | `src/core/transfer/transferSession.ts`<br>`src/platform/ios-native/deviceTransferController.ts` | PORTED | 1/1 声明有对应；强断言测试：`tests/parity/smallCoreSemanticsParity.test.ts` |
@@ -361,18 +361,18 @@
 | com/example/ui/comic/ComicChapterResume.kt | 26 | `src/core/comic/comicChapterResume.ts`<br>`src/ui/pages/ComicReaderPage.tsx`<br>`src/core/comic/comicSettingsStore.ts` | PORTED | 1/1 声明有对应；强断言测试：`tests/parity/smallSourceAndDownloadParity.test.ts` |
 | com/example/ui/comic/ComicEdgeUpscaler.kt | 190 | `src/core/comic/comicImagePipeline.ts`<br>`src/core/comic/anime4KCnn.ts` | EQUIVALENT | 1/1 声明有对应；行为等价（测试直接 import：`src/core/comic/comicImagePipeline.ts`） |
 | com/example/ui/comic/ComicFrozenGlassBackdrop.kt | 89 | `src/core/ui/parityMisc.ts` | PORTED | 1/1 声明有对应；强断言测试：`tests/parity/comicMetadataAndFrozenGlassParity.test.ts` |
-| com/example/ui/comic/ComicHarismCurl.kt | 1817 | `src/core/ui/parityMisc.ts`<br>`src/core/comic/comicHarismCurl.ts`<br>`src/platform/web/webCurlGl.ts`<br>`src/ui/pages/ComicReaderPage.tsx` | PORTED | 21/21 声明有对应；强断言测试：`tests/parity/kotlinEnums.test.ts` |
-| com/example/ui/comic/ComicImagePipeline.kt | 1207 | `src/core/comic/comicReaderCore.ts`<br>`src/ui/pages/ComicReaderPage.tsx`<br>`src/core/comic/comicPageLoader.ts`<br>`src/core/comic/comicImagePipeline.ts` | PORTED | 1/1 声明有对应；强断言测试：`tests/parity/comicPipelineAndDetectorParity.test.ts` |
+| com/example/ui/comic/ComicHarismCurl.kt | 2338 | `src/core/ui/parityMisc.ts`<br>`src/core/comic/comicHarismCurl.ts`<br>`src/ui/pages/ComicReaderPage.tsx`<br>`src/platform/web/webCurlGl.ts` | MISSING | 6/30 声明待实现：`curlTextureSize`、`curlZoomBounds`、`CurlPagePlacement`、`curlStaticPlacements`、`finalPageBitmap`、`ComicCurlStaticLayer`；强断言测试：`tests/parity/kotlinEnums.test.ts` |
+| com/example/ui/comic/ComicImagePipeline.kt | 1232 | `src/core/comic/comicReaderCore.ts`<br>`src/ui/pages/ComicReaderPage.tsx`<br>`src/core/comic/comicPageLoader.ts`<br>`src/core/comic/comicImagePipeline.ts` | PORTED | 1/1 声明有对应；强断言测试：`tests/parity/comicPipelineAndDetectorParity.test.ts` |
 | com/example/ui/comic/ComicLoadSupport.kt | 54 | `src/core/comic/comicLoadSupport.ts`<br>`src/ui/pages/ComicReaderOnlinePage.tsx`<br>`src/ui/components/comic/comicLoadSupport.tsx`<br>`src/core/comic/comicPageLoader.ts` | PORTED | 4/4 声明有对应；强断言测试：`tests/parity/smallSessionAndRecoveryParity.test.ts` |
 | com/example/ui/comic/ComicNeuralBackend.kt | 77 | `src/core/comic/comicNeuralBackend.ts`<br>`src/core/comic/anime4KCnn.ts` | PORTED | 1/1 声明有对应；强断言测试：`tests/parity/comicNeuralBackendAndLoadingHandoffParity.test.ts` |
 | com/example/ui/comic/ComicPageLayout.kt | 284 | `src/core/ui/parityMisc.ts`<br>`src/core/comic/comicPageLayout.ts`<br>`src/ui/pages/ComicReaderPage.tsx`<br>`src/core/comic/comicReaderCore.ts`<br>`src/core/comic/comicPortTypes.ts` | PORTED | 11/11 声明有对应；强断言测试：`tests/parity/kotlinEnums.test.ts` |
-| com/example/ui/comic/ComicPageLoader.kt | 1118 | `src/core/ui/parityMisc.ts`<br>`src/ui/pages/ComicReaderPage.tsx`<br>`src/core/comic/comicPageLoader.ts`<br>`src/platform/raster/comicLoader.ts` | PORTED | 2/2 声明有对应；强断言测试：`tests/parity/comicPipelineAndDetectorParity.test.ts` |
+| com/example/ui/comic/ComicPageLoader.kt | 1152 | `src/core/ui/parityMisc.ts`<br>`src/ui/pages/ComicReaderPage.tsx`<br>`src/platform/raster/comicLoader.ts`<br>`src/core/comic/comicPageLoader.ts` | PORTED | 2/2 声明有对应；强断言测试：`tests/parity/comicPipelineAndDetectorParity.test.ts` |
 | com/example/ui/comic/ComicPanelDesign.kt | 317 | `src/core/ui/parityMisc.ts`<br>`src/ui/components/comic/comicPanelDesign.tsx`<br>`src/core/comic/comicPanelDesign.ts`<br>`src/ui/components/comic/sheets/comicSheetParts.tsx`<br>`src/ui/components/comic/sheets/ComicSettingsTranslationTab.tsx` | PORTED | 17/17 声明有对应；强断言测试：`tests/parity/comicPanelDesignParity.test.ts` |
 | com/example/ui/comic/ComicProcessedDiskCache.kt | 118 | `src/core/comic/comicPageLoader.ts`<br>`src/core/comic/comicProcessedDiskCache.ts` | EQUIVALENT | 1/1 声明有对应；行为等价（测试直接 import：`src/core/comic/comicPageLoader.ts`、`src/core/comic/comicProcessedDiskCache.ts`） |
 | com/example/ui/comic/ComicReaderBackground.kt | 164 | `src/ui/components/comic/comicReaderBackground.tsx`<br>`src/ui/pages/ComicReaderPage.tsx` | EQUIVALENT | 2/2 声明有对应；行为等价（测试直接 import：`src/ui/components/comic/comicReaderBackground.tsx`、`src/ui/pages/ComicReaderPage.tsx`） |
 | com/example/ui/comic/ComicReaderChrome.kt | 875 | `src/ui/components/comic/comicReaderChrome.tsx`<br>`src/ui/components/comic/sheets/comicSheetParts.tsx`<br>`src/ui/components/comic/sheets/ComicSettingsImageTab.tsx`<br>`src/ui/components/comic/sheets/ComicSettingsPageTab.tsx` | EQUIVALENT | 22/22 声明有对应；行为等价（测试直接 import：`src/ui/components/comic/comicReaderChrome.tsx`、`src/ui/components/comic/sheets/comicSheetParts.tsx`、`src/ui/components/comic/sheets/ComicSettingsImageTab.tsx`） |
 | com/example/ui/comic/ComicReaderConfig.kt | 489 | `src/core/comic/comicReaderConfig.ts`<br>`src/core/comic/comicReaderSheets.ts`<br>`src/core/comic/comicPortTypes.ts`<br>`src/ui/pages/ComicReaderPage.tsx` | PORTED | 12/12 声明有对应；强断言测试：`tests/parity/kotlinEnums.test.ts` |
-| com/example/ui/comic/ComicReaderCore.kt | 2445 | `src/ui/pages/ComicReaderPage.tsx`<br>`src/core/comic/comicReaderCore.ts`<br>`src/ui/components/comic/comicReaderChrome.tsx`<br>`src/ui/pages/ComicReaderOnlinePage.tsx` | PORTED | 30/30 声明有对应；强断言测试：`tests/parity/kotlinEnums.test.ts` |
+| com/example/ui/comic/ComicReaderCore.kt | 2457 | `src/ui/pages/ComicReaderPage.tsx`<br>`src/core/comic/comicReaderCore.ts`<br>`src/ui/components/comic/comicReaderChrome.tsx`<br>`src/core/comic/comicHarismCurl.ts` | PORTED | 31/31 声明有对应；强断言测试：`tests/parity/kotlinEnums.test.ts` |
 | com/example/ui/comic/ComicReaderSheets.kt | 2146 | `src/core/comic/comicReaderSheets.ts`<br>`src/ui/components/comic/sheets/index.ts`<br>`src/ui/components/comic/sheets/ComicSettingsSheet.tsx`<br>`src/ui/components/comic/sheets/ComicSettingsPageTab.tsx` | EQUIVALENT | 28/28 声明有对应；行为等价（测试直接 import：`src/core/comic/comicReaderSheets.ts`） |
 | com/example/ui/comic/ComicSceneEngine.kt | 274 | `src/core/comic/comicSceneEngine.ts` | EQUIVALENT | 1/1 声明有对应；行为等价（测试直接 import：`src/core/comic/comicSceneEngine.ts`） |
 | com/example/ui/comic/ComicSceneFx.kt | 629 | `src/core/comic/comicSceneFx.ts` | PORTED | 17/17 声明有对应；强断言测试：`tests/parity/tuningConstantsParity.test.ts` |
@@ -380,7 +380,7 @@
 | com/example/ui/comic/ComicSettingsStore.kt | 347 | `src/core/comic/comicSettingsStore.ts`<br>`src/ui/pages/ComicReaderPage.tsx`<br>`src/ui/components/comic/comicReaderChrome.tsx`<br>`src/core/comic/comicReaderConfig.ts` | PORTED | 7/7 声明有对应；强断言测试：`tests/parity/nodeManagerAndComicStoreParity.test.ts` |
 | com/example/ui/comic/ComicStreamPreview.kt | 115 | `src/ui/components/comic/comicStreamPreview.tsx` | EQUIVALENT | 2/2 声明有对应；行为等价（测试直接 import：`src/ui/components/comic/comicStreamPreview.tsx`） |
 | com/example/ui/comic/ComicTurnGesture.kt | 27 | `src/core/comic/comicTurnGesture.ts`<br>`src/ui/components/comic/comicTouchZoneGesture.ts`<br>`src/ui/pages/ComicReaderPage.tsx` | PORTED | 3/3 声明有对应；强断言测试：`tests/parity/smallModulesParity.test.ts` |
-| com/example/ui/comic/ComicZoomGesture.kt | 857 | `src/core/ui/parityMisc.ts`<br>`src/ui/pages/ComicReaderPage.tsx`<br>`src/core/comic/comicZoomGesture.ts`<br>`src/core/comic/comicReaderCore.ts` | EQUIVALENT | 6/6 声明有对应；行为等价（测试直接 import：`src/core/ui/parityMisc.ts`、`src/ui/pages/ComicReaderPage.tsx`、`src/core/comic/comicZoomGesture.ts` …） |
+| com/example/ui/comic/ComicZoomGesture.kt | 973 | `src/core/ui/parityMisc.ts`<br>`src/ui/pages/ComicReaderPage.tsx`<br>`src/core/comic/comicZoomGesture.ts`<br>`src/core/comic/comicHoldZoom.ts` | EQUIVALENT | 7/7 声明有对应；行为等价（测试直接 import：`src/core/ui/parityMisc.ts`、`src/ui/pages/ComicReaderPage.tsx`、`src/core/comic/comicZoomGesture.ts` …） |
 | com/example/ui/comic/MangaJaNai.kt | 261 | `src/core/comic/mangaJaNai.ts`<br>`src/platform/ios-native/mangaJaNaiNative.ts`<br>`src/core/comic/mangaJaNaiFull.ts`<br>`src/core/comic/mangaJaNaiRuntime.ts` | PORTED | 2/2 声明有对应；强断言测试：`tests/parity/tuningConstantsParity.test.ts` |
 | com/example/ui/comic/MangaJaNaiFull.kt | 246 | `src/core/comic/mangaJaNaiFullRuntime.ts`<br>`src/core/comic/mangaJaNaiFull.ts`<br>`src/core/comic/mangaJaNai.ts` | EQUIVALENT | 1/1 声明有对应；行为等价（测试直接 import：`src/core/comic/mangaJaNaiFullRuntime.ts`、`src/core/comic/mangaJaNaiFull.ts`、`src/core/comic/mangaJaNai.ts`） |
 | com/example/ui/comic/MangaJaNaiFullRuntime.kt | 155 | `src/core/comic/mangaJaNaiFull.ts`<br>`src/core/comic/mangaJaNaiFullRuntime.ts` | EQUIVALENT | 1/1 声明有对应；行为等价（测试直接 import：`src/core/comic/mangaJaNaiFull.ts`、`src/core/comic/mangaJaNaiFullRuntime.ts`） |
@@ -424,7 +424,7 @@
 | com/example/ui/components/PlayPauseMorph.kt | 83 | `src/core/ui/parityMisc.ts`<br>`src/ui/components/PlayPauseMorph.tsx`<br>`src/core/glass/skeletonProgress.ts` | PORTED | 3/3 声明有对应；强断言测试：`tests/parity/skeletonProgressParity.test.ts` |
 | com/example/ui/components/ProducedState.kt | 35 | `src/ui/components/useProducedState.ts`<br>`src/core/glass/skeletonProgress.ts`<br>`src/ui/components/comic/sheets/ComicCropSheet.tsx`<br>`src/ui/components/source/ZLibraryLoginDialog.tsx` | PORTED | 2/2 声明有对应；强断言测试：`tests/parity/skeletonProgressParity.test.ts` |
 | com/example/ui/components/PullOutButtons.kt | 132 | `src/ui/components/PullOut.tsx`<br>`src/ui/components/wenku/WenkuActionSheet.tsx`<br>`src/ui/pages/DeviceTransferPage.tsx`<br>`src/ui/components/discover/DiscoverSettings.tsx` | EQUIVALENT | 7/7 声明有对应；行为等价（测试直接 import：`src/ui/components/PullOut.tsx`、`src/ui/components/wenku/WenkuActionSheet.tsx`、`src/ui/pages/DeviceTransferPage.tsx`） |
-| com/example/ui/components/PullOutHosts.kt | 458 | `src/core/components/pullOut.ts`<br>`src/ui/components/PullOut.tsx`<br>`src/ui/shared/pullOutHosts.ts`<br>`src/core/app/navigation.ts` | PORTED | 35/35 声明有对应；强断言测试：`tests/unit/roundThreeParity.test.ts` |
+| com/example/ui/components/PullOutHosts.kt | 481 | `src/core/components/pullOut.ts`<br>`src/ui/components/PullOut.tsx`<br>`src/ui/shared/pullOutHosts.ts`<br>`src/core/app/navigation.ts` | PORTED | 37/37 声明有对应；强断言测试：`tests/unit/roundThreeParity.test.ts` |
 | com/example/ui/components/PullOutMotion.kt | 310 | `src/core/components/pullOut.ts`<br>`src/ui/components/PullOut.tsx`<br>`src/ui/shared/pullOutHosts.ts`<br>`src/ui/reader/touchZoneGestures.ts` | PORTED | 21/21 声明有对应；强断言测试：`tests/unit/roundThreeParity.test.ts` |
 | com/example/ui/components/PullOutRender.kt | 238 | `src/core/components/pullOut.ts`<br>`src/ui/components/PullOut.tsx` | PORTED | 8/8 声明有对应；强断言测试：`tests/unit/roundThreeParity.test.ts` |
 | com/example/ui/components/ReadingCalendarCard.kt | 587 | `src/ui/components/ReadingCalendarCard.tsx`<br>`src/ui/pages/StatisticsPage.tsx` | PORTED | 10/10 声明有对应；强断言测试：`tests/parity/readingCalendarCardParity.test.ts` |
@@ -465,7 +465,7 @@
 | com/example/ui/mascot/MascotAnimationController.kt | 99 | `src/core/mascot/mascotEvents.ts`<br>`src/ui/components/mascot/MascotAnimationController.tsx`<br>`src/ui/pages/ReaderPage.tsx`<br>`src/App.tsx` | PORTED | 5/5 声明有对应；强断言测试：`tests/parity/mascotControllerAndNetworkCallsParity.test.ts + tests/unit/mascotEvents.test.ts + tests/unit/mascotOverlay.test.tsx` |
 | com/example/ui/mascot/MascotSpriteSheet.kt | 48 | `src/core/mascot/mascotSpriteSheet.ts`<br>`src/ui/components/mascot/MascotSpriteSheet.ts`<br>`src/ui/components/MascotEmptyState.tsx`<br>`src/ui/components/library/LibrarySearchNotice.tsx` | PORTED | 4/4 声明有对应；强断言测试：`tests/parity/kotlinEnums.test.ts + tests/parity/enumTablesParity.test.ts` |
 | com/example/ui/mascot/MoveBookAnimation.kt | 152 | `src/ui/components/mascot/MascotAnimationController.tsx`<br>`src/ui/components/mascot/MoveBookAnimation.tsx` | EQUIVALENT | 1/1 声明有对应；行为等价（测试直接 import：`src/ui/components/mascot/MascotAnimationController.tsx`、`src/ui/components/mascot/MoveBookAnimation.tsx`） |
-| com/example/ui/pageturn/PageCurlReaderContainer.kt | 411 | `src/ui/components/pageturn/PageCurlReaderContainer.tsx`<br>`src/ui/pages/ReaderPage.tsx`<br>`src/platform/web/webPageCurl.ts`<br>`src/ui/components/pageturn/pagedTouchZones.ts` | EQUIVALENT | 2/2 声明有对应；行为等价（测试直接 import：`src/ui/components/pageturn/PageCurlReaderContainer.tsx`、`src/ui/pages/ReaderPage.tsx`、`src/ui/components/pageturn/pagedTouchZones.ts`） |
+| com/example/ui/pageturn/PageCurlReaderContainer.kt | 422 | `src/ui/components/pageturn/PageCurlReaderContainer.tsx`<br>`src/ui/pages/ReaderPage.tsx`<br>`src/platform/web/webPageCurl.ts`<br>`src/ui/components/pageturn/pagedTouchZones.ts` | EQUIVALENT | 2/2 声明有对应；行为等价（测试直接 import：`src/ui/components/pageturn/PageCurlReaderContainer.tsx`、`src/ui/pages/ReaderPage.tsx`、`src/ui/components/pageturn/pagedTouchZones.ts`） |
 | com/example/ui/pageturn/PageScrubber.kt | 563 | `src/ui/pages/ReaderPage.tsx`<br>`src/ui/components/pageturn/PageScrubber.tsx`<br>`src/core/reader/readerScreenLogic.ts` | EQUIVALENT | 2/2 声明有对应；行为等价（测试直接 import：`src/ui/pages/ReaderPage.tsx`、`src/core/reader/readerScreenLogic.ts`） |
 | com/example/ui/pageturn/PageTurnContainer.kt | 1223 | `src/ui/components/pageturn/PageTurnContainer.tsx`<br>`src/core/pageturn/pageTurn.ts`<br>`src/ui/pages/SettingsPage.tsx`<br>`src/ui/pages/ReaderPage.tsx` | PORTED | 13/13 声明有对应；强断言测试：`tests/parity/kotlinEnums.test.ts + tests/parity/enumTablesParity.test.ts` |
 | com/example/ui/pageturn/PaperPalette.kt | 93 | `src/ui/components/pageturn/PaperPalette.ts`<br>`src/core/pageturn/paperPalette.ts`<br>`src/core/glass/color.ts`<br>`src/ui/components/source/SourceManagementParts.tsx` | PORTED | 5/5 声明有对应；强断言测试：`tests/parity/paperPaletteStateIconsSettingsParity.test.ts` |
@@ -520,7 +520,7 @@
 | com/example/ui/wenku/WenkuLoadingHandoff.kt | 77 | `src/ui/components/wenku/WenkuLoadingHandoff.tsx`<br>`src/ui/components/comic/ComicChaptersSkeletons.tsx`<br>`src/ui/components/library/LibrarySearchSkeleton.tsx` | PORTED | 1/1 声明有对应；强断言测试：`tests/parity/comicNeuralBackendAndLoadingHandoffParity.test.ts` |
 | com/example/ui/wenku/WenkuMenuHost.kt | 1115 | `src/core/wenku/menuGeometry.ts`<br>`src/core/wenku/menuHost.ts`<br>`src/ui/components/wenku/WenkuMenuHost.tsx`<br>`src/ui/components/wenku/WenkuActionSheet.tsx` | PORTED | 39/39 声明有对应；强断言测试：`tests/unit/roundTwoParity.test.ts` |
 | com/example/ui/wenku/WenkuMotion.kt | 601 | `src/core/wenku/motion.ts`<br>`src/ui/components/wenku/WenkuAccessibility.tsx`<br>`src/core/wenku/parityNames.ts`<br>`src/ui/components/wenku/WenkuLoadingHandoff.tsx`<br>`src/ui/components/wenku/WenkuPageEntrance.tsx` | EQUIVALENT | 26/26 声明有对应；行为等价（测试直接 import：`src/core/wenku/motion.ts`、`src/ui/components/wenku/WenkuAccessibility.tsx`、`src/core/wenku/parityNames.ts` …）；E125：Modifier → CSS 变量 / 纯函数；位移动画只做局部 translate |
-| com/example/ui/wenku/WenkuPageEntrance.kt | 46 | `src/ui/components/wenku/WenkuPageEntrance.tsx`<br>`src/App.tsx`<br>`src/core/wenku/parityNames.ts`<br>`src/ui/shared/pullOutHosts.ts` | PORTED | 2/2 声明有对应；强断言测试：`tests/parity/themeColorAndAnchorsParity.test.ts` |
+| com/example/ui/wenku/WenkuPageEntrance.kt | 60 | `src/ui/components/wenku/WenkuPageEntrance.tsx`<br>`src/App.tsx`<br>`src/core/wenku/parityNames.ts`<br>`src/ui/shared/pullOutHosts.ts` | PORTED | 2/2 声明有对应；强断言测试：`tests/parity/themeColorAndAnchorsParity.test.ts` |
 | com/example/ui/wenku/WenkuReflow.kt | 668 | `src/core/wenku/parityNames.ts`<br>`src/core/wenku/reflow.ts`<br>`src/ui/components/wenku/WenkuReflow.tsx`<br>`src/core/wenku/motion.ts` | PORTED | 23/23 声明有对应；强断言测试：`tests/parity/wenkuFlightVolumeParity.test.ts` |
 | com/example/ui/wenku/WenkuTextMotion.kt | 132 | `src/ui/components/wenku/WenkuTextMotion.tsx`<br>`src/core/wenku/motion.ts`<br>`src/ui/pages/DeviceTransferPage.tsx`<br>`src/ui/pages/HomePage.tsx` | EQUIVALENT | 3/3 声明有对应；行为等价（测试直接 import：`src/ui/components/wenku/WenkuTextMotion.tsx`、`src/core/wenku/motion.ts`、`src/ui/pages/DeviceTransferPage.tsx` …） |
 | com/example/ui/wenku/WenkuTokens.kt | 348 | `src/core/wenku/tokens.ts`<br>`src/ui/components/wenku/WenkuGlass.tsx`<br>`src/ui/components/wenku/WenkuAccessibility.tsx`<br>`src/core/wenku/motion.ts` | PORTED | 16/16 声明有对应；强断言测试：`tests/parity/wenkuPackageParity.test.ts + tests/unit/wenkuGlassControls.test.tsx` |

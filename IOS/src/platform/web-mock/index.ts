@@ -16,9 +16,10 @@ import {
   createScreenAwakePort,
   createShareTextPort,
   createStatusBarPort,
+  createBaselineAppInfoPort,
   createStorageStatsPort,
-  createUnwiredAppInfoPort,
 } from '@platform/capabilities';
+import { androidVersion as BASELINE_VERSION_NAME } from '../../../tests/reference/android/manifest.json';
 import type {
   PdfRenderPort,
   AppInfoPort,
@@ -116,7 +117,10 @@ export function createWebMockPlatform(): WebMockPlatform {
     device: createDevicePort(),
     storageStats: createStorageStatsPort(),
     documents: createDocumentPort(),
-    appInfo: createUnwiredAppInfoPort(),
+    // Preview marker: no PackageManager here, so report the pinned Android baseline
+    // `versionName` (the same metadata `scripts/sync-ios-version.mjs` uses). Native reads
+    // CFBundleShortVersionString via `App.getInfo()` instead.
+    appInfo: createBaselineAppInfoPort(BASELINE_VERSION_NAME),
     /**
      * PDF 逐页栅格化：Web 侧**显式不可用**（浏览器不暴露 PDF 栅格化 API）。
      * 缺失时交给 `platform/web/webPdfRender.ts` 抛 `PDF_RENDER_UNAVAILABLE`，

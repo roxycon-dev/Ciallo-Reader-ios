@@ -7,7 +7,8 @@
 > 改脚本 / 改 CI / 改账本而不改本文 → 测试红；反过来说，**任何无法被这一步复核的命令行都不许写进本文**。
 >
 > 这份文件取代散落在 `HANDOFF_PROMPT.md`、`ANDROID_IOS_UPDATES.md` 与各脚本注释里的「怎么更新」知识：
-> 那三处继续放**背景**，本文只放**动作**。Git 权威提交 `4df54b3656`（Android 1.6.11 / 272）只读。
+> 那三处继续放**背景**，本文只放**动作**。Git 权威提交 `48df76026a`（Android 1.6.13 / 275，515 个参考文件）只读。
+> 历史：`4df54b3656`（Android 1.6.11 / 272）是上一版 pin，正文里标了「2026-11-29 / 1.6.11」的实测记录原样保留。
 
 ---
 
@@ -19,7 +20,7 @@
 | 2 | 每个改动的 Kotlin 文件 → iOS 归属 | 读 `tests/fixtures/parityLedger.json` 的 `owners[]`（源：`scripts/parityLedger.mjs` 的 `FILE_MAP`） | 该文件有 `iosOwners`；`— none mapped` = 先补 `FILE_MAP`，别改生产代码 |
 | 3 | 修移植 | 常量/行号/字面量一律走 `tests/helpers/androidReference()` | 断言里出现的是 `readFileSync(androidReference('…'))`，不是抄来的字面量 |
 | 4 | 证明它 | 八道门禁（见 §4） | 八条全绿；**不许**给新门禁挂 `continue-on-error` |
-| 5 | 刷新 pin | `node scripts/android-baseline.mjs refresh <commit>`，再 `node scripts/android-baseline.mjs verify` | `Android 1.6.11 <sha10> · N reference files` / `… · verified N reference files` |
+| 5 | 刷新 pin | `node scripts/android-baseline.mjs refresh <commit>`，再 `node scripts/android-baseline.mjs verify` | `Android 1.6.13 <sha10> · N reference files` / `… · verified N reference files` |
 
 ---
 
@@ -37,7 +38,7 @@ node scripts/parityScope.mjs <oldPin> <newPin> --strict
 **`status` 的输出形状**（`scripts/android-baseline.mjs` 的 `status()`）：
 
 ```
-Android 1.6.11 4df54b3656 → <toSha10>
+Android 1.6.13 48df76026a → <toSha10>
 M	app/src/main/java/com/example/ui/reader/ReaderScreen.kt
 A	app/src/main/res/values/strings.xml
 ```
@@ -48,7 +49,7 @@ A	app/src/main/res/values/strings.xml
 **`parityScope` 文本输出形状**（人读；`--json` 是给脚本用的同一份数据）：
 
 ```
-Android scope: <from10> → <to10> (pinned reference <pin10>, 1.6.11)
+Android scope: <from10> → <to10> (pinned reference <pin10>, 1.6.13)
 production files changed: 37 · areas: 12 (..., ui/reader, ...)
 
 AREA ui/reader (4)
@@ -132,16 +133,16 @@ node scripts/audit-color-mix.mjs --strict
 node scripts/android-baseline.mjs verify
 ```
 
-| # | 门禁 | 通过判据 | 本次实测（2026-11-29，pin 1.6.11） | 谁复核 |
+| # | 门禁 | 通过判据 | 本次实测（第 1/2/3/4/7 行是 2026-11-29、pin 1.6.11 的全量实测，本轮未重跑；第 5/6 行是 2026-12-03 本轮重跑的生成器实测值；第 8 行是 pin 1.6.13 的当场输出） | 谁复核 |
 |---|---|---|---|---|
 | 1 | `npx tsc --noEmit` | 0 error（无输出即通过） | 0 error，exit 0 | 散文（§7） |
 | 2 | `npx eslint src tests --max-warnings=0` | 0 problem / 0 warning（范围是 `src` **和** `tests`，只 lint `src` 等于放过整个测试层） | 0 problem，exit 0 | 散文（§7） |
 | 3 | `npx vitest run` | 全套（`vitest.config.ts` 的 `include`：`tests/unit` + `tests/parity` + `tests/port`，不带路径过滤） | `Test Files 637 passed (637)` / `Tests 12013 passed (12013)`，326 s | 散文（§7） |
 | 4 | `npx vite build` | 构建成功（`web-build` / `cap-sync` 都跑它，失败会挡住产物） | 本轮未跑（本次禁构建）；CI `web-build` 与 `cap-sync` 跑 | 散文（§7） |
-| 5 | `node scripts/parityLedger.mjs` | exit 0，且四条计数与 §6 一致（**gap 非零不会让它失败**，它只报告） | `files 507 / decls 2141 / port 2140 / gap 0` | **机器复核**（§6） |
-| 6 | `node scripts/parityMatrix.mjs` | exit 0，且五个数字与 §6 一致（`MISSING` 归零是交付门槛，不是它的退出码） | `rows=507 PORTED=282 EQUIVALENT=225 ADAPTED=0 MISSING=0` | **机器复核**（§6） |
+| 5 | `node scripts/parityLedger.mjs` | exit 0，且四条计数与 §6 一致（**gap 非零不会让它失败**，它只报告） | `files 507 / decls 2157 / port 2146 / gap 6` | **机器复核**（§6） |
+| 6 | `node scripts/parityMatrix.mjs` | exit 0，且五个数字与 §6 一致（`MISSING` 归零是交付门槛，不是它的退出码） | `rows=507 PORTED=281 EQUIVALENT=225 ADAPTED=0 MISSING=1` | **机器复核**（§6） |
 | 7 | `node scripts/audit-color-mix.mjs --strict` | exit 0（**不带 `--strict` 时它永远 exit 0**，那就不是门禁） | exit 0：627 个 color-mix 折叠点、硬编码白 101/101 已登记、主题六色与 `tokens.ts` 一致 | 散文（§7） |
-| 8 | `node scripts/android-baseline.mjs verify` | `… · verified N reference files`，且 N 与 §6 一致 | `Android 1.6.11 4df54b3656 · verified 515 reference files`，exit 0 | **机器复核**（§6） |
+| 8 | `node scripts/android-baseline.mjs verify` | `… · verified N reference files`，且 N 与 §6 一致 | `Android 1.6.13 48df76026a · verified 515 reference files`，exit 0（把 `CIALLO_ANDROID_ROOT` 指到无检出目录时；本沙箱直接跑会因 `spawnSync git EPERM` exit 1，见 §5） | **机器复核**（§6） |
 
 **新门禁不许挂 `continue-on-error`。** 门禁腐坏的方式不是被删掉，是被悄悄降级：`continue-on-error: true`、`|| true`、`sleep 300`、
 范围从 `src tests` 缩回 `src`、`vitest run` 后面多一个路径参数。这些改动在 diff 里只有一两行，Actions 上永远是绿，
@@ -161,7 +162,7 @@ node scripts/android-baseline.mjs verify
 `tests/reference/android/**` 里的快照写成该提交的字节，并把 `tests/reference/android/manifest.json` 写成六件：
 
 ```
-purpose / androidCommit(40 位小写 SHA) / androidVersion(1.6.11) / androidVersionCode(正整数) / fileCount / files[{path, sha256}]
+purpose / androidCommit(40 位小写 SHA) / androidVersion(1.6.13) / androidVersionCode(正整数) / fileCount / files[{path, sha256}]
 ```
 
 `androidVersionCode` 从该提交的 `app/build.gradle.kts` 读（`versionCode`），`fileCount` 恒等于 `files[]` 长度。
@@ -173,8 +174,12 @@ purpose / androidCommit(40 位小写 SHA) / androidVersion(1.6.11) / androidVers
 2. 拒绝 `files[]` 之外的**多余文件**（`holds N file(s) its manifest does not list (re-run refresh)`，exit 1）；
 3. 本机有 pin 提交时，把清单的 `versionName` / `versionCode` 与 `git show <pin>:app/build.gradle.kts` 交叉核对。
 
-**边界（写在这里免得下次又误会）：** `verify` **不**判断 Android 工作区是否干净 —— 不跑 git、不看 dirty / 未提交 / 未 push。
+**边界（写在这里免得下次又误会）：** `verify` **不**判断 Android 工作区是否干净 —— 它只读**提交对象**，不看 dirty / 未提交 / 未 push。
 「`refresh` 之前 Android 树是干净的」是**人工前置条件**；`verify` 通过只说明「快照与清单自洽且与 pin 提交的版本号一致」。
+本机有分隔的 Android 检出时，第 3 步会真的起 `git`（`git rev-parse` + `git show <pin>:app/build.gradle.kts`）——
+Windows 的 DSH 沙箱里嵌套 `spawnSync('git', …)` 目前报 `EPERM`，于是 `verify` 会 exit 1 并明确点名路径，
+**不会**降级成「没有检出」的绿色跳过。要让这一轮仍能核验快照，把 `CIALLO_ANDROID_ROOT` 指到一个不存在的路径：
+此时第 3 步按既定契约跳过并打一句 note，第 1/2 步（逐文件 sha256 + 多余文件）照常跑完。
 
 ---
 
@@ -199,16 +204,16 @@ node scripts/parityMatrix.mjs
 <!-- CONTRACT-NUMBERS-START -->
 ```text
 ledger.files = 507
-ledger.decls = 2141
-ledger.port = 2140
-ledger.gap = 0
+ledger.decls = 2157
+ledger.port = 2146
+ledger.gap = 6
 matrix.rows = 507
-matrix.PORTED = 282
+matrix.PORTED = 281
 matrix.EQUIVALENT = 225
 matrix.ADAPTED = 0
-matrix.MISSING = 0
-pin.version = 1.6.11
-pin.commit = 4df54b3656
+matrix.MISSING = 1
+pin.version = 1.6.13
+pin.commit = 48df76026a
 pin.referenceFiles = 515
 ```
 <!-- CONTRACT-NUMBERS-END -->
@@ -217,10 +222,31 @@ pin.referenceFiles = 515
 另外：`ledger.gap` / `matrix.MISSING` 不是 CI 门禁 —— `parityLedger.mjs` 与 `parityMatrix.mjs` 无论 gap 多少都 exit 0，
 它们只**报告**缺口。把 `MISSING` 压到 0 是交付门槛（人工判据），不是这两条命令的退出码。
 
-> **2026-11-29 1.6.11 重跑记录：** 上面这组数换成 Android pin `1.6.11 / 4df54b3656`（515 个参考文件）
-> 之后的实测值 —— `port 2140 + adapt 1 = decls 2141`、`gap 0`、矩阵 `MISSING 0`
-> （`PORTED 282 + EQUIVALENT 225 = 507`）。此前 `503 / 2127 / 2126 / 221` 是 1.6.9 快照的旧值。
-> 抄数规则不变：任何一条命令重跑后与这里不符，测试立刻红。
+> **2026-12-04 00:40 当场重跑（现行）：** 上面 `ledger.*` / `matrix.*` 九行取自本轮在 `IOS/` 下**各执行一次**的
+> `node scripts/parityLedger.mjs` → `files 507 / decls 2157 / port 2146 / gap 6`（同时报告 `named 2 / adapt 3`），
+> `node scripts/parityMatrix.mjs` → `rows=507 PORTED=281 EQUIVALENT=225 ADAPTED=0 MISSING=1`（两条都 exit 0）。
+> 相对上一组的 `port 2144 / gap 8`，正是新证明的 `rectsCloseEnough`（Kotlin `ComicHarismCurl.kt:1207`）与
+> `pageRectsClose`（`:1213`）两条从 `gap` 转为 `port`（实现 `src/core/comic/comicHarismCurl.ts:430/440`，
+> 断言 `tests/unit/comicCurlPageRectHandoff.test.tsx`）；其余 6 条 `gap` 仍全部落在同一 Kotlin 文件，所以 `MISSING=1`。
+> 没有用假锚点或改状态来抹平，`pin.*` 三行不变。抄数规则不变：任何一条命令重跑后与这里不符，测试立刻红。
+
+> **2026-12-03 当天记录（历史，已被上面的 2026-12-04 重跑取代）：** 当时为
+> `files 507 / decls 2157 / port 2144 / gap 8` 与 `rows=507 PORTED=281 EQUIVALENT=225 ADAPTED=0 MISSING=1`，
+> 8 条 `gap` 全在 `com/example/ui/comic/ComicHarismCurl.kt`。保留作历史，不再代表当前树。
+
+> **2026-12-02 pin 换到 1.6.13 后：** 当时这组数里只有 `pin.*` 三行随 pin 变：
+> `1.6.13 / 48df76026a`（`48df76026a211507b390509cd16637daa89f7714`），参考文件仍是 515 份。
+> 当次 `ledger.*` / `matrix.*` 九行为 `2142 / 14`、`279 / 224 / 0 / 4`（`files 507 / decls 2157` 不变），
+> 取自工作区里**已生成**的 `docs/PARITY_LEDGER.md` / `docs/PARITY_MATRIX.md`
+> 与 `tests/fixtures/parityLedger.json`（2026-12-02 那一次生成的结果）。它们与换 pin 前的 1.6.11 那组
+> （`2141 / 2140 / 0`、`282 / 225 / 0`）不同 —— 变的不是 pin，是 `src/**`、`tests/**` 与 `FILE_MAP` 的改动。
+> 那一轮**没有**重跑这两个脚本（沙箱里嵌套 `spawnSync` 报 `EPERM`），所以那九行是「生成物快照」，不是当轮实测。
+> 这组 `2142 / 14`、`279 / 224 / 0 / 4` 是**历史值**，已被上面的 2026-12-04 重跑取代，不再代表今天。
+
+> **2026-11-29 1.6.11 重跑记录（历史，pin 已于 2026-12-02 换成 1.6.13）：** 当时这组数换成 Android pin
+> `1.6.11 / 4df54b3656`（515 个参考文件）之后的实测值 —— `port 2140 + adapt 1 = decls 2141`、`gap 0`、
+> 矩阵 `MISSING 0`（`PORTED 282 + EQUIVALENT 225 = 507`）。此前 `503 / 2127 / 2126 / 221` 是 1.6.9 快照的旧值。
+> 那组数是 1.6.11 的实测值，保留作历史，不再代表今天。
 
 > **历史记录（2026-11-28，已被上面的 1.6.11 数字取代）：** 当时这组数记录的是**当时树**的实测值。拍下那组数时，
 > 工作区里 `src/core/source/js/jsSourcePatches49.ts` 与 `tests/unit/jsSourcePatches49.test.ts` 已被删除

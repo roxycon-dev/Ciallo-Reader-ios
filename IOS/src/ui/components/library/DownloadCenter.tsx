@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { originalBookId, taskId } from '@core/download/downloadManager';
 import { DownloadStatePending, downloadingState, errorState, pausedState, successState, type DownloadState } from '@core/download/downloadState';
@@ -510,6 +510,50 @@ export function downloadDeletionNotice(titles: readonly string[]): { title: stri
   };
 }
 
+/**
+ * `NovelDownloadPanel.kt:317-322` 的 `Row(Modifier.pullOutCombinedClickable(
+ * onClick = { if (selecting) onSelect() }, onLongClick = onSelect))` 在 DOM 上的替身。
+ *
+ * Compose 的 `combinedClickable` 与 Web 的 `click` 不是同一套判据：
+ *   · 长按在**计时器到点**时派发（不是抬手时），所以未进入多选也能长按选中；
+ *   · 抬手后浏览器仍可能补一个 `click`，若不吞掉，多选态下就是「长按选中 → click 又取消」；
+ *   · 位移超过 touchSlop（滚动列表）后既不能再长按，也不能在抬手时当成点击；
+ *   · 内层按钮（暂停/删除/勾选）自带 `clickable`，Compose 里会消费指针，
+ *     因此从按钮上开始的手势不属于整行 —— 这里同样不启动整行长按。
+ *
+ * 两个阈值取 Android `ViewConfiguration` 的默认值：长按 500ms、touchSlop 8dp。
+ */
+export const DOWNLOAD_ROW_LONG_PRESS_MS = 500;
+export const DOWNLOAD_ROW_TOUCH_SLOP_PX = 8;
+/**
+ * 长按之后吞掉「补发 click」的时间窗。
+ *
+ * 浏览器在长按抬手后补发的 click 紧跟 pointerup；给 800ms 足够覆盖这段延迟，
+ * 又短到不会误吞用户紧接着的、真实的一次点击。
+ */
+export const DOWNLOAD_ROW_CLICK_SUPPRESS_MS = 800;
+
+/** 手势起点落在内层可交互元素上时，整行的 combinedClickable 不接管。 */
+function downloadRowGestureStartsOnControl(target: EventTarget | null): boolean {
+  return target instanceof Element
+    && target.closest('button, a, input, select, textarea, [role="button"], [role="link"]') !== null;
+}
+
+interface DownloadRowHoldState {
+  timer: number | null;
+  pointerId: number | null;
+  startX: number;
+  startY: number;
+  moved: boolean;
+  /**
+   * 长按之后「补发的 click」的抑制窗口（`Date.now()` 截止）。
+   *
+   * 用截止时刻而不是永久布尔量：某些平台的长按在抬手时**不**补 click，
+   * 布尔量会一直留到下一次键盘/辅助技术触发的合法 click 才被消费掉。
+   */
+  suppressClickUntil: number;
+}
+
 export function DownloadRow({ title, detail, state, selecting, checked, cover, onSelect, onPause, onResume, onRetry, onRemove }: {
   title: string;
   detail: string;
@@ -525,8 +569,128 @@ export function DownloadRow({ title, detail, state, selecting, checked, cover, o
   onRemove(): void;
 }) {
   const statusText = downloadRowStatusText(state);
+  /*
+   * 手势过程量只放在 ref 里：`pointermove` 每帧都来，用 state 会让整行（含封面/进度环）
+   * 每帧重渲染；而长按/点击的判定结果只在事件里读写，不需要参与渲染。
+   */
+  const hold = useRef<DownloadRowHoldState>({
+    timer: null,
+    pointerId: null,
+    startX: 0,
+    startY: 0,
+    moved: false,
+    suppressClickUntil: 0,
+  });
+  /*
+   * 定时器回调与 DOM click 之间可能隔了一次渲染（`selecting` 刚被 toggle、父组件
+   * 重建了 `onSelect`），所以长按到点时读的是**最近一次提交**的 props。
+   * 只在 effect 里写 ref —— 渲染期写 ref 是 `react-hooks/refs` 明令禁止的。
+   */
+  const latest = useRef({ onSelect, selecting });
+  useEffect(() => {
+    latest.current = { onSelect, selecting };
+  });
+
+  const clearHoldTimer = useCallback((): void => {
+    if (hold.current.timer !== null) {
+      window.clearTimeout(hold.current.timer);
+      hold.current.timer = null;
+    }
+  }, []);
+
+  /* 卸载时不能把定时器留给一个已经不在树上的行（会在宿主卸载后触发 onSelect）。 */
+  useEffect(() => clearHoldTimer, [clearHoldTimer]);
+
+  const onPointerDown = (event: React.PointerEvent<HTMLDivElement>): void => {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    const state = hold.current;
+    clearHoldTimer();
+    state.pointerId = event.pointerId;
+    state.startX = event.clientX;
+    state.startY = event.clientY;
+    state.moved = false;
+    state.suppressClickUntil = 0;
+    /*
+     * Kotlin 的内层 `AppIconButton` 有自己的 `clickable`，指针在按下时就被内层消费，
+     * 整行的 combinedClickable 根本不会启动。DOM 没有这层竞争，于是在这里显式让开：
+     * 起点在内层按钮/链接上时不武装整行长按（否则「按住删除键 500ms」会顺带选中行）。
+     */
+    if (downloadRowGestureStartsOnControl(event.target)) {
+      state.pointerId = null;
+      return;
+    }
+    /* 手指划出这一行再抬起也要收到 pointerup/pointercancel，否则计时器会一直挂着。 */
+    const element = event.currentTarget;
+    if (typeof element.setPointerCapture === 'function') {
+      try {
+        element.setPointerCapture(event.pointerId);
+      } catch {
+        /* 合成事件的 pointerId 可能已失效；没有隐式捕获也不影响桌面端 */
+      }
+    }
+    state.timer = window.setTimeout(() => {
+      const current = hold.current;
+      current.timer = null;
+      if (current.moved) return;
+      /* 到点即派发（Kotlin `combinedClickable` 的 onLongClick 也在计时器到点时触发）。 */
+      current.suppressClickUntil = Date.now() + DOWNLOAD_ROW_CLICK_SUPPRESS_MS;
+      latest.current.onSelect();
+    }, DOWNLOAD_ROW_LONG_PRESS_MS);
+  };
+
+  const onPointerMove = (event: React.PointerEvent<HTMLDivElement>): void => {
+    const state = hold.current;
+    if (state.pointerId !== event.pointerId) return;
+    if (Math.hypot(event.clientX - state.startX, event.clientY - state.startY) <= DOWNLOAD_ROW_TOUCH_SLOP_PX) {
+      return;
+    }
+    /* 触屏滚动：越过 touchSlop ⇒ 这次是滚动，长按作废，抬手也不算点击。 */
+    state.moved = true;
+    clearHoldTimer();
+  };
+
+  const finishHold = (event: React.PointerEvent<HTMLDivElement>): void => {
+    const state = hold.current;
+    if (state.pointerId !== event.pointerId) return;
+    clearHoldTimer();
+    state.pointerId = null;
+    if (event.type === 'pointercancel') {
+      /*
+       * 取消（系统手势、来电）之后不会有 click：抑制窗口要就地清掉，
+       * 否则它会被下一次键盘/辅助技术触发的合法 click 消费掉。
+       */
+      state.moved = false;
+      state.suppressClickUntil = 0;
+    }
+    /* pointerup 后抑制窗口留给紧跟的 click 消费 —— 由 `onClick` 负责清。 */
+  };
+
+  const onClick = (): void => {
+    const state = hold.current;
+    if (Date.now() < state.suppressClickUntil) {
+      /* 长按已经 toggle 过一次，浏览器补发的 click 不能再 toggle 回去。 */
+      state.moved = false;
+      state.suppressClickUntil = 0;
+      return;
+    }
+    if (state.moved) {
+      /* 滚动/拖动的收尾 click 不是点击。 */
+      state.moved = false;
+      return;
+    }
+    /* Kotlin `onClick = { if (selecting) onSelect() }`：常态点击不做任何事。 */
+    if (latest.current.selecting) latest.current.onSelect();
+  };
+
   return <li className="download-center__task">
-    <div className="download-center__row" onClick={selecting ? onSelect : undefined}>
+    <div
+      className="download-center__row"
+      onClick={onClick}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={finishHold}
+      onPointerCancel={finishHold}
+    >
       {cover}
       <div className="download-center__book">
         <strong>{title}</strong>
@@ -546,7 +710,13 @@ export function DownloadRow({ title, detail, state, selecting, checked, cover, o
           className="lib-icon-button"
           aria-label={checked ? tr('取消选择') : tr('选择')}
           aria-pressed={checked}
-          onClick={onSelect}
+          /*
+           * 同一次点击不能既走按钮又走外层行的 `onClick`（`NovelDownloadPanel.kt:316-342` 里
+           * 两者是 Compose 嵌套 `clickable`，内层会消费指针：点勾选按钮只触发一次 `onSelect`）。
+           * DOM 事件会冒泡到 `.download-center__row`，不拦住就是「先加后删」两次 toggle ——
+           * 勾选按钮看起来点不动，只有点行内其它位置才选中。
+           */
+          onClick={(event) => { event.stopPropagation(); onSelect(); }}
         >{checked ? '✓' : '○'}</button>
       ) : (
         <>
@@ -575,6 +745,7 @@ function DownloadCenter({ runtime, visible, origin, onDismissComplete }: {
   const vm = runtime.viewModel;
   const overlayRef = useRef<HTMLDivElement | null>(null);
   const sheetRef = useRef<HTMLElement | null>(null);
+  const selectionBarRef = useRef<HTMLDivElement | null>(null);
   const controllerRef = useRef<PaperPageTransitionController | null>(null);
   const visibleRef = useRef(visible);
   useLayoutEffect(() => { visibleRef.current = visible; }, [visible]);
@@ -586,6 +757,14 @@ function DownloadCenter({ runtime, visible, origin, onDismissComplete }: {
   const [deletion, setDeletion] = useState<{ titles: readonly string[]; run(): void } | null>(null);
   const [selection, setSelection] = useState<readonly string[]>([]);
   const [selectionMode, setSelectionMode] = useState(false);
+  /*
+   * 多选底栏（`.download-center__selection-bar`）是绝对定位的覆盖层，列表靠
+   * `padding-bottom` / `scroll-padding-bottom` 给它让位。固定 64px 只在「两个按钮
+   * 单行、默认字号」时够用：本地化文案变长或系统大字号让按钮换行后底栏会变高，
+   * 最后一行仍会被盖住。这里量底栏的真实高度（含换行后的按钮与
+   * `env(safe-area-inset-bottom)`），写到 CSS 变量上；量到之前 CSS 用默认单行高度兜底。
+   */
+  const [selectionBarHeight, setSelectionBarHeight] = useState<number | null>(null);
   const updateBackdrop = useCallback((progress: number) => {
     const overlay = overlayRef.current;
     if (overlay === null) return;
@@ -748,6 +927,28 @@ function DownloadCenter({ runtime, visible, origin, onDismissComplete }: {
    * 且下次有任务进来时 `selection` 也已经被清空（`selecting` 的初值来自 `selection.length`）。
    */
   const effectiveSelectionMode = selectionMode && sorted.length > 0;
+  /*
+   * `ResizeObserver` 的首次观测在下一帧渲染步骤前送达，所以首帧先用 CSS 里的
+   * 默认底栏高度（72px + 安全区）兜底，随后无缝切到实测值；换行、字体替换、
+   * 旋转（安全区变化）都会再次回调。底栏随多选态挂载/卸载，隐藏或卸载时
+   * 直接 disconnect，不留观察器。
+   */
+  useLayoutEffect(() => {
+    const bar = selectionBarRef.current;
+    if (!visible || !effectiveSelectionMode || bar === null) return undefined;
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(() => {
+      const height = bar.getBoundingClientRect().height;
+      /* 0 高（尚未布局 / 隐藏宿主）不能覆盖首帧兜底，否则底栏会反盖最后一行。 */
+      if (height <= 0) return;
+      setSelectionBarHeight((previous) => (previous === height ? previous : height));
+    });
+    observer.observe(bar, { box: 'border-box' });
+    return () => { observer.disconnect(); };
+  }, [effectiveSelectionMode, visible]);
+  const selectionBarStyle = selectionBarHeight === null
+    ? undefined
+    : ({ '--download-center-selection-bar-height': `${String(selectionBarHeight)}px` } as CSSProperties);
   const toggle = useCallback((key: string) => {
     setSelectionMode(true);
     setSelection((prev) => (prev.includes(key) ? prev.filter((item) => item !== key) : [...prev, key]));
@@ -788,7 +989,7 @@ function DownloadCenter({ runtime, visible, origin, onDismissComplete }: {
   }, [deletion, dismiss, effectiveSelectionMode, exitSelection, picking, visible]);
   if (picking) return null;
   return <div ref={overlayRef} className="download-center__overlay" aria-hidden={!visible} onClick={dismiss}>
-    <section ref={sheetRef} className="download-center" role="dialog" aria-modal="true" aria-hidden={!visible} inert={!visible} aria-label={tr('下载任务')} data-testid="download_task_panel" onClick={(event) => event.stopPropagation()}>
+    <section ref={sheetRef} className="download-center" role="dialog" aria-modal="true" aria-hidden={!visible} inert={!visible} aria-label={tr('下载任务')} data-testid="download_task_panel" style={selectionBarStyle} onClick={(event) => event.stopPropagation()}>
       <header className="download-center__row">
         <h2>{tr('下载任务')}</h2>
         <button type="button" className="lib-sheet__text-button" onClick={selectionMode ? exitSelection : dismiss}>
@@ -810,7 +1011,7 @@ function DownloadCenter({ runtime, visible, origin, onDismissComplete }: {
           {selectionMode ? tr('退出多选') : tr('多选')}
         </button>
       </div>
-      <ul className="download-center__list">
+      <ul className={`download-center__list${effectiveSelectionMode ? ' download-center__list--selecting' : ''}`}>
         {sorted.map((row) => {
           const resume = () => (row.comic === undefined ? undefined : vm.downloadComicChapter(row.comic.book, row.comic.chapter));
           /*
@@ -845,8 +1046,8 @@ function DownloadCenter({ runtime, visible, origin, onDismissComplete }: {
         })}
         {count === 0 && <li className="download-center__empty"><strong>{tr('暂无下载任务')}</strong></li>}
       </ul>
-      {/* Kotlin L250-266：多选态底部两条文字按钮（全选 / 删除所选）。 */}
-      {effectiveSelectionMode && <div className="download-center__confirm-actions">
+      {/* Kotlin L250-277：多选底栏浮在列表之上（L317-350 SelectionActionBar）。 */}
+      {effectiveSelectionMode && <div ref={selectionBarRef} className="download-center__selection-bar">
         <button
           type="button"
           className="lib-sheet__text-button"

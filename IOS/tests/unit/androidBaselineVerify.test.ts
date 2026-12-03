@@ -5,7 +5,7 @@
  * 这里断言的四件事，就是「三端更新的成本可机器校验」的全部含义：
  *   ① pin 完整：`tests/reference/android/manifest.json` 里的 40 位提交、versionName、versionCode、
  *      参考文件数（`files[]` 长度 = `fileCount` = 磁盘上 pattern 命中数）；
- *   ② `verify` 对**真树** exit 0，且打印 `Android 1.6.11 4df54b3656 · verified 515 reference files`；
+ *   ② `verify` 对**真树** exit 0，且打印 `Android 1.6.13 48df76026a · verified 515 reference files`；
  *   ③ `verify` 先把 CRLF 归一化成 LF 再算 sha256 —— 用一对合成快照证明：磁盘上是 CRLF、清单按 LF
  *      记录 → 通过；清单按原始 CRLF 记录 → 失败。所以「通过」不是因为不比对哈希；
  *   ④ **`verify` 只比对「快照 ↔ manifest」，不检查 Android 工作区干净度** —— 这是显式契约，
@@ -33,9 +33,9 @@ const TMP_ROOT = path.join(ROOT, '.tmp', 'androidBaseline');
 const ANDROID_ROOT = path.resolve(ROOT, '..', 'novel-reader');
 
 /** pin 的期望值写死在测试里：改了参考版本就必须同步改这三个常量，改不动就是没换 pin。 */
-const PIN_COMMIT = '4df54b365636ed4f1aa740af58389a6f682d28c3';
-const PIN_VERSION = '1.6.11';
-const PIN_VERSION_CODE = 272;
+const PIN_COMMIT = '48df76026a211507b390509cd16637daa89f7714';
+const PIN_VERSION = '1.6.13';
+const PIN_VERSION_CODE = 275;
 const PIN_FILE_COUNT = 515;
 const VERIFIED_LINE = `Android ${PIN_VERSION} ${PIN_COMMIT.slice(0, 10)} · verified ${String(PIN_FILE_COUNT)} reference files`;
 
@@ -116,7 +116,7 @@ function androidCheckoutHasPin(): boolean {
 interface FixtureFile {
   path: string;
   text: string;
-  /** 磁盘上写成 CRLF（正文来自 Android 树时是常态：当前 515 份里 480 份含 CRLF，其中 470 份全篇、10 份混行）。 */
+  /** 磁盘上写成 CRLF（正文来自 Android 树时是常态：当前 515 份里 469 份含 CRLF，其中 458 份全篇、11 份混行）。 */
   crlf?: boolean;
   /** 清单里按哪种文本登记 sha256：`lf` = 归一化后（正确做法），`crlf` = 归一化前（应当失败）。 */
   hashOver?: 'lf' | 'crlf';
@@ -174,6 +174,22 @@ function runFixture(fixture: Fixture, env: Record<string, string> = {}): RunResu
   });
 }
 
+/** 造一个真实但**不含 pin 提交**的临时 Git 仓库；只改 `.tmp/`，不碰 Android 工作区。 */
+function makeTempRepo(name: string): string {
+  const repo = path.join(TMP_ROOT, name);
+  fs.rmSync(repo, { recursive: true, force: true });
+  fs.mkdirSync(repo, { recursive: true });
+  fs.writeFileSync(path.join(repo, 'README.md'), 'androidBaseline fixture\n');
+  const git = (args: string[]): boolean =>
+    spawnSync('git', ['-C', repo, ...args], { encoding: 'utf8' }).status === 0;
+  expect(git(['init', '-q'])).toBe(true);
+  git(['config', 'user.email', 'fixture@example.invalid']);
+  git(['config', 'user.name', 'androidBaseline fixture']);
+  expect(git(['add', '-A'])).toBe(true);
+  expect(git(['commit', '-q', '-m', 'fixture'])).toBe(true);
+  return repo;
+}
+
 const CLEAN_TEXT = 'package com.example.data\n\nclass Book(val id: Long)\n';
 const SCHEMA_TEXT = '{\n  "version": 15\n}\n';
 
@@ -194,14 +210,14 @@ describe('pin: manifest 里记的东西与磁盘、与测试里的期望值一�
     expect(manifest.androidCommit).toBe(PIN_COMMIT);
   });
 
-  it('versionName 是 1.6.11', () => {
+  it('versionName 是 1.6.13', () => {
     expect(manifest.androidVersion).toBe(PIN_VERSION);
   });
 
   it('versionCode 已钉（forward-compatible：真实清单若还没写，这一步会把它顶出来）', () => {
     // 旧版清单只有 purpose/androidCommit/androidVersion/files；refresh 现在会写
-    // androidVersionCode 和 fileCount，当前真实清单两者都已有（272 / 515），
-    // 所以这里断言「要么等于 pin 的 272，要么明确缺省」——缺省时必须由 verify 打出 note。
+    // androidVersionCode 和 fileCount，当前真实清单两者都已有（275 / 515），
+    // 所以这里断言「要么等于 pin 的 275，要么明确缺省」——缺省时必须由 verify 打出 note。
     if (manifest.androidVersionCode === undefined) {
       const result = run(['verify']);
       expect(result.code).toBe(0);
@@ -314,6 +330,94 @@ describe('verify 不检查 Android 工作区干净度（显式契约，两条独
     expect(result.code).toBe(0);
     expect(result.stdout.trim()).toBe(VERIFIED_LINE);
   });
+
+  it('有 Android 检出但 pin 提交不在本地：仍然 exit 0，并明确说明跳过了 pin 交叉核对', () => {
+    if (!gitAvailable()) return; // 没有 git 的机器不判红；这条断言本来就依赖真实 Git 行为
+    const repo = makeTempRepo('checkout-without-pin');
+    const fixture = makeFixture('pin-absent', [
+      { path: 'app/src/main/java/com/example/data/Book.kt', text: CLEAN_TEXT },
+    ]);
+    const result = runFixture(fixture, { CIALLO_ANDROID_ROOT: repo });
+    expect(result.code).toBe(0);
+    expect(result.stdout.trim()).toBe(
+      `Android ${PIN_VERSION} ${PIN_COMMIT.slice(0, 10)} · verified 1 reference files`,
+    );
+    expect(result.stderr).toContain('pin cross-check skipped');
+    expect(result.stderr).not.toContain('pin cross-check failed');
+  });
+});
+
+/* ══════════════════════════════════════════════════════════════════════════════
+   ④b Git 故障 ≠ 没有检出：环境错误必须红，不能吞成 false green
+   ══════════════════════════════════════════════════════════════════════════════ */
+
+describe('Git 故障必须显式失败，而不是伪装成「没有 Android 检出」', () => {
+  it('配置路径存在但 .git 不可用（不是可用仓库）→ exit 1，点名路径与底层原因', () => {
+    const configured = path.join(TMP_ROOT, 'broken-git-checkout');
+    fs.rmSync(configured, { recursive: true, force: true });
+    fs.mkdirSync(configured, { recursive: true });
+    // 不能只建空目录：`.tmp/` 位于 IOS 仓库内，Git 会向上发现父仓库。
+    // 放一个指向不存在 gitdir 的 `.git`，让“配置的这个检出”本身不可用，而不是发现父仓库。
+    fs.writeFileSync(path.join(configured, '.git'), `gitdir: ${path.join(TMP_ROOT, 'missing-git-dir')}\n`);
+    const fixture = makeFixture('not-a-repo', [
+      { path: 'app/src/main/java/com/example/data/Book.kt', text: CLEAN_TEXT },
+    ]);
+    const result = runFixture(fixture, { CIALLO_ANDROID_ROOT: configured });
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain('Android pin cross-check failed');
+    expect(result.stderr).toContain(configured);
+    expect(result.stderr).not.toContain('pin cross-check skipped');
+  });
+
+  it('Git 起不来（spawn EPERM/EACCES）→ exit 1，点名路径与底层原因，不伪装成跳过', () => {
+    const configured = path.join(TMP_ROOT, 'configured-checkout-with-broken-git');
+    fs.rmSync(configured, { recursive: true, force: true });
+    fs.mkdirSync(configured, { recursive: true });
+    const bin = path.join(TMP_ROOT, 'broken-git-bin');
+    fs.rmSync(bin, { recursive: true, force: true });
+    fs.mkdirSync(bin, { recursive: true });
+    if (process.platform === 'win32') {
+      // .cmd 不能由 spawnSync(..., shell:false) 直接启动 → 正好复现 EPERM；不需要真实平台沙箱。
+      fs.writeFileSync(path.join(bin, 'git.cmd'), '@echo off\r\nexit /b 128\r\n');
+    } else {
+      // 无执行位 → EACCES，与 EPERM 同属「Git 根本没起来」。
+      const fake = path.join(bin, 'git');
+      fs.writeFileSync(fake, '#!/bin/sh\nexit 128\n');
+      fs.chmodSync(fake, 0o644);
+    }
+    const fixture = makeFixture('spawn-failure', [
+      { path: 'app/src/main/java/com/example/data/Book.kt', text: CLEAN_TEXT },
+    ]);
+    const result = runFixture(fixture, {
+      CIALLO_ANDROID_ROOT: configured,
+      // 只留假 git 目录：确保不会在 PATH 后面又找到真的 git。
+      PATH: bin,
+    });
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain('Android pin cross-check failed');
+    expect(result.stderr).toContain(configured);
+    expect(result.stderr).toMatch(/EPERM|EACCES|EISDIR|could not start|failed with exit code/iu);
+    expect(result.stderr).not.toContain('pin cross-check skipped');
+    expect(result.stdout.trim()).toBe('');
+  });
+
+  it('pin 提交存在但 app/build.gradle.kts 读不出 → exit 1（不是「提交不在」的跳过）', () => {
+    if (!gitAvailable()) return;
+    const repo = makeTempRepo('checkout-without-gradle');
+    const head = spawnSync('git', ['-C', repo, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).stdout.trim();
+    expect(head).toMatch(/^[a-f0-9]{40}$/u);
+    const fixture = makeFixture(
+      'pin-commit-without-gradle',
+      [{ path: 'app/src/main/java/com/example/data/Book.kt', text: CLEAN_TEXT }],
+      (manifest) => ({ ...manifest, androidCommit: head }),
+    );
+    const result = runFixture(fixture, { CIALLO_ANDROID_ROOT: repo });
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain('Android pin cross-check failed');
+    expect(result.stderr).toContain(head.slice(0, 10));
+    expect(result.stderr).not.toContain('pin cross-check skipped');
+    expect(result.stdout.trim()).toBe('');
+  });
 });
 
 /* ══════════════════════════════════════════════════════════════════════════════
@@ -424,7 +528,7 @@ describe('合成负例：坏清单必须被 verify 抓住', () => {
     const result = runFixture(fixture, { CIALLO_ANDROID_ROOT: ANDROID_ROOT });
     expect(result.code).toBe(1);
     expect(result.stderr).toContain('versionCode 999');
-    expect(result.stderr).toContain('says 272');
+    expect(result.stderr).toContain('says 275');
   });
 
   it('versionName 与 pin 提交里的 build.gradle.kts 不一致 → exit 1', () => {

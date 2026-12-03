@@ -36,12 +36,24 @@
  */
 
 import type {
+  CurlFrameInfo,
   CurlGL,
   CurlInputEvent,
+  CurlLifecycleObserver,
   CurlPageProvider,
   CurlSide,
 } from '@core/comic/comicHarismCurl';
-import { CURL_SIDE_BACK, CURL_SIDE_BOTH, CURL_SIDE_FRONT } from '@core/comic/comicHarismCurl';
+import {
+  ACTION_CANCEL,
+  ACTION_DOWN,
+  ACTION_MOVE,
+  ACTION_POINTER_DOWN,
+  ACTION_UP,
+  CURL_SIDE_BACK,
+  CURL_SIDE_BOTH,
+  CURL_SIDE_FRONT,
+  SHOW_TWO_PAGES,
+} from '@core/comic/comicHarismCurl';
 import type { PixImage } from '@core/comic/comicPixOps';
 // `RectF` 只有 left/top/right/bottom（与 Kotlin `android.graphics.RectF` 一致），
 // 宽高要走 `rectWidth` / `rectHeight` 算 —— 与仓库内其他模块的用法保持一致。
@@ -224,6 +236,25 @@ interface Program {
  *
  * 用法：把它注入 `ComicHarismController` 的 `curlGl` 槽位即可，
  * 该控制器的触摸流 / 仲裁 / 同步逻辑无需改动。
+ *
+ * ## static ↔ GL 交接口径（Android 92b7f922 的 Web 最小 seam）
+ *
+ * Android 侧的协议是：`CurlRenderer.onDrawFrame` 每次提交绘制后调
+ * `onDrawFrameFinished` → `ComicCurlView.glFrameEpoch++`，Compose 等 epoch
+ * **前进**后才撤静态层；卷页由 `setPageMeshesVisible(true)` + `onCurlBegin`
+ * 接管，`onCurlEnd` 是唯一落定提交点，`onCurlAborted` 走取消路径。
+ *
+ * Web 侧没有 `GLSurfaceView` 的渲染线程/present 同步，所以这里只承诺：
+ *   · `frameEpoch()` 在每次**真正调用 `drawElements`** 的 `redraw()` 后 +1；
+ *   · `texturedFrameEpoch()` 只在页面网格可见且至少绑定一张真实页纹理时前进；
+ *     纯色纸面/背景-only 帧不推进（不伪造「有纹理的帧就绪」）；
+ *   · `onCurlBegin` 在首次确认位移（MOVE）时触发，`onCurlEnd` 只由 UP 触发，
+ *     `onCurlAborted` 只由 CANCEL / 方向切换 / 显式 `abortCurl()` 触发；
+ *   · 以上全部同步执行、不 sleep、不阻塞 UI。
+ *
+ * **不能承诺**的：epoch 前进只代表 WebGL 命令已提交，不代表合成器已 present
+ * 到屏幕。没有 `requestAnimationFrame` 双帧确认前，集成层不应把
+ * `frameEpoch` 当成「用户已看到」。详见 `CurlGL` 接口注释。
  */
 export class WebCurlGl implements CurlGL {
   private readonly gl: WebGL2RenderingContext | null;
@@ -242,8 +273,23 @@ export class WebCurlGl implements CurlGL {
 
   private readonly textures = new Map<string, WebGLTexture>();
 
-  /** 由 `setPageProvider` 的 `updatePage` 回调写入。 */
-  private pageTextures = new Map<number, { front: WebGLTexture | null; color: number }>();
+  /**
+   * 由 `setPageProvider` 的 `updatePage` 回调写入。
+   *
+   * `slots` 是可选的**逐槽位**正面纹理（阅读顺序 0/1）：双页模式下左右两半是
+   * 两张真实页图，不能共用 `this.idx` 的同一张纹理。未提供时回落 `front`
+   * （旧的整 spread 单纹理行为），因此该 seam 纯增量。
+   */
+  private pageTextures = new Map<
+    number,
+    {
+      front: WebGLTexture | null;
+      color: number;
+      slots: [WebGLTexture | null, WebGLTexture | null];
+      /** 一旦 provider 调过 `setSlotTexture`，双页渲染就按槽位取纹理，不再两边共用 front。 */
+      slotMode: boolean;
+    }
+  >();
 
   private provider: CurlPageProvider | null = null;
 
@@ -260,6 +306,16 @@ export class WebCurlGl implements CurlGL {
   private allowLastCurl = false;
 
   private margins: [number, number, number, number] = [0, 0, 0, 0];
+
+  /**
+   * 显式视口（**设备像素**，与 canvas 的 backing store 同一坐标系）。
+   *
+   * `null` = 旧行为：canvas 尺寸由页面矩形反推（整幅/半幅纸张）。
+   * 非 null 时 canvas 按视口定尺寸，页面矩形只是视口内的子矩形 —— 这正是
+   * 信箱式（letterbox）页面需要的：未覆盖区域由 clear color / 背景 pass 填充，
+   * 而不是把画布裁成页面本身。见 `CurlGL.size()` 与 `ComicCurlSurface`。
+   */
+  private viewport: { readonly width: number; readonly height: number } | null = null;
 
   private pageRect: RectF | null = null;
 
@@ -280,6 +336,25 @@ export class WebCurlGl implements CurlGL {
 
   /** 触摸流计数 —— harism 的 `isAnimating()` 在拖动中也为 true。 */
   private touching = false;
+
+  /* ── static ↔ GL handoff state (Android `CurlView.setPageMeshesVisible` /
+   *    `ComicCurlView.onCurlBegin/End/onCurlAborted`, `glFrameEpoch`) ── */
+
+  /** 页面网格可见性：false = 静态层拥有页面像素，只画背景。 */
+  private meshesVisible = true;
+
+  /** 已提交的绘制遍数（不是 GPU present 次数，与 Android `glFrameEpoch` 同义）。 */
+  private frameEpochValue = 0;
+
+  /** 最近一次「页面网格可见且至少绑定了一张真实页纹理」的绘制遍。 */
+  private texturedFrameEpochValue = 0;
+
+  /** 卷页会话：0 = IDLE。 */
+  private curlSessionId = 0;
+
+  private curlActive = false;
+
+  private lifecycleObserver: CurlLifecycleObserver | null = null;
 
   constructor(options: WebCurlGlOptions) {
     this.canvas = options.canvas;
@@ -424,7 +499,25 @@ export class WebCurlGl implements CurlGL {
   /* ── CurlGL 接口 ─────────────────────────────────────────────────── */
 
   size(): { width: number; height: number } {
+    if (this.viewport !== null) {
+      return { width: this.viewport.width, height: this.viewport.height };
+    }
     return { width: this.canvas.width, height: this.canvas.height };
+  }
+
+  /**
+   * 设置显式视口（设备像素）。`null` 恢复「canvas 由页面矩形反推」的旧行为。
+   *
+   * 与 Android `CurlRenderer.onSurfaceChanged(w, h)` 同义：视口是 GLSurface
+   * 的物理尺寸，页面矩形只是它内部的排版结果。传同一个值不重绘（避免每帧
+   * 尺寸同步触发多余的纹理重画）。
+   */
+  setViewportSize(width: number, height: number): void {
+    const w = Math.max(1, Math.round(width));
+    const h = Math.max(1, Math.round(height));
+    if (this.viewport !== null && this.viewport.width === w && this.viewport.height === h) return;
+    this.viewport = { width: w, height: h };
+    this.redraw();
   }
 
   isAnimating(): boolean {
@@ -450,6 +543,10 @@ export class WebCurlGl implements CurlGL {
   }
 
   setRightToLeft(rtl: boolean): void {
+    if (this.rtlFlag === rtl) return;
+    // Android `CurlView.setRightToLeft` 在镜像前显式 `onCurlAborted()`：
+    // 方向切换时旧的卷曲几何已经无效，卷页会话必须中止而不是“落定”。
+    this.abortCurl();
     this.rtlFlag = rtl;
     this.redraw();
   }
@@ -513,6 +610,11 @@ export class WebCurlGl implements CurlGL {
   onPause(): void {
     this.animating = false;
     this.touching = false;
+    // Android `ComicCurlView.onPause` 结束未完成的卷页会话，让静态层恢复；
+    // 这里同样走落定回调（不是 abort），与 Kotlin 的 `finishCurlSession()` 一致。
+    this.finishCurlSession();
+    this.curlStart = null;
+    this.curlProgress = 0;
   }
 
   onResume(): void {
@@ -520,23 +622,47 @@ export class WebCurlGl implements CurlGL {
   }
 
   onTouch(ev: CurlInputEvent): void {
-    this.touching = ev.action !== 1 && ev.action !== 3;
-    if (ev.action === 0) {
-      // ACTION_DOWN：卷起点 = 触点
+    this.touching = ev.action !== ACTION_UP && ev.action !== ACTION_CANCEL;
+    if (ev.action === ACTION_DOWN) {
+      // ACTION_DOWN：卷起点 = 触点。此时**还不算**卷页会话（Android 在确认
+      // 拖动、投递合成 DOWN 之后才 `beginCurlSession`），静态层仍可拥有页面。
       this.curlStart = [ev.x, ev.y];
-      this.curlProgress = 0.01;
+      this.curlProgress = 0;
       this.touching = true;
-    } else if (ev.action === 2) {
+    } else if (ev.action === ACTION_MOVE) {
       // ACTION_MOVE：按水平位移推进卷曲进度
       if (this.curlStart !== null) {
         const dx = this.rtlFlag ? this.curlStart[0] - ev.x : ev.x - this.curlStart[0];
         const w = this.pageRect === null ? this.canvas.width : rectWidth(this.pageRect);
         this.curlProgress = Math.min(1, Math.max(0, Math.abs(dx) / Math.max(1, w)));
+        if (!this.curlActive && this.curlProgress > 0) {
+          // 真实位移确认卷页：先开会话再让页面网格接管。Android 的顺序是
+          // `setPageMeshesVisible(true)` → `beginCurlSession()`，但那是异步
+          // requestRender；Web 侧 redraw 同步触发 onFrame，若后开会话，
+          // 首帧的 session 会是 0 —— 交接等待会误判成 IDLE 帧。
+          this.beginCurlSession();
+          this.setPageMeshesVisible(true);
+        }
         this.redraw();
         return;
       }
+    } else if (ev.action === ACTION_POINTER_DOWN) {
+      // 第二根手指：Android 给渲染器补投 CANCEL，让卷页按当前卷曲位置回正，
+      // 然后把手势交给缩放层。这里同样中止会话（不是落定）。
+      if (this.curlActive || this.curlStart !== null) this.abortCurl();
+      this.curlStart = null;
+      this.curlProgress = 0;
+      this.touching = true;
+    } else if (ev.action === ACTION_CANCEL) {
+      // 指针取消：不能伪装成“落定”。Android 这里是卷页中止路径。
+      this.abortCurl();
+      return;
+    } else if (ev.action === ACTION_UP) {
+      // UP：卷页真正落定 —— `onCurlEnd` 是唯一落定提交点。
+      this.curlStart = null;
+      this.curlProgress = 0;
+      this.finishCurlSession();
     } else {
-      // UP / CANCEL
       this.curlStart = null;
       this.curlProgress = 0;
     }
@@ -548,7 +674,98 @@ export class WebCurlGl implements CurlGL {
     this.onTouch(ev);
   }
 
+  /* ── static ↔ GL handoff (`ComicCurlView` / `CurlRenderer`) ───────── */
+
+  /**
+   * 已提交的绘制遍数。只统计**真正调用 `drawElements` 的** `redraw()`；
+   * `gl === null` / 程序缺失的早退不计。它证明命令已提交，不证明合成器
+   * 已 present 到屏幕（Web 无 `GLSurfaceView.onDrawFrameFinished` 的等价
+   * 同步点，见类末「交接口径」）。
+   */
+  frameEpoch(): number {
+    return this.frameEpochValue;
+  }
+
+  /**
+   * 最近一次「页面网格可见且至少绑定一张真实页纹理」的绘制遍。纯色纸面、
+   * 背景-only 帧、纹理尚未上传的帧都不会推进它 —— 这是交接唯一诚实的
+   * 「有纹理的帧已提交」信号。
+   */
+  texturedFrameEpoch(): number {
+    return this.texturedFrameEpochValue;
+  }
+
+  isPageTextured(index: number = this.idx): boolean {
+    const holder = this.pageTextures.get(index);
+    if (holder === undefined) return false;
+    if (!holder.slotMode) return holder.front !== null;
+    return holder.slots[0] !== null || holder.slots[1] !== null;
+  }
+
+  /**
+   * `CurlView.setPageMeshesVisible`：false 时只画背景（clear color + 背景
+   * mesh），页面网格保留但不提交。用于 IDLE/ZOOM 由静态层拥有页面像素。
+   */
+  setPageMeshesVisible(visible: boolean): void {
+    this.meshesVisible = visible;
+    this.redraw();
+  }
+
+  isPageMeshesVisible(): boolean {
+    return this.meshesVisible;
+  }
+
+  isCurlActive(): boolean {
+    return this.curlActive;
+  }
+
+  /**
+   * `CurlView.onCurlAborted`：把进行中的卷页取消回 IDLE（不落定、不提交
+   * 页码）。返回是否真的有活动会话；`onCurlAborted` 至多触发一次。
+   *
+   * 注意：Android 的 `CurlView.onCurlAborted` 最终经 `finishCurlSession`
+   * 走 `onCurlEnd(session, currentIndex)`；此处拆成独立回调，避免集成层
+   * 把「取消」误当成「落定」提交页码。
+   */
+  abortCurl(): boolean {
+    const session = this.curlSessionId;
+    const wasActive = this.curlActive;
+    this.curlActive = false;
+    this.curlStart = null;
+    this.curlProgress = 0;
+    this.touching = false;
+    if (!wasActive) return false;
+    this.redraw();
+    this.lifecycleObserver?.onCurlAborted?.(session);
+    return true;
+  }
+
+  setCurlLifecycleObserver(observer: CurlLifecycleObserver | null): void {
+    this.lifecycleObserver = observer;
+  }
+
   /* ── 内部 ─────────────────────────────────────────────────────────── */
+
+  /**
+   * `ComicCurlView.beginCurlSession`：只在真实拖拽确认 / 自动翻页合成 DOWN
+   * 之后调用一次；重复调用不会再发 `onCurlBegin`。
+   */
+  private beginCurlSession(): void {
+    if (this.curlActive) return;
+    this.curlSessionId += 1;
+    this.curlActive = true;
+    this.lifecycleObserver?.onCurlBegin?.(this.curlSessionId);
+  }
+
+  /**
+   * `ComicCurlView.finishCurlSession`：卷页落定的唯一提交点。没有活动会话时
+   * 不发回调（DOWN 后原地 tap / 未确认拖拽不会伪造 onCurlEnd）。
+   */
+  private finishCurlSession(): void {
+    if (!this.curlActive) return;
+    this.curlActive = false;
+    this.lifecycleObserver?.onCurlEnd?.(this.curlSessionId, this.idx);
+  }
 
   /** 按需加载某一页的纹理（对应 `updatePage` 的懒加载）。 */
   private async ensureTexture(index: number): Promise<void> {
@@ -556,7 +773,12 @@ export class WebCurlGl implements CurlGL {
     const gl = this.gl;
     if (provider === null || gl === null) return;
     if (this.pageTextures.has(index)) return;
-    const holder: { front: WebGLTexture | null; color: number } = { front: null, color: 0 };
+    const holder: {
+      front: WebGLTexture | null;
+      color: number;
+      slots: [WebGLTexture | null, WebGLTexture | null];
+      slotMode: boolean;
+    } = { front: null, color: 0, slots: [null, null], slotMode: false };
     this.pageTextures.set(index, holder);
     // `updatePage` 是同步回调 harism 的 sink；此处用一个立即 resolve 的 Promise
     // 把纹理写回，与 harism 的 `updatePage` 时序一致。
@@ -570,6 +792,12 @@ export class WebCurlGl implements CurlGL {
         },
         setColor: (argb: number) => {
           holder.color = argb;
+        },
+        setSlotTexture: (slot: 0 | 1, bitmap: PixImage, side: CurlSide) => {
+          if (side !== CURL_SIDE_FRONT && side !== CURL_SIDE_BOTH) return;
+          holder.slots[slot] = this.upload(bitmap);
+          holder.slotMode = true;
+          this.redraw();
         },
       },
       this.pageRect === null ? this.canvas.width : rectWidth(this.pageRect),
@@ -594,12 +822,17 @@ export class WebCurlGl implements CurlGL {
     // 背景位图（`setBackgroundBitmap`）：非卷页时的全幅纸纹。WebGL 下把它作为
     // 第一个 pass 铺满，再画页面 —— 与 harism 的渲染顺序一致。
     const bgTex = this.bgBitmap === null ? null : this.upload(this.bgBitmap);
-    const pw = rectWidth(rect);
-    const ph = rectHeight(rect);
+    const pw = this.viewport === null ? rectWidth(rect) : this.viewport.width - ml - mr;
+    const ph = this.viewport === null ? rectHeight(rect) : this.viewport.height - mt - mb;
 
-    if (this.canvas.width !== Math.round(pw + ml + mr) || this.canvas.height !== Math.round(ph + mt + mb)) {
-      this.canvas.width = Math.max(1, Math.round(pw + ml + mr));
-      this.canvas.height = Math.max(1, Math.round(ph + mt + mb));
+    // 视口优先：显式视口下画布尺寸**不**跟着页面矩形走（否则「纸张 < 画布」的
+    // 信箱布局根本没地方可露出来，页面还会被拉伸回整幅）。没有显式视口时保持
+    // 旧行为 —— 由页面矩形反推画布尺寸。
+    const targetW = this.viewport === null ? pw + ml + mr : this.viewport.width;
+    const targetH = this.viewport === null ? ph + mt + mb : this.viewport.height;
+    if (this.canvas.width !== Math.round(targetW) || this.canvas.height !== Math.round(targetH)) {
+      this.canvas.width = Math.max(1, Math.round(targetW));
+      this.canvas.height = Math.max(1, Math.round(targetH));
       this.sizeObserver?.(this.canvas.width, this.canvas.height);
     }
 
@@ -635,46 +868,76 @@ export class WebCurlGl implements CurlGL {
     // 刚性页（`setRigidPageDecider`）同样不卷曲。
     const rigid = this.rigidDecider?.(this.idx) === true;
 
-    for (const target of rects) {
-      const slot = this.pageTextures.get(this.idx);
-      const tex = slot?.front ?? null;
-      const frame = mat3Mul(mat3Translate(ml + target.left, mt + target.top), [1, 0, 0, 0, 1, 0, 0, 0, 1]);
-      const w = rectWidth(target);
-      const h = rectHeight(target);
+    // `CurlRenderer.setPageMeshesVisible(false)`：背景 pass 已提交，页面网格
+    // 保留分配但整段跳过。此时帧纪元前进但**不算** textured frame。
+    let drewTexturedPage = false;
+    if (this.meshesVisible) {
+      for (let targetIndex = 0; targetIndex < rects.length; targetIndex += 1) {
+        const target = rects[targetIndex]!;
+        const slot = this.pageTextures.get(this.idx);
+        // 逐槽位纹理：`rects` 是**物理**左右位（[0]=左、[1]=右），而
+        // `setSlotTexture` 的槽号是**阅读顺序**。双页模式下按 `curlPageRects`
+        // 同一条规则映射：LTR 左=slot0/右=slot1，RTL 左=slot1/右=slot0。
+        // 单页模式只有一个 rect（物理右位），直接取 slot0。
+        const physicalLeft = targetIndex === 0;
+        const readingSlot: 0 | 1 =
+          this.viewMode !== SHOW_TWO_PAGES ? 0 : (physicalLeft !== this.rtlFlag ? 0 : 1);
+        const slotTex = slot?.slotMode === true ? slot.slots[readingSlot] : null;
+        // 槽位模式下一半没给纹理 = 该槽位真实缺失（单槽 spread / 未解码），
+        // 回落纯色纸面 —— 与 Kotlin `composeUnit(null)` 的信箱纸底一致；
+        // 绝不再把另一半的 front 贴上去（那正是本次要修的「两边同一纹理」）。
+        const tex = slot?.slotMode === true ? slotTex : slot?.front ?? null;
+        if (tex !== null) drewTexturedPage = true;
+        const frame = mat3Mul(mat3Translate(ml + target.left, mt + target.top), [1, 0, 0, 0, 1, 0, 0, 0, 1]);
+        const w = rectWidth(target);
+        const h = rectHeight(target);
 
-      gl.uniform2f(prog.uPageSize, w, h);
-      gl.uniform2f(prog.uResolution, this.canvas.width, this.canvas.height);
-      gl.uniform1f(prog.uRadius, this.radius);
-      gl.uniform1f(prog.uProgress, this.curlProgress);
-      gl.uniform1f(prog.uRtl, this.rtlFlag ? 1 : 0);
-      gl.uniform1f(prog.uColumns, this.spreadStep);
-      gl.uniformMatrix3fv(prog.uCurlFrame, false, frame);
-      gl.uniform1f(prog.uCurlValid, canCurl && !rigid && this.curlStart !== null ? 1 : 0);
-      gl.uniform2f(prog.uCurlStart, this.curlStart?.[0] ?? 0, this.curlStart?.[1] ?? 0);
-      gl.uniform2f(prog.uLightDir, -0.4, 0.6);
-      gl.uniform1f(prog.uHasTexture, tex === null ? 0 : 1);
-      const c = slot?.color ?? 0xffffffff;
-      gl.uniform4f(
-        prog.uColor,
-        ((c >>> 16) & 0xff) / 255,
-        ((c >>> 8) & 0xff) / 255,
-        (c & 0xff) / 255,
-        ((c >>> 24) & 0xff) / 255,
-      );
+        gl.uniform2f(prog.uPageSize, w, h);
+        gl.uniform2f(prog.uResolution, this.canvas.width, this.canvas.height);
+        gl.uniform1f(prog.uRadius, this.radius);
+        gl.uniform1f(prog.uProgress, this.curlProgress);
+        gl.uniform1f(prog.uRtl, this.rtlFlag ? 1 : 0);
+        gl.uniform1f(prog.uColumns, this.spreadStep);
+        gl.uniformMatrix3fv(prog.uCurlFrame, false, frame);
+        gl.uniform1f(prog.uCurlValid, canCurl && !rigid && this.curlStart !== null ? 1 : 0);
+        gl.uniform2f(prog.uCurlStart, this.curlStart?.[0] ?? 0, this.curlStart?.[1] ?? 0);
+        gl.uniform2f(prog.uLightDir, -0.4, 0.6);
+        gl.uniform1f(prog.uHasTexture, tex === null ? 0 : 1);
+        const c = slot?.color ?? 0xffffffff;
+        gl.uniform4f(
+          prog.uColor,
+          ((c >>> 16) & 0xff) / 255,
+          ((c >>> 8) & 0xff) / 255,
+          (c & 0xff) / 255,
+          ((c >>> 24) & 0xff) / 255,
+        );
 
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, tex);
-      gl.uniform1i(prog.uTexture, 0);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.uniform1i(prog.uTexture, 0);
 
-      // 正面 + 背面两遍（背面 U 镜像 + 提亮 + 去饱和）
-      gl.uniform1f(prog.uBackSide, 0);
-      gl.drawElements(gl.TRIANGLES, this.cols * this.rows * 6, gl.UNSIGNED_SHORT, 0);
-      gl.uniform1f(prog.uBackSide, 1);
-      gl.drawElements(gl.TRIANGLES, this.cols * this.rows * 6, gl.UNSIGNED_SHORT, 0);
+        // 正面 + 背面两遍（背面 U 镜像 + 提亮 + 去饱和）
+        gl.uniform1f(prog.uBackSide, 0);
+        gl.drawElements(gl.TRIANGLES, this.cols * this.rows * 6, gl.UNSIGNED_SHORT, 0);
+        gl.uniform1f(prog.uBackSide, 1);
+        gl.drawElements(gl.TRIANGLES, this.cols * this.rows * 6, gl.UNSIGNED_SHORT, 0);
+      }
     }
 
     gl.bindVertexArray(null);
     this.animating = false;
+
+    // 帧纪元：每次真正提交绘制后前进。textured 只在页面网格可见且绑定过真实
+    // 页纹理时为 true —— 纯色纸面/背景-only 帧不算「有纹理的帧就绪」。
+    this.frameEpochValue += 1;
+    if (drewTexturedPage) this.texturedFrameEpochValue = this.frameEpochValue;
+    const info: CurlFrameInfo = {
+      epoch: this.frameEpochValue,
+      textured: drewTexturedPage,
+      index: this.idx,
+      session: this.curlActive ? this.curlSessionId : 0,
+    };
+    this.lifecycleObserver?.onFrame?.(info);
   }
 
   /** 当前是否已是最后一页 —— `setAllowLastPageCurl(false)` 的判据。 */

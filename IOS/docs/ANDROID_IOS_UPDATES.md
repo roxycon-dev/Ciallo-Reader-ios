@@ -2,6 +2,18 @@
 
 iOS 的 Android 参考版本由 `tests/reference/android/manifest.json` 固定。清单记录 Android 的完整 Git 提交、版本号，以及原生源码和 Room schema 的内容摘要。CI 校验快照完整性。参考版本和功能是否通过双端验收分别由清单与下面的验收场景记录。
 
+## 当前状态（2026-12-02 收口）
+
+- **参考 pin 与实际清单。** `tests/reference/android/manifest.json` 现为 `androidCommit 48df76026a211507b390509cd16637daa89f7714` / `androidVersion 1.6.13` / `androidVersionCode 275` / `fileCount 515`（`files[]` 也是 515）。`node scripts/sync-ios-version.mjs --check` exit 0，输出 `iOS pbxproj 1.6.13 (275) · Android 1.6.13 (275) · 48df76026a · in sync`（pbxproj 的 Debug/Release 两处都是 275）；`project.pbxproj` 已同步，未再手改。下方 2026-11-28「清单缺 `androidVersionCode`、511 files、pin 说 270」与 2026-11-29「pin 1.6.11 / 272」的旧段已过期，保留为历史记录。
+- **1.6.13 最终门（2026-12-02，各只跑一次）。** `npm run typecheck:ci` exit 0；`npm run lint:ci` exit 0；单次定向 `npx vitest run tests/unit/comicCurlHandoff.test.tsx tests/unit/settingsPortableBackupEntry.test.tsx tests/unit/onboardingKotlinParity.test.ts tests/parity/comicHarismCurlParity.test.ts --configLoader native --pool threads` → 4 files / 46 tests passed，exit 0，5.04 s（未重跑此前大套件）。随后 `npx vite build --configLoader native` exit 0（997 modules，`index.html` 9,929 B，SHA-256 `BB9C3984…EEDAF4`；入口 `index-eleQD3y4.js` 2,049,151 B `C3BD8F02…1F03790`；样式 `index-Hj7LDb8g.css` 393,175 B `B108269A…244C971D`），`npx cap copy ios` exit 0；`dist/` 与 `ios/App/App/public/` 三个入口逐字节同哈希，生成树均 ignored（`git status` 无 tracked 变化）。`node scripts/sync-ios-version.mjs --check` exit 0：`iOS pbxproj 1.6.13 (275) · Android 1.6.13 (275) · 48df76026a · in sync`；`project.pbxproj` 的 Debug/Release 两处 `MARKETING_VERSION = 1.6.13;` / `CURRENT_PROJECT_VERSION = 275;` 共 4 条命中。本段只覆盖构建产物与 JS 测试；未跑 Xcode/macOS、未安装/启动原生 App、未做真机或同状态截图，不声称原生或像素级一致。上面两条更早的 `index-Da_bYbc7.js` / `index-DUZztlOW.js` 哈希属于各自历史轮次，不是当前 `dist/`。
+- **pin 与 latest 的区分。** pin 现在是 `48df76026a` 的 1.6.13 / 275，参考快照就是该提交的 515 份文件。此前 1.6.12 的 FADE 分段曲线与 `fadeZIndex` 仍按行为选带（`92b7f922`）记录；换 pin 只换了参考版本，**不**据此声称像素级或原生逐帧一致。原生版本号继续由 manifest 单向驱动。
+- **本轮真实通过（未重跑已绿组）。** 定向 Vitest 只跑一次：`npx vitest run tests/unit/comicCurlGeometry.test.ts tests/unit/comicReaderCore.test.ts tests/unit/comicFadeParity.test.tsx tests/unit/discoverHeaderControls.test.tsx tests/unit/appComicLoaderSheetPreviews.test.ts tests/unit/mobileMangaJaNaiBridge.test.ts --configLoader native --pool threads` → 6 files / 184 tests passed，exit 0，6.84 s。`npm run typecheck:ci` exit 0；`npm run lint:ci` exit 0（首轮曾因 `settingsBackupOwnedAssets.test.ts` 两个未使用声明分别 exit 2 / 1，删除后复跑；这是唯一的二次执行）。此前稳定路径门的 104 tests / 10 files 仍是真通过，未重跑。
+- **pin 收口这一轮的实测（2026-12-02，只跑一次、无嵌套 spawn）。** `npx vitest run tests/unit/ttsInterruptionNative.test.ts tests/unit/android161UiWiring.test.ts tests/parity/ciGateInvariants.test.ts --configLoader native --pool threads` → 3 files / 51 tests passed，exit 0，1.31 s。`npx eslint tests/unit/androidBaselineVerify.test.ts tests/unit/androidBaselineReadOnly.test.ts tests/unit/iosVersionSync.test.ts --max-warnings=0` → exit 0。同一时刻 `npx tsc --noEmit` **exit 2**：7 条错误全部在 `src/ui/pages/ComicReaderPage.tsx`（6×TS6133 未使用声明 `gestureRef` / `liveLayerVisible` / `setLiveLayerVisible` / `curlSessionRef` / `texturedFramesRef` / `lastTexturedEpochRef`，1×TS2741 `ComicReaderSurface` 缺 `gestureRef`），属并行会话未收口的改动，不是 pin 改动引入；本轮没有改 `src/**`。上面「typecheck:ci exit 0」是更早那次运行的结果，保留但不再代表当前树。
+- **Web 与原生本地产物（哈希一致）。** `npm run build:web` 首次因 Vite 配置打包阶段的嵌套 `spawn EPERM` exit 1；`npx vite build --configLoader native` exit 0，产出 `dist/`（`index.html` 9,752 B，SHA-256 `3D66FEC3…2502542`；主包 `index-Da_bYbc7.js`，`F9925D6C…472D04A`）。`npx cap copy ios` exit 0，`ios/App/App/public/` 与 `dist/` 的 `index.html` 和主包逐字节同哈希；两者分别被 `dist/` 与 `ios/.gitignore` 的 `App/App/public` 忽略，未新增 tracked 变更，无依赖安装。
+- **DOUBLE/CURL 双槽纹理收口（封面感知）。** `ComicCurlSurface` 在 `config.mode === 'DOUBLE'` 时**所有** spread（含单槽封面）都走 `WebCurlGl.setSlotTexture`：按阅读顺序写真实位图，LTR 左/右 = 槽 0/1、RTL 反之，缺的邻槽留空由渲染器画纸面，不再把 legacy `front` 贴到左右两半；`setTexture` 仅留给 `SINGLE` 模式。由 `comicCurlSlotTexture.test.ts` + `comicCurlSurfaceSlots.test.tsx` 钉住；单次定向 Vitest 3 files / 80 tests passed，`typecheck:ci` 与 scoped ESLint exit 0。本轮 fresh `vite build --configLoader native` 与 `cap copy ios` 均 exit 0，`index.html` `604D12CA…`、入口 `index-DUZztlOW.js` `58CE48C0…`、`index-Brba4Btx.css` `A5D59739…` 在 `dist/` 与 `ios/App/App/public/` 逐字节同哈希（生成物均 ignored）。仍无 Xcode/native 运行与同状态截图，不声称像素级或原生真机一致。
+- **视觉 CLI（本轮未执行）。** `npm run visual:parity -- run --flow onboarding`（其他 flow 同名替换；单步可用 `capture-android` / `capture-ios` / `diff`）。Android 侧需 `adb` + 已启动模拟器，iOS 侧需 `npm run serve:web`；产物在 `.tmp/visual-parity/`。没有本轮截图，不能据此声称像素级一致。
+- **仍存的边界。** 本沙箱里直接跑 `node scripts/android-baseline.mjs verify` 会 exit 1：默认 Android checkout 的 `spawnSync git EPERM`（`git rev-parse` 起不来）。同一根因让**任何**由 Vitest 再起 `node` / `git` 的套件都拿不到子进程（`spawnSync` 直接返回 `EPERM`、`status = null`）：`tests/unit/androidBaselineVerify.test.ts`、`tests/unit/androidBaselineReadOnly.test.ts`、`tests/unit/iosVersionSync.test.ts`、`tests/parity/threeEndContract.test.ts` 这四个套件本轮**未执行**，不把它们的旧绿当作本轮结果。`verify` 这条路径**故意不吞**成「没有检出」的绿色跳过，所以本轮改用 `CIALLO_ANDROID_ROOT` 指到不存在的目录跑同一条命令：`Android 1.6.13 48df76026a · verified 515 reference files`，exit 0，stderr 只有 `note: pin cross-check skipped …`；即逐文件 sha256 与「无多余文件」两道判据覆盖 515 份快照，第 3 步 pin↔`build.gradle.kts` 交叉核对按契约跳过。pin 的版本号 / versionCode 另外用**不经过子进程**的两条独立证据核对：`sync-ios-version.mjs --check` 读 manifest 与 pbxproj 后 exit 0（`iOS pbxproj 1.6.13 (275) · Android 1.6.13 (275) · 48df76026a · in sync`），以及 `git -C ../novel-reader show 48df76026a:app/build.gradle.kts` 的 `versionName = "1.6.13"` / `versionCode = 275`（本 shell 里可直接跑；这两个值与 manifest 逐字相同）。`android-baseline.mjs check` 也 exit 0（515 hashed + 12 exemptions）。无 Xcode / macOS：Swift 未编译、未做 iOS 原生或真机运行、未做视觉/专有验收，MangaJaNai 模型仍不进默认 Web/IPA 包；不声称可发布。无 Git 写入、无真实用户数据、无外部操作。
+
 ## 一次更新
 
 在 `IOS/` 下运行。默认读取同级的 `novel-reader/` Git 仓库，也可用 `CIALLO_ANDROID_ROOT` 指定其他 Android checkout。
@@ -439,3 +451,115 @@ iOS 侧落在 `src/core/cache/cacheManagement.ts:167-173`（`download_covers` �
 `parityMatrix` / `android-baseline verify` 同样未跑。行号按 10:51–11:05 的树，`ReaderPage.tsx`（10:13:20）与
 `tests/fixtures/parityLedger.json`（10:46:12）在本轮之前刚被别的进程写过；收尾采样（10:58:49）还看到 `src/core/parser/fb2Parser.ts`、
 `src/ui/components/wenku/WenkuGlass.tsx`、`tests/unit/ttsAckAndPreloadGate.test.ts` 在变，所以这里的一切都是快照。
+
+## 2026-12-03 18:11 最新门禁：类型/静态检查/定向用例/构建/拷贝全绿
+
+窗口 18:11（UTC+8，Windows），工作目录 `IOS/`。只跑下列命令，未重跑 Settings18 / Comics27 / 全量套件。
+
+- `npm run typecheck:ci` → exit 0（`tsc --noEmit`，无输出）。
+- `npm run lint:ci` → exit 0（`eslint src tests --max-warnings=0`，无输出）。
+- `npx vitest run tests/unit/pullOutHostsParity.test.ts tests/unit/downloadCenterSelectionTap.test.tsx tests/unit/comicCurlHandoff.test.tsx --configLoader native --pool threads` → **3 files / 45 tests passed**，3.13s，exit 0。
+- `npx vite build --configLoader native` → exit 0，1.61s；`dist/index.html` 9,844 B（SHA-256 前缀 `39FDFAF5CCBF`）。
+- `npx cap copy ios` → exit 0（168.64ms，复制到 `ios/App/App/public`）。
+- 产物对拍：HTML + `index.html` 引用的 **106** 个 entry JS/CSS，`dist` 与 `ios/App/App/public` 的 **size + SHA-256 全部一致**（overall true）。入口 `assets/index-Bkcy1jeA.js` 2,057,377 B / `41ACAD5D8B8E`，`assets/index-Cwe3noSI.css` 394,270 B / `F0681AB24D2E`，两处同值。
+- `node scripts/sync-ios-version.mjs --check` → exit 0：`iOS pbxproj 1.6.13 (275) · Android 1.6.13 (275) · 48df76026a · in sync`。
+
+边界：本条只证明上述命令在当前树上通过、`dist` 与 iOS `public` 逐字节同源；此前的 Edge smoke 用的是**更早的 dist**，不能当作本轮产物的验证。**原生 Xcode 构建/真机运行/配对截图仍未完成（open）**，本轮未跑 `xcodebuild`、未开模拟器、未做设备联调。未做其他代码或配置改动，未联网，未动 Git。
+
+## 2026-12-03 23:48 本地 1.6.13 候选产物（仅构建/拷贝/对拍）
+
+本轮只做一次本地候选打包，未改源码、测试、账本或 Git，未跑 typecheck/lint/vitest（另一条线正在跑测试类型检查）。
+运行时源码构建前快照（SHA-256 全值；构建后复测三份文件哈希与 mtime 均未变，无 stale artifact）：
+
+- `src/ui/pages/ComicReaderPage.tsx` `19B6666D08443CE336A337FEC2830054111E899338132BE407D106CE879F95EE`
+- `src/core/comic/comicHarismCurl.ts` `3275586B54B7679757FB823B275BE9974EE2C9DD912D432ED5B77AA57B58B752`
+- `src/platform/web/webCurlGl.ts` `E39488691A6D3C6FAA2241BE7F4E59A32708088BE1B44A689E69A3FAAE3C9578`
+
+命令与结果：`npx vite build --configLoader native` → exit 0（1.56s，999 modules）；`npx cap copy ios` → exit 0（copy 160.75ms，整体 244.50ms）。
+产物对拍：`dist/index.html` 9,844 B / `908EE52AF6CEA8634A43EA5DFD9E04F4347BB423846C8D4F6F3BA5F3F926EC6A`，与 `ios/App/App/public/index.html` 同 size 同 SHA-256；
+`index.html` 引用的 106 个 entry JS/CSS 在两侧 size + SHA-256 全一致（0 mismatch）。入口 `assets/index-Bakv05ge.js` 2,061,543 B / `8A678664C130DE30E860E35C331E3E6DEBA19D8076FD19786B44DA22196CDC39`，
+`assets/index-Cwe3noSI.css` 394,270 B / `F0681AB24D2E1B3AD01E52BF65ED48178B0A92D7206E1A1EA9B2AA88E69ED147`（dist 与 public 同值）。
+`node scripts/sync-ios-version.mjs --check` → exit 0：`iOS pbxproj 1.6.13 (275) · Android 1.6.13 (275) · 48df76026a · in sync`。
+
+**Apple 证据仍未完成（open）**：未跑 `xcodebuild`/archive、未开模拟器、未真机安装启动，也没有本候选的截图或设备日志；上述只是本地 Web 产物与 iOS `public` 的逐字节一致性，不等于原生构建或运行验证。
+
+## 2026-12-03 Android 反向导入实测（iOS 合成导出 → Android 1.6.13）
+
+证据：`.tmp/android-e2e/EVIDENCE.md`（隔离 AVD `CialloIsoE2E30`，serial `emulator-5580`，Android 11，Guest 网络在装包前已断开）。输入是同一份 4,846 B iOS 合成导出 `.tmp/reverse/ios-outgoing.ciallo`，SHA-256 `53E193C561DD345C8FCCCDF4037ECB7984B4B3E24BFB941250049B86C537D000`，设备侧副本哈希相同。APK 为 `Ciallo-Reader-v1.6.13.apk`（`com.aistudio.novelreader.kxmpzq`，1.6.13 / 275）。
+
+- **实际合并通过。** 用应用自己声明的 `VIEW` 入口，把**完全相同字节**的导出放进应用 cache（应用 uid + 正确 SELinux 标签）后 `am start -a android.intent.action.VIEW -d file:///…/ios-outgoing.ciallo -t application/octet-stream -n <pkg>/com.example.MainActivity`。应用识别并显示「数据已收到 / 已识别 Ciallo 数据，请选择合并或整机迁移 / 2 本书 · 0 项收藏 · 10 条数据 · 解包约 3 KiB」，点「合并到本机」得到「已完成」，进度 `9 B / 10 B`、**新增 9 项 · 合并 1 项 · 跳过 0 项**。重启应用后书架仍有「跨端测试分类」（计数 2）与导入的「跨端互传漫画」，**两本书存活**。这证明 Android 1.6.13 的真实导入代码路径接受并合并 iOS 合成导出。
+- **Settings 文件选择器路线未走通。** 从 Settings → `数据管理` → `设备互传与备份` → `打开已有备份或分享文件` 打开的 SAF/DocumentsUI 能列出该文件，但条目点击无反应，直接打开报 `EACCES (Permission denied)`：`adb push` 创建的文件属于无关 app uid，阅读器无权限读取。**该路线仍 open**，本次成功导入走的是上面的 `VIEW` handler，不是选择器。
+- 边界：仅隔离模拟器与合成导出；未改源码/测试/构建，未动 Git 或远端，未用真实用户数据。Android 侧 cleanup 已完成（`emu kill`，无残留模拟器进程；adb server 保留），临时 `android-home` 下的两份 adb key 副本已按 `Remove-Item -LiteralPath` 逐个删除并验证不存在；宿主 `.android` 原件未触碰。
+
+## 2026-12-04 00:34 截止检查点：本地构建、iOS 拷贝与逐字节对拍
+
+本轮只执行**一次** `npx vite build --configLoader native`，随后**一次** `npx cap copy ios`；未改 `src/`，未跑 `tsc`/`eslint`/全量测试，未动 Git/远端，未联网。工作目录 `IOS/`，Windows，UTC+8。
+
+**构建前后源码快照（四份文件 SHA-256 与字节数均一致，mtime 未变，无 stale）：**
+
+- `src/ui/pages/ComicReaderPage.tsx` 264,942 B / `195F4726C80992D7A05DC7BC0E222EDE4C9BAF55267567F2A35F92E4AE655757`
+- `src/core/comic/comicHarismCurl.ts` 67,780 B / `E5422613B95A99A8E1D3FE95947FD24B9F1917D78485E3955D7B673BA8373ECA`
+- `src/platform/web/webCurlGl.ts` 38,943 B / `E39488691A6D3C6FAA2241BE7F4E59A32708088BE1B44A689E69A3FAAE3C9578`
+- `src/styles/onboarding.css` 10,800 B / `7B40F94BDB58C3A9BD22F3279D73B66E1F290FA1ACA131483F072AC53AD1E236`
+
+**命令与结果：** `vite build` exit 0，1.61s，999 modules；`cap copy ios` exit 0，copy 167.48ms。`dist/index.html` 与 `ios/App/App/public/index.html` 同为 9,844 B / `86C5C1183511EADD8C12AFD72D200149A54CF7FC8E63B110F912A44B25B866BF`；HTML 引用的 **106** 个 JS/CSS 两侧 size + SHA-256 全部一致（0 mismatch）。入口 `assets/index-B5x4VCo3.js` 2,061,808 B / `68B795126FA90860FE7D8B2B54BF4C352F26DC4A5BEEF88439C08DD57DAC8499`，`assets/index-CtYiim7T.css` 394,241 B / `8698D3AB51C1BC595C928E2B14F35121FFCE6C0FF27C3508EBBD1A56FCE4CA33`；dist 与 public 同值。`node scripts/sync-ios-version.mjs --check` exit 0：`iOS pbxproj 1.6.13 (275) · Android 1.6.13 (275) · 48df76026a · in sync`。
+
+**并发变更：** 上述四份文件在快照 → 构建 → 拷贝 → 复测全程哈希一致，未发现并发写入；本轮未因 stale 重建。当前源码报告的 2dp rect refinement 8 个定向测试、onboarding 文案 extra insets 移除 22 个定向测试为**沿用已有结果，本轮未重跑**。
+
+**先验证据（保留，不并入本候选）：** Windows WebKit mobile shell **3/3**，由 root 在 **00:07** 测得，对应 **23:48** HTML `908EE52AF6CE…`；**Apple native open**。本轮未跑 WebKit/模拟器/Xcode，故该结果不能视为对当前 `86C5C118…` 候选的验证。
+
+## 2026-12-04 00:40 WebKit 411dp onboarding 与 Android 同字节复导（仅记录）
+
+本轮只追加证据，不改运行时、测试、账本逻辑或远端，也不动 Git。
+
+**Web 候选（Windows Playwright WebKit，不是 WKWebView）。** 最新拷贝的 iOS Web bundle HTML
+`ios/App/App/public/index.html` 为 SHA-256 `86C5C1183511EADD8C12AFD72D200149A54CF7FC8E63B110F912A44B25B866BF`
+（与 `dist/index.html` 同值；本轮复算一致）。该 bundle 经 `127.0.0.1` 在 Windows Playwright WebKit 里以
+**411×891 CSS px** 视口加载；Android 侧截图为 **420dpi**，对应约 **411dp** 宽。新鲜 onboarding 文案实测
+**左/右 inset 均为 0px、单行**。证据：`.tmp/dec04-webkit-evidence/onboarding-candidate-411dp.png`
+（1079×2339 px，按 2.625× 折算 411×891 CSS px）。**边界：** 这只是桌面 WebKit 浏览器结果，
+既不是 WKWebView，也不是 Apple 模拟器/真机；不作任何 Apple 原生或像素级一致声明。
+
+**Android 1.6.13 Settings SAF 路线（同一份字节复导）。** 证据目录
+`.tmp/android-e2e/qa2-settings-picker/`。输入仍是 **4,846 B** 的 `ios-outgoing.ciallo`，
+SHA-256 `53E193C561DD345C8FCCCDF4037ECB7984B4B3E24BFB941250049B86C537D000`（`export-digest.txt`），
+与上一轮 `VIEW` 导入用的是**完全相同字节**。
+
+- `ui17.xml`：SAF/DocumentsUI 选中该文件后，应用确认页显示 **2 本书 · 10 条数据**（另有 0 项收藏）。
+- `ui18-merge-result.xml`：结果为**已完成**，但计数是 **新增 0 项 · 合并 0 项 · 跳过 10 项**，
+  且明确提示「这份数据已导入，无需重复接收」。这是**重复导入被完整跳过**，不是一次新的合并成功。
+- `ui19-shelf.xml`：书架仍是既有合成数据——「跨端互传漫画」与「跨端测试分类」（计数 2），
+  没有新增书；与上一轮导入后的状态一致。截图 `shots/01-launch.png` … `19-shelf-final.png`，
+  逐文件 SHA-256 见 `SHA256SUMS.txt`。
+
+**实际交互范围（不得外推）。** 该文件在 DocumentsUI 中可见，但本轮**普通点按没有成功打开**；
+最终是先用方向键把焦点移到 `ios-outgoing.ciallo` 行（`ui15.xml` 焦点在 zip 行，`ui16.xml` 焦点移到 ciallo 行），
+再按中心键触发。`shots/16-after-center.png` 与 `17-import-confirm.png` 哈希相同，也说明确认页是中心键之后出现的。
+因此**不能**据本轮写「普通点按可用」。对这份已测样本，Settings SAF 路线不再算 open；此前那次
+`EACCES (Permission denied)` 的 blocked 记录只作历史，不再代表当前样本状态。边界仍是隔离模拟器 + 合成导出，
+未改源码/测试/构建，未动 Git 或远端，未用真实用户数据。
+
+## 2026-12-04 01:24 最终本地构建、iOS 拷贝与产物对拍（仅记录）
+
+本轮只做一次收尾构建，未改源码、测试、账本或 Git，未联网，未跑单测/`tsc`/lint（两处定向证据沿用已通过结果，不重跑）。
+
+**两处运行时源码构建前后快照（SHA-256 全值、字节数、mtime 均一致）：**
+
+- `src/ui/pages/ComicReaderPage.tsx` 268,077 B / `20781A78D5EEE73D5C38F441FA9A453D6C4DCD391007EBF0C015A02A573658EF`（mtime `2026-12-03T17:20:52Z`）
+- `src/ui/pages/SettingsPage.tsx` 154,384 B / `50E2A1C9FB6FB66C43D5AD5C081C1E10A8CAA600590DA0C9D55E03B4241A46CF`（mtime `2026-12-03T17:06:44Z`）
+
+**命令与结果：** `npx vite build --configLoader native` → exit 0，1.48s；`npx cap copy ios` → exit 0（copy 158.95ms，整体 209.86ms）。`dist/index.html` 与 `ios/App/App/public/index.html` 同为 **9,844 B / `1CB924EEEF768A92DB0A9E62B69689DC6262B9D3053DF2DAA41D4D340A7B6C61`**；HTML 引用的 **106** 个 entry JS/CSS（102 JS + 4 CSS）两侧 size + SHA-256 **全部一致，0 mismatch**。入口 `assets/index-COHxDuZS.js` 2,062,353 B / `8CDF6596D23E558248BA4FD69EDBD1F9CD888567BF9DB06D6FC221FBA8F9F33D`，`assets/index-CtYiim7T.css` 394,241 B / `8698D3AB51C1BC595C928E2B14F35121FFCE6C0FF27C3508EBBD1A56FCE4CA33`，dist 与 public 同值。`node scripts/sync-ios-version.mjs --check` → exit 0：`iOS pbxproj 1.6.13 (275) · Android 1.6.13 (275) · 48df76026a · in sync`。
+
+**已核验范围（沿用，本轮未重跑）：** solo DOUBLE curl appearance 在 LTR/RTL/SINGLE 下 `comicCurlPageRectHandoff` 9/9 通过；Settings 卸载时延迟删除在途导入 ZIP，`settingsPortableBackupEntry` 6/6 通过；两者此前的全量 `tsc` 与定向 lint 均通过。
+
+**边界：** 只证明上述命令在当前树通过、`dist` 与 iOS `public` 逐字节同源。**Apple 原生仍不可用（open）**：未跑 `xcodebuild`/archive、未开模拟器或真机、无本候选截图/设备日志。硬件历史最新仅为本地模拟器 **v1.2.4 (205)** 的 **19 probes passed**，**不是当前 iOS 实际**。**pre-receipt 硬杀死窗口仍开放**：在写入 Settings staging receipt 之前强制终止进程，仍需另行验证暂存清理/恢复语义。未动 Git/远端，未新增源码、测试、账本或日志扫描。
+
+## 2026-12-04 01:45 Settings 便携备份/暂存收据定向验证（仅记录）
+
+本轮只跑指定验证，未改 Swift/测试/源码，未动 Git/远端，未联网，未跑 `cap copy`，也未覆盖 `dist` 或 `ios/App/App/public`。
+
+- `node node_modules/vitest/vitest.mjs run tests/unit/settingsPortableBackupEntry.test.tsx tests/unit/settingsStageReceipt.test.ts --configLoader native --pool threads` → exit 0，**2 个文件 / 15 个测试全过**（4.17s）。
+- 覆盖点：v1 备份保持兼容、v2 精确保留（reservation）；可重试删除失败时恢复指针、不误清暂存状态。
+- `npm run typecheck:ci`（`tsc --noEmit`）→ exit 0，无诊断。
+- 仅在上述全绿后跑一次 `npx vite build --configLoader native --outDir .tmp/restore-lease-build` → exit 0（1.28s，1000 modules，342 个文件）。产物 `.tmp/restore-lease-build/index.html` 9,844 B / `2C1FDE141D46E9C39000A86F8A1B5CC1650DA0249FDB3C30BC933F7378CF4A4A`；HTML 引用的全部 entry JS/CSS 与 `/splash/splash_ciallo_logo.png` 均存在（0 missing），入口 `assets/index-bxhngFW6.js`（2,062.78 kB）。仅告警 `INEFFECTIVE_DYNAMIC_IMPORT` 与 >500 kB chunk，非失败。
+- 未覆盖验证：`dist/index.html` 与 `ios/App/App/public/index.html` 复测仍为 **9,844 B / `1CB924EEEF768A92DB0A9E62B69689DC6262B9D3053DF2DAA41D4D340A7B6C61`**，目录文件数 342 / 344 与构建前一致；新 Swift 代码**尚未经 Apple SDK 校验**，本轮 Windows 上未跑 Xcode/`xcodebuild`、模拟器/真机、原生 self-test，故 Apple 原生仍 open。

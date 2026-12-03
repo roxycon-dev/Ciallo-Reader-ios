@@ -86,7 +86,6 @@ import {
   type ComicLayout,
   type ComicPageRef,
   type ComicSlot,
-  type ComicSpread,
   comicChapterEdgeTarget,
   fittedSize,
   RectF,
@@ -165,6 +164,79 @@ export interface CurlGL {
   onTouch(ev: CurlInputEvent): void
   /** `dispatchSynthetic(action, x, y, downTime)` — synthesised DOWN/CANCEL/MOVE/UP. */
   onSyntheticTouch(ev: CurlInputEvent): void
+
+  /* ── static ↔ GL handoff (Android 92b7f922 `ComicCurlView` / `CurlRenderer`) ──
+   *
+   * All members are optional: adapters that only draw pages keep compiling, and
+   * callers must feature-detect (`gl.setPageMeshesVisible?.(…)`) before using the
+   * handoff. None of these methods may block, sleep, or request frames on their
+   * own; observation is synchronous with the paint / input call that produced it.
+   */
+
+  /**
+   * Last paint pass submitted by the adapter. Advances once per paint call, not
+   * per GPU present. Android's `glFrameEpoch` behaves the same way.
+   */
+  frameEpoch?(): number
+  /**
+   * Epoch of the last paint pass that bound at least one **real page texture**
+   * while page meshes were visible. Color/paper fallback and background-only
+   * paints never advance it — this is the only honest "textured frame ready"
+   * signal for the static-layer handoff.
+   */
+  texturedFrameEpoch?(): number
+  /** Whether the given harism page (default: current) owns an uploaded texture. */
+  isPageTextured?(index?: number): boolean
+  /**
+   * `CurlView.setPageMeshesVisible`: hide page meshes while a static layer owns
+   * the page pixels. The background mesh / clear color still paints.
+   */
+  setPageMeshesVisible?(visible: boolean): void
+  isPageMeshesVisible?(): boolean
+  /** True between `onCurlBegin` and its single `onCurlEnd` / `onCurlAborted`. */
+  isCurlActive?(): boolean
+  /**
+   * `CurlView.onCurlAborted`: cancel the active curl back to IDLE. Returns false
+   * when no session was active. Fires `onCurlAborted` exactly once.
+   */
+  abortCurl?(): boolean
+  /** Observe the curl session and paint epochs. Pass null to detach. */
+  setCurlLifecycleObserver?(observer: CurlLifecycleObserver | null): void
+}
+
+/** One submitted paint pass (see `CurlGL.frameEpoch`). */
+export interface CurlFrameInfo {
+  /** Monotonic paint counter; starts at 0 before the first paint. */
+  readonly epoch: number
+  /**
+   * True only when this pass drew page meshes **and** bound at least one real
+   * page texture. A textured frame still means "commands submitted"; it does
+   * not prove the compositor has presented those pixels to the screen.
+   */
+  readonly textured: boolean
+  /** Harism page index this pass was submitted for. */
+  readonly index: number
+  /** Active curl session id, or 0 when IDLE (static layer owns the stage). */
+  readonly session: number
+}
+
+/**
+ * Static ↔ GL handoff observer (Android `ComicCurlView.onCurlBegin/End`,
+ * `onCurlAborted`, `frameEpochListener`). Callbacks run synchronously from the
+ * adapter's paint / touch call stack; they must not block the UI thread.
+ */
+export interface CurlLifecycleObserver {
+  /** A curl interaction was confirmed (first real MOVE after DOWN). */
+  onCurlBegin?: (session: number) => void
+  /** The curl settled; `index` is the index the adapter actually shows. */
+  onCurlEnd?: (session: number, index: number) => void
+  /** The curl was cancelled (pointer CANCEL, direction change, pause, abort). */
+  onCurlAborted?: (session: number) => void
+  /**
+   * One paint pass was submitted. Gate the static-layer handoff on
+   * `frame.textured === true`; do not treat a bare epoch advance as ready.
+   */
+  onFrame?: (frame: CurlFrameInfo) => void
 }
 
 export interface CurlPageSink {
@@ -172,6 +244,21 @@ export interface CurlPageSink {
   setTexture(bitmap: PixImage, side: CurlSide): void
   /** `page.setColor(argb, SIDE_BOTH)` */
   setColor(argb: number, side: CurlSide): void
+  /**
+   * Optional per-reading-slot front texture (WebCurlGl seam).
+   *
+   * Kotlin's two-page path composes one bitmap per `flatUnits` page, so a spread's
+   * two halves are always distinct textures. The web adapter instead renders one
+   * spread index per `updatePage`, so it needs a way to hand over the two real
+   * slot bitmaps of that spread. Slot numbers are **reading order** (0 =
+   * `spread.slots[0]`); the renderer maps them onto physical halves with the same
+   * rule as `curlPageRects` (LTR 0→left / 1→right, RTL 0→right / 1→left).
+   *
+   * Front side only: the back texture keeps using `setTexture(..., SIDE_BACK)`.
+   * Adapters that never call this keep the legacy single-texture path (the same
+   * bitmap on both halves), so this seam is purely additive.
+   */
+  setSlotTexture?(slot: 0 | 1, bitmap: PixImage, side: CurlSide): void
 }
 
 export interface CurlPageProvider {
@@ -283,6 +370,41 @@ export function ourIndexFor(harismIdx: number): number {
   return harismIdx
 }
 
+/**
+ * `ComicHarismCurl.kt` `AndroidView.update` 的视图级配置（纯函数可单测）：
+ * factory 里 `setRightToLeft(rtl)` / `setViewMode(if (twoPageMode) SHOW_TWO_PAGES else
+ * SHOW_ONE_PAGE)` / `setSpreadStep(if (twoPageMode) 2 else 1)` / `setAllowLastPageCurl(false)`
+ * 与 update 里再推一次的 `setSpreadStep` 是同一组值；Web 侧 `ComicCurlSurface`
+ * 必须逐项补齐，否则 RTL 镜像、双页步进与末页禁卷在 GL 路径上永远不生效。
+ */
+export interface CurlViewSetup {
+  readonly rightToLeft: boolean
+  readonly viewMode: number
+  readonly spreadStep: number
+  /** factory 恒为 `setAllowLastPageCurl(false)`。 */
+  readonly allowLastPageCurl: boolean
+}
+
+export function curlViewSetup(
+  direction: ComicConfigSubset['direction'],
+  twoPageMode: boolean,
+): CurlViewSetup {
+  return {
+    rightToLeft: direction === 'RTL',
+    viewMode: twoPageMode ? SHOW_TWO_PAGES : SHOW_ONE_PAGE,
+    spreadStep: twoPageMode ? 2 : 1,
+    allowLastPageCurl: false,
+  }
+}
+
+/**
+ * `setRigidPageDecider { idx -> idx == 0 || idx == count - 1 }`（StPageFlip 硬页模型：
+ * 封面/封底刚体翻转，无弯折）。`count` 按当前模式取 flat 单元数或 spread 数。
+ */
+export function curlRigidPageDecider(pageCount: number): (index: number) => boolean {
+  return (index: number): boolean => index === 0 || index === pageCount - 1
+}
+
 /** Units stay in reading order in both directions. */
 export function flatUnitIndexFor(harismIdx: number): number {
   return harismIdx
@@ -304,19 +426,67 @@ export function adjacentBackFlat(flat: number, flatCount: number): number | null
   return back >= 0 && back < flatCount ? back : null
 }
 
+/** 两个页面矩形对四边差异均在 `tolerancePx` 内（§3.4 精修阈值，Kotlin L1207）。 */
+export function rectsCloseEnough(a: RectF, b: RectF, tolerancePx: number): boolean {
+  return (
+    Math.abs(a.left - b.left) <= tolerancePx &&
+    Math.abs(a.top - b.top) <= tolerancePx &&
+    Math.abs(a.right - b.right) <= tolerancePx &&
+    Math.abs(a.bottom - b.bottom) <= tolerancePx
+  )
+}
+
+/** 双页矩形对的四边均在容差内（Kotlin L1213 `pageRectsClose`）。 */
+export function pageRectsClose(
+  a: readonly [RectF, RectF],
+  b: readonly [RectF, RectF],
+  tolerancePx: number,
+): boolean {
+  return rectsCloseEnough(a[0], b[0], tolerancePx) && rectsCloseEnough(a[1], b[1], tolerancePx)
+}
+
+/** 页面尺寸按显示旋转换算（90/270° 宽高互换）。Kotlin L1221–1224。 */
+export function rotatedSize(size: SizeF, rotationDeg: number): SizeF {
+  const rot = ((rotationDeg % 360) + 360) % 360
+  return rot % 180 === 0 ? size : { width: size.height, height: size.width }
+}
+
+/**
+ * loader 原始内禀尺寸 → 槽位显示尺寸（Kotlin L1231–1245，D3 回退链）：
+ * 拆页槽位按 splitPosition 取左/右半宽；旋转 90/270 时宽高互换。
+ * 未裁切比例与最终图略有差异，但远好于「无信息 → 整屏纸张」。
+ */
+export function rawSlotDisplaySize(
+  raw: SizeI,
+  half: 'FULL' | 'LEFT' | 'RIGHT',
+  splitPosition: number,
+  rotationDeg: number,
+): SizeF {
+  const cut = Math.min(0.7, Math.max(0.3, splitPosition))
+  const w = (
+    half === 'FULL'
+      ? raw.width
+      : half === 'LEFT'
+        ? raw.width * cut
+        : raw.width * (1 - cut)
+  )
+  const h = raw.height
+  return rotatedSize({ width: Math.max(1, w), height: Math.max(1, h) }, rotationDeg)
+}
+
 /**
  * CURL 页面矩形（第 1 条核心，纯函数可单测）：纸张不再是整幅屏幕，而是
  * 漫画本体在容器中的适配矩形——与 Compose 侧排版同构。
  * 返回 [leftRect, rightRect]（px，屏幕坐标系）；内禀缺失（未加载）返回 null。
  */
-export function curlPageRects(
+export function curlPageRects<S>(
   twoPage: boolean,
-  spread: ComicSpread | undefined,
+  spread: { readonly slots: readonly S[] } | undefined,
   config: ComicConfigSubset,
   containerW: number,
   containerH: number,
   density: number,
-  intrinsicOf: (slot: ComicSlot) => SizeF | null,
+  intrinsicOf: (slot: S) => SizeF | null,
 ): [RectF, RectF] | null {
   if (containerW <= 0 || containerH <= 0 || spread === undefined || spread.slots.length === 0) {
     return null
@@ -326,10 +496,18 @@ export function curlPageRects(
     const rtl = config.direction === 'RTL'
     const gapPx = config.doubleGapDp * density
     const availW = (containerW - gapPx) / 2
+    // Kotlin L1272–1276 `fittedSize(sz, Size(availW, containerH), config.fit, …)`：
+    // 双页也走同一套 fit 语义（FIT_PAGE/FIT_WIDTH/FILL/STRETCH/CUSTOM 全部生效），
+    // 不是无条件 contain —— 无此对齐，选 FIT_WIDTH 时 GL 会把页缩成另一张版。
     const fitOne = (sz: SizeF | null): SizeF | null => {
       if (sz === null || sz.width <= 0 || sz.height <= 0) return null
-      const s = Math.min(availW / sz.width, containerH / sz.height)
-      return { width: sz.width * s, height: sz.height * s }
+      return fittedSize(
+        sz,
+        { width: Math.max(1, availW), height: containerH },
+        config.fit,
+        config.customFitScale,
+        config.customFitBase,
+      )
     }
     // 展示位：LTR [s0 左, s1 右]；RTL [s1 左, s0 右]
     const leftSlot = rtl ? slots[1] : slots[0]

@@ -789,8 +789,34 @@ export function paperPagePopExit(reduce: boolean): PaperPageTransition | null {
   return { durationMs: 320, easing: PAGE_EASE, enterFrom: 1, exitTo: 1 };
 }
 
-/** L148-150 `NavController.dismissPaperPage()` = `popBackStack()`。 */
+/** L150 `private const val PAPER_POP_MS = 320L` —— 整页退场动画时长，连点去抖窗口。 */
+export const PAPER_POP_MS = 320;
+
+/** L152 `paperPopAt = WeakHashMap<NavController, Long>()`；Web 侧只有一个路由宿主。 */
+const paperPopOwner: object = {};
+const paperPopAt = new WeakMap<object, number>();
+
+/**
+ * L164-168：根页面不弹；退场窗口内的重复关闭折叠成一次。
+ *
+ * 返回 `false` 表示这次关闭应当被丢弃。调用方在真正提交路由之前调用；
+ * 只有会实际弹栈时才应当记账（根页面不记账，与 Kotlin 的次序一致）。
+ */
+export function claimPaperPop(nowMs: number = Date.now()): boolean {
+  const last = paperPopAt.get(paperPopOwner);
+  if (last !== undefined && nowMs >= last && nowMs - last < PAPER_POP_MS) return false;
+  paperPopAt.set(paperPopOwner, nowMs);
+  return true;
+}
+
+/** 测试用：清掉去抖窗口（`paperPopAt` 是进程级状态）。 */
+export function resetPaperPopForTest(): void {
+  paperPopAt.delete(paperPopOwner);
+}
+
+/** L148-150 `NavController.dismissPaperPage()` = `popBackStack()`（含 L164-168 守卫）。 */
 export function dismissPaperPage(pop: () => void): void {
+  if (!claimPaperPop()) return;
   pop();
 }
 

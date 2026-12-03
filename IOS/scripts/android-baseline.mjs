@@ -100,8 +100,21 @@ const SNAPSHOT_EXEMPT = new Map([
 
 function git(args, input) {
   const result = spawnSync('git', ['-C', androidRoot, ...args], { input, maxBuffer: 32 * 1024 * 1024 });
-  if (result.error) throw result.error;
-  if (result.status !== 0) throw new Error(result.stderr.toString().trim() || `git ${args[0]} failed`);
+  if (result.error) {
+    // 起不来（EPERM / EACCES / ENOENT …）不是「仓库里没有这个提交」：调用方必须能分开处理。
+    const failure = new Error(
+      `git ${args[0]} could not start in ${androidRoot} (${result.error.code ?? 'unknown'}): ${result.error.message}`,
+    );
+    failure.gitSpawnFailure = true;
+    throw failure;
+  }
+  if (result.status !== 0) {
+    const failure = new Error(
+      result.stderr.toString().trim() || `git ${args[0]} failed with exit code ${String(result.status)}`,
+    );
+    failure.gitExit = result.status;
+    throw failure;
+  }
   return result.stdout;
 }
 
@@ -240,13 +253,48 @@ function gradleLiteral(gradle, field) {
   return assigned ?? gradle.match(new RegExp(`^\\s*${field}\\s+["']?([\\w.+-]+)["']?`, 'mu'))?.[1];
 }
 
-/** `app/build.gradle.kts` at a revision，只在本地有该提交时给得出；不 fetch。 */
+/**
+ * `app/build.gradle.kts` at a revision，只在本地有该提交时给得出；不 fetch。
+ *
+ * 返回 `null` **只**代表「这台机器本来就无从核对」：
+ *   · `CIALLO_ANDROID_ROOT` 不存在（CI 常态）；
+ *   · 仓库可用，但 pin 提交不在本地（`rev-parse --quiet` 明确返回 1）。
+ * 只要配置的路径存在，就先把 Git 本身跑通。Git 起不来（EPERM / EACCES / ENOENT …）、
+ * 路径不是 Git 仓库、或提交存在却读不出 `app/build.gradle.kts`，一律抛错 —— 环境故障
+ * 不能被吞成「没有检出」的绿色跳过。
+ */
 function gradleAt(revision) {
   if (!existsSync(androidRoot)) return null;
   try {
-    return git(['show', `${revision}:app/build.gradle.kts`]).toString();
-  } catch {
+    git(['rev-parse', '--git-dir']);
+  } catch (error) {
+    throw new Error(
+      `Android pin cross-check failed: cannot use the Git checkout at ${androidRoot} (${error.message}). ` +
+        'Fix CIALLO_ANDROID_ROOT or the checkout; a Git failure is not the same as "no local checkout".',
+      { cause: error },
+    );
+  }
+  try {
+    git(['rev-parse', '--verify', '--quiet', '--end-of-options', `${revision}^{commit}`]);
+  } catch (error) {
+    // 只有「提交确实不在本地」才允许跳过；Git 自身起不来或其它退出码都算真实故障。
+    if (error.gitSpawnFailure === true || error.gitExit !== 1) {
+      throw new Error(
+        `Android pin cross-check failed: cannot check whether ${revision.slice(0, 10)} exists in ${androidRoot} (${error.message}). ` +
+          'Refusing to treat a Git failure as an absent pin.',
+        { cause: error },
+      );
+    }
     return null;
+  }
+  try {
+    return git(['show', `${revision}:app/build.gradle.kts`]).toString();
+  } catch (error) {
+    throw new Error(
+      `Android pin cross-check failed: pinned commit ${revision.slice(0, 10)} exists in ${androidRoot}, ` +
+        `but app/build.gradle.kts cannot be read (${error.message}). Refusing to skip a real Git failure.`,
+      { cause: error },
+    );
   }
 }
 
@@ -256,8 +304,10 @@ function gradleAt(revision) {
  *
  * 何时降级（只警告、不失败）：
  *   · 本机没有 Android 检出（CI 就是这样，快照才是权威）→ 跳过；
- *   · pin 提交不在本地仓库（不 fetch）→ 跳过；
+ *   · pin 提交不在本地仓库（不 fetch，`rev-parse --quiet` 明确说没有）→ 跳过；
  *   · manifest 没写 `androidVersionCode`（旧版清单）→ 警告一句，仍然 exit 0。
+ * Git 本身起不来、配置路径不是可用仓库、或 pin 提交存在却读不出 gradle 文件 → **失败**，
+ * 由 `gradleAt()` 抛出带路径与底层原因的 actionable error，而不是伪装成「没有检出」。
  * 形状错误（提交不是 40 位、versionName 不成形、fileCount 对不上）在 assertManifest() 里失败。
  */
 function verifyPin(manifest) {

@@ -8,13 +8,13 @@
 | 项 | 值 |
 |---|---|
 | Kotlin 文件 | 507 |
-| Kotlin 物理行 | 140377 |
-| Kotlin 非空行 | 130407 |
-| 顶层声明 | 2141 |
-| `port` | 2140 |
-| `named` | 0 |
-| `adapt` | 1 |
-| `gap` | 0 |
+| Kotlin 物理行 | 141224 |
+| Kotlin 非空行 | 131202 |
+| 顶层声明 | 2157 |
+| `port` | 2146 |
+| `named` | 2 |
+| `adapt` | 3 |
+| `gap` | 6 |
 
 ## 匹配分档
 
@@ -161,7 +161,7 @@ iOS 归属：`src/core/backup/backupArchive.ts` / `src/core/backup/backupService
 
 | Kotlin:行 | 声明 | 种类 | 状态 | iOS 位置 | 备注 |
 |---|---|---|---|---|---|
-| 20 | `BackupArchive` | type | port | `src/core/backup/backupArchive.ts:160` |  |
+| 20 | `BackupArchive` | type | port | `src/core/backup/backupArchive.ts:131` |  |
 
 ## com/example/data/BackupManager.kt (151 行, 2 声明)
 
@@ -169,8 +169,8 @@ iOS 归属：`src/core/backup/backupService.ts` / `src/core/backup/backupManager
 
 | Kotlin:行 | 声明 | 种类 | 状态 | iOS 位置 | 备注 |
 |---|---|---|---|---|---|
-| 11 | `BackupPayload` | type | port | `src/core/backup/backupService.ts:407` |  |
-| 18 | `BackupManager` | type | port | `src/core/backup/backupService.ts:73` |  |
+| 11 | `BackupPayload` | type | port | `src/core/backup/backupService.ts:412` |  |
+| 18 | `BackupManager` | type | port | `src/core/backup/backupService.ts:74` |  |
 
 ## com/example/data/Book.kt (121 行, 12 声明)
 
@@ -181,7 +181,7 @@ iOS 归属：`src/core/library/bookTypes.ts` / `src/core/ui/designTokens.ts` / `
 | 8 | `UNSUPPORTED_CHAPTER_TITLE` | val | port | `src/core/library/bookTypes.ts:8` |  |
 | 11 | `MAX_CHAPTER_LENGTH` | val | port | `src/core/data/importSafety.ts:24` |  |
 | 13 | `ContentType` | type | port | `src/core/library/bookTypes.ts:1` |  |
-| 19 | `Book` | type | port | `src/ui/state/appStore.ts:116` |  |
+| 19 | `Book` | type | port | `src/ui/state/appStore.ts:117` |  |
 | 49 | `DownloadedComicCount` | type | port | `src/core/library/bookTypes.ts:158` |  |
 | 52 | `Chapter` | type | port | `src/core/data/chapterMerger.ts:10` |  |
 | 68 | `Bookmark` | type | port | `src/core/library/bookTypes.ts:67` |  |
@@ -548,15 +548,17 @@ iOS 归属：`src/core/data/startupDiagnostics.ts` / `src/platform/ios-native/st
 | 202 | `diagnosedStartupTask` | fun | port | `src/core/data/startupDiagnostics.ts:119` |  |
 | 216 | `optionalStartupTask` | fun | port | `src/core/data/startupDiagnostics.ts:147` |  |
 
-## com/example/data/TtsManager.kt (877 行, 3 声明)
+## com/example/data/TtsManager.kt (901 行, 5 声明)
 
 iOS 归属：`src/core/data/ttsManager.ts` / `src/ui/pages/NovelReaderOnlinePage.tsx` / `src/ui/pages/ReaderPage.tsx` / `src/ui/reader/listeningHost.ts`
 
 | Kotlin:行 | 声明 | 种类 | 状态 | iOS 位置 | 备注 |
 |---|---|---|---|---|---|
 | 32 | `TtsManager` | type | port | `src/core/data/ttsManager.ts:395` |  |
-| 858 | `speechChunkEnd` | fun | port | `src/core/reader/readerScreenLogic.ts:1320` |  |
-| 868 | `speechLocale` | fun | port | `src/core/reader/readerScreenLogic.ts:1344` |  |
+| 876 | `ttsFocusShouldPause` | fun | adapt | `src/platform/ios-native/ttsPlugin.ts:13` | 原生平台适配：iOS 用 AVAudioSession interruption began/ended 承接焦点暂停与恢复（ios/App/App/Plugins/TtsPlugin.swift:80-135），无 per-event 焦点回调 |
+| 879 | `ttsFocusShouldDuck` | fun | adapt | `src/platform/ios-native/ttsPlugin.ts:13` | 原生平台适配：iOS 无 can-duck 回调，只有会话级 .duckOthers（ios/App/App/Plugins/TtsPlugin.swift:57-78 及调用点），不伪造 25% duck 桥 |
+| 882 | `speechChunkEnd` | fun | port | `src/core/reader/readerScreenLogic.ts:1320` |  |
+| 892 | `speechLocale` | fun | port | `src/core/reader/readerScreenLogic.ts:1344` |  |
 
 ## com/example/data/TtsPlaybackService.kt (155 行, 1 声明)
 
@@ -759,7 +761,7 @@ iOS 归属：`src/core/discover/cards.ts` / `src/core/ui/parityMisc.ts` / `src/u
 
 ## com/example/discover/DiscoverSettings.kt (75 行, 2 声明)
 
-iOS 归属：`src/ui/components/discover/DiscoverSettings.tsx` / `src/core/discover/settingsModel.ts` / `src/ui/pages/SettingsPage.tsx`
+iOS 归属：`src/ui/components/discover/DiscoverSettings.tsx` / `src/core/discover/settingsModel.ts` / `src/ui/pages/SettingsPage.tsx` / `src/ui/pages/DiscoverPage.tsx`
 
 | Kotlin:行 | 声明 | 种类 | 状态 | iOS 位置 | 备注 |
 |---|---|---|---|---|---|
@@ -1343,7 +1345,7 @@ iOS 归属：`src/core/library/uiHelpers.ts` / `src/ui/pages/LibraryPage.tsx` / 
 
 | Kotlin:行 | 声明 | 种类 | 状态 | iOS 位置 | 备注 |
 |---|---|---|---|---|---|
-| 50 | `FormatPickerDialog` | fun | port | `src/ui/pages/LibraryPage.tsx:2129` |  |
+| 50 | `FormatPickerDialog` | fun | port | `src/ui/pages/LibraryPage.tsx:2131` |  |
 | 164 | `FormatRow` | fun | port | `src/core/library/uiHelpers.ts:66` |  |
 
 ## com/example/library/GenericCoverLoader.kt (59 行, 1 声明)
@@ -1369,7 +1371,7 @@ iOS 归属：`src/core/library/uiHelpers.ts` / `src/core/ui/parityNames2.ts` / `
 | Kotlin:行 | 声明 | 种类 | 状态 | iOS 位置 | 备注 |
 |---|---|---|---|---|---|
 | 47 | `keywordSearchPreviewItem` | fun | port | `src/core/library/uiHelpers.ts:49` |  |
-| 67 | `KeywordSearchPreview` | fun | port | `src/ui/pages/LibraryPage.tsx:832` |  |
+| 67 | `KeywordSearchPreview` | fun | port | `src/ui/pages/LibraryPage.tsx:834` |  |
 | 160 | `KeywordSearchOptions` | fun | port | `src/core/ui/parityNames2.ts:131` |  |
 
 ## com/example/library/LibraryError.kt (13 行, 1 声明)
@@ -1413,32 +1415,32 @@ iOS 归属：`src/core/library/uiHelpers.ts` / `src/ui/components/library/Librar
 | 199 | `LibraryScreen` | fun | port | `src/ui/pages/LibraryPage.tsx:2493` |  |
 | 1150 | `LibrarySearchSkeleton` | fun | port | `src/ui/components/library/LibrarySearchSkeleton.tsx:73` |  |
 | 1176 | `LibrarySearchNotice` | fun | port | `src/ui/components/library/LibrarySearchNotice.tsx:89` |  |
-| 1214 | `UnifiedSearchField` | fun | port | `src/ui/pages/LibraryPage.tsx:576` |  |
+| 1214 | `UnifiedSearchField` | fun | port | `src/ui/pages/LibraryPage.tsx:578` |  |
 | 1346 | `glassEdge` | fun | port | `src/core/library/uiHelpers.ts:30` |  |
-| 1373 | `SearchHistoryPanel` | fun | port | `src/ui/pages/LibraryPage.tsx:641` |  |
+| 1373 | `SearchHistoryPanel` | fun | port | `src/ui/pages/LibraryPage.tsx:643` |  |
 | 1524 | `HistoryChips` | fun | port | `src/core/library/uiHelpers.ts:321` |  |
-| 1591 | `HistoryChip` | fun | port | `src/ui/pages/LibraryPage.tsx:703` |  |
-| 1685 | `SourcePickerSheet` | fun | port | `src/ui/pages/LibraryPage.tsx:1985` |  |
+| 1591 | `HistoryChip` | fun | port | `src/ui/pages/LibraryPage.tsx:705` |  |
+| 1685 | `SourcePickerSheet` | fun | port | `src/ui/pages/LibraryPage.tsx:1987` |  |
 | 1797 | `SourceSheetDivider` | fun | port | `src/core/library/uiHelpers.ts:326` |  |
 | 1807 | `SourceSectionLabel` | fun | port | `src/core/library/uiHelpers.ts:331` |  |
-| 1820 | `AggregateOptionItem` | fun | port | `src/ui/pages/LibraryPage.tsx:2012` |  |
-| 1898 | `SourceOptionItem` | fun | port | `src/ui/pages/LibraryPage.tsx:2036` |  |
-| 1985 | `LibraryWelcomeScreen` | fun | port | `src/ui/pages/LibraryPage.tsx:2208` |  |
+| 1820 | `AggregateOptionItem` | fun | port | `src/ui/pages/LibraryPage.tsx:2014` |  |
+| 1898 | `SourceOptionItem` | fun | port | `src/ui/pages/LibraryPage.tsx:2038` |  |
+| 1985 | `LibraryWelcomeScreen` | fun | port | `src/ui/pages/LibraryPage.tsx:2210` |  |
 | 2133 | `rememberCoverHeaders` | fun | port | `src/core/library/uiHelpers.ts:336` |  |
-| 2153 | `SearchResultFavoriteButton` | fun | port | `src/ui/pages/LibraryPage.tsx:988` |  |
-| 2199 | `LibraryBookCard` | fun | port | `src/ui/pages/LibraryPage.tsx:1012` |  |
-| 2475 | `BookCoverPlaceholder` | fun | port | `src/ui/pages/LibraryPage.tsx:452` |  |
+| 2153 | `SearchResultFavoriteButton` | fun | port | `src/ui/pages/LibraryPage.tsx:990` |  |
+| 2199 | `LibraryBookCard` | fun | port | `src/ui/pages/LibraryPage.tsx:1014` |  |
+| 2475 | `BookCoverPlaceholder` | fun | port | `src/ui/pages/LibraryPage.tsx:454` |  |
 | 2510 | `displayFormat` | fun | port | `src/core/library/libraryDisplay.ts:80` |  |
 | 2528 | `STAGGER_RATIO_PALETTE` | val | port | `src/core/library/libraryDisplay.ts:110` |  |
 | 2531 | `AGGREGATE_PREVIEW_COUNT` | val | port | `src/core/library/libraryDisplay.ts:113` |  |
 | 2534 | `staggerRatio` | fun | port | `src/core/library/libraryDisplay.ts:120` |  |
 | 2541 | `StaggeredComicCard` | fun | port | `src/core/library/uiHelpers.ts:341` |  |
-| 2709 | `AggregateSourceHeader` | fun | port | `src/ui/pages/LibraryPage.tsx:1861` |  |
-| 2788 | `AggregateExpandButton` | fun | port | `src/ui/pages/LibraryPage.tsx:1895` |  |
+| 2709 | `AggregateSourceHeader` | fun | port | `src/ui/pages/LibraryPage.tsx:1863` |  |
+| 2788 | `AggregateExpandButton` | fun | port | `src/ui/pages/LibraryPage.tsx:1897` |  |
 | 2842 | `aggregateGroupItemCount` | fun | port | `src/core/library/libraryDisplay.ts:145` |  |
 | 2856 | `groupHeaderIndex` | fun | port | `src/core/library/libraryDisplay.ts:158` |  |
-| 2875 | `AggregateJumpSheet` | fun | port | `src/ui/pages/LibraryPage.tsx:1921` |  |
-| 3009 | `AggregateSourceError` | fun | port | `src/ui/pages/LibraryPage.tsx:1907` |  |
+| 2875 | `AggregateJumpSheet` | fun | port | `src/ui/pages/LibraryPage.tsx:1923` |  |
+| 3009 | `AggregateSourceError` | fun | port | `src/ui/pages/LibraryPage.tsx:1909` |  |
 
 ## com/example/library/LibraryUiState.kt (27 行, 1 声明)
 
@@ -1476,29 +1478,30 @@ iOS 归属：`src/core/library/uiHelpers.ts` / `src/ui/pages/LibraryPage.tsx` / 
 |---|---|---|---|---|---|
 | 64 | `novelAccentColor` | fun | port | `src/core/library/libraryDisplay.ts:414` |  |
 | 71 | `novelActionColors` | fun | port | `src/core/library/libraryDisplay.ts:425` |  |
-| 78 | `NovelCover` | fun | port | `src/ui/pages/LibraryPage.tsx:1199` |  |
+| 78 | `NovelCover` | fun | port | `src/ui/pages/LibraryPage.tsx:1201` |  |
 | 107 | `novelCoverRequest` | fun | port | `src/core/library/uiHelpers.ts:40` |  |
-| 117 | `NovelLabels` | fun | port | `src/ui/pages/LibraryPage.tsx:1243` |  |
-| 128 | `NovelSearchCard` | fun | port | `src/ui/pages/LibraryPage.tsx:1260` |  |
-| 170 | `NovelDetailContent` | fun | port | `src/ui/pages/LibraryPage.tsx:1296` |  |
-| 301 | `NovelDetailSheet` | fun | port | `src/ui/pages/LibraryPage.tsx:1454` |  |
-| 415 | `NovelUpdateSheet` | fun | port | `src/ui/pages/LibraryPage.tsx:1685` |  |
+| 117 | `NovelLabels` | fun | port | `src/ui/pages/LibraryPage.tsx:1245` |  |
+| 128 | `NovelSearchCard` | fun | port | `src/ui/pages/LibraryPage.tsx:1262` |  |
+| 170 | `NovelDetailContent` | fun | port | `src/ui/pages/LibraryPage.tsx:1298` |  |
+| 301 | `NovelDetailSheet` | fun | port | `src/ui/pages/LibraryPage.tsx:1456` |  |
+| 415 | `NovelUpdateSheet` | fun | port | `src/ui/pages/LibraryPage.tsx:1687` |  |
 | 458 | `NovelUpdatePanel` | fun | port | `src/core/library/uiHelpers.ts:346` |  |
 
-## com/example/library/NovelDownloadPanel.kt (421 行, 8 声明)
+## com/example/library/NovelDownloadPanel.kt (476 行, 9 声明)
 
 iOS 归属：`src/core/library/uiHelpers.ts` / `src/core/ui/kotlinAuthorityConstants.ts` / `src/ui/components/library/DownloadCenter.tsx` / `src/core/library/bookRepository.ts` / `src/ui/pages/LibraryPage.tsx`
 
 | Kotlin:行 | 声明 | 种类 | 状态 | iOS 位置 | 备注 |
 |---|---|---|---|---|---|
-| 49 | `downloadBytes` | fun | port | `src/core/library/uiHelpers.ts:123` |  |
-| 56 | `downloadStatusLabel` | fun | port | `src/ui/components/library/DownloadCenter.tsx:124` |  |
-| 67 | `DownloadCenter` | fun | port | `src/ui/components/library/DownloadCenter.tsx:569` |  |
-| 106 | `TransferRow` | type | port | `src/ui/components/library/DownloadCenter.tsx:399` |  |
-| 118 | `NovelDownloadPanel` | fun | port | `src/core/library/uiHelpers.ts:208` |  |
-| 298 | `DownloadTaskRow` | fun | port | `src/core/library/bookRepository.ts:2057` |  |
-| 369 | `TransferStatusAction` | fun | port | `src/core/library/uiHelpers.ts:351` |  |
-| 396 | `downloadRing` | fun | port | `src/core/library/uiHelpers.ts:356` |  |
+| 50 | `downloadBytes` | fun | port | `src/core/library/uiHelpers.ts:123` |  |
+| 57 | `downloadStatusLabel` | fun | port | `src/ui/components/library/DownloadCenter.tsx:124` |  |
+| 68 | `DownloadCenter` | fun | port | `src/ui/components/library/DownloadCenter.tsx:739` |  |
+| 107 | `TransferRow` | type | port | `src/ui/components/library/DownloadCenter.tsx:399` |  |
+| 119 | `NovelDownloadPanel` | fun | port | `src/core/library/uiHelpers.ts:208` |  |
+| 317 | `SelectionActionBar` | fun | named | `src/ui/components/library/DownloadCenter.tsx:1050` | 有同名导出，tests/ 中无该符号断言 |
+| 353 | `DownloadTaskRow` | fun | port | `src/core/library/bookRepository.ts:2057` |  |
+| 424 | `TransferStatusAction` | fun | port | `src/core/library/uiHelpers.ts:351` |  |
+| 451 | `downloadRing` | fun | port | `src/core/library/uiHelpers.ts:356` |  |
 
 ## com/example/library/ReadingRecordMetadata.kt (50 行, 1 声明)
 
@@ -2269,7 +2272,7 @@ iOS 归属：`src/core/source/js/jsSourcePatches.ts` / `src/core/source/js/jsSou
 |---|---|---|---|---|---|
 | 26 | `JsSourceRepo` | type | port | `src/core/source/js/jsSourceRepo.ts:302` |  |
 
-## com/example/source/js/JsUiDialogs.kt (181 行, 3 声明)
+## com/example/source/js/JsUiDialogs.kt (193 行, 3 声明)
 
 iOS 归属：`src/core/source/js/jsUiDialogs.ts`
 
@@ -2277,7 +2280,7 @@ iOS 归属：`src/core/source/js/jsUiDialogs.ts`
 |---|---|---|---|---|---|
 | 30 | `JsActivityTracker` | type | port | `src/core/source/js/jsUiDialogs.ts:98` |  |
 | 56 | `awaitJsInputDialog` | fun | port | `src/core/source/js/jsUiDialogs.ts:131` |  |
-| 110 | `awaitWebsiteVerification` | fun | port | `src/core/source/js/jsUiDialogs.ts:198` |  |
+| 122 | `awaitWebsiteVerification` | fun | port | `src/core/source/js/jsUiDialogs.ts:198` |  |
 
 ## com/example/source/js/MxsSpacerPages.kt (32 行, 2 声明)
 
@@ -2720,7 +2723,7 @@ iOS 归属：`src/core/transfer/nearby.ts` / `src/core/transfer/transferConnecti
 
 ## com/example/transfer/PortableArchive.kt (317 行, 1 声明)
 
-iOS 归属：`src/core/ui/parityMisc.ts` / `src/core/transfer/portableFormat.ts` / `src/core/backup/autoBackup.ts` / `src/core/transfer/archiveResources.ts`
+iOS 归属：`src/core/ui/parityMisc.ts` / `src/core/transfer/portableFormat.ts` / `src/core/backup/autoBackup.ts` / `src/ui/pages/SettingsPage.tsx` / `src/core/transfer/archiveResources.ts`
 
 | Kotlin:行 | 声明 | 种类 | 状态 | iOS 位置 | 备注 |
 |---|---|---|---|---|---|
@@ -2798,7 +2801,7 @@ iOS 归属：`src/core/transfer/transferRoutes.ts`
 
 ## com/example/transfer/TransferScreen.kt (699 行, 8 声明)
 
-iOS 归属：`src/core/ui/parityMisc.ts` / `src/core/ui/designTokens.ts` / `src/ui/pages/DeviceTransferPage.tsx` / `src/platform/autoBackupRuntime.ts`
+iOS 归属：`src/core/ui/parityMisc.ts` / `src/core/ui/designTokens.ts` / `src/ui/pages/DeviceTransferPage.tsx` / `src/ui/pages/SettingsPage.tsx`
 
 | Kotlin:行 | 声明 | 种类 | 状态 | iOS 位置 | 备注 |
 |---|---|---|---|---|---|
@@ -2807,7 +2810,7 @@ iOS 归属：`src/core/ui/parityMisc.ts` / `src/core/ui/designTokens.ts` / `src/
 | 577 | `matchesPrompt` | fun | port | `src/core/ui/designTokens.ts:222` |  |
 | 582 | `TransferSheet` | fun | port | `src/core/ui/parityMisc.ts:223` |  |
 | 615 | `TransferArtwork` | fun | port | `src/core/ui/parityMisc.ts:230` |  |
-| 697 | `bytes` | fun | port | `src/platform/autoBackupRuntime.ts:338` |  |
+| 697 | `bytes` | fun | port | `src/ui/pages/DeviceTransferPage.tsx:63` |  |
 | 698 | `summary` | fun | port | `src/core/ui/parityMisc.ts:961` |  |
 | 699 | `permissionRequests` | fun | port | `src/core/ui/parityMisc.ts:971` |  |
 
@@ -3035,16 +3038,16 @@ iOS 归属：`src/ui/pages/ReaderPage.tsx` / `src/core/reader/readerScreenLogic.
 
 | Kotlin:行 | 声明 | 种类 | 状态 | iOS 位置 | 备注 |
 |---|---|---|---|---|---|
-| 308 | `ReaderScreen` | fun | port | `src/ui/pages/ReaderPage.tsx:5832` |  |
-| 4504 | `BookmarkHangingRibbon` | fun | port | `src/ui/pages/ReaderPage.tsx:5851` |  |
+| 308 | `ReaderScreen` | fun | port | `src/ui/pages/ReaderPage.tsx:5886` |  |
+| 4504 | `BookmarkHangingRibbon` | fun | port | `src/ui/pages/ReaderPage.tsx:5905` |  |
 | 4592 | `formatForReader` | fun | port | `src/core/reader/readerScreenLogic.ts:504` |  |
 | 4597 | `chunkForScroll` | fun | port | `src/core/reader/readerScreenLogic.ts:522` |  |
 | 4647 | `measureTitleReservePx` | fun | port | `src/core/reader/readerScreenLogic.ts:563` |  |
-| 4711 | `RenderSinglePage` | fun | port | `src/ui/pages/ReaderPage.tsx:5856` |  |
+| 4711 | `RenderSinglePage` | fun | port | `src/ui/pages/ReaderPage.tsx:5910` |  |
 | 4900 | `ReaderThemePreview` | type | port | `src/core/reader/readerScreenLogic.ts:282` |  |
-| 4907 | `ReaderThemePreviewCard` | fun | port | `src/ui/pages/ReaderPage.tsx:5861` |  |
-| 4959 | `ReaderPageModeChip` | fun | port | `src/ui/pages/ReaderPage.tsx:5866` |  |
-| 5011 | `ReaderFontOptionRow` | fun | port | `src/ui/pages/ReaderPage.tsx:5871` |  |
+| 4907 | `ReaderThemePreviewCard` | fun | port | `src/ui/pages/ReaderPage.tsx:5915` |  |
+| 4959 | `ReaderPageModeChip` | fun | port | `src/ui/pages/ReaderPage.tsx:5920` |  |
+| 5011 | `ReaderFontOptionRow` | fun | port | `src/ui/pages/ReaderPage.tsx:5925` |  |
 
 ## com/example/ui/ReadingTimerEffect.kt (127 行, 1 声明)
 
@@ -3060,10 +3063,10 @@ iOS 归属：`src/ui/pages/SettingsPage.tsx` / `src/ui/components/settings/Setti
 
 | Kotlin:行 | 声明 | 种类 | 状态 | iOS 位置 | 备注 |
 |---|---|---|---|---|---|
-| 96 | `SettingsTabScreen` | fun | port | `src/ui/pages/SettingsPage.tsx:942` |  |
+| 96 | `SettingsTabScreen` | fun | port | `src/ui/pages/SettingsPage.tsx:1051` |  |
 | 1243 | `SettingsNavigationCard` | fun | port | `src/ui/components/settings/SettingsNavigationCard.tsx:127` |  |
 | 1265 | `SettingsSection` | fun | port | `src/ui/components/index.ts:9` |  |
-| 1273 | `SettingsSectionHeader` | fun | port | `src/ui/pages/SettingsPage.tsx:676` |  |
+| 1273 | `SettingsSectionHeader` | fun | port | `src/ui/pages/SettingsPage.tsx:733` |  |
 
 ## com/example/ui/SplashScreen.kt (325 行, 4 声明)
 
@@ -3189,41 +3192,50 @@ iOS 归属：`src/core/ui/parityMisc.ts`
 |---|---|---|---|---|---|
 | 28 | `rememberComicGlassBackdrop` | fun | port | `src/core/ui/parityMisc.ts:924` |  |
 
-## com/example/ui/comic/ComicHarismCurl.kt (1817 行, 21 声明)
+## com/example/ui/comic/ComicHarismCurl.kt (2338 行, 30 声明, 6 gap)
 
-iOS 归属：`src/core/ui/parityMisc.ts` / `src/core/comic/comicHarismCurl.ts` / `src/platform/web/webCurlGl.ts` / `src/ui/pages/ComicReaderPage.tsx`
+iOS 归属：`src/core/ui/parityMisc.ts` / `src/core/comic/comicHarismCurl.ts` / `src/ui/pages/ComicReaderPage.tsx` / `src/platform/web/webCurlGl.ts`
 
 | Kotlin:行 | 声明 | 种类 | 状态 | iOS 位置 | 备注 |
 |---|---|---|---|---|---|
-| 89 | `ComicCurlView` | type | port | `src/core/ui/parityMisc.ts:1003` |  |
-| 571 | `ComicHarismController` | type | port | `src/core/comic/comicHarismCurl.ts:612` |  |
-| 1011 | `slotCacheKey` | fun | port | `src/core/comic/comicHarismCurl.ts:224` |  |
-| 1016 | `pageBgInt` | fun | port | `src/core/comic/comicHarismCurl.ts:259` |  |
-| 1038 | `applyCurlBackground` | fun | port | `src/core/comic/comicHarismCurl.ts:486` |  |
-| 1082 | `ourIndexFor` | fun | port | `src/core/comic/comicHarismCurl.ts:282` |  |
-| 1087 | `flatUnitIndexFor` | fun | port | `src/core/comic/comicHarismCurl.ts:287` |  |
-| 1100 | `adjacentBackFlat` | fun | port | `src/core/comic/comicHarismCurl.ts:302` |  |
-| 1116 | `curlPageRects` | fun | port | `src/core/comic/comicHarismCurl.ts:312` |  |
-| 1188 | `harismIndexFor` | fun | port | `src/core/comic/comicHarismCurl.ts:291` |  |
-| 1191 | `CurlSyncPlan` | type | port | `src/core/comic/comicHarismCurl.ts:407` |  |
-| 1201 | `CURL_IMMEDIATE_WAIT_MS` | val | port | `src/core/comic/comicHarismCurl.ts:415` |  |
-| 1203 | `curlSyncPlan` | fun | port | `src/core/comic/comicHarismCurl.ts:418` |  |
-| 1215 | `buildCurlFlatUnits` | fun | port | `src/core/comic/comicHarismCurl.ts:436` |  |
-| 1229 | `spreadToHarismTwo` | fun | port | `src/core/comic/comicHarismCurl.ts:454` |  |
-| 1237 | `harismToSpreadTwo` | fun | port | `src/core/comic/comicHarismCurl.ts:461` |  |
-| 1243 | `pagePaperInt` | fun | port | `src/core/comic/comicHarismCurl.ts:270` |  |
-| 1250 | `CurlLayoutInputs` | type | port | `src/core/ui/parityMisc.ts:319` |  |
-| 1261 | `curlLayoutInputs` | fun | port | `src/core/ui/parityMisc.ts:327` |  |
-| 1271 | `ComicHarismCurlReader` | fun | port | `src/core/ui/parityMisc.ts:1010` |  |
-| 1769 | `ComicCurlZoomOverlay` | fun | port | `src/core/ui/parityMisc.ts:1013` |  |
+| 93 | `ComicCurlView` | type | port | `src/core/ui/parityMisc.ts:1003` |  |
+| 655 | `curlTextureSize` | fun | gap | — |  |
+| 659 | `ComicHarismController` | type | port | `src/core/comic/comicHarismCurl.ts:790` |  |
+| 1112 | `slotCacheKey` | fun | port | `src/core/comic/comicHarismCurl.ts:311` |  |
+| 1117 | `pageBgInt` | fun | port | `src/core/comic/comicHarismCurl.ts:346` |  |
+| 1139 | `applyCurlBackground` | fun | port | `src/core/comic/comicHarismCurl.ts:664` |  |
+| 1183 | `ourIndexFor` | fun | port | `src/core/comic/comicHarismCurl.ts:369` |  |
+| 1188 | `flatUnitIndexFor` | fun | port | `src/core/comic/comicHarismCurl.ts:409` |  |
+| 1201 | `adjacentBackFlat` | fun | port | `src/core/comic/comicHarismCurl.ts:424` |  |
+| 1207 | `rectsCloseEnough` | fun | port | `src/core/comic/comicHarismCurl.ts:430` |  |
+| 1213 | `pageRectsClose` | fun | port | `src/core/comic/comicHarismCurl.ts:440` |  |
+| 1221 | `rotatedSize` | fun | port | `src/core/comic/comicHarismCurl.ts:449` |  |
+| 1231 | `rawSlotDisplaySize` | fun | port | `src/core/comic/comicHarismCurl.ts:459` |  |
+| 1258 | `curlPageRects` | fun | port | `src/core/comic/comicHarismCurl.ts:482` |  |
+| 1330 | `curlZoomBounds` | fun | gap | — |  |
+| 1342 | `CurlPagePlacement` | type | gap | — |  |
+| 1350 | `curlStaticPlacements` | fun | gap | — |  |
+| 1430 | `harismIndexFor` | fun | port | `src/core/comic/comicHarismCurl.ts:413` |  |
+| 1433 | `CurlSyncPlan` | type | port | `src/core/comic/comicHarismCurl.ts:585` |  |
+| 1443 | `CURL_IMMEDIATE_WAIT_MS` | val | port | `src/core/comic/comicHarismCurl.ts:593` |  |
+| 1445 | `curlSyncPlan` | fun | port | `src/core/comic/comicHarismCurl.ts:596` |  |
+| 1457 | `buildCurlFlatUnits` | fun | port | `src/core/comic/comicHarismCurl.ts:614` |  |
+| 1471 | `spreadToHarismTwo` | fun | port | `src/core/comic/comicHarismCurl.ts:632` |  |
+| 1479 | `harismToSpreadTwo` | fun | port | `src/core/comic/comicHarismCurl.ts:639` |  |
+| 1485 | `pagePaperInt` | fun | port | `src/core/comic/comicHarismCurl.ts:357` |  |
+| 1492 | `CurlLayoutInputs` | type | port | `src/core/ui/parityMisc.ts:319` |  |
+| 1503 | `curlLayoutInputs` | fun | port | `src/core/ui/parityMisc.ts:327` |  |
+| 1513 | `ComicHarismCurlReader` | fun | port | `src/core/ui/parityMisc.ts:1010` |  |
+| 2193 | `finalPageBitmap` | fun | gap | — |  |
+| 2210 | `ComicCurlStaticLayer` | fun | gap | — |  |
 
-## com/example/ui/comic/ComicImagePipeline.kt (1207 行, 1 声明)
+## com/example/ui/comic/ComicImagePipeline.kt (1232 行, 1 声明)
 
 iOS 归属：`src/core/comic/comicReaderCore.ts` / `src/ui/pages/ComicReaderPage.tsx` / `src/core/comic/comicPageLoader.ts` / `src/core/comic/comicImagePipeline.ts`
 
 | Kotlin:行 | 声明 | 种类 | 状态 | iOS 位置 | 备注 |
 |---|---|---|---|---|---|
-| 35 | `ComicImagePipeline` | type | port | `src/core/comic/comicReaderCore.ts:1143` |  |
+| 35 | `ComicImagePipeline` | type | port | `src/core/comic/comicReaderCore.ts:1155` |  |
 
 ## com/example/ui/comic/ComicLoadSupport.kt (54 行, 4 声明)
 
@@ -3262,14 +3274,14 @@ iOS 归属：`src/core/ui/parityMisc.ts` / `src/core/comic/comicPageLayout.ts` /
 | 158 | `engineFadeAlpha` | fun | port | `src/core/comic/comicPageLayout.ts:351` |  |
 | 163 | `ComicPageLayout` | type | port | `src/core/ui/parityMisc.ts:1018` |  |
 
-## com/example/ui/comic/ComicPageLoader.kt (1118 行, 2 声明)
+## com/example/ui/comic/ComicPageLoader.kt (1152 行, 2 声明)
 
-iOS 归属：`src/core/ui/parityMisc.ts` / `src/ui/pages/ComicReaderPage.tsx` / `src/core/comic/comicPageLoader.ts` / `src/platform/raster/comicLoader.ts`
+iOS 归属：`src/core/ui/parityMisc.ts` / `src/ui/pages/ComicReaderPage.tsx` / `src/platform/raster/comicLoader.ts` / `src/core/comic/comicPageLoader.ts`
 
 | Kotlin:行 | 声明 | 种类 | 状态 | iOS 位置 | 备注 |
 |---|---|---|---|---|---|
-| 47 | `ComicPageLoader` | type | port | `src/core/comic/comicPageLoader.ts:649` |  |
-| 1114 | `comicDisplayLoadWithTimeout` | fun | port | `src/core/ui/parityMisc.ts:342` |  |
+| 48 | `ComicPageLoader` | type | port | `src/core/comic/comicPageLoader.ts:649` |  |
+| 1148 | `comicDisplayLoadWithTimeout` | fun | port | `src/core/ui/parityMisc.ts:342` |  |
 
 ## com/example/ui/comic/ComicPanelDesign.kt (317 行, 17 声明)
 
@@ -3360,42 +3372,43 @@ iOS 归属：`src/core/comic/comicReaderConfig.ts` / `src/core/comic/comicReader
 | 432 | `ComicGestureAction` | type | port | `src/core/comic/comicReaderConfig.ts:434` |  |
 | 446 | `ComicBookState` | type | port | `src/core/comic/comicReaderConfig.ts:1086` |  |
 
-## com/example/ui/comic/ComicReaderCore.kt (2445 行, 30 声明)
+## com/example/ui/comic/ComicReaderCore.kt (2457 行, 31 声明)
 
-iOS 归属：`src/ui/pages/ComicReaderPage.tsx` / `src/core/comic/comicReaderCore.ts` / `src/ui/components/comic/comicReaderChrome.tsx` / `src/ui/pages/ComicReaderOnlinePage.tsx`
+iOS 归属：`src/ui/pages/ComicReaderPage.tsx` / `src/core/comic/comicReaderCore.ts` / `src/ui/components/comic/comicReaderChrome.tsx` / `src/core/comic/comicHarismCurl.ts`
 
 | Kotlin:行 | 声明 | 种类 | 状态 | iOS 位置 | 备注 |
 |---|---|---|---|---|---|
-| 129 | `ComicTocEntry` | type | port | `src/core/comic/comicReaderCore.ts:64` |  |
-| 132 | `ComicPanel` | type | port | `src/core/comic/comicReaderCore.ts:70` |  |
-| 140 | `LocalComicTranslationEpoch` | val | port | `src/ui/pages/ComicReaderPage.tsx:5270` |  |
-| 151 | `curlEngineActive` | fun | port | `src/core/comic/comicReaderCore.ts:205` |  |
-| 164 | `panelGlassSamplingActive` | fun | port | `src/core/comic/comicReaderCore.ts:225` |  |
-| 177 | `ComicVolumeKeyBridge` | type | port | `src/core/comic/comicReaderCore.ts:272` |  |
-| 201 | `ComicReaderCore` | fun | port | `src/ui/pages/ComicReaderPage.tsx:5273` |  |
-| 967 | `toneOf` | fun | port | `src/core/comic/comicReaderCore.ts:303` |  |
-| 985 | `effectiveSplitPosition` | fun | port | `src/core/comic/comicReaderCore.ts:406` |  |
-| 1003 | `resolveTapAction` | fun | port | `src/core/comic/comicReaderCore.ts:423` |  |
-| 1040 | `PageBitmapState` | type | port | `src/core/comic/comicReaderCore.ts:510` |  |
-| 1047 | `rememberPageBitmap` | fun | port | `src/ui/pages/ComicReaderPage.tsx:5281` |  |
-| 1135 | `fadeCancelOffset` | fun | port | `src/core/comic/comicReaderCore.ts:529` |  |
-| 1148 | `fadeCrossAlpha` | fun | port | `src/core/comic/comicReaderCore.ts:547` |  |
-| 1152 | `ComicPagedReader` | fun | port | `src/ui/pages/ComicReaderPage.tsx:3039` |  |
-| 1318 | `dampEdgeDrag` | fun | port | `src/core/comic/comicReaderCore.ts:558` |  |
-| 1334 | `magneticTargetShift` | fun | port | `src/core/comic/comicReaderCore.ts:580` |  |
-| 1354 | `ComicMagneticPager` | fun | port | `src/ui/pages/ComicReaderPage.tsx:3336` |  |
-| 1544 | `ComicVerticalList` | fun | port | `src/ui/pages/ComicReaderPage.tsx:2394` |  |
-| 1794 | `ComicVerticalItem` | fun | port | `src/ui/pages/ComicReaderPage.tsx:2253` |  |
-| 1870 | `ComicSpreadCell` | fun | port | `src/ui/pages/ComicReaderPage.tsx:1555` |  |
-| 1961 | `fittedSize` | fun | port | `src/core/comic/comicReaderCore.ts:600` |  |
-| 2015 | `visibleIntrinsicRect` | fun | port | `src/core/comic/comicReaderCore.ts:678` |  |
-| 2037 | `SinglePageContent` | fun | port | `src/ui/pages/ComicReaderPage.tsx:5289` |  |
-| 2201 | `DoubleSpreadContent` | fun | port | `src/ui/pages/ComicReaderPage.tsx:5297` |  |
-| 2329 | `ComicRefinementFeedback` | fun | port | `src/ui/pages/ComicReaderPage.tsx:1202` |  |
-| 2347 | `ZoomableImageLayer` | fun | port | `src/ui/pages/ComicReaderPage.tsx:1273` |  |
-| 2381 | `PagePlaceholder` | fun | port | `src/ui/pages/ComicReaderPage.tsx:1230` |  |
-| 2413 | `ComicLoadingFeedback` | fun | port | `src/ui/pages/ComicReaderPage.tsx:1147` |  |
-| 2440 | `enhanceHintFor` | fun | port | `src/core/comic/comicReaderCore.ts:812` |  |
+| 130 | `ComicTocEntry` | type | port | `src/core/comic/comicReaderCore.ts:65` |  |
+| 133 | `ComicPanel` | type | port | `src/core/comic/comicReaderCore.ts:71` |  |
+| 141 | `LocalComicTranslationEpoch` | val | port | `src/ui/pages/ComicReaderPage.tsx:6008` |  |
+| 152 | `curlEngineActive` | fun | port | `src/core/comic/comicReaderCore.ts:206` |  |
+| 165 | `panelGlassSamplingActive` | fun | port | `src/core/comic/comicReaderCore.ts:226` |  |
+| 178 | `ComicVolumeKeyBridge` | type | port | `src/core/comic/comicReaderCore.ts:273` |  |
+| 202 | `ComicReaderCore` | fun | port | `src/ui/pages/ComicReaderPage.tsx:6011` |  |
+| 968 | `toneOf` | fun | port | `src/core/comic/comicReaderCore.ts:304` |  |
+| 986 | `effectiveSplitPosition` | fun | port | `src/core/comic/comicHarismCurl.ts:1425` |  |
+| 1004 | `resolveTapAction` | fun | port | `src/core/comic/comicReaderCore.ts:424` |  |
+| 1041 | `PageBitmapState` | type | port | `src/core/comic/comicReaderCore.ts:511` |  |
+| 1048 | `rememberPageBitmap` | fun | port | `src/ui/pages/ComicReaderPage.tsx:6019` |  |
+| 1136 | `fadeCancelOffset` | fun | port | `src/core/comic/comicReaderCore.ts:530` |  |
+| 1148 | `fadeCrossAlpha` | fun | port | `src/core/comic/comicReaderCore.ts:549` |  |
+| 1159 | `fadeZIndex` | fun | port | `src/core/comic/comicReaderCore.ts:560` |  |
+| 1162 | `ComicPagedReader` | fun | port | `src/ui/pages/ComicReaderPage.tsx:3652` |  |
+| 1330 | `dampEdgeDrag` | fun | port | `src/core/comic/comicReaderCore.ts:570` |  |
+| 1346 | `magneticTargetShift` | fun | port | `src/core/comic/comicReaderCore.ts:592` |  |
+| 1366 | `ComicMagneticPager` | fun | port | `src/ui/pages/ComicReaderPage.tsx:4074` |  |
+| 1556 | `ComicVerticalList` | fun | port | `src/ui/pages/ComicReaderPage.tsx:2644` |  |
+| 1806 | `ComicVerticalItem` | fun | port | `src/ui/pages/ComicReaderPage.tsx:2503` |  |
+| 1882 | `ComicSpreadCell` | fun | port | `src/ui/pages/ComicReaderPage.tsx:1603` |  |
+| 1973 | `fittedSize` | fun | port | `src/core/comic/comicReaderCore.ts:612` |  |
+| 2027 | `visibleIntrinsicRect` | fun | port | `src/core/comic/comicReaderCore.ts:690` |  |
+| 2049 | `SinglePageContent` | fun | port | `src/ui/pages/ComicReaderPage.tsx:6027` |  |
+| 2213 | `DoubleSpreadContent` | fun | port | `src/ui/pages/ComicReaderPage.tsx:6035` |  |
+| 2341 | `ComicRefinementFeedback` | fun | port | `src/ui/pages/ComicReaderPage.tsx:1239` |  |
+| 2359 | `ZoomableImageLayer` | fun | port | `src/ui/pages/ComicReaderPage.tsx:1318` |  |
+| 2393 | `PagePlaceholder` | fun | port | `src/ui/pages/ComicReaderPage.tsx:1267` |  |
+| 2425 | `ComicLoadingFeedback` | fun | port | `src/ui/pages/ComicReaderPage.tsx:1184` |  |
+| 2452 | `enhanceHintFor` | fun | port | `src/core/comic/comicReaderCore.ts:824` |  |
 
 ## com/example/ui/comic/ComicReaderSheets.kt (2146 行, 28 声明)
 
@@ -3473,7 +3486,7 @@ iOS 归属：`src/core/ui/parityMisc.ts` / `src/core/comic/comicScrollMetrics.ts
 | 6 | `ComicScrollMetrics` | type | port | `src/core/comic/comicScrollMetrics.ts:97` |  |
 | 59 | `ComicScrollGeometry` | type | port | `src/core/comic/comicScrollMetrics.ts:64` |  |
 | 73 | `ComicScrollGeometryCache` | type | port | `src/core/comic/comicScrollMetrics.ts:223` |  |
-| 90 | `ComicScrollTarget` | type | port | `src/core/comic/comicReaderCore.ts:760` |  |
+| 90 | `ComicScrollTarget` | type | port | `src/core/comic/comicReaderCore.ts:772` |  |
 
 ## com/example/ui/comic/ComicSettingsStore.kt (347 行, 7 声明)
 
@@ -3508,18 +3521,19 @@ iOS 归属：`src/core/comic/comicTurnGesture.ts` / `src/ui/components/comic/com
 | 16 | `comicTurnTravel` | fun | port | `src/core/comic/comicTurnGesture.ts:49` |  |
 | 19 | `comicTurnIntent` | fun | port | `src/core/comic/comicTurnGesture.ts:63` |  |
 
-## com/example/ui/comic/ComicZoomGesture.kt (857 行, 6 声明)
+## com/example/ui/comic/ComicZoomGesture.kt (973 行, 7 声明)
 
-iOS 归属：`src/core/ui/parityMisc.ts` / `src/ui/pages/ComicReaderPage.tsx` / `src/core/comic/comicZoomGesture.ts` / `src/core/comic/comicReaderCore.ts`
+iOS 归属：`src/core/ui/parityMisc.ts` / `src/ui/pages/ComicReaderPage.tsx` / `src/core/comic/comicZoomGesture.ts` / `src/core/comic/comicHoldZoom.ts`
 
 | Kotlin:行 | 声明 | 种类 | 状态 | iOS 位置 | 备注 |
 |---|---|---|---|---|---|
-| 62 | `ComicZoomState` | type | port | `src/core/comic/comicZoomGesture.ts:209` |  |
-| 351 | `limitScaleWithRubberBand` | fun | port | `src/core/comic/comicZoomGesture.ts:579` |  |
-| 372 | `ComicGestureCallbacks` | type | port | `src/core/comic/comicReaderCore.ts:821` |  |
-| 394 | `comicZoomable` | fun | port | `src/core/ui/parityMisc.ts:901` |  |
-| 751 | `comicEdgeSwipe` | fun | port | `src/core/ui/parityMisc.ts:912` |  |
-| 793 | `comicVerticalGestures` | fun | port | `src/core/ui/parityMisc.ts:380` |  |
+| 52 | `COMIC_ZOOM_ANIM_MS` | val | port | `src/core/comic/comicHoldZoom.ts:17` |  |
+| 65 | `ComicZoomState` | type | port | `src/core/comic/comicZoomGesture.ts:209` |  |
+| 473 | `limitScaleWithRubberBand` | fun | port | `src/core/comic/comicZoomGesture.ts:579` |  |
+| 494 | `ComicGestureCallbacks` | type | port | `src/core/comic/comicZoomGesture.ts:188` |  |
+| 516 | `comicZoomable` | fun | port | `src/core/ui/parityMisc.ts:901` |  |
+| 867 | `comicEdgeSwipe` | fun | port | `src/core/ui/parityMisc.ts:912` |  |
+| 909 | `comicVerticalGestures` | fun | port | `src/core/ui/parityMisc.ts:380` |  |
 
 ## com/example/ui/comic/MangaJaNai.kt (261 行, 2 声明)
 
@@ -3961,7 +3975,7 @@ iOS 归属：`src/ui/components/PullOut.tsx` / `src/ui/components/wenku/WenkuAct
 | 84 | `PullOutIconButton` | fun | port | `src/ui/components/PullOut.tsx:487` |  |
 | 121 | `PullOutDropdownMenuItem` | fun | port | `src/ui/components/PullOut.tsx:339` |  |
 
-## com/example/ui/components/PullOutHosts.kt (458 行, 35 声明)
+## com/example/ui/components/PullOutHosts.kt (481 行, 37 声明)
 
 iOS 归属：`src/core/components/pullOut.ts` / `src/ui/components/PullOut.tsx` / `src/ui/shared/pullOutHosts.ts` / `src/core/app/navigation.ts`
 
@@ -3976,32 +3990,34 @@ iOS 归属：`src/core/components/pullOut.ts` / `src/ui/components/PullOut.tsx` 
 | 134 | `replacePaperPage` | fun | port | `src/ui/components/PullOut.tsx:445` |  |
 | 147 | `paperPageOrigins` | val | port | `src/core/components/pullOut.ts:722` |  |
 | 148 | `paperPageClosers` | val | port | `src/core/components/pullOut.ts:723` |  |
-| 149 | `dismissPaperPage` | fun | port | `src/core/components/pullOut.ts:793` |  |
-| 153 | `pageEase` | val | port | `src/core/components/pullOut.ts:694` |  |
-| 154 | `paperPageEnter` | fun | port | `src/core/components/pullOut.ts:772` |  |
-| 160 | `paperPageExit` | fun | port | `src/core/components/pullOut.ts:777` |  |
-| 166 | `paperPagePopEnter` | fun | port | `src/core/components/pullOut.ts:782` |  |
-| 172 | `paperPagePopExit` | fun | port | `src/core/components/pullOut.ts:787` |  |
-| 178 | `PaperPageWallpaper` | type | port | `src/core/components/pullOut.ts:726` |  |
-| 179 | `LocalPaperPageWallpaper` | val | port | `src/ui/shared/pullOutHosts.ts:806` |  |
-| 183 | `PaperPageSurface` | fun | port | `src/core/components/pullOut.ts:747` |  |
-| 198 | `paperComposable` | fun | port | `src/ui/components/PullOut.tsx:450` |  |
-| 213 | `PullOutPageContent` | fun | port | `src/ui/components/PullOut.tsx:108` |  |
-| 240 | `PaperPageBackground` | fun | port | `src/ui/components/PullOut.tsx:130` |  |
-| 259 | `WindowPaperFinalizer` | fun | port | `src/ui/components/PullOut.tsx:467` |  |
-| 274 | `PullOutDialog` | fun | port | `src/ui/components/PullOut.tsx:157` |  |
-| 288 | `DisablePlatformWindowMotion` | fun | port | `src/ui/components/PullOut.tsx:147` |  |
-| 322 | `PullOutBottomSheet` | fun | port | `src/ui/components/PullOut.tsx:173` |  |
-| 347 | `PullOutAlertDialog` | fun | port | `src/ui/components/PullOut.tsx:193` |  |
-| 368 | `PullOutDropdownMenu` | fun | port | `src/ui/components/PullOut.tsx:218` |  |
-| 414 | `LocalPaperButtonAction` | val | port | `src/ui/components/PullOut.tsx:385` |  |
-| 415 | `LocalPaperVisibility` | val | port | `src/ui/components/PullOut.tsx:388` |  |
-| 416 | `LocalPaperVisibleTarget` | val | port | `src/ui/components/PullOut.tsx:391` |  |
-| 417 | `LocalPaperSheetDrag` | val | port | `src/ui/components/PullOut.tsx:394` |  |
-| 421 | `paperSheetDragHandle` | fun | port | `src/core/components/pullOut.ts:999` |  |
-| 425 | `PullOutInlineOverlay` | fun | port | `src/ui/components/PullOut.tsx:234` |  |
-| 438 | `paperClick` | fun | port | `src/core/components/pullOut.ts:988` |  |
-| 455 | `paperDismiss` | fun | port | `src/core/components/pullOut.ts:993` |  |
+| 150 | `PAPER_POP_MS` | val | port | `src/core/components/pullOut.ts:793` |  |
+| 152 | `paperPopAt` | val | named | `src/core/components/pullOut.ts:797` | 有同名导出，tests/ 中无该符号断言 |
+| 162 | `dismissPaperPage` | fun | port | `src/core/components/pullOut.ts:818` |  |
+| 172 | `pageEase` | val | port | `src/core/components/pullOut.ts:694` |  |
+| 173 | `paperPageEnter` | fun | port | `src/core/components/pullOut.ts:772` |  |
+| 179 | `paperPageExit` | fun | port | `src/core/components/pullOut.ts:777` |  |
+| 185 | `paperPagePopEnter` | fun | port | `src/core/components/pullOut.ts:782` |  |
+| 191 | `paperPagePopExit` | fun | port | `src/core/components/pullOut.ts:787` |  |
+| 197 | `PaperPageWallpaper` | type | port | `src/core/components/pullOut.ts:726` |  |
+| 198 | `LocalPaperPageWallpaper` | val | port | `src/ui/shared/pullOutHosts.ts:806` |  |
+| 202 | `PaperPageSurface` | fun | port | `src/core/components/pullOut.ts:747` |  |
+| 217 | `paperComposable` | fun | port | `src/ui/components/PullOut.tsx:450` |  |
+| 236 | `PullOutPageContent` | fun | port | `src/ui/components/PullOut.tsx:108` |  |
+| 263 | `PaperPageBackground` | fun | port | `src/ui/components/PullOut.tsx:130` |  |
+| 282 | `WindowPaperFinalizer` | fun | port | `src/ui/components/PullOut.tsx:467` |  |
+| 297 | `PullOutDialog` | fun | port | `src/ui/components/PullOut.tsx:157` |  |
+| 311 | `DisablePlatformWindowMotion` | fun | port | `src/ui/components/PullOut.tsx:147` |  |
+| 345 | `PullOutBottomSheet` | fun | port | `src/ui/components/PullOut.tsx:173` |  |
+| 370 | `PullOutAlertDialog` | fun | port | `src/ui/components/PullOut.tsx:193` |  |
+| 391 | `PullOutDropdownMenu` | fun | port | `src/ui/components/PullOut.tsx:218` |  |
+| 437 | `LocalPaperButtonAction` | val | port | `src/ui/components/PullOut.tsx:385` |  |
+| 438 | `LocalPaperVisibility` | val | port | `src/ui/components/PullOut.tsx:388` |  |
+| 439 | `LocalPaperVisibleTarget` | val | port | `src/ui/components/PullOut.tsx:391` |  |
+| 440 | `LocalPaperSheetDrag` | val | port | `src/ui/components/PullOut.tsx:394` |  |
+| 444 | `paperSheetDragHandle` | fun | port | `src/core/components/pullOut.ts:1025` |  |
+| 448 | `PullOutInlineOverlay` | fun | port | `src/ui/components/PullOut.tsx:234` |  |
+| 461 | `paperClick` | fun | port | `src/core/components/pullOut.ts:1014` |  |
+| 478 | `paperDismiss` | fun | port | `src/core/components/pullOut.ts:1019` |  |
 
 ## com/example/ui/components/PullOutMotion.kt (310 行, 21 声明)
 
@@ -4010,8 +4026,8 @@ iOS 归属：`src/core/components/pullOut.ts` / `src/ui/components/PullOut.tsx` 
 | Kotlin:行 | 声明 | 种类 | 状态 | iOS 位置 | 备注 |
 |---|---|---|---|---|---|
 | 25 | `PullOutConfig` | type | port | `src/core/components/pullOut.ts:45` |  |
-| 61 | `PullOutSource` | type | port | `src/core/components/pullOut.ts:831` |  |
-| 86 | `PullOutSources` | type | port | `src/core/components/pullOut.ts:936` |  |
+| 61 | `PullOutSource` | type | port | `src/core/components/pullOut.ts:857` |  |
+| 86 | `PullOutSources` | type | port | `src/core/components/pullOut.ts:962` |  |
 | 93 | `LocalPaperOrigin` | val | port | `src/ui/components/PullOut.tsx:62` |  |
 | 94 | `LocalPaperOwner` | val | port | `src/ui/components/PullOut.tsx:64` |  |
 | 96 | `LocalPaperBackdropOwner` | val | port | `src/ui/components/PullOut.tsx:66` |  |
@@ -4019,7 +4035,7 @@ iOS 归属：`src/core/components/pullOut.ts` / `src/ui/components/PullOut.tsx` 
 | 101 | `LocalPaperFullSurface` | val | port | `src/ui/components/PullOut.tsx:68` |  |
 | 103 | `paperWindowOffset` | fun | port | `src/core/components/pullOut.ts:111` |  |
 | 107 | `recordPaperTouch` | fun | port | `src/ui/components/PullOut.tsx:71` |  |
-| 114 | `rememberPaperTrigger` | fun | port | `src/core/components/pullOut.ts:925` |  |
+| 114 | `rememberPaperTrigger` | fun | port | `src/core/components/pullOut.ts:951` |  |
 | 123 | `pullOutAnchor` | fun | port | `src/core/components/pullOut.ts:116` |  |
 | 126 | `pullOutSelectable` | fun | port | `src/core/components/pullOut.ts:121` |  |
 | 131 | `pullOutCombinedClickable` | fun | port | `src/core/components/pullOut.ts:141` |  |
@@ -4468,14 +4484,14 @@ iOS 归属：`src/ui/components/mascot/MascotAnimationController.tsx` / `src/ui/
 |---|---|---|---|---|---|
 | 27 | `MoveBookAnimation` | fun | port | `src/ui/components/mascot/MoveBookAnimation.tsx:28` |  |
 
-## com/example/ui/pageturn/PageCurlReaderContainer.kt (411 行, 2 声明)
+## com/example/ui/pageturn/PageCurlReaderContainer.kt (422 行, 2 声明)
 
 iOS 归属：`src/ui/components/pageturn/PageCurlReaderContainer.tsx` / `src/ui/pages/ReaderPage.tsx` / `src/platform/web/webPageCurl.ts` / `src/ui/components/pageturn/pagedTouchZones.ts`
 
 | Kotlin:行 | 声明 | 种类 | 状态 | iOS 位置 | 备注 |
 |---|---|---|---|---|---|
-| 75 | `BACK_PAGE_CONTENT_ALPHA` | val | port | `src/ui/components/pageturn/PageCurlReaderContainer.tsx:58` |  |
-| 87 | `PageCurlReaderContainer` | fun | port | `src/ui/components/pageturn/PageCurlReaderContainer.tsx:130` |  |
+| 75 | `BACK_PAGE_CONTENT_ALPHA` | val | port | `src/ui/components/pageturn/PageCurlReaderContainer.tsx:59` |  |
+| 87 | `PageCurlReaderContainer` | fun | port | `src/ui/components/pageturn/PageCurlReaderContainer.tsx:131` |  |
 
 ## com/example/ui/pageturn/PageScrubber.kt (563 行, 2 声明)
 
@@ -4483,7 +4499,7 @@ iOS 归属：`src/ui/pages/ReaderPage.tsx` / `src/ui/components/pageturn/PageScr
 
 | Kotlin:行 | 声明 | 种类 | 状态 | iOS 位置 | 备注 |
 |---|---|---|---|---|---|
-| 88 | `PaperFlipPlayer` | type | port | `src/ui/pages/ReaderPage.tsx:5835` |  |
+| 88 | `PaperFlipPlayer` | type | port | `src/ui/pages/ReaderPage.tsx:5889` |  |
 | 144 | `PageScrubberOverlay` | fun | port | `src/ui/components/pageturn/PageScrubber.tsx:93` |  |
 
 ## com/example/ui/pageturn/PageTurnContainer.kt (1223 行, 13 声明)
@@ -5311,14 +5327,14 @@ iOS 归属：`src/core/wenku/motion.ts` / `src/ui/components/wenku/WenkuAccessib
 | 570 | `WenkuSkeletonBlock` | fun | port | `src/ui/components/wenku/WenkuLoadingHandoff.tsx:164` |  |
 | 581 | `WenkuLoadingHandoff` | fun | port | `src/ui/components/wenku/WenkuLoadingHandoff.tsx:214` |  |
 
-## com/example/ui/wenku/WenkuPageEntrance.kt (46 行, 2 声明)
+## com/example/ui/wenku/WenkuPageEntrance.kt (60 行, 2 声明)
 
 iOS 归属：`src/ui/components/wenku/WenkuPageEntrance.tsx` / `src/App.tsx` / `src/core/wenku/parityNames.ts` / `src/ui/shared/pullOutHosts.ts`
 
 | Kotlin:行 | 声明 | 种类 | 状态 | iOS 位置 | 备注 |
 |---|---|---|---|---|---|
-| 20 | `WenkuPageEntrance` | fun | port | `src/ui/components/wenku/WenkuPageEntrance.tsx:98` |  |
-| 46 | `wenkuPagePart` | fun | port | `src/core/wenku/parityNames.ts:517` |  |
+| 22 | `WenkuPageEntrance` | fun | port | `src/ui/components/wenku/WenkuPageEntrance.tsx:98` |  |
+| 60 | `wenkuPagePart` | fun | port | `src/core/wenku/parityNames.ts:517` |  |
 
 ## com/example/ui/wenku/WenkuReflow.kt (668 行, 23 声明)
 
@@ -5488,7 +5504,7 @@ iOS 归属：`src/ui/components/pageturn/PageCurlReaderContainer.tsx`
 
 | Kotlin:行 | 声明 | 种类 | 状态 | iOS 位置 | 备注 |
 |---|---|---|---|---|---|
-| 29 | `PageCurl` | fun | port | `src/ui/components/pageturn/PageCurlReaderContainer.tsx:918` |  |
+| 29 | `PageCurl` | fun | port | `src/ui/components/pageturn/PageCurlReaderContainer.tsx:954` |  |
 
 ## eu/wewox/pagecurl/page/PageCurlState.kt (310 行, 7 声明)
 

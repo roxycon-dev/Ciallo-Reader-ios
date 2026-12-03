@@ -1,5 +1,6 @@
 import Foundation
 import Capacitor
+import Darwin
 
 @objc(ReaderTransferArchivePlugin)
 public class ReaderTransferArchivePlugin: CAPPlugin, CAPBridgedPlugin {
@@ -24,8 +25,16 @@ public class ReaderTransferArchivePlugin: CAPPlugin, CAPBridgedPlugin {
     private let lock = NSLock()
     private var generation = 0
     private func epoch() -> Int { lock.lock(); defer { lock.unlock() }; return generation }
-    private func validId(_ id: String) -> Bool { UUID(uuidString: id)?.uuidString.lowercased() == id }
+    private static func validId(_ id: String) -> Bool { UUID(uuidString: id)?.uuidString.lowercased() == id }
     private var documents: URL { FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].standardizedFileURL.resolvingSymlinksInPath() }
+    /// Reserve exactly one new stage directory. Never adopt or remove a
+    /// directory another operation already created at the same identity.
+    private static func reserveStage(at url: URL) throws {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        guard url.path.withCString({ Darwin.mkdir($0, 0o755) }) == 0 else { throw TransferNativeError.invalid("归档暂存身份已存在或无法创建") }
+        do { try FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: url.path) }
+        catch { try? FileManager.default.removeItem(at: url); throw error }
+    }
     private func documentURL(_ path: String) throws -> URL {
         guard !path.isEmpty, !path.hasPrefix("/"), !path.contains("\\"), !path.contains("\0"), path.utf8.count <= 4096,
               path.split(separator: "/", omittingEmptySubsequences: false).allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." }) else { throw TransferNativeError.invalid("本地资源路径无效") }
@@ -33,7 +42,7 @@ public class ReaderTransferArchivePlugin: CAPPlugin, CAPBridgedPlugin {
         guard url.path.hasPrefix(root.path + "/") else { throw TransferNativeError.invalid("本地资源路径越界") }; return url
     }
     private func stage(_ id: String) throws -> URL {
-        guard validId(id) else { throw TransferNativeError.invalid("归档暂存身份无效") }
+        guard Self.validId(id) else { throw TransferNativeError.invalid("归档暂存身份无效") }
         return try documentURL("transfer/staging/\(id)")
     }
     private func metadataText(_ url: URL) throws -> String {
@@ -45,8 +54,7 @@ public class ReaderTransferArchivePlugin: CAPPlugin, CAPBridgedPlugin {
         queue.async {
             do {
                 let id = UUID().uuidString.lowercased(), url = try self.stage(id)
-                try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-                try FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: url.path)
+                try Self.reserveStage(at: url)
                 call.resolve(["stageId": id])
             } catch { call.reject(error.localizedDescription) }
         }
@@ -70,7 +78,7 @@ public class ReaderTransferArchivePlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
     @objc func pack(_ call: CAPPluginCall) {
-        guard let id = call.getString("stageId"), let sessionId = call.getString("sessionId"), validId(sessionId),
+        guard let id = call.getString("stageId"), let sessionId = call.getString("sessionId"), Self.validId(sessionId),
               let resourceRows = call.getArray("resources") as? [[String: Any]], resourceRows.count < 49998,
               let metadata = call.getObject("metadata") else { call.reject("归档打包参数无效"); return }
         let epoch = epoch()
@@ -111,11 +119,14 @@ public class ReaderTransferArchivePlugin: CAPPlugin, CAPBridgedPlugin {
     }
     @objc func extract(_ call: CAPPluginCall) {
         guard let path = call.getString("path"), path.hasPrefix("transfer/") else { call.reject("归档接收路径无效"); return }
+        let requested = call.getString("stageId")
+        if let requested = requested, !Self.validId(requested) { call.reject("归档暂存身份无效"); return }
         let epoch = epoch()
         queue.async {
             var directory: URL?
             do {
-                let archive = try self.documentURL(path), id = UUID().uuidString.lowercased(), stage = try self.stage(id); directory = stage
+                let archive = try self.documentURL(path), id = requested ?? UUID().uuidString.lowercased(), stage = try self.stage(id)
+                try Self.reserveStage(at: stage); directory = stage
                 let entries = try TransferZip.extract(archive, to: stage, cancelled: { self.epoch() != epoch })
                 guard entries.contains(where: { $0.path == "database.rows" }), entries.contains(where: { $0.path == "settings.json" }) else { throw TransferNativeError.invalid("数据文件缺失") }
                 let settings = try self.metadataText(stage.appendingPathComponent("settings.json"))
@@ -300,11 +311,23 @@ public class ReaderTransferArchivePlugin: CAPPlugin, CAPBridgedPlugin {
                 trace("damaged.extract")
                 do { _ = try TransferZip.extract(damaged, to: root.appendingPathComponent("bad")) } catch { rejected = true }
                 guard rejected else { throw TransferNativeError.invalid("Corrupted ZIP was accepted") }
+                // Exact stage identity reservation in the private fixture root:
+                // reuse and malformed IDs are refused without touching the
+                // directory already owned by the first operation.
+                let reservedId = UUID().uuidString.lowercased(), stages = root.appendingPathComponent("transfer/staging")
+                let reservedStage = stages.appendingPathComponent(reservedId)
+                guard Self.validId(reservedId), !Self.validId("not-a-uuid") else { throw TransferNativeError.invalid("Stage identity validation diverged") }
+                try Self.reserveStage(at: reservedStage)
+                let marker = reservedStage.appendingPathComponent("owner.txt"), owned = Data("first-operation".utf8)
+                try owned.write(to: marker)
+                var stageReused = false
+                do { try Self.reserveStage(at: reservedStage) } catch { stageReused = true }
+                guard stageReused, try Data(contentsOf: marker) == owned else { throw TransferNativeError.invalid("Reused stage identity replaced the original") }
                 let exported = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("reader-transfer-stored.zip")
                 if FileManager.default.fileExists(atPath: exported.path) { try FileManager.default.removeItem(at: exported) }
                 try FileManager.default.copyItem(at: output, to: exported)
                 trace("passed")
-                call.resolve(["detail": "Android DEFLATE/data descriptors, Unicode filenames, zero-byte entry, CRC rejection and bounded native ZIP roundtrip verified"])
+                call.resolve(["detail": "Android DEFLATE/data descriptors, Unicode filenames, zero-byte entry, CRC rejection, exact stage reservation and reuse rejection, bounded native ZIP roundtrip verified"])
             } catch { trace("failed: " + error.localizedDescription); call.reject(error.localizedDescription) }
         }
         #else

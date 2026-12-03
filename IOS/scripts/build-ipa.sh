@@ -87,8 +87,13 @@ case "$XCODE_VERSION" in
   *) fail "Capacitor 8 需要 Xcode 26 或更新版本，当前 $XCODE_VERSION" ;;
 esac
 
-# 版本号从工程读，保证 IPA 里的 CFBundleShortVersionString / CFBundleVersion
-# 与 Android 1.6.4 (264) 对齐；改 pbxproj 就够，不用同步第二份常量。
+# 版本号从工程读，并先与 Android 只读 pin 的 manifest 交叉核对：manifest 是唯一
+# 权威来源，pbxproj 里的 MARKETING_VERSION / CURRENT_PROJECT_VERSION 由
+# scripts/sync-ios-version.mjs 从 androidVersion / androidVersionCode 同步。
+# 这里只读不写 —— 打包过程不会偷偷改原生工程；不一致就停在出包之前。
+node "$ROOT/scripts/sync-ios-version.mjs" --check \
+  || fail "pbxproj 版本号与 tests/reference/android/manifest.json 不一致（见上）；先跑 node scripts/sync-ios-version.mjs"
+
 # `|| true`：`set -o pipefail` 下 grep 无匹配会让整条命令替换返回非 0，
 # 那样下面自己的 `|| fail` 就永远走不到，用户只会看到脚本无声退出。
 MARKETING_VERSION="$(grep -m1 'MARKETING_VERSION = ' "$PROJECT/project.pbxproj" | tr -dc '0-9.' || true)"

@@ -691,3 +691,54 @@ describe.each([
     await unmount(m);
   });
 });
+
+/* ══════════════════════════════════════════════════════════════════════════════
+   ⑥ 3D 卷页按拖动方向选前进 / 后退（Android 1.6.11 / 273）
+
+   `PageCurlReaderContainer.kt` 于 bfcdb627 把 `StartEndDragInteraction` 换成
+   `GestureDragInteraction`：forward 只要求「end.x < start.x」、backward 只要求
+   「end.x > start.x」，起手落在左半屏还是右半屏不再参与判定。iOS 端此前把拖动
+   轴夹在 `[-w, 0]`，只能前进、右拖永远回弹 —— 与 pin 273 的实际行为不符。
+   ══════════════════════════════════════════════════════════════════════════════ */
+
+describe('PageCurlReaderContainer 3D 卷页的拖动方向（Android 1.6.11 / 273）', () => {
+  it('左半屏起手向左拖 ⇒ 前进（不是回弹）', async () => {
+    const h = newHarness();
+    const m = await mount(pageCurlElement(h));
+    // 起点 80px 在左半屏：旧 `StartEndDragInteraction` 会选 backward 并回弹。
+    await gesture(m.element, { x: 80, y: 300 }, { x: 20, y: 300 });
+    expect(h.next).toHaveBeenCalledTimes(1);
+    expect(h.prev).not.toHaveBeenCalled();
+    await unmount(m);
+  });
+
+  it('任意位置向右拖 ⇒ 后退（起手位置不参与判定）', async () => {
+    const h = newHarness();
+    const m = await mount(pageCurlElement(h));
+    await gesture(m.element, { x: 100, y: 300 }, { x: 280, y: 300 });
+    expect(h.prev).toHaveBeenCalledTimes(1);
+    expect(h.next).not.toHaveBeenCalled();
+    await unmount(m);
+  });
+
+  it('慢速短拖不提交，且上一笔回弹的残余位移不带进下一笔', async () => {
+    const h = newHarness();
+    const m = await mount(pageCurlElement(h));
+
+    // 20px 慢拖 < 10% 屏宽（300 × 0.1 = 30px）⇒ 回弹，不翻页。
+    await gesture(m.element, { x: 150, y: 300 }, { x: 130, y: 300 });
+    expect(h.next).not.toHaveBeenCalled();
+    expect(h.prev).not.toHaveBeenCalled();
+
+    // 紧接着再拖 10px：若沿用上一笔的 -20px 残余，会越过提交阈值。
+    await gesture(m.element, { x: 150, y: 300 }, { x: 140, y: 300 });
+    expect(h.next).not.toHaveBeenCalled();
+    expect(h.prev).not.toHaveBeenCalled();
+
+    // 真正的长拖仍然照常前进。
+    await gesture(m.element, { x: 260, y: 300 }, { x: 60, y: 300 });
+    expect(h.next).toHaveBeenCalledTimes(1);
+
+    await unmount(m);
+  });
+});

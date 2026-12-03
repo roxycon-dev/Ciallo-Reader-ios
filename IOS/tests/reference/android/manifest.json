@@ -1,8 +1,8 @@
 {
   "purpose": "Read-only Android authority for portable CI parity checks",
-  "androidCommit": "4df54b365636ed4f1aa740af58389a6f682d28c3",
-  "androidVersion": "1.6.11",
-  "androidVersionCode": 272,
+  "androidCommit": "48df76026a211507b390509cd16637daa89f7714",
+  "androidVersion": "1.6.13",
+  "androidVersionCode": 275,
   "fileCount": 515,
   "files": [
     {
@@ -223,7 +223,7 @@
     },
     {
       "path": "app/src/main/java/com/example/data/TtsManager.kt",
-      "sha256": "e88e671b9062d181a52b5674e0c2e60c5bb7ffda3ace95c14957bdc2b7f12e61"
+      "sha256": "2b2727ea7abe1957938c8e4c48aa95eacfbf52ee94e55e1529e406f7324cedec"
     },
     {
       "path": "app/src/main/java/com/example/data/TtsPlaybackService.kt",
@@ -539,7 +539,7 @@
     },
     {
       "path": "app/src/main/java/com/example/library/NovelDownloadPanel.kt",
-      "sha256": "682f868d7d45a36d3e1b589124509ac73d8116cce2dbd2e168a01d28e5468809"
+      "sha256": "09d4c806a582189800afc822226cab027a40a35bbdf01dc72f61b5e029b2eecc"
     },
     {
       "path": "app/src/main/java/com/example/library/ReadingRecordMetadata.kt",
@@ -899,7 +899,7 @@
     },
     {
       "path": "app/src/main/java/com/example/source/js/JsUiDialogs.kt",
-      "sha256": "a38bb3de2741ed21c0f357d8a415d77d4d51853dc58d0d1328aee6b830752c37"
+      "sha256": "f583ff5fd04baaa3da1bc8dac4596fae496fb1473ffea96a9a3ac6a0d1809061"
     },
     {
       "path": "app/src/main/java/com/example/source/js/MxsSpacerPages.kt",
@@ -1271,11 +1271,11 @@
     },
     {
       "path": "app/src/main/java/com/example/ui/comic/ComicHarismCurl.kt",
-      "sha256": "ec8adaa382f0e3876a1f7ccb9dedb9b542c4aa4f89ecda3863da1267b4746578"
+      "sha256": "c82bdf1766958ca71eba2acd4f727355af1caff953dd473a2c38edd1cef35781"
     },
     {
       "path": "app/src/main/java/com/example/ui/comic/ComicImagePipeline.kt",
-      "sha256": "7a1ee2a1f4a72e571869d575d7e521ed36a559397e4747ced8f0b851abb5e599"
+      "sha256": "7aa730db45caf275e8c1414cabac291cba8a03a4b470d12ac1402fa0118a4dd5"
     },
     {
       "path": "app/src/main/java/com/example/ui/comic/ComicLoadSupport.kt",
@@ -1291,7 +1291,7 @@
     },
     {
       "path": "app/src/main/java/com/example/ui/comic/ComicPageLoader.kt",
-      "sha256": "fd4e99346e674cfe6f98b972375cd3a04ae8ddfb95ce7d7c0782247a9c4378a1"
+      "sha256": "3aa8e0edc0f6bcd3e3c95fb881233a6cb34970d34436be3bbb0f22268dc4d138"
     },
     {
       "path": "app/src/main/java/com/example/ui/comic/ComicPanelDesign.kt",
@@ -1315,7 +1315,7 @@
     },
     {
       "path": "app/src/main/java/com/example/ui/comic/ComicReaderCore.kt",
-      "sha256": "d3183ab5daf4d37454825564feed109e4e930607b4c1a7d46d43eee6901f8c11"
+      "sha256": "40ba3903d4f722085520ee17457b954a4d4f024675275728d7defef58d0f3717"
     },
     {
       "path": "app/src/main/java/com/example/ui/comic/ComicReaderSheets.kt",
@@ -1347,7 +1347,7 @@
     },
     {
       "path": "app/src/main/java/com/example/ui/comic/ComicZoomGesture.kt",
-      "sha256": "070941f850704ace9571f9d9ee709924f3910658345065283a44bf7c3cbb788b"
+      "sha256": "7c3c082dc740639dba4f4ced415eec9bdf8da55d6cb0ac1364de9ffab7a3aa26"
     },
     {
       "path": "app/src/main/java/com/example/ui/comic/MangaJaNai.kt",
@@ -1523,7 +1523,7 @@
     },
     {
       "path": "app/src/main/java/com/example/ui/components/PullOutHosts.kt",
-      "sha256": "cd50aba7f0940685b33569609a1cce402e18ba9c6ad75a8b906629dbf964f1c4"
+      "sha256": "3d4975023d437e2fd171dfb12abecd7ffc055fcf642a4e0e2cd88e79eb26a5ed"
     },
     {
       "path": "app/src/main/java/com/example/ui/components/PullOutMotion.kt",
@@ -1687,7 +1687,7 @@
     },
     {
       "path": "app/src/main/java/com/example/ui/pageturn/PageCurlReaderContainer.kt",
-      "sha256": "4b6b44930f6f9eaa33a4c46811196a1c5546f3211498a3c5e425426dac3a65af"
+      "sha256": "d952c072587ea57788024a1f62ce559a961cf1192362e73b296099b024911d41"
     },
     {
       "path": "app/src/main/java/com/example/ui/pageturn/PageScrubber.kt",
@@ -1907,7 +1907,7 @@
     },
     {
       "path": "app/src/main/java/com/example/ui/wenku/WenkuPageEntrance.kt",
-      "sha256": "9349cbb818874a15079d2ec986125606d4e26cb4acd2c84f91642ce8edf07568"
+      "sha256": "039f764de8a5902c4befdacdd28a5aebca52386b9850bbc73a4b734a64cab393"
     },
     {
       "path": "app/src/main/java/com/example/ui/wenku/WenkuReflow.kt",
@@ -1987,7 +1987,7 @@
     },
     {
       "path": "app/src/main/java/fi/harism/curl/CurlMesh.java",
-      "sha256": "efeddb8d922df6618c5c3cfbb4b825805ac8c8ef23180460a817723f606964fb"
+      "sha256": "4d6d71049fa9b8f015db786ce470c3a2c28d4fb5a3682cdd3f618f59e9f908fb"
     },
     {
       "path": "app/src/main/java/fi/harism/curl/CurlPage.java",
@@ -1995,11 +1995,11 @@
     },
     {
       "path": "app/src/main/java/fi/harism/curl/CurlRenderer.java",
-      "sha256": "fb801a00f9f64033e077bb7ac0b6968d1e758130726b0582d262f0aa4fb59f58"
+      "sha256": "19fb73cef0aaf4adea920d0206f31deaaa4aa05ae4d0742cc6ee8f194d4f36b1"
     },
     {
       "path": "app/src/main/java/fi/harism/curl/CurlView.java",
-      "sha256": "954f5f7791110384e3a008dd3953212b84bca4e3122073c3291b244896323da4"
+      "sha256": "6cd685590242fd4e9a13a5efd7881a1e96489fa346a4291277732a85c6d7e651"
     },
     {
       "path": "app/src/main/java/me/trishiraj/shadowglow/Animation.kt",

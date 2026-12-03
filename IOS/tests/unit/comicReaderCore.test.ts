@@ -4,7 +4,8 @@
  * 覆盖 Kotlin 行号:
  *   129 curlEngineActive / 142 panelGlassSamplingActive / 155 ComicVolumeKeyBridge
  *   752 toneOf / 770 effectiveSplitPosition / 788 resolveTapAction
- *   905 fadeCancelOffset / 918 fadeCrossAlpha / 1078 dampEdgeDrag / 1094 magneticTargetShift
+ *   1135 fadeCancelOffset / 1148 fadeCrossAlpha / 1155 fadeZIndex
+ *   / 1078 dampEdgeDrag / 1094 magneticTargetShift
  *   1642/1649 fittedSize / 1696 visibleIntrinsicRect / 2117 enhanceHintFor
  *   + ComicPageLayout 镜像: engineFadeAlpha / verticalPreloadIndices / isWidePage / buildComicLayout
  *   + ComicChapterEdgeGesture 镜像: comicChapterEdgeTarget
@@ -228,7 +229,7 @@ describe('resolveTapAction (Kotlin L788-807)', () => {
   });
 });
 
-describe('fadeCancelOffset (Kotlin L905-910) / fadeCrossAlpha (L918-919)', () => {
+describe('fadeCancelOffset (Kotlin L1135-1140) / fadeCrossAlpha (1.6.12 L1148-1153)', () => {
   it('TTB 只抵消纵向位移', () => {
     expect(fadeCancelOffset(0.5, false, true, 400, 800)).toEqual([0, 400]);
   });
@@ -238,12 +239,18 @@ describe('fadeCancelOffset (Kotlin L905-910) / fadeCrossAlpha (L918-919)', () =>
   it('LTR 正向抵消', () => {
     expect(fadeCancelOffset(0.5, false, false, 400, 800)).toEqual([200, 0]);
   });
-  it('真交叉淡化：离场不透明，进场自 0 淡入', () => {
-    expect(fadeCrossAlpha(0)).toBe(1);
-    expect(fadeCrossAlpha(0.8)).toBe(1);
+  it('进场页前半段淡入、中间满不透明、离场页后半段淡出', () => {
+    // 1.6.12 分段：off≤-1 → 0；-1<off<-0.5 → 2(1+off)；-0.5..0.5 → 1；
+    // off≥0.5 → 2(1-off)。端点两页都到 0（旧页落定后不得垫底透出）。
     expect(fadeCrossAlpha(-1)).toBe(0);
-    expect(fadeCrossAlpha(-0.25)).toBeCloseTo(0.75, 6);
+    expect(fadeCrossAlpha(-0.75)).toBeCloseTo(0.5, 6);
+    expect(fadeCrossAlpha(-0.5)).toBe(1);
+    expect(fadeCrossAlpha(0)).toBe(1);
+    expect(fadeCrossAlpha(0.5)).toBe(1);
+    expect(fadeCrossAlpha(0.8)).toBeCloseTo(0.4, 6);
+    expect(fadeCrossAlpha(1)).toBe(0);
     expect(fadeCrossAlpha(-5)).toBe(0);
+    expect(fadeCrossAlpha(5)).toBe(0);
   });
 });
 

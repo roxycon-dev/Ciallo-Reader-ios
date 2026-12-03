@@ -2675,18 +2675,72 @@ function TypographySheet(props: {
 }): ReactNode {
   const [fontPanelOpen, setFontPanelOpen] = useState(false);
   const fontName = readingFontName(props.prefs.fontFamilyIndex, props.customFontLoaded);
+  const titleId = useId();
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const onCloseRef = useRef(props.onClose);
+  useEffect(() => {
+    onCloseRef.current = props.onClose;
+  }, [props.onClose]);
+
+  /**
+   * `BackHandler` / iOS 键盘 Escape → 关闭**最近**的一层覆盖层。
+   *
+   * 这个面板不 portal，挂在 `.rd-stage` 里，因此不能用全局「Escape 就关」：
+   *   · 面板内再弹出的 `role="dialog"`（确认框等）先消费 Escape —— 焦点在其中时
+   *     直接放行，等它关掉后下一次 Escape 才轮到本面板；
+   *   · 若 DOM 里还有比本面板更晚挂载的 dialog（更近的一层），同样放行。
+   * 都不满足时才关面板：只动 `showSettingsSheet`，阅读位置与「重置」按钮的既有语义不变。
+   */
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      const panel = panelRef.current;
+      if (panel === null) return;
+      const target = event.target;
+      const nested =
+        target instanceof Element
+          ? target.closest<HTMLElement>('[role="dialog"]')
+          : target instanceof Node
+            ? (target.parentElement?.closest<HTMLElement>('[role="dialog"]') ?? null)
+            : null;
+      if (nested !== null && nested !== panel) return;
+      // 只关最近的一层：后面还有别的 dialog 时留给它。
+      const dialogs = [...document.querySelectorAll<HTMLElement>('[role="dialog"]')];
+      if (dialogs.length > 0 && dialogs[dialogs.length - 1] !== panel) return;
+      event.preventDefault();
+      event.stopPropagation();
+      onCloseRef.current();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   return (
     <div className="rd-sheet-backdrop" onClick={props.onClose}>
       <div
+        ref={panelRef}
         className="rd-sheet rd-sheet--settings"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
         onClick={(event) => event.stopPropagation()}
       >
         <div className="rd-sheet-head">
           <Glyph name="⚙" size={22} />
-          <h2 className="rd-sheet-title">{tr('阅读排版')}</h2>
+          <h2 className="rd-sheet-title" id={titleId}>{tr('阅读排版')}</h2>
           <span className="rd-grow" />
           <button type="button" className="rd-text-btn" onClick={props.onReset}>
             {tr('重置')}
+          </button>
+          {/* ReaderScreen.kt:3731 —— `PullOutIconButton(Icons.Filled.Close, tr("关闭阅读排版"))` */}
+          <button
+            type="button"
+            className="rd-icon-btn rd-sheet-close"
+            aria-label={tr('关闭阅读排版')}
+            onClick={props.onClose}
+          >
+            <WenkuIcon symbol="Close" size={20} />
           </button>
         </div>
 
