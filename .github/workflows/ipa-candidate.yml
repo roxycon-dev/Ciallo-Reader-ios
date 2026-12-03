@@ -27,6 +27,37 @@ jobs:
         run: |
           npm install -g npm@11.13.0
           npm ci
+      - name: Stage ONNX Runtime iOS archives
+        working-directory: IOS/ios/App/onnxruntime-swift-package-manager
+        env:
+          ORT_POD_LOCAL_PATH: .ci-onnx/onnxruntime.xcframework.zip
+          ORT_EXTENSIONS_POD_LOCAL_PATH: .ci-onnx/onnxruntime_extensions.xcframework.zip
+        run: |
+          set -euo pipefail
+          mkdir -p .ci-onnx
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+
+          curl -fsSL --proto '=https' --retry 3 \
+            -o "$tmp/onnxruntime.nupkg" \
+            https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/1.24.2/microsoft.ml.onnxruntime.1.24.2.nupkg
+          printf '%s  %s\n' \
+            '782564d3d68e87269ea1812cc94710ad06fe014faf093f01a6f89d0bd58719d3' \
+            "$tmp/onnxruntime.nupkg" | shasum -a 256 -c -
+          unzip -p "$tmp/onnxruntime.nupkg" runtimes/ios/native/onnxruntime.xcframework.zip > "$ORT_POD_LOCAL_PATH"
+
+          curl -fsSL --proto '=https' --retry 3 \
+            -o "$tmp/onnxruntime_extensions.nupkg" \
+            https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime.extensions/0.13.0/microsoft.ml.onnxruntime.extensions.0.13.0.nupkg
+          printf '%s  %s\n' \
+            '6ea4dfbd079aeb00e36f9628a1cb6cf51302d94253330320a07aff63b34c3c1f' \
+            "$tmp/onnxruntime_extensions.nupkg" | shasum -a 256 -c -
+          unzip -p "$tmp/onnxruntime_extensions.nupkg" runtimes/ios/native/onnxruntime_extensions.xcframework.zip > "$ORT_EXTENSIONS_POD_LOCAL_PATH"
+
+          {
+            printf 'ORT_POD_LOCAL_PATH=%s\n' "$ORT_POD_LOCAL_PATH"
+            printf 'ORT_EXTENSIONS_POD_LOCAL_PATH=%s\n' "$ORT_EXTENSIONS_POD_LOCAL_PATH"
+          } >> "$GITHUB_ENV"
       - name: Archive and package the unsigned IPA
         run: |
           set -o pipefail
