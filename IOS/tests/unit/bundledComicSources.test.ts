@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { BUNDLED_REPO_ASSET_FILES } from '@platform/jsSourceAssembly';
+import { JsSourceRepo } from '@core/source/js/jsSourceRepo';
 
 /**
  * 包内漫画源资产的**完整性门禁**。
@@ -49,5 +50,65 @@ describe('包内漫画源资产完整性', () => {
       else if (body.trimStart().startsWith('<')) broken.push(`${item.fileName}: 是 HTML 错误页`);
     }
     expect(broken).toEqual([]);
+  });
+});
+
+const KOTLIN_JS_REPO = readFileSync(
+  path.join(ROOT, 'tests/reference/android/app/src/main/java/com/example/source/js/JsSourceRepo.kt'),
+  'utf8',
+);
+const KOTLIN_EXCLUDED_KEYS = new Set(
+  [...(/private val EXCLUDED_KEYS = setOf\(([\s\S]*?)\n {4}\)/.exec(KOTLIN_JS_REPO)?.[1] ?? '')
+    .replace(/\/\/.*$/gm, '').matchAll(/"([^"]+)"/g)].map((match) => match[1] ?? ''),
+);
+const KOTLIN_LOCAL_EXTRAS = [...(
+  /private val LOCAL_EXTRA_SOURCES = listOf\(([\s\S]*?)\n {4}\)/.exec(KOTLIN_JS_REPO)?.[1] ?? ''
+).matchAll(/Triple\("([^"]+)",\s*"([^"]+)",\s*"([^"]+)"\)/g)]
+  .map((match) => ({ key: match[1] ?? '', name: match[2] ?? '', fileName: match[3] ?? '' }));
+const upstreamIndexPath = process.env.CIALLO_UPSTREAM_SOURCE_CATALOG_PATH;
+
+function readBundleIndex(): { key: string; fileName: string; version: string }[] {
+  return (JSON.parse(readFileSync(path.join(REPO_DIR, 'index.json'), 'utf8')) as Record<string, unknown>[])
+    .map((row) => ({
+      key: typeof row['key'] === 'string' ? row['key'] : '',
+      fileName: typeof row['fileName'] === 'string' ? row['fileName'] : '',
+      version: typeof row['version'] === 'string' ? row['version'] : '0',
+    }));
+}
+
+function androidIndex(value: unknown): { key: string; fileName: string; version: string }[] {
+  if (!Array.isArray(value)) throw new Error('上游 index.json 不是数组');
+  const seen = new Set<string>();
+  return value.flatMap((entry) => {
+    if (typeof entry !== 'object' || entry === null) return [];
+    const row = entry as Record<string, unknown>;
+    const key = typeof row['key'] === 'string' ? row['key'] : '';
+    const fileName = typeof row['fileName'] === 'string' ? row['fileName'] : '';
+    const version = typeof row['version'] === 'string' ? row['version'] : '0';
+    if (key.trim() === '' || fileName.trim() === '' || KOTLIN_EXCLUDED_KEYS.has(key)) return [];
+    if (fileName.includes('/') || fileName.includes('\\') || fileName.includes('..') || !fileName.endsWith('.js')) return [];
+    if (seen.has(key)) return [];
+    seen.add(key);
+    return [{ key, fileName, version }];
+  }).sort((a, b) => a.key.localeCompare(b.key));
+}
+
+describe('Android 源目录与本地 extras 对齐', () => {
+  it('本地 extras 与 Kotlin 一致、文件存在，且与包内源 key 不重复', () => {
+    expect(JsSourceRepo.LOCAL_EXTRA_SOURCES.map(([key, name, fileName]) => ({ key, name, fileName }))).toEqual(KOTLIN_LOCAL_EXTRAS);
+    expect(KOTLIN_LOCAL_EXTRAS.map((extra) => extra.fileName).filter((fileName) => !existsSync(path.join(ROOT, 'public', 'js_extra', fileName)))).toEqual([]);
+    const keys = [...readBundleIndex().map((record) => record.key), ...KOTLIN_LOCAL_EXTRAS.map((extra) => extra.key)];
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it.skipIf(upstreamIndexPath === undefined)('上游 index 与包内/运行时目录一致', () => {
+    const raw = readFileSync(upstreamIndexPath ?? '', 'utf8');
+    const upstream = androidIndex(JSON.parse(raw) as unknown);
+    const bundle = [...readBundleIndex()].sort((a, b) => a.key.localeCompare(b.key));
+    const runtime = JsSourceRepo.parseIndex(raw)
+      .map(({ key, fileName, version }) => ({ key, fileName, version }))
+      .sort((a, b) => a.key.localeCompare(b.key));
+    expect(bundle).toEqual(upstream);
+    expect(runtime).toEqual(upstream);
   });
 });

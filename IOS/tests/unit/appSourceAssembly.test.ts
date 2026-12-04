@@ -1,5 +1,10 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { createAppSourceManager, registerAppBuiltinSources } from '@platform/sourceAssembly';
+import { installAppZLibrary } from '@platform/zLibraryAssembly';
+import { createWebMockPlatform } from '@platform/web-mock';
+import { isComicSource, isNovelSource } from '@core/source/sourceCapabilities';
 import type { SourceStorage } from '@core/source/sourceManager';
 import type { HttpClient } from '@platform/interfaces';
 import { createSourceManagementIo } from '@ui/sourceManagementRuntime';
@@ -85,5 +90,60 @@ describe('production source wiring', () => {
     await expect(createSourceManagementIo(manager, http).refreshJsSources()).rejects.toThrow(
       '尚未初始化',
     );
+  });
+
+  // Android 对照：LibraryViewModel.kt 的 source-registration 流程直接注册 ZLibrarySource，
+  // 并通过 PublicNovelSources.all 注册四个公开小说源；源分类遵循 isNovelSource / isComicSource。
+  it('separates registered builtins into novel and comic sources by capability', async () => {
+    const { storage, http } = fixture();
+    const manager = createAppSourceManager(storage, http);
+    await registerAppBuiltinSources(manager, http);
+    await installAppZLibrary(manager, createWebMockPlatform());
+    const novelIds = manager.allSources.value
+      .filter(isNovelSource)
+      .map((source) => source.id)
+      .sort();
+    const comicIds = manager.allSources.value
+      .filter(isComicSource)
+      .map((source) => source.id)
+      .sort();
+    expect(novelIds).toEqual([
+      'alicesw',
+      'auto_novel',
+      'fanqie',
+      'ihuaben',
+      'ixdzs8',
+      'quanben',
+      'sfacg',
+      'wenku8_library',
+      'xbookcn',
+      'zlibrary',
+    ]);
+    expect(comicIds).toEqual(['mangadex']);
+  });
+
+  it('keeps the Android builtin source registry aligned with the public novel ids', () => {
+    const libraryViewModel = readFileSync(
+      resolve(import.meta.dirname, '../reference/android/app/src/main/java/com/example/library/LibraryViewModel.kt'),
+      'utf8',
+    );
+    const registered = [...libraryViewModel.matchAll(/sourceManager\.registerSource\((?:com\.example\.source\.impl\.)?(\w+Source)\(/g)].map((match) => match[1]);
+    expect(registered.sort()).toEqual([
+      'AliceSwSource',
+      'AutoNovelSource',
+      'IxdzsSource',
+      'MangaDexSource',
+      'Wenku8LibrarySource',
+      'XbookcnSource',
+      'ZLibrarySource',
+    ]);
+    expect(libraryViewModel).toContain('PublicNovelSources.all(application)');
+
+    const publicNovelSource = readFileSync(
+      resolve(import.meta.dirname, '../reference/android/app/src/main/java/com/example/source/impl/PublicNovelSource.kt'),
+      'utf8',
+    );
+    const ids = [...(publicNovelSource.match(/val ids = setOf\(([^)]*)\)/)?.[1] ?? '').matchAll(/"([^"]+)"/g)].map((match) => match[1]);
+    expect(ids.sort()).toEqual(['fanqie', 'ihuaben', 'quanben', 'sfacg']);
   });
 });

@@ -398,29 +398,44 @@ export const JsSourceRepo = {
     }
     if (metas.length === 0) return 0;
 
-    // 先判断是否需要安装：索引与每个脚本都要在缓存里、且是打了 RAW 前缀的脚本。
     const dir = JsSourceRepo.dir(deps);
-    let pending = 0;
-    for (const meta of metas) {
-      const path = `${dir}/${meta.fileName}`;
-      if (!deps.files.exists(path)) { pending += 1; continue; }
-      const body = deps.files.readText(path);
-      if (body === null || !validScript(body) || !body.startsWith(RAW_CACHE_PREFIX)) pending += 1;
+    const indexPath = JsSourceRepo.indexFile(deps);
+    const cachedText = deps.files.readText(indexPath);
+    let cachedMetas: SourceMeta[] = [];
+    if (cachedText !== null) {
+      try {
+        cachedMetas = JsSourceRepo.parseIndex(cachedText);
+      } catch {
+        cachedMetas = [];
+      }
     }
-    const cachedIndex = deps.files.readText(JsSourceRepo.indexFile(deps));
-    if (cachedIndex !== indexText) pending += 1;
-    if (pending === 0 && deps.metaPrefs.getInt('patch_version', 0) === IOS_PATCH_BASELINE) return 0;
 
+    // 有有效缓存：索引原样保留（含远端独有 key / patch_version），只补齐
+    // 「同 key + fileName + version 且脚本缺失/损坏」的包内条目，不新增 key。
+    if (cachedMetas.length > 0) {
+      let repaired = 0;
+      for (const meta of metas) {
+        if (!cachedMetas.some((cached) => cached.key === meta.key && cached.fileName === meta.fileName && cached.version === meta.version)) continue;
+        const path = `${dir}/${meta.fileName}`;
+        const current = deps.files.exists(path) ? deps.files.readText(path) : null;
+        if (current !== null && validScript(current)) continue;
+        const body = deps.files.readAsset(`${BUNDLED_REPO_DIR}/${meta.fileName}`);
+        if (body === null || !validScript(body)) { logWarn('JsRepo', `bundled 脚本无效：${meta.fileName}`); continue; }
+        deps.files.writeText(path, RAW_CACHE_PREFIX + body);
+        repaired += 1;
+      }
+      return repaired;
+    }
+
+    // 无有效缓存：包内索引即离线底座，整份落盘并标记当前补丁版本。
     let written = 0;
     for (const meta of metas) {
       const body = deps.files.readAsset(`${BUNDLED_REPO_DIR}/${meta.fileName}`);
-      if (body === null) { logWarn('JsRepo', `bundled 缺脚本：${meta.fileName}`); continue; }
-      if (!validScript(body)) { logWarn('JsRepo', `bundled 脚本无效：${meta.fileName}`); continue; }
+      if (body === null || !validScript(body)) { logWarn('JsRepo', `bundled 脚本无效：${meta.fileName}`); continue; }
       deps.files.writeText(`${dir}/${meta.fileName}`, RAW_CACHE_PREFIX + body);
       written += 1;
     }
-    if (written === 0) return 0;
-    deps.files.writeText(JsSourceRepo.indexFile(deps), indexText);
+    deps.files.writeText(indexPath, indexText);
     deps.metaPrefs.putInt('patch_version', IOS_PATCH_BASELINE);
     logInfo('JsRepo', `bundled install: ${String(written)} sources`);
     return written;

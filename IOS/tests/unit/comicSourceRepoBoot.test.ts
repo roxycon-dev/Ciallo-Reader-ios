@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { JsSourceRepo } from '@core/source/js/jsSourceRepo';
 import { SourceManager } from '@core/source/sourceManager';
 import { installAppJsSources } from '@platform/jsSourceAssembly';
 import { createWebMockPlatform } from '@platform/web-mock';
@@ -31,7 +32,25 @@ function fakeScript(key: string): string {
   return body + `// ${'x'.repeat(1200)}\n`;
 }
 
-function makePlatform(record: string[]) {
+/** 包内离线仓库：故意只用两条，但索引与远端索引不同，足以复现覆盖问题。 */
+const BUNDLED_INDEX = JSON.stringify([
+  { key: 'copy_manga', name: '拷贝漫画', fileName: 'copy_manga.js', version: '1.4.3' },
+  { key: 'manwaba', name: '漫蛙吧', fileName: 'manwaba.js', version: '1.0.2' },
+]);
+const BUNDLED_ASSETS: Record<string, string> = {
+  'js_repo/index.json': BUNDLED_INDEX,
+  'js_repo/copy_manga.js': fakeScript('copy_manga'),
+  'js_repo/manwaba.js': fakeScript('manwaba'),
+};
+
+interface MakePlatformOptions {
+  /** 覆盖 `/js_repo/...` 等包内资源；未覆盖的仍返回占位文本。 */
+  readonly assets?: Record<string, string>;
+  /** 远端请求直接失败，用来验证离线首启。 */
+  readonly offline?: boolean;
+}
+
+function makePlatform(record: string[], options: MakePlatformOptions = {}) {
   const platform = { ...createWebMockPlatform(), fs: new MemoryFileSystem(), secure: new MemorySecureStore() };
   const index = JSON.stringify([
     { key: 'copy_manga', name: '拷贝漫画', fileName: 'copy_manga.js', version: '1.4.3' },
@@ -40,6 +59,11 @@ function makePlatform(record: string[]) {
   platform.http = {
     async request(request) {
       record.push(request.url);
+      const asset = request.url.startsWith('/') ? options.assets?.[request.url.slice(1)] : undefined;
+      if (asset !== undefined) {
+        return { url: request.url, status: 200, headers: {}, body: new TextEncoder().encode(asset) };
+      }
+      if (options.offline && !request.url.startsWith('/')) throw new Error('offline test: network disabled');
       if (request.url === REPO_INDEX_URL) {
         return { url: request.url, status: 200, headers: {}, body: new TextEncoder().encode(index) };
       }
@@ -91,5 +115,79 @@ describe('漫画源装配：远端 venera 仓库在所有平台都装', () => {
     again.secure = platform.secure;
     await installAppJsSources(new SourceManager(), again);
     expect(second.filter((url) => url === REPO_INDEX_URL)).toHaveLength(0);
+  });
+});
+
+describe('包内仓库只是兜底：冷启动不覆盖健康的远端缓存', () => {
+  it('远端缓存新增 key 后，重启时仍保留远端索引与脚本', async () => {
+    const first: string[] = [];
+    const platform = makePlatform(first);
+    await installAppJsSources(new SourceManager(), platform);
+
+    // 模拟远端仓库新增一个包内没有的 key（也可看作便携/书签新增定义）。
+    const catalog = JSON.parse(new TextDecoder().decode(await platform.fs.readFile('js_sources/index.json'))) as Array<Record<string, unknown>>;
+    catalog.push({ key: 'remote_only', name: '远端新增源', fileName: 'remote_only.js', version: '9.9.9' });
+    const before = JSON.stringify(catalog);
+    await platform.fs.writeFile('js_sources/remote_only.js', new TextEncoder().encode(JsSourceRepo.RAW_CACHE_PREFIX + fakeScript('remote_only')));
+    await platform.fs.writeFile('js_sources/index.json', new TextEncoder().encode(before));
+    const manwabaBefore = new TextDecoder().decode(await platform.fs.readFile('js_sources/manwaba.js'));
+
+    // 重启：包内 index.json 与 16 条脚本这次真的可用（旧实现会在这里整份覆盖）。
+    const second: string[] = [];
+    const again = makePlatform(second, { assets: BUNDLED_ASSETS });
+    again.fs = platform.fs;
+    again.secure = platform.secure;
+    const manager = new SourceManager();
+    await installAppJsSources(manager, again);
+
+    expect(new TextDecoder().decode(await again.fs.readFile('js_sources/index.json'))).toBe(before);
+    expect(new TextDecoder().decode(await again.fs.readFile('js_sources/manwaba.js'))).toBe(manwabaBefore);
+    expect(second).not.toContain(REPO_INDEX_URL);
+    expect(manager.allSources.value.map((source) => source.id)).toContain('js_remote_only');
+  });
+
+  it('空缓存且网络不可用时，直接离线装配包内源', async () => {
+    const record: string[] = [];
+    const platform = makePlatform(record, { assets: BUNDLED_ASSETS, offline: true });
+    const manager = new SourceManager();
+
+    await installAppJsSources(manager, platform);
+
+    expect(record).not.toContain(REPO_INDEX_URL);
+    const ids = manager.allSources.value.map((source) => source.id);
+    expect(ids).toContain('js_copy_manga');
+    expect(ids).toContain('js_manwaba');
+    const catalog = JSON.parse(new TextDecoder().decode(await platform.fs.readFile('js_sources/index.json'))) as Array<{ key: string }>;
+    expect(catalog.map((row) => row.key)).toEqual(['copy_manga', 'manwaba']);
+    expect(new TextDecoder().decode(await platform.fs.readFile('js_sources/copy_manga.js')).startsWith(JsSourceRepo.RAW_CACHE_PREFIX)).toBe(true);
+  });
+
+  it('部分脚本缺失时只补缺，不覆盖健康的远端脚本，也不丢远端 key', async () => {
+    const first: string[] = [];
+    const platform = makePlatform(first);
+    await installAppJsSources(new SourceManager(), platform);
+
+    const catalog = JSON.parse(new TextDecoder().decode(await platform.fs.readFile('js_sources/index.json'))) as Array<Record<string, unknown>>;
+    catalog.push({ key: 'remote_only', name: '远端新增源', fileName: 'remote_only.js', version: '9.9.9' });
+    const before = JSON.stringify(catalog);
+    const remoteManwaba = JsSourceRepo.RAW_CACHE_PREFIX + fakeScript('manwaba_remote');
+    await platform.fs.writeFile('js_sources/remote_only.js', new TextEncoder().encode(JsSourceRepo.RAW_CACHE_PREFIX + fakeScript('remote_only')));
+    await platform.fs.writeFile('js_sources/manwaba.js', new TextEncoder().encode(remoteManwaba));
+    await platform.fs.writeFile('js_sources/index.json', new TextEncoder().encode(before));
+    await platform.fs.delete('js_sources/copy_manga.js');
+
+    const second: string[] = [];
+    const again = makePlatform(second, { assets: BUNDLED_ASSETS });
+    again.fs = platform.fs;
+    again.secure = platform.secure;
+    const manager = new SourceManager();
+    await installAppJsSources(manager, again);
+
+    // 远端索引原样保留；缺失的 copy_manga 从包内补齐；健康的 manwaba 不被旧包覆盖。
+    expect(new TextDecoder().decode(await again.fs.readFile('js_sources/index.json'))).toBe(before);
+    expect(new TextDecoder().decode(await again.fs.readFile('js_sources/manwaba.js'))).toBe(remoteManwaba);
+    expect(new TextDecoder().decode(await again.fs.readFile('js_sources/copy_manga.js'))).toBe(JsSourceRepo.RAW_CACHE_PREFIX + fakeScript('copy_manga'));
+    expect(second).not.toContain(REPO_INDEX_URL);
+    expect(manager.allSources.value.map((source) => source.id)).toContain('js_remote_only');
   });
 });

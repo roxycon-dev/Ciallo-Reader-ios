@@ -193,6 +193,7 @@ export async function installAppJsSources(manager: SourceManager, platform: Plat
    * `loadCached` 只拿到 6 个 js_extra，包内那 16 个虽然写进了磁盘却没被注册 ——
    * 表面「装好了」，实际源列表里没有。
    */
+  const neededRepairBeforeSeed = JsSourceRepo.needsRepair(deps, true);
   try {
     const bundled = await JsSourceRepo.installBundledRepo(deps);
     if (bundled > 0) console.warn(`[sources] 已从包内安装 ${String(bundled)} 个漫画源`);
@@ -223,9 +224,20 @@ export async function installAppJsSources(manager: SourceManager, platform: Plat
     if (refreshing) return refreshing;
     refreshing = serial(async () => {
       const sources = await JsSourceRepo.install(deps, REPOSITORY, true, onStatus);
-      if (!sources.some((source) => !['bilimanga', 'vomic', 'pufei', 'aimanhua', 'nineteen', 'xipi'].includes(source.sourceKey)))
+      const bundledExtraKeys = new Set(JsSourceRepo.LOCAL_EXTRA_SOURCES.map(([key]) => key));
+      if (!sources.some((source) => !bundledExtraKeys.has(source.sourceKey)))
         throw new Error('源仓库更新失败，已保留现有书源，请检查网络后重试。');
+      // Android `SourceViewModel.kt:refreshJsSources`: after a successful install,
+      // unregister repository JS sources that the fresh catalog no longer contains.
+      // Local imports (`isUserImported`) and bundled js_extra sources are never
+      // removed, and registration happens first so a failed unregister cannot
+      // drop the sources that were just refreshed.
+      const freshIds = new Set(sources.map((source) => source.id));
       await register(sources);
+      const stale = manager.allSources.value.filter((source) =>
+        source instanceof JsComicSource && !source.isUserImported &&
+        !freshIds.has(source.id) && !bundledExtraKeys.has(source.sourceKey));
+      for (const source of stale) await manager.unregisterSource(source.id);
     }).finally(() => { refreshing = null; });
     return refreshing;
   },
@@ -244,28 +256,16 @@ export async function installAppJsSources(manager: SourceManager, platform: Plat
   }),
   };
   services.set(manager, service);
-  // Android `LibraryViewModel.kt:297-307` 的等价接线（联网增量）：
-  //
-  //   val cachedJsSources = JsSourceRepo.loadCached(application, prefs.showAdultSources)
-  //   val refreshedJsSources = if (cachedJsSources.isEmpty() ||
-  //       JsSourceRepo.needsRepair(application, prefs.showAdultSources)) {
-  //       JsSourceRepo.install(application, prefs.jsSourceRepoUrl, prefs.showAdultSources)
-  //   } else emptyList()
-  //
-  // 这里原来把条件收窄成 `getPlatformKind() === 'ios-native'`，后果是 **web 预览永远不装远端仓库**；
-  // 现在按 Android 的条件在所有平台修一次。25s 上限：网络被墙时不能把整页启动卡死。
-  //
-  // 包内安装已经在上面 `loadCached` **之前**做过（见那处注释），所以正常首启这里
-  // `needsRepair` 为 false、根本不会等网络；只有「用户点更新 / 上游有新版本」才走远端。
-  if (JsSourceRepo.needsRepair(deps, true)) {
-    const boot = service.refresh().then(async () => {
-      // `refresh()` 内部已经 `register(sources)`；这里再读一次缓存补齐内存实例，
-      // 保证「远端更新 → 内存 manager」这条链没有窗口期。（reloadDefinitions 之后同理。）
-      await register(await JsSourceRepo.loadCached(deps, true));
-    }).catch((error: unknown) => {
+  // 首启按 Android 的顺序校验远端目录。包内源可用时后台更新。
+  if (neededRepairBeforeSeed) {
+    const refreshOnBoot = () => service.refresh().catch((error: unknown) => {
       console.warn('[sources] 漫画源仓库更新失败，已保留包内源', error instanceof Error ? error.message : error);
     });
-    await Promise.race([boot, new Promise<void>((resolve) => setTimeout(resolve, 25_000))]);
+    if (JsSourceRepo.needsRepair(deps, true)) {
+      await Promise.race([refreshOnBoot(), new Promise<void>((resolve) => setTimeout(resolve, 25_000))]);
+    } else {
+      setTimeout(() => { void refreshOnBoot(); }, 0);
+    }
   }
   return service;
 }

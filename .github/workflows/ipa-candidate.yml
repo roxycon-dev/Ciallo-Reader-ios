@@ -27,6 +27,12 @@ jobs:
         run: |
           npm install -g npm@11.13.0
           npm ci
+      - name: Verify upstream source catalog count
+        run: |
+          set -euo pipefail
+          index_path="$RUNNER_TEMP/ciallo-venera-index.json"
+          curl -fsSL --proto '=https' --retry 2 --max-time 20 https://raw.githubusercontent.com/venera-app/venera-configs/main/index.json -o "$index_path"
+          CIALLO_UPSTREAM_SOURCE_CATALOG_PATH="$index_path" node node_modules/vitest/vitest.mjs run tests/unit/bundledComicSources.test.ts tests/unit/appSourceAssembly.test.ts tests/unit/comicSourceRepoBoot.test.ts tests/unit/jsSourceRefreshCatalog.test.ts --configLoader native --pool threads
       - name: Stage ONNX Runtime iOS archives
         working-directory: IOS/ios/App/onnxruntime-swift-package-manager
         env:
