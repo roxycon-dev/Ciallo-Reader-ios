@@ -69,11 +69,27 @@ jobs:
           set -o pipefail
           mkdir -p build
           bash scripts/build-ipa.sh --unsigned 2>&1 | tee build/ipa-ci.log
+      # macOS /bin/bash is 3.2: keep this step free of bash-4-only syntax.
       - name: Verify the IPA and device architecture
         run: |
           set -euo pipefail
-          unzip -t build/ipa/CialloReader-1.6.13-275-unsigned.ipa >/dev/null
+          ipa="build/ipa/CialloReader-1.6.13-275-unsigned.ipa"
+          test -f "$ipa"
+          sha_before="$(shasum -a 256 "$ipa" | cut -d' ' -f1)"
+          unzip -t "$ipa" >/dev/null
           xcrun lipo -archs build/App.xcarchive/Products/Applications/App.app/App | grep -qw arm64
+
+          # Apple ad-hoc signing smoke test on a throwaway extraction of the
+          # final IPA. No developer certificate or provisioning profile is
+          # involved, and the published IPA bytes are never modified.
+          smoke="$(mktemp -d)"
+          trap 'rm -rf "$smoke"' EXIT
+          ditto -x -k "$ipa" "$smoke"
+          test -d "$smoke/Payload/App.app"
+          codesign --force --deep --sign - "$smoke/Payload/App.app"
+          codesign --verify --deep --strict "$smoke/Payload/App.app"
+          sha_after="$(shasum -a 256 "$ipa" | cut -d' ' -f1)"
+          [ "$sha_before" = "$sha_after" ]
       - uses: actions/upload-artifact@v4
         with:
           name: ciallo-ios-ipa-unsigned

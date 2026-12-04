@@ -273,6 +273,14 @@ ditto "$APP_PATH" "$STAGE/Payload/App.app"
 # "The executable was signed with invalid entitlements" 拒绝后难以定位。
 if [ "$MODE" = "unsigned" ]; then
   /usr/libexec/PlistBuddy -c "Delete :CFBundleSignature" "$STAGE/Payload/App.app/Info.plist" 2>/dev/null || true
+
+  # SPM 的 onnxruntime binary target 会留下一个静态占位 framework；真正的
+  # ORT 已静态链进主二进制。只在 staging 的 Payload 副本上删，archive 和
+  # 已签名导出保持原样。
+  ORT_REMOVER="$ROOT/scripts/remove-static-ort-placeholder.sh"
+  [ -f "$ORT_REMOVER" ] || fail "找不到 $ORT_REMOVER"
+  bash "$ORT_REMOVER" "$STAGE/Payload/App.app" \
+    || fail "移除 onnxruntime 静态占位失败（见上面的原因）"
 fi
 
 OUT="$IPA_DIR/CialloReader-${MARKETING_VERSION}-${BUILD_NUMBER}-${MODE}.ipa"
@@ -283,6 +291,13 @@ rm -f "$OUT"
   # -r 递归；-q 安静
   zip -qryX "$OUT" Payload
 )
+
+# 未签名分支在这里就校验 IPA 里的 Mach-O：失败时只删掉本次刚产出的 $OUT，
+# 保留 archive/stage 供排查，并立刻中止 —— 不在 build/ipa/ 里留一个坏包。
+if [ "$MODE" = "unsigned" ]; then
+  python3 "$ROOT/scripts/verify-ipa-machos.py" "$OUT" \
+    || { rm -f "$OUT"; fail "IPA Mach-O 校验失败：已删除本次产物 $OUT"; }
+fi
 
 # ── 5. 已签名分支额外导出一次（拿到正式 IPA 结构 + 可选的 thinned 版本）──────
 if [ "$MODE" != "unsigned" ]; then

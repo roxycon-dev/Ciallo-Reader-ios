@@ -695,9 +695,15 @@ jobs:
           rm -rf ios/App/build/ipa-unsigned
           mkdir -p ios/App/build/ipa-unsigned/Payload
           ditto "$app" ios/App/build/ipa-unsigned/Payload/App.app
+          # Strip the static ORT placeholder from the bytes that are about to be
+          # zipped, not from a side copy.
+          bash scripts/remove-static-ort-placeholder.sh ios/App/build/ipa-unsigned/Payload/App.app
           version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist")
           build=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Info.plist")
+          ipa="ios/App/build/ipa-unsigned/CialloReader-$version-$build-unsigned.ipa"
           ( cd ios/App/build/ipa-unsigned && zip -qryX "CialloReader-$version-$build-unsigned.ipa" Payload )
+          # Verify the archive that will be uploaded, before the upload step.
+          python3 scripts/verify-ipa-machos.py "$ipa"
           ls -lh ios/App/build/ipa-unsigned
           {
             echo "未签名 IPA：CialloReader-$version-$build-unsigned.ipa";
