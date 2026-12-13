@@ -6,6 +6,8 @@ import { IxdzsSource } from '@core/source/impl/ixdzsSource';
 import { Wenku8LibrarySource } from '@core/source/impl/wenku8LibrarySource';
 import { MangaDexSource } from '@core/source/impl/mangaDexSource';
 import { XbookcnSource } from '@core/source/impl/xbookcnSource';
+import { WebNovelSource } from '@core/source/impl/webNovelSource';
+import { CopyMangaNovelSource } from '@core/source/impl/copyMangaNovelSource';
 import { PublicNovelSource } from '@core/source/impl/publicNovelSource';
 import { QidianNovelSource } from '@core/source/impl/qidianNovelSource';
 import { FanqieSource } from '@core/source/impl/fanqieSource';
@@ -66,6 +68,11 @@ export async function registerAppBuiltinSources(
     new PublicNovelSource('ihuaben', { client: http }),
     new PublicNovelSource('sfacg', { client: http }),
     new FanqieSource({ client: http }),
+    new WebNovelSource('sudugu', http),
+    new WebNovelSource('biquge_co', http),
+    new WebNovelSource('dingdian888', http),
+    new WebNovelSource('xyuzhaiwu', http),
+    new CopyMangaNovelSource(http),
     new QidianNovelSource({ client: http }),
     new MangaDexSource({ client: http }),
     // 书阁（po18 系成人小说）：始终注册，不跟随成人源开关。

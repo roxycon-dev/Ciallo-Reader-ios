@@ -7,6 +7,12 @@ import {
 } from './schemaV15';
 import { MIGRATION_13_14 } from './roomMigrations';
 
+// Local-only optional columns. Keep the shared Room and portable schemas intact.
+const bookmarkExtras = [
+  { name: 'rawTextOffset', type: 'INTEGER', notNull: false },
+  { name: 'rawTextHash', type: 'TEXT', notNull: false },
+] as const;
+
 export const APP_DATABASE_FILENAME = 'novel-reader.db';
 
 /**
@@ -58,13 +64,34 @@ async function ensureAdditiveColumns(db: SqliteExecutor): Promise<void> {
     await db.execute(column.statement);
     names.add(column.column);
   }
+  const bookmarks = await columnsOf('bookmarks');
+  for (const { name, type } of bookmarkExtras) {
+    if (bookmarks.size && !bookmarks.has(name)) {
+      await db.execute(`ALTER TABLE bookmarks ADD COLUMN ${name} ${type}`);
+    }
+  }
+  // Import undo uses CREATE TABLE AS SELECT * and requires the exact live
+  // layout. Upgrade only this app's existing v15 snapshot (or its prefix
+  // after an interrupted upgrade). Never recreate or discard a snapshot.
+  const undo = await db.query<{ name: string; type: string }>('PRAGMA table_info("_ciallo_undo_bookmarks")');
+  const original = TABLES.find((table) => table.name === 'bookmarks')!.columns;
+  const expected = [...original, ...bookmarkExtras];
+  if (undo.length >= original.length && undo.length < expected.length &&
+      undo.every(({ name, type }, i) => name === expected[i]?.name &&
+        (type === 'INT' ? 'INTEGER' : type) === expected[i]?.type)) {
+    for (const { name, type } of expected.slice(undo.length)) {
+      await db.execute(`ALTER TABLE "_ciallo_undo_bookmarks" ADD COLUMN "${name}" ${type}`);
+    }
+  }
 }
 
 export async function openAppDatabase(platform: { db: SQLiteDatabase }): Promise<void> {
   const db = platform.db;
   await db.open({ name: APP_DATABASE_FILENAME });
   for (const table of TABLES) {
-    await db.execute(createTableSql(table));
+    await db.execute(createTableSql(table.name === 'bookmarks'
+      ? { ...table, columns: [...table.columns, ...bookmarkExtras] }
+      : table));
     for (const index of table.indices) {
       await db.execute(createIndexSql(table, index));
     }

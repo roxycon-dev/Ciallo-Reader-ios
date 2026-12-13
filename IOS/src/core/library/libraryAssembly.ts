@@ -453,6 +453,18 @@ export function createLibraryAssembly(ports: LibraryAssemblyPorts): LibraryAssem
 export function installLibraryRuntime(ports: LibraryAssemblyPorts): LibraryRuntime {
   const assembly = createLibraryAssembly(ports);
   const searchSessions = new Set<LibraryViewModel>();
+  // Source management replaces the library page. Its searches still live in the
+  // runtime (including suspended routes), so observe removals here, not in the UI.
+  let available = assembly.sourceManager.availableSources.value;
+  const stopAvailability = assembly.sourceManager.availableSources.subscribe((next) => {
+    const retained = new Set(next);
+    for (const source of available) {
+      if (retained.has(source)) continue;
+      assembly.viewModel.invalidateSearchSource(source);
+      for (const session of searchSessions) session.invalidateSearchSource(source);
+    }
+    available = next;
+  });
   const createSearchSession = (): LibraryViewModel => {
     const viewModel = assembly.createSearchSession();
     searchSessions.add(viewModel);
@@ -469,6 +481,7 @@ export function installLibraryRuntime(ports: LibraryAssemblyPorts): LibraryRunti
     favorites: assembly.favorites,
     novelDownloads: assembly.downloadManager,
     dispose: () => {
+      stopAvailability();
       for (const viewModel of searchSessions) viewModel.dispose(true);
       searchSessions.clear();
       assembly.viewModel.dispose();

@@ -147,6 +147,14 @@ function SettingsTypeProbe() {
  * 又不会让返回手势感到粘滞。已在 `docs/PARITY_EXCEPTIONS.md` 登记。
  */
 export function TabContent(props: { tab: TabKey; children: (tab: TabKey) => ReactNode }) {
+  // Only reset the shared document on an actual tab change, never on remount.
+  const previousTab = useRef(props.tab);
+  useLayoutEffect(() => {
+    if (previousTab.current === props.tab) return;
+    previousTab.current = props.tab;
+    if (window.scrollY !== 0) window.scrollTo({ top: 0, behavior: 'instant' });
+  }, [props.tab]);
+
   return (
     <div className="tab-content" key={props.tab}>
       <ShellTab tab={props.tab}>{props.children(props.tab)}</ShellTab>

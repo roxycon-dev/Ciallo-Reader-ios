@@ -633,7 +633,7 @@
   justify-content: center;
   width: 22px;
   height: 22px;
-  color: #ffffff;   /* Kotlin: 勾选 = primary 底 + 白勾 */
+  color: var(--color-on-primary);
 }
 .cc-check__on {
   display: flex;
@@ -895,7 +895,7 @@
   font-family: inherit;
   font-size: 15px;
   font-weight: 500;
-  color: #ffffff;   /* Kotlin: 主按钮 = primary 底 + 白字 */
+  color: var(--color-on-primary);
   white-space: nowrap;
   overflow: hidden;
   cursor: pointer;
@@ -912,7 +912,8 @@
 /* SpanStyle(fontWeight = Normal, color = Color.White.copy(alpha = 0.85f)) */
 .cc-primary-button__soft {
   font-weight: 400;
-  color: rgba(255, 255, 255, 0.85);   /* Kotlin: 主按钮 = primary 底 + 白字 */
+  color: inherit;
+  opacity: 0.9;
 }
 
 /* ══════════════════════════════════════════════════════════════
@@ -987,15 +988,6 @@
   --cc-on-bg-18: rgba(212, 212, 212, 0.22);
   --cc-on-bg-35: rgba(212, 212, 212, 0.4);
 
-  /* ── MintPrimary.copy(α) 两档 ──
-     `MintPrimary` = colorScheme.primary，Theme.kt L59 与 L69 **同值**，
-     所以色相不用改；改的是「落在什么底上」：浅色是 #FFFFFF，深色是 #222428，
-     同样的 alpha 在深底上会掉一档可见度（0.08 绿在 #222428 上算出来只有
-     rgb(37,53,49)，跟卡片底几乎同色），故整体抬高。 */
-  /* ChapterCardSpec L851 emphasized/isSelected 底 + GodCardSpec L1096 */
-  --cc-primary-08: rgba(5, 150, 105, 0.22);
-  /* ChapterCardSpec L1044 当前阅读的 3dp 进度线轨道 */
-  --cc-primary-18: rgba(5, 150, 105, 0.32);
 }
 
 /* ── 2. 0.5dp 发丝线 → 1px（本页在深色下最先崩的东西）─────────────
@@ -1098,12 +1090,6 @@
 }
 
 /* ── 8. 刻意不覆盖（两套主题取值相同，逐条给出依据）───────────────
-   · `.cc-text-button` / `.cc-toolbar__latest` / `.cc-info__accent`
-     / `.cc-download-overlay__percent` 的主题绿 —— MintPrimary 在
-     Theme.kt L59 与 L69 同值；
-   · `.cc-primary-button`、`.cc-primary-button__soft`、`.cc-check__on`、
-     `.cc-check`、`.cc-check__on` 里的 `Color.White`（Kotlin L377/L426/L1262）
-     —— 白字压在主题绿底上，两套主题都成立；
    · `.cc-hero-*` 全组（`.cc-hero__art` / `__cover` / `__cover-fallback` /
      `__title` / `__badge` / `__author` / `__comic-id`）—— ComicHeroHeader
      L1367 `Color.Gray.copy(0.3f)`、L1381 / L1395 / L1400 / L1405 /

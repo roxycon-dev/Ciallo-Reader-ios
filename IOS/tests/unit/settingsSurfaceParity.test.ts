@@ -86,7 +86,7 @@ function tsPairKeys(): Set<string> {
 }
 
 describe('SettingsTabScreen.kt：分节顺序与标题', () => {
-  it('九个分节头逐字（含「书库与发现」这一节）', () => {
+  it('固定旧 Android 样本的十四个标题与当前五个分区分别校验', () => {
     const sections = [
       '外观与主题',
       '书库与发现',
@@ -105,7 +105,13 @@ describe('SettingsTabScreen.kt：分节顺序与标题', () => {
     ];
     for (const title of sections) {
       expect(KT, `${title} 在 Kotlin 里`).toContain(`"${title}"`);
-      expect(PAGE, `${title} 在 SettingsPage 里`).toContain(`tr('${title}')`);
+    }
+    for (const [index, latin, title] of [
+      ['01', 'APPEARANCE', '外观与主题'], ['02', 'READING', '阅读与交互'],
+      ['03', 'CARE', '护眼与隐私'], ['04', 'NETWORK', '网络与数据'], ['05', 'ABOUT', '帮助与关于'],
+    ] as const) {
+      expect(PAGE.replace(/\s+/g, ' ')).toContain(`<WenkuSectionHeader index="${index}" latin="${latin}" title={tr('${title}')} />`);
+      expect(tsPairKeys().has(title)).toBe(true);
     }
   });
 
@@ -219,7 +225,11 @@ describe('设置页文案全部经过 i18n 词表', () => {
      * 这一条查的是**原文**（不是剥过注释的代码）：本文件里的块注释有嵌套的
      * `/*`，非贪婪剥离会吞掉正文（实测少 48 KB），那样的断言会假绿。
      */
-    const NOT_RENDERED = new Set(['最新版本']);
+    // Android 的旧版小标题合并成五组；仍然显示的功能文案必须逐项翻译。
+    const NOT_RENDERED = new Set([
+      '最新版本', '书库与发现', '开屏海报设置', '软件背景设置', '屏幕方向', '画面与性能',
+      '护眼与提醒', '隐私与安全', '存储管理', '数据管理', '帮助手册', '关于',
+    ]);
     const notLocalized = KOTLIN_OWNED_COPY.filter((text) => {
       if (NOT_RENDERED.has(text)) return false;
       return !PAGE.includes(`tr('${text}')`) && !PAGE.includes(`tr("${text}")`);
@@ -328,7 +338,11 @@ describe('没有假开关：每个开关都有一个真实的读取方', () => {
 
   it('护眼滤镜的开关值有真实消费方（`blueLightFilter` → 暖色遮罩）', () => {
     // Kotlin `MainActivity.kt:350-357`：`if (blueLightFilter) drawRect(Color(0xFFFF9E0D), alpha = …)`
-    // 见下方「已知缺口」那条断言 —— 这里只钉住「开关本身有写入路径」。
+    expect(APP).toContain('<BlueLightOverlay />');
+    const overlay = readFileSync('src/ui/components/BlueLightOverlay.tsx', 'utf8');
+    expect(overlay).toContain('s.blueLightFilter ? s.blueLightAlpha : 0');
+    expect(overlay).toContain("pointerEvents: 'none'");
+    expect(PAGE).toContain("settings.setFloat('blue_light_alpha', next)");
     expect(KT).toContain('blueLightFilterVal: Boolean = prefs.blueLightFilter');
     expect(PAGE).toContain("settings.setBoolean('blue_light_filter', next)");
   });

@@ -31,10 +31,7 @@
  *   `Theme.kt` L62 `val targetPrimary = BasePrimaryColors.getOrElse(colorPrimaryIndex) { BasePrimaryColors[2] }`
  *   → `lightColorScheme(primary = primaryColor)`（L79 / L99）→ `colorScheme.copy(primary = …)`（L126）。
  *   即 Kotlin 的 `colors.primary` 是**用户选的调色板颜色**，不是常量。
- *   Web 侧 `--color-primary`（`theme.css` L93）全仓**没有任何写入点**（恒为 #059669，
- *   见 `styles/library.css` L2799 的既有登记），所以这里不能读该变量 —— 否则换主题色后
- *   这一行的图标仍是薄荷绿。改为与 `GlassCard.tsx` L98 同一写法：读 store 的 `primaryIndex`，
- *   取 `COLORS.primaryPalette`（= Kotlin `BasePrimaryColors` 的 5 个值，同序）。
+ *   与根主题共用当前昼夜调色板，切换主题时图标也同步。
  *
  * `bodySmall`（L1251）
  * ───────────────────
@@ -61,7 +58,7 @@
 
 import type { CSSProperties } from 'react';
 
-import { COLORS } from '../../theme/tokens';
+import { resolveAccentColors } from '@core/ui-theme/theme';
 import { useAppStore } from '../../state/appStore';
 import { GlassCard } from '../GlassCard';
 import { WenkuIcon } from '../wenku/WenkuIcon';
@@ -95,17 +92,9 @@ export const SETTINGS_NAV_CARD_SUBTITLE_LINE_SP = 16;
 export const SETTINGS_NAV_CARD_TAB_TITLE_ORDER = 2;
 export const SETTINGS_NAV_CARD_TAB_TITLE_STRENGTH = 0.55;
 
-/** `theme.css` L100 `--color-medium-gray` 的静态兜底（与 `theme.css` L93 同一取值习惯）。 */
-const FALLBACK_PRIMARY = '#059669';
-
-/**
- * L1247 `tint = colors.primary`（`Theme.kt` L62 / L79 / L126）。
- *
- * `BasePrimaryColors.getOrElse(colorPrimaryIndex) { BasePrimaryColors[2] }` 的等价：
- * `COLORS.primaryPalette` 就是那 5 个值、同一顺序；越界回落到索引 2（绿）。
- */
-export function settingsNavCardPrimaryTint(primaryIndex: number): string {
-  return COLORS.primaryPalette[primaryIndex] ?? COLORS.primaryPalette[2] ?? FALLBACK_PRIMARY;
+/** Kotlin L1247 tint = colors.primary. */
+export function settingsNavCardPrimaryTint(primaryIndex: number, darkTheme = false): string {
+  return resolveAccentColors({ colorPrimaryIndex: primaryIndex, darkTheme }).primary;
 }
 
 export interface SettingsNavigationCardProps {
@@ -126,7 +115,8 @@ export interface SettingsNavigationCardProps {
  */
 export function SettingsNavigationCard(props: SettingsNavigationCardProps) {
   const primaryIndex = useAppStore((state) => state.primaryIndex);
-  const primaryTint = settingsNavCardPrimaryTint(primaryIndex);
+  const darkTheme = useAppStore((state) => state.autoNightMode);
+  const primaryTint = settingsNavCardPrimaryTint(primaryIndex, darkTheme);
 
   const classNames = ['settings-navigation-card'];
   if (props.className !== undefined && props.className !== '') classNames.push(props.className);

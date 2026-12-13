@@ -219,7 +219,6 @@ import {
   lineHeightFromSlider,
   lineHeightToSlider,
   marginFromSlider,
-  marginToSlider,
   measureTitleReservePx,
   modeSwitchAnchor,
   nextReaderLocation,
@@ -250,6 +249,7 @@ import {
   type ReaderProgressInput,
 } from '@core/reader/readerScreenLogic';
 import { UNSUPPORTED_CHAPTER_TITLE, type Bookmark, type ChapterRow } from '@core/library/bookTypes';
+import { bookmarkAnchor, bookmarkSourceOffset } from '@core/library/bookmarkAnchor';
 import { SearchLocator, type SearchResultItem } from '@core/data/searchLocator';
 // data/ReaderChapterWindow.kt（42 行）—— 打开书籍 / 越界翻页时的「当前章 ±1」窗口。
 import {
@@ -299,6 +299,7 @@ import { getBookRepository, useAppStore } from '@ui/state/appStore';
 import { PageTurnContainer } from '@ui/components/pageturn/PageTurnContainer';
 import { PageCurlReaderContainer } from '@ui/components/pageturn/PageCurlReaderContainer';
 import { PageScrubberOverlay } from '@ui/components/pageturn/PageScrubber';
+import { LiquidSlider } from '@ui/components/LiquidSlider';
 import { TouchZoneEditor } from '@ui/components/reader/TouchZoneEditor';
 import {
   DEFAULT_TOUCH_DISTANCE_RATIO,
@@ -366,7 +367,7 @@ const EMPTY_PAGES: string[] = [];
 const PREFS_WRITE_DEBOUNCE_MS = 300;
 
 /** MintPrimary（Color.kt:9-11 → MaterialTheme.colorScheme.primary）. */
-const MINT_PRIMARY = '#059669';
+const MINT_PRIMARY = 'var(--color-primary)';
 
 /** MintGold（Color.kt:17）. */
 const MINT_GOLD = '#E8C97A';
@@ -1318,7 +1319,7 @@ function scrollTextBlocks(viewport: HTMLElement): HTMLElement[] {
  *
  * @returns `false` = 目标块还没渲染（跨章重挂时为常态），调用方下一帧再试。
  */
-function revealScrollOffset(viewport: HTMLElement, offset: number): boolean {
+function revealScrollOffset(viewport: HTMLElement, offset: number, alignTop = false): boolean {
   const blocks = scrollTextBlocks(viewport);
   if (blocks.length === 0) return false;
   let target: HTMLElement | null = null;
@@ -1360,10 +1361,10 @@ function revealScrollOffset(viewport: HTMLElement, offset: number): boolean {
   const y = line.top - origin.getBoundingClientRect().top;
   // Kotlin: `if (!follow || y < value || y >= value + viewport * .75f) scrollTo(...)` ——
   // 目标行已经在视口上方 3/4 区间内就**不动**，否则把行放到 1/5 高度处。
-  if (y >= viewport.scrollTop && y < viewport.scrollTop + viewport.clientHeight * 0.75) return true;
+  if (!alignTop && y >= viewport.scrollTop && y < viewport.scrollTop + viewport.clientHeight * 0.75) return true;
   const max = Math.max(0, viewport.scrollHeight - viewport.clientHeight);
   scrollElementTo(viewport, {
-    top: Math.min(Math.max(0, Math.round(y - viewport.clientHeight / 5)), max),
+    top: Math.min(Math.max(0, Math.round(alignTop ? y : y - viewport.clientHeight / 5)), max),
   });
   return true;
 }
@@ -2759,18 +2760,16 @@ function TypographySheet(props: {
               {`${Math.trunc(props.prefs.readerBrightness * 100)}%`}
             </span>
           </div>
-          <input
-            className="rd-slider"
-            type="range"
+          <LiquidSlider
+            ariaLabel={tr('亮度')}
             min={0}
             max={1000}
             value={Math.round(brightnessToSlider(props.prefs.readerBrightness) * 1000)}
-            onChange={(event) =>
-              props.onChange({
-                readerBrightness: brightnessFromSlider(Number(event.target.value) / 1000),
-              })
-            }
-            aria-label={tr('亮度')}
+            onChange={(value) => props.onChange({ readerBrightness: brightnessFromSlider(value / 1000) })}
+            startText={`${brightnessFromSlider(0) * 100}%`}
+            endText={`${brightnessFromSlider(1) * 100}%`}
+            bubbleText={`${Number((props.prefs.readerBrightness * 100).toFixed(2))}%`}
+            bubbleSunk
           />
           <div className="rd-row rd-row--tall">
             <span className="rd-grow">
@@ -2873,32 +2872,33 @@ function TypographySheet(props: {
             <span className="rd-grow" />
             <span className="rd-value rd-value--primary">{`${Math.trunc(props.prefs.lineHeight)} sp`}</span>
           </div>
-          <input
-            className="rd-slider"
-            type="range"
+          <LiquidSlider
+            ariaLabel={tr('行间距')}
             min={0}
             max={1000}
             value={Math.round(lineHeightToSlider(props.prefs.lineHeight) * 1000)}
-            onChange={(event) =>
-              props.onChange({ lineHeight: lineHeightFromSlider(Number(event.target.value) / 1000) })
-            }
-            aria-label={tr('行间距')}
+            onChange={(value) => props.onChange({ lineHeight: lineHeightFromSlider(value / 1000) })}
+            startText={`${lineHeightFromSlider(0)} sp`}
+            endText={`${lineHeightFromSlider(1)} sp`}
+            bubbleText={`${Number(props.prefs.lineHeight.toFixed(2))} sp`}
+            bubbleSunk
           />
           <div className="rd-row">
             <span className="rd-label">{tr('页边距')}</span>
             <span className="rd-grow" />
             <span className="rd-value rd-value--primary">{`${props.prefs.marginHorizontal} dp`}</span>
           </div>
-          <input
-            className="rd-slider"
-            type="range"
-            min={0}
-            max={1000}
-            value={Math.round(marginToSlider(props.prefs.marginHorizontal) * 1000)}
-            onChange={(event) =>
-              props.onChange({ marginHorizontal: marginFromSlider(Number(event.target.value) / 1000) })
-            }
-            aria-label={tr('页边距')}
+          <LiquidSlider
+            ariaLabel={tr('页边距')}
+            min={marginFromSlider(0)}
+            max={marginFromSlider(1)}
+            step={1}
+            value={props.prefs.marginHorizontal}
+            onChange={(value) => props.onChange({ marginHorizontal: value })}
+            startText={`${marginFromSlider(0)} dp`}
+            endText={`${marginFromSlider(1)} dp`}
+            bubbleText={`${props.prefs.marginHorizontal} dp`}
+            bubbleSunk
           />
         </div>
 
@@ -3480,6 +3480,7 @@ export function ReaderPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [pendingScrollRatio, setPendingScrollRatio] = useState(-1);
   const [pendingCharTarget, setPendingCharTarget] = useState(-1);
+  const [scrollAnchor, setScrollAnchor] = useState<{ chapter: number; offset: number; fallback: number } | null>(null);
 
   // ── 排版参数（PreferencesManager ↔ appStore）────────────────────────────
   const [prefs, setPrefs] = useState<ReaderPrefs>(() => ({
@@ -3499,6 +3500,7 @@ export function ReaderPage() {
   const skipFirstEntry = useRef(true);
   const reanchorKey = useRef<string[] | null>(null);
   const prefsWriteTimer = useRef(0);
+  const pendingPrefs = useRef<Partial<ReaderPrefs> | null>(null);
   const disposeProgress = useRef<{ bookId: number; input: ReaderProgressInput } | null>(null);
   /**
    * 滚动档的**实时**几何镜像：`onScroll` 里同步写 ref，不经过 React state。
@@ -3896,13 +3898,16 @@ export function ReaderPage() {
   }, [bookId, openBook]);
 
   // ReaderScreen.kt:339-341 / 760-780 — restore the entry position once the chapter is mounted.
+  // Wait for the saved line height: restoring against the shorter default
+  // layout can clamp the saved offset to its bottom before the text reflows.
   const scrollRestored = useRef(false);
   useLayoutEffect(() => {
-    if (!scrollMode || scrollRestored.current || currentChapterIndex !== entryPosition.chapter ||
+    if (!readerPrefsLoaded || !scrollMode || scrollRestored.current || currentChapterIndex !== entryPosition.chapter ||
         !currentChapter?.content || scrollRef.current === null) return;
     scrollRestored.current = true;
+    if (gestureGeneration.current === scrollContext.current?.generation) return;
     if (entryPosition.offset > 0) scrollElementTo(scrollRef.current, { top: entryPosition.offset });
-  }, [currentChapter?.content, currentChapterIndex, entryPosition, scrollMode]);
+  }, [currentChapter?.content, currentChapterIndex, entryPosition, scrollMode, readerPrefsLoaded]);
 
   /**
    * ReaderScreen.kt:940 的等价物（1/2）—— 滚动「代」身份。
@@ -4052,6 +4057,25 @@ export function ReaderPage() {
   }, [scrollMode, pendingCharTarget]);
 
   useEffect(() => {
+    if (!scrollMode || !scrollAnchor || currentChapterIndex !== scrollAnchor.chapter) return;
+    let tries = 0;
+    let frame = 0;
+    const reveal = (): void => {
+      const viewport = scrollRef.current;
+      if (!viewport || !revealScrollOffset(viewport, scrollAnchor.offset, true)) {
+        if (++tries < SEARCH_JUMP_FRAME_TRIES) {
+          frame = window.requestAnimationFrame(reveal);
+          return;
+        }
+        if (viewport) scrollElementTo(viewport, { top: scrollAnchor.fallback });
+      }
+      setScrollAnchor(null);
+    };
+    frame = window.requestAnimationFrame(reveal);
+    return () => window.cancelAnimationFrame(frame);
+  }, [scrollMode, scrollAnchor, currentChapterIndex]);
+
+  useEffect(() => {
     if (pendingAnnotation === null || pendingAnnotation.bookId !== bookId ||
         pendingAnnotation.chapterIndex !== currentChapterIndex || currentChapter === null) return;
     if (!isVertical && !scrollMode && pages.length === 0) return;
@@ -4095,7 +4119,18 @@ export function ReaderPage() {
     if (currentChapterIndex !== pendingSearchJump.chapterIndex) return;
     const jump = pendingSearchJump;
     const query = searchHighlightQuery ?? '';
+    let frame = 0;
     const timer = window.setTimeout(() => {
+      // Vertical chapters do not build pages. The iframe's locate() accepts
+      // offsets into the same formatted text that SearchLocator searches.
+      if (isVertical) {
+        if (!formattedContent) return;
+        const pos = SearchLocator.nthOccurrence(formattedContent, query, jump.occurrence);
+        if (pos >= 0) setCurrentCharOffset(pos);
+        setPendingSearchJump(null);
+        setSearchHighlightQuery(null);
+        return;
+      }
       if (!scrollMode) {
         if (pages.length === 0) return;
         const pos = SearchLocator.nthOccurrence(formattedContent, query, jump.occurrence);
@@ -4118,27 +4153,38 @@ export function ReaderPage() {
         raw: block.kind === 'image' ? block.raw : block.text, isText: block.kind === 'text', start,
       })), pos);
       setSearchHighlightBlock(target.blockIndex);
+      setSearchHighlightAt(Date.now());
       const el = scrollRef.current;
       if (el === null) return;
       // 等待目标块完成布局（ReaderScreen.kt:1615-1632 最多让出几帧）
       let tries = 0;
       const seek = (): void => {
-        const top = blockTops.current.get(target.blockIndex);
-        if (top === undefined && tries < SEARCH_JUMP_FRAME_TRIES) {
-          tries += 1;
-          window.requestAnimationFrame(seek);
+        // A single block can span the entire chapter. Seek the matched line,
+        // falling back to the block only if its text never became measurable.
+        if (revealScrollOffset(el, pos)) {
+          setPendingSearchJump(null);
           return;
         }
+        if (tries < SEARCH_JUMP_FRAME_TRIES) {
+          tries += 1;
+          frame = window.requestAnimationFrame(seek);
+          return;
+        }
+        const top = blockTops.current.get(target.blockIndex);
         const max = Math.max(el.scrollHeight - el.clientHeight, 0);
         scrollElementTo(el, { top: Math.min(Math.max(Math.trunc(top ?? 0), 0), max) });
         setPendingSearchJump(null);
       };
-      window.requestAnimationFrame(seek);
+      frame = window.requestAnimationFrame(seek);
     }, 0);
-    return () => window.clearTimeout(timer);
+    return () => {
+      window.clearTimeout(timer);
+      window.cancelAnimationFrame(frame);
+    };
   }, [
     pendingSearchJump,
     currentChapterIndex,
+    isVertical,
     scrollMode,
     pages,
     scrollBlocks,
@@ -4148,7 +4194,7 @@ export function ReaderPage() {
 
   // 离开目标页后清除高亮（ReaderScreen.kt:1716-1728）
   useEffect(() => {
-    if (searchHighlightQuery === null) return;
+    if (searchHighlightQuery === null || pendingSearchJump !== null) return;
     const elapsed = Date.now() - searchHighlightAt;
     const delay = Math.max(0, SEARCH_HIGHLIGHT_KEEP_MS - elapsed) + 16;
     const timer = window.setTimeout(() => {
@@ -4164,7 +4210,7 @@ export function ReaderPage() {
       }
     }, delay);
     return () => window.clearTimeout(timer);
-  }, [searchHighlightQuery, activeSubPageIndex, searchHighlightPage, searchHighlightAt]);
+  }, [searchHighlightQuery, pendingSearchJump, activeSubPageIndex, searchHighlightPage, searchHighlightAt]);
 
   // ── 切章立即读取正文（ReaderScreen.kt:785-789）─────────────────────────
   /**
@@ -4304,11 +4350,15 @@ export function ReaderPage() {
     }
     const chapter = currentChapter;
     if (chapter === null) return;
+    const displayOffset = scrollMode
+      ? (scrollRef.current && visibleLineOffset(scrollRef.current))
+      : currentCharOffset;
     void toggleBookmarkStore(
       currentChapterIndex,
       scrollMode ? scrollValue : currentCharOffset,
       chapter.title,
       bookmarkSnippet(chapter.content, 60),
+      displayOffset === null ? null : bookmarkAnchor(chapter.content, coordinates.raw(displayOffset)),
     );
     // E97 · MainActivity.kt:1451-1453 —— **加**书签才播，取消书签（上面那条 return 分支）不播
     playMascotEvent('AddBookmark');
@@ -4318,6 +4368,7 @@ export function ReaderPage() {
     currentChapterIndex,
     currentChapter,
     toggleBookmarkStore,
+    coordinates,
     scrollMode,
     scrollValue,
     currentCharOffset,
@@ -4443,15 +4494,24 @@ export function ReaderPage() {
         scrollValue,
         scrollMaxValue,
       });
-      if (anchor.pendingScrollRatio >= 0) setPendingScrollRatio(anchor.pendingScrollRatio);
-      if (anchor.pendingCharTarget >= 0) setPendingCharTarget(anchor.pendingCharTarget);
+      if (isVertical) {
+        if (anchor.pendingScrollRatio >= 0) setPendingScrollRatio(anchor.pendingScrollRatio);
+        if (anchor.pendingCharTarget >= 0) setPendingCharTarget(anchor.pendingCharTarget);
+      } else if (anchor.pendingScrollRatio >= 0) {
+        setPendingScrollRatio(-1);
+        setScrollAnchor({ chapter: currentChapterIndex, offset: currentCharOffset, fallback: 0 });
+      } else if (anchor.pendingCharTarget >= 0) {
+        setScrollAnchor(null);
+        reanchorKey.current = null;
+        setCurrentCharOffset((scrollRef.current && visibleLineOffset(scrollRef.current)) ?? anchor.pendingCharTarget);
+      }
       setPrefs((prev) => ({ ...prev, pageTurnMode: newModeId }));
       setPageTurnModeStore(newModeId);
       void persistReaderPrefs({ pageTurnMode: newModeId });
       // 切换翻页模式时关闭自动滚屏（仅滚动模式支持）
       setIsAutoScrolling(false);
     },
-    [prefs.pageTurnMode, currentCharOffset, currentChapter, scrollValue, scrollMaxValue, setPageTurnModeStore],
+    [prefs.pageTurnMode, currentCharOffset, currentChapter, scrollValue, scrollMaxValue, setPageTurnModeStore, currentChapterIndex, isVertical],
   );
 
   const switchWritingMode = (mode: ReaderWritingChoice): void => {
@@ -4467,18 +4527,29 @@ export function ReaderPage() {
   };
 
   // ── 排版参数变更（ReaderScreen.kt:3803-4163）──────────────────────────
+  // Batched edits are sparse: keep the latest value per changed key, never defaults.
+  const flushPrefs = useCallback((): void => {
+    window.clearTimeout(prefsWriteTimer.current);
+    const patch = pendingPrefs.current;
+    if (!patch) return;
+    pendingPrefs.current = null;
+    void persistReaderPrefs(patch).catch(() => showToast(tr('设置保存失败')));
+  }, []);
+
+  // Commit any remaining edits before switching books or leaving the reader.
+  useEffect(() => flushPrefs, [bookId, flushPrefs]);
+
   const applyPrefs = useCallback(
     (patch: Partial<ReaderPrefs>): void => {
       setPrefs((prev) => ({ ...prev, ...patch }));
       if (patch.fontSize !== undefined) setFontSizeStore(patch.fontSize);
       if (patch.fontFamilyIndex !== undefined) setFontFamilyIndexStore(patch.fontFamilyIndex);
       if (patch.readerTheme !== undefined) setReaderThemeStore(patch.readerTheme);
+      pendingPrefs.current = { ...pendingPrefs.current, ...patch };
       window.clearTimeout(prefsWriteTimer.current);
-      prefsWriteTimer.current = window.setTimeout(() => {
-        void persistReaderPrefs(patch);
-      }, PREFS_WRITE_DEBOUNCE_MS);
+      prefsWriteTimer.current = window.setTimeout(flushPrefs, PREFS_WRITE_DEBOUNCE_MS);
     },
-    [setFontSizeStore, setFontFamilyIndexStore, setReaderThemeStore],
+    [flushPrefs, setFontSizeStore, setFontFamilyIndexStore, setReaderThemeStore],
   );
 
   const resetTypography = useCallback((): void => {
@@ -4551,6 +4622,29 @@ export function ReaderPage() {
     return listening.chapter.paragraphs[listening.paragraph] ?? null;
   }, [currentChapterIndex, listening.chapter, listening.paragraph, ownsListening]);
   const listeningHighlight = isTtsPlaying && followListening && activeSelection === null ? spoken : null;
+
+  // 排版面板打开时只取一次原文锚点。滑杆逐帧重排时若反复从像素反查，
+  // 取整误差可能让首行在拖动中逐步倒退。面板关闭、换章或跟读时立即放弃。
+  const typographyAnchor = useRef<{ generation: string; offset: number } | null>(null);
+  const typographyGeneration = `${scrollGenerationKey}:${String(prefs.firstLineIndent)}`;
+  useLayoutEffect(() => {
+    const viewport = scrollRef.current;
+    if (!showSettingsSheet || !scrollMode || !viewport || activeSelection ||
+        isAutoScrolling || (isTtsPlaying && followListening)) {
+      typographyAnchor.current = null;
+      return;
+    }
+    const anchor = typographyAnchor.current;
+    if (anchor?.generation !== typographyGeneration) {
+      const offset = viewport.scrollTop > 0 ? visibleLineOffset(viewport) : null;
+      // 保留章首标题和留白，不主动把正文滚到最上方。
+      typographyAnchor.current = offset !== null && offset > 0
+        ? { generation: typographyGeneration, offset } : null;
+      return;
+    }
+    revealScrollOffset(viewport, anchor.offset, true);
+  }, [showSettingsSheet, scrollMode, typographyGeneration, activeSelection, isAutoScrolling,
+    isTtsPlaying, followListening, prefs.fontSize, prefs.lineHeight, prefs.marginHorizontal, prefs.fontFamilyIndex]);
 
   /**
    * L1526-1535 `readingOffset()`：滚动档按**视口顶可见的那一行**反推原文偏移，其余档
@@ -5063,6 +5157,8 @@ export function ReaderPage() {
   const onSelectSearchResult = useCallback(
     (item: SearchResultItem, query: string): void => {
       rememberPosition();
+      // Dismiss the reader scrim so the return chip is immediately tappable.
+      setShowBars(false);
       setCurrentChapterIndex(item.chapterIndex);
       setSearchHighlightQuery(query);
       setPendingSearchJump(item);
@@ -5075,10 +5171,26 @@ export function ReaderPage() {
     (bookmark: Bookmark): void => {
       if (bookmark.bookId !== bookId && bookmark.bookId !== 0) return;
       rememberPosition();
-      restorePosition(bookmark.chapterIndex, bookmark.scrollOffset);
+      const target = chapters[bookmark.chapterIndex];
+      if (!target || target.bookId !== bookId) return;
+      const raw = bookmarkSourceOffset(target.content, bookmark);
+      if (raw === null) {
+        restorePosition(bookmark.chapterIndex, bookmark.scrollOffset);
+      } else {
+        const offset = new ReaderTextCoordinates(target.content, prefs.firstLineIndent).display(raw, false);
+        const writing = writingPreference === 'auto' ? target.writingMode : writingPreference;
+        if (isScrollMode(prefs.pageTurnMode) && writing !== 'vertical-rl' && writing !== 'vertical-lr') {
+          setIsAutoScrolling(false);
+          setCurrentChapterIndex(bookmark.chapterIndex);
+          setPendingScrollRatio(-1);
+          setScrollAnchor({ chapter: bookmark.chapterIndex, offset, fallback: bookmark.scrollOffset });
+        } else {
+          restorePosition(bookmark.chapterIndex, bookmark.scrollOffset, offset);
+        }
+      }
       setShowAnnotationsSheet(false);
     },
-    [bookId, rememberPosition, restorePosition],
+    [bookId, rememberPosition, restorePosition, chapters, prefs.firstLineIndent, prefs.pageTurnMode, writingPreference],
   );
 
   const onSelectHighlight = useCallback((mark: HighlightRow): void => {

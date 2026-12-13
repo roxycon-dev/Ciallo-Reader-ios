@@ -1163,6 +1163,7 @@ export function NovelReaderScreen(props: NovelReaderOnlinePageProps) {
   const pageStageRef = useRef<HTMLDivElement>(null);
   const pager = useOnlineNovelPagination(
     props.catalog ? positionBook : undefined, displayedId, text, props.allowPositionHistory === true, fontOverride, pageStageRef,
+    !loading && error === null && requestedId === displayedId ? props.catalog?.currentIndex : undefined,
   );
   const fontSizeSp = pager.fontSize;
   // Keep the scroll body usable until the real page viewport can be measured.

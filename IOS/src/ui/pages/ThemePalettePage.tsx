@@ -67,13 +67,16 @@
  *    无需合并语义树）。
  */
 
-import { type ReactElement } from 'react';
+import { type KeyboardEventHandler, type ReactElement } from 'react';
+import { useSegmentedInput } from '@ui/components/useSegmentedInput';
 import { GlassCard } from '@ui/components/GlassCard';
 import { TabScreenHeader } from '@ui/components/TabScreenHeader';
 import { mixHex } from '@core/glass/color';
 import {
   BASE_PRIMARY_COLORS,
   BASE_SECONDARY_COLORS,
+  DARK_PRIMARY_COLORS,
+  DARK_SECONDARY_COLORS,
   DEFAULT_PRIMARY_INDEX,
   DEFAULT_SECONDARY_INDEX,
   resolveColorScheme,
@@ -232,7 +235,7 @@ export function ThemePalettePage(props: ThemePalettePageProps): ReactElement {
               number="02"
               code="PRIMARY COLOR"
               title={tr('主色调')}
-              palette={BASE_PRIMARY_COLORS}
+              palette={dark ? DARK_PRIMARY_COLORS : BASE_PRIMARY_COLORS}
               selectedIndex={primaryIndex}
               primaryColor={colorScheme.primary}
               surface={surface}
@@ -246,9 +249,9 @@ export function ThemePalettePage(props: ThemePalettePageProps): ReactElement {
               number="03"
               code="ACCENT COLOR"
               title={tr('强调色')}
-              palette={BASE_SECONDARY_COLORS}
+              palette={dark ? DARK_SECONDARY_COLORS : BASE_SECONDARY_COLORS}
               selectedIndex={secondaryIndex}
-              primaryColor={colorScheme.primary}
+              primaryColor={colorScheme.secondary}
               surface={surface}
               outlineVariant={outlineVariant}
               reduceMotion={reduceMotion}
@@ -317,10 +320,15 @@ function PaletteOptions(props: {
   reduceMotion: boolean;
   onSelect: (index: number) => void;
 }): ReactElement {
+  // Match the preview's resolved colour if an older saved index is outside this palette.
+  const selected = props.palette[props.selectedIndex] !== undefined
+    ? props.selectedIndex : props.palette.indexOf(props.primaryColor);
+  // These swatches can wrap. Share only keyboard navigation, not the single-row drag track.
+  const { option } = useSegmentedInput(props.palette.length, selected, props.onSelect);
   return (
     <div className="theme-palette__options">
       <WenkuSectionHeader index={props.number} latin={props.code} title={props.title} />
-      <div className="theme-palette__swatch-area">
+      <div className="theme-palette__swatch-area" role="radiogroup" aria-label={props.title}>
         {props.palette.map((color, index) => {
           // Kotlin L45 `listOf("蓝",…).map { com.example.i18n.tr(it) }` —— 标签是 **key**，
           // 翻译发生在读取时。Kotlin 把它放在顶层 `private val` 里（进程内只求值一次，
@@ -333,7 +341,8 @@ function PaletteOptions(props: {
               color={color}
               label={label}
               title={props.title}
-              checked={index === props.selectedIndex}
+              checked={index === selected}
+              onKeyDown={option(index).onKeyDown}
               primaryColor={props.primaryColor}
               surface={props.surface}
               outlineVariant={props.outlineVariant}
@@ -353,6 +362,7 @@ function PaletteSwatch(props: {
   label: string;
   title: string;
   checked: boolean;
+  onKeyDown: KeyboardEventHandler<HTMLButtonElement>;
   primaryColor: string;
   surface: string;
   outlineVariant: string;
@@ -365,6 +375,8 @@ function PaletteSwatch(props: {
       type="button"
       role="radio"
       aria-checked={props.checked}
+      tabIndex={props.checked ? 0 : -1}
+      onKeyDown={props.onKeyDown}
       aria-label={description}
       aria-description={props.checked ? tr('已选择') : tr('未选择')}
       className={

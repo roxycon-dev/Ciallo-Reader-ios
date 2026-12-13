@@ -1275,7 +1275,7 @@
  * 取 M3 同款 0.32 emphasis 后落在 ~#3F4247，轨道与卡片分得开、拇指也压得住。
  * ⚠️ 限定 .settings-page：`.app-switch` 在 components.css L297 还有一份全局实现
  * （隐私/书源/书架页共用，旋钮叫 `__knob`），本文件的 `__thumb` 只有设置页在用。 */
-[data-theme='dark'] .settings-page .app-switch {
+[data-theme='dark'] .settings-page .app-switch:not(.app-switch--on) {
   background: color-mix(in srgb, var(--color-medium-gray, var(--wenku-ink-secondary)) 32%, transparent);   /* Kotlin: WenkuTokens.kt:36 InkSecondaryLight / :45 InkSecondaryDark */
 }
 
@@ -1494,7 +1494,7 @@
     box-shadow: 0 4px 16px rgba(5, 150, 105, 18%);
   }
   /* L1230-1232 .settings-page .app-switch */
-  [data-theme='dark'] .settings-page .app-switch {
+  [data-theme='dark'] .settings-page .app-switch:not(.app-switch--on) {
     background: rgba(154, 160, 166, 32%);
   }
   /* L1241-1243 .settings-segmented */

@@ -94,6 +94,25 @@ const iosOnlyEnglish: Readonly<Record<string, string>> = {
   // WebKit may deny clipboard access; Android's AppErrorSnackbar.kt uses LocalClipboardManager.
   '复制失败，请手动复制下方日志。': 'Copy failed. Copy the log below manually.',
   '已复制': 'Copied',
+  // iOS Settings presents these transfer-screen actions in its own auto-backup card.
+  '自动备份': 'Automatic backups',
+  '备份中…': 'Backing up…',
+  '立即备份': 'Back up now',
+  '重置目录': 'Reset folder',
+  '清理旧备份': 'Remove old backups',
+  '从自动备份恢复': 'Restore from automatic backup',
+  '恢复中…': 'Restoring…',
+  '恢复': 'Restore',
+  '自动备份开关写入失败': 'Could not save the automatic backup setting',
+  '无法使用应用备份目录': 'Could not use the app backup folder',
+  '无法重置备份目录': 'Could not reset the backup folder',
+  '清理旧备份失败': 'Could not remove old backups',
+  '还没有选择备份目录': 'No backup folder selected',
+  '书库是空的，暂不备份': 'No books to back up yet',
+  '备份内容为空，已保留上一份': 'The backup was empty. The previous copy was kept.',
+  '写入备份目录失败，请重新选择目录': 'Could not write to the backup folder. Select the folder again.',
+  '备份失败': 'Backup failed',
+  '当前平台没有原生归档端口，无法自动备份': 'Automatic backups require native archive support on this platform.',
 };
 
 /**

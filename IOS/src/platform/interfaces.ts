@@ -159,6 +159,8 @@ export interface NetworkStatus {
 export interface NetworkPort {
   /** 只读取系统状态，不发起网络请求。平台不支持或读取失败时不推断在线状态。 */
   getStatus?(): Promise<NetworkStatus | null>;
+  /** Local reachability changes only; no active network probe. */
+  subscribeStatus?(changed: (status: NetworkStatus) => void): Promise<() => void>;
   /**
    * 是否处于 Wi-Fi 或**不计费**网络。
    * 无法探测时按 Kotlin 的兜底语义返回 `true`（放行，宁可多下也不卡住阅读）。

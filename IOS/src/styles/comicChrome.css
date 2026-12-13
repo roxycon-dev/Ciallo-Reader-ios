@@ -32,8 +32,8 @@
   --comic-panel-chip-active-bg: color-mix(in srgb, var(--wenku-raised) 18.8%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised */
   --comic-stroke: color-mix(in srgb, var(--wenku-raised) 12.2%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised */
   --comic-text-primary: #f2f2f4;
-  /* 0xB3 alpha ≈ 70% 白，对 PanelBg 对比度 ≈ 5.9:1（旧 0x99 仅 ~4:1，12sp 标签低于 WCAG AA） */
-  --comic-text-secondary: var(--wenku-ink);   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
+  /* 两种主题的阅读控制栏都使用深色背景，副标题不能跟随浅色主题的正文墨色。 */
+  --comic-text-secondary: rgba(242, 242, 244, 0.8);
   --comic-bar-bg: rgba(16, 16, 18, 0.85);
   --comic-scrim: rgba(0, 0, 0, 0.4);
   --comic-menu-bg: #232327;
@@ -52,10 +52,19 @@
   display: block;
   font-family: var(--font-sans);
   color: var(--comic-text-primary);
-  /* 禁止底层阅读区手势穿透到 chrome 之外 */
+  /* 透明区域交还漫画页，保留触控栏和面板的独立命中区。 */
+  pointer-events: none;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
+}
+
+/* 全屏面板宿主只负责布局；面板外的点击由其下方的遮罩关闭。 */
+.comic-top-bar,
+.comic-bottom-bar,
+.comic-panel-scrim,
+.comic-panel-host:not(.comic-panel-host--out) > * {
+  pointer-events: auto;
 }
 
 /* 面板与 chrome 不吞掉页面级滚动以外的默认行为 */

@@ -129,6 +129,8 @@ export interface AcrylicDialogProps {
   secondary?: string;
   /** Kotlin `MaterialTheme.colorScheme.surface` —— 面板底色（深色主题别再用白）。 */
   surface?: string;
+  /** Optional stronger backing for dense text over a busy shelf. */
+  surfaceAlpha?: number;
   /** Test id passthrough. */
   'data-testid'?: string;
   'aria-label'?: string;
@@ -142,6 +144,7 @@ export function AcrylicDialog(props: AcrylicDialogProps) {
   const shapeRadius = props.shapeRadius ?? 24;
   const panel = acrylicPanelStyle({
     radius: shapeRadius,
+    surfaceAlpha: props.surfaceAlpha ?? 0.5,
     primary,
     secondary,
     ...(props.surface === undefined ? {} : { surface: props.surface }),
@@ -183,7 +186,7 @@ export function AcrylicDialog(props: AcrylicDialogProps) {
                     // （LiquidGlass.kt L199-206 同一口径）
                     backgroundColor: withAlpha(
                       props.surface ?? '#FFFFFF',
-                      Math.min(1, 0.5 + GLASS_FALLBACK_ALPHA_BOOST),
+                      Math.min(1, (props.surfaceAlpha ?? 0.5) + GLASS_FALLBACK_ALPHA_BOOST),
                     ),
                   }),
               ...adaptiveDialogWidthStyle(0.86),

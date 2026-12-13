@@ -22,6 +22,7 @@ import {
   BACKUP_TABLES_ORDER,
   MAX_ROWS,
   filesRootFsPath,
+  isOwnedFilesDir,
   parseBoundedLines,
   parseRowLine,
   restoreFilesPath,
@@ -235,9 +236,6 @@ export class BackupService {
   /** ZIP 恢复 ≙ Kotlin `restoreBackupArchive` → `BackupArchive.restore`。 */
   private async restoreZipBytes(bytes: Uint8Array): Promise<void> {
     const { databaseRows, settingsJson, files } = readBackupArchiveBytes(bytes);
-    // Gap A (E12): materialise the bundled file assets into the device files directory
-    // before the DB rows / settings are applied, exactly like Android's zip extraction.
-    await this.restoreFileAssets(files);
     const settingsEntries = parseSettingsPayload(settingsJson);
 
     const lines = parseBoundedLines(databaseRows);
@@ -255,7 +253,7 @@ export class BackupService {
     const columnCache = await this.loadColumnCache();
     const parsedRows: Array<{ table: string; row: Record<string, unknown> }> = [];
     for (const line of rowLines) {
-      const { table, row } = parseRowLine(line);
+      const { table, row, bookmarkAnchor } = parseRowLine(line);
       if (!BACKUP_TABLES_ORDER.includes(table)) {
         throw new Error('备份包含未知表');
       }
@@ -263,8 +261,14 @@ export class BackupService {
       if (!columns) {
         throw new Error('备份列与数据库不一致');
       }
-      validateRestoredRow(table, row, columns);
-      parsedRows.push({ table, row });
+      if (table === 'bookmarks') {
+        const portable = new Map(columns);
+        portable.delete('rawTextOffset');
+        portable.delete('rawTextHash');
+        validateRestoredRow(table, row, portable);
+      } else validateRestoredRow(table, row, columns);
+      parsedRows.push({ table, row: bookmarkAnchor && columns.has('rawTextOffset') && columns.has('rawTextHash')
+        ? { ...row, ...bookmarkAnchor } : row });
     }
 
     // Android `BackupArchive.restore` (BackupArchive.kt 149..189): the database rows are
@@ -273,7 +277,7 @@ export class BackupService {
     // `check(editor.commit()) { "设置恢复失败，书籍数据已恢复" }`. So a failure while
     // restoring rows leaves the user's preferences untouched. The previous order here
     // (settings first) meant a failed row restore left settings already wiped.
-    await backupTransaction(this.db, async (tx) => {
+    const cleaned = await this.restoreRowsAndAssets(files, async (tx) => {
       for (const table of [...BACKUP_TABLES_ORDER].reverse()) {
         await tx.execute(`DELETE FROM "${table}"`);
       }
@@ -299,26 +303,100 @@ export class BackupService {
     } catch (error) {
       throw new Error(`设置恢复失败，书籍数据已恢复: ${(error as Error).message}`);
     }
+    if (!cleaned) throw new Error('书籍和设置已恢复，但暂存文件清理未完成');
   }
 
   /**
-   * Gap A (E12) restore half — Kotlin `BackupArchive.restore` L106 writes every `files/…`
-   * ZIP entry under the stage directory. Each archive entry name is `files/<relativePath>`,
-   * so we strip the `files/` prefix and write the bytes to `<filesRoot>/<relativePath>`,
-   * which is exactly where the `@FILES@` placeholder in the DB rows / settings resolves to.
-   * With `filesRoot === ''` (no device directory configured) there is nowhere to write, so
-   * the assets are intentionally dropped — matching Android, which always has a files dir.
+   * Ordinary JSON/ZIP has no native transfer stage. Keep the file undo list alive
+   * through COMMIT, not just through the last INSERT. Private rollback files stay
+   * outside all exported asset roots, including on cleanup failure.
    */
-  private async restoreFileAssets(files: Map<string, Uint8Array>): Promise<void> {
-    if (this.filesRoot === '') return;
-    // The platform Data root (`.` on iOS) resolves to the rooted FS path `''`; an
-    // absolute Android root keeps its prefix. Joining `.` naively would write
-    // `./imports/…`, which is not the path the restored DB rows point at.
+  private async restoreRowsAndAssets(
+    files: Map<string, Uint8Array>,
+    replaceRows: (tx: SqliteExecutor) => Promise<void>,
+  ): Promise<boolean> {
+    const fs = this.fs;
     const root = filesRootFsPath(this.filesRoot);
-    for (const [name, data] of files) {
+    const pathFor = (name: string) => root === '' ? name : `${root}/${name}`;
+    const assets = this.filesRoot === '' ? [] : Array.from(files, ([name, bytes]) => {
       const rel = name.slice('files/'.length);
-      await this.fs.writeFile(root === '' ? rel : `${root}/${rel}`, data);
+      const parts = rel.split('/');
+      if (!isOwnedFilesDir(parts[0] ?? '') || rel.includes('\\') || rel.includes('\0') ||
+          parts.some((p) => p === '' || p === '.' || p === '..')) {
+        throw new Error('备份文件不在书库目录');
+      }
+      return { path: pathFor(rel), bytes };
+    });
+    const move = fs.move?.bind(fs);
+    const size = fs.size?.bind(fs);
+    const hash = fs.sha256?.bind(fs);
+    const undo: Array<() => Promise<void>> = [];
+    const staged: string[] = [];
+    const remove = async (path: string) => {
+      await fs.delete(path);
+      if (await fs.exists(path)) throw new Error('未能移除恢复暂存文件');
+    };
+    try {
+      await backupTransaction(this.db, async (tx) => {
+        await replaceRows(tx); // Includes all relationship checks before the first file write.
+        for (const { path, bytes } of assets) {
+          if (!move || !size) throw new Error('当前存储不支持安全恢复文件');
+          // Stage beside the destination so rename never crosses a volume. Both
+          // staging and rollback names are ignored by ordinary backup export.
+          const id = crypto.randomUUID();
+          const tmp = path.slice(0, path.lastIndexOf('/') + 1) + '.backup-' + id + '.part';
+          const old = pathFor('.backup-undo-' + id + '.part');
+          if (await fs.exists(tmp) || await fs.exists(old)) throw new Error('恢复暂存文件已存在');
+          let installed = false;
+          let parked = false;
+          let digest: Uint8Array | undefined;
+          undo.push(async () => {
+            if (installed && await fs.exists(path)) {
+              // Never remove an unrelated replacement. Native hashing streams on
+              // device; only the in-memory port compares bytes directly.
+              const actual = digest && hash ? await hash(path) : await fs.readFile(path);
+              const expected = digest ?? bytes;
+              if (actual.length !== expected.length || actual.some((b, i) => b !== expected[i])) {
+                throw new Error('恢复期间文件已改变');
+              }
+              await remove(path);
+            }
+            if (parked) {
+              if (await fs.exists(path)) throw new Error('原文件位置已被占用');
+              await move(old, path);
+            }
+            if (!installed && await fs.exists(tmp)) await remove(tmp);
+          });
+          const exists = await fs.exists(path);
+          if (exists) await size(path); // Reject directories, never rename a tree.
+          await fs.writeFile(tmp, bytes);
+          if (await size(tmp) !== bytes.length) throw new Error('备份文件写入不完整');
+          digest = await hash?.(tmp);
+          if (exists) {
+            await move(path, old);
+            parked = true;
+            staged.push(old);
+          }
+          if (await fs.exists(path)) throw new Error('恢复期间文件已改变');
+          await move(tmp, path);
+          installed = true;
+        }
+      });
+    } catch (error) {
+      let failed = false;
+      for (const revert of undo.reverse()) {
+        try { await revert(); } catch { failed = true; }
+      }
+      // Do not discard a retained original when a second storage error blocks undo.
+      if (failed) throw new Error('文件回滚未完成，请检查存储空间后再试', { cause: error });
+      throw error;
     }
+    // Never roll back files after the database has committed.
+    let cleaned = true;
+    for (const old of staged) {
+      try { await remove(old); } catch { cleaned = false; }
+    }
+    return cleaned;
   }
 
   /**

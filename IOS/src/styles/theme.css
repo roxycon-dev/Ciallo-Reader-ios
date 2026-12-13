@@ -20,7 +20,7 @@
    映射到 --wenku-*，等价于 Compose 的 `MaterialTheme.colorScheme` 自动传播。
    ═══════════════════════════════════════════════════════════════════════════════ */
 
-/* Primary default: #059669 (green, index 2). Secondary: #10B981. Gold: #E8C97A (accents only). */
+/* Primary default: #046849 (green, index 2). Secondary: #087454. Gold: #E8C97A (accents only). */
 
 @font-face {
   font-family: 'Noto Sans SC';
@@ -72,7 +72,7 @@
      StarryNightBackground.kt:50-60 的主色径向光晕
      —— 亮色 currentPrimary.copy(alpha = 0.05f)、圆心 (w*0.5, h*0.3)、半径 w；
         暗色 currentPrimary.copy(alpha = 0.12f) → Color.Transparent。
-     MintPrimary = Theme.kt:58 BasePrimaryColors[2] = #059669。
+     MintPrimary = Theme.kt:58 BasePrimaryColors[2] = #046849。
 
      这层**必须存在**，否则玻璃卡区的底色算不对：Android 实测卡片内部是 #EEF3EE，
      它是 PaperLight(#F4F3EF) 叠这层 5% 主色光晕之后再叠 panel@0.72 的结果。
@@ -84,15 +84,19 @@
      #d0e0d7，Android 是 #eff0ec，Δ28）。改 100vw 后两处都回到 Δ≤4。 */
   --wenku-halo: radial-gradient(
     circle 100vw at 50% 30%,
-    rgba(5, 150, 105, 0.05) 0%,
-    rgba(5, 150, 105, 0) 100%
+    color-mix(in srgb, var(--color-primary) 5%, transparent) 0%,
+    transparent 100%
   );
 
 
   /* ── 旧 token 名 → Wenku 六色（等价于 MaterialTheme.colorScheme 的传播）── */
-  --color-primary: #059669;
-  --color-primary-start: #2563eb;
-  --color-secondary: #10b981;
+  --color-primary: #046849;
+  --color-primary-start: var(--color-primary);
+  --color-secondary: #087454;
+  --color-on-primary: #fff;
+  --color-secondary-container: color-mix(in srgb, var(--color-secondary) 10%, var(--wenku-panel));
+  --color-destructive-fill: #b42328;
+  --color-on-destructive: #fff;
   --color-mint-gold: #e8c97a;
   /* Color.kt:20 DarkCharcoal —— 仅残留作强调色，不再当正文墨色 */
   --color-dark-charcoal: #18191c;
@@ -134,7 +138,7 @@
 
      | 变量 | 值 | Kotlin 权威 |
      |---|---|---|
-     | --rd-primary | #059669 | Theme.kt:79 primary = MintPrimary |
+     | --rd-primary | #046849 | Theme.kt:79 primary = MintPrimary |
      | --rd-surface | #fdfcfa | Theme.kt:83 surface = PanelLight |
      | --rd-on-surface | #161613 | Theme.kt:86-87 onSurface = InkLight |
      | --rd-on-surface-variant | #646b62 | Theme.kt:88 onSurfaceVariant |
@@ -142,7 +146,7 @@
      | --rd-surface-variant | #f0ede5 | Theme.kt:84 surfaceVariant |
      | --rd-error | #dc2626 | Material3 默认 error（无覆盖） |
      ═══════════════════════════════════════════════════════════════════════════ */
-  --rd-primary: var(--color-primary, #059669);
+  --rd-primary: var(--color-primary, #046849);
   --rd-gold: var(--color-mint-gold, #e8c97a);
   --rd-surface: var(--wenku-panel);
   --rd-on-surface: var(--wenku-ink);
@@ -150,7 +154,7 @@
   --rd-outline-variant: #dad5c9;
   --rd-surface-variant: #f0ede5;
   --rd-error: var(--color-danger, #dc2626);
-  --gradient-primary: linear-gradient(135deg, #2563eb 0%, #059669 100%);
+  --gradient-primary: linear-gradient(135deg, var(--color-primary), var(--color-secondary));
   --gradient-danger: linear-gradient(135deg, #f87171 0%, #dc2626 100%);
 
   /* ── Radius from DesignTokens.kt ── */
@@ -354,6 +358,10 @@
      | --wenku-raised        | #2d2d2d | WenkuTokens.kt:41 RaisedDark（Theme.kt:104 surfaceVariant） | */
   --wenku-paper: #191919;
   --wenku-panel: #242424;
+  --color-on-primary: #161613;
+  --color-secondary-container: color-mix(in srgb, var(--color-secondary) 15%, var(--wenku-panel));
+  --color-destructive-fill: #ffb4ab;
+  --color-on-destructive: #5c140f;
   --wenku-ink: #f2f2f2;
   --wenku-ink-secondary: #b7b7b7;
   --wenku-outline: #3c3c3c;
@@ -368,8 +376,8 @@
   /* 同亮色：`circle 100vw`（Kotlin `radius = size.width`），不是 `100%`。 */
   --wenku-halo: radial-gradient(
     circle 100vw at 50% 30%,
-    rgba(5, 150, 105, 0.12) 0%,
-    rgba(5, 150, 105, 0) 100%
+    color-mix(in srgb, var(--color-primary) 12%, transparent) 0%,
+    transparent 100%
   );
 
 
@@ -394,7 +402,7 @@
      逐值取 `Theme.kt:98-116 darkColorScheme`：
        L104 surfaceVariant = RaisedDark(#2D2D2D)、L108 onSurfaceVariant = InkSecondaryDark、
        L109 outline = OutlineDark、L110 outlineVariant = RaisedHighDark(#3A3A3A)。 */
-  --rd-primary: var(--color-primary, #059669);
+  --rd-primary: var(--color-primary, #046849);
   --rd-gold: var(--color-mint-gold, #e8c97a);
   --rd-surface: var(--wenku-panel);
   --rd-on-surface: var(--wenku-ink);
@@ -597,41 +605,31 @@ button.glass-card {
   width: 100%;
 }
 
-.app-button--primary {
-  background: var(--gradient-primary);
-  color: #fff;   /* Kotlin: Colors.kt BasePrimaryColors #059669，Color.kt:48 onColor()=Color.White */
-  box-shadow: 0 8px 20px rgba(5, 150, 105, 0.28);
+.app-button--primary,
+.app-button-primary {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--color-primary) 22%, transparent);
 }
 
 .app-button--secondary,
-.app-button--outline {
-  background: var(--glass-surface);
-  color: var(--color-on-light);
-  border: 1px solid var(--color-divider-gray);
+.app-button--outline,
+.app-button-outline {
+  background: var(--color-secondary-container);
+  color: var(--wenku-ink);
+  border: 1px solid color-mix(in srgb, var(--color-secondary) 32%, transparent);
   box-shadow: 0 2px 8px color-mix(in srgb, var(--wenku-ink) 6%, transparent);
-   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
 }
 
 .app-button--tertiary {
   background: transparent;
-  color: var(--color-medium-gray);
+  color: var(--color-primary);
 }
 
 .app-button--destructive {
-  background: var(--gradient-danger);
-  color: #fff;   /* Kotlin: Colors.kt danger #DC2626，Color.kt:48 onColor()=Color.White */
+  background: var(--color-destructive-fill);
+  color: var(--color-on-destructive);
   box-shadow: 0 8px 20px rgba(220, 38, 38, 0.28);
-}
-
-.app-button-primary {
-  background: var(--gradient-primary);
-  color: #fff;   /* Kotlin: 同 .app-button--primary */
-}
-
-.app-button-outline {
-  background: var(--glass-surface);
-  color: var(--color-on-light);
-  border: 1px solid var(--color-divider-gray);
 }
 
 .app-button-ghost {
@@ -691,7 +689,7 @@ button.glass-card {
 .chip--selected {
   background: var(--gradient-primary);
   border-color: transparent;
-  color: #fff;   /* Kotlin: 选中 chip 底色 = primary，字取 Color.White */
+  color: var(--color-on-primary);
   font-weight: 600;
 }
 
@@ -703,7 +701,7 @@ button.glass-card {
 .action-chip--emphasized {
   background: var(--color-primary);
   border-color: transparent;
-  color: #fff;   /* Kotlin: 强调 chip 底色 = primary，字取 Color.White */
+  color: var(--color-on-primary);
   font-weight: 600;
 }
 
@@ -751,7 +749,7 @@ button.glass-card {
 }
 
 .segmented-pill__option--active {
-  color: #fff;   /* Kotlin: 选中段 = primary，字取 Color.White */
+  color: var(--color-on-primary);
   font-weight: 600;
 }
 
@@ -901,7 +899,7 @@ button.glass-card {
 
 .search-source-label {
   border: 0;
-  background: rgba(5, 150, 105, 0.1);
+  background: color-mix(in srgb, var(--color-primary) 10%, transparent);
   color: var(--color-primary);
   border-radius: 999px;
   padding: 6px 12px;
@@ -1236,7 +1234,7 @@ button.glass-card {
   height: 22px;
   border-radius: 50%;
   background: var(--gradient-primary);
-  color: #fff;   /* Kotlin: 勾选徽标 = primary 底 + 白勾 */
+  color: var(--color-on-primary);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1707,6 +1705,12 @@ button.glass-card {
   animation: toast-in var(--motion-normal) var(--ease-out-quart);
 }
 
+/* In night mode the ink token becomes near-white. Keep the light message
+   and optional gold action on a dark panel; leave error styling alone. */
+[data-theme='dark'] .toast:not(.toast--error) {
+  background: var(--wenku-panel);
+}
+
 @keyframes toast-in {
   from { opacity: 0; transform: translateX(-50%) translateY(12px); }
   to { opacity: 1; transform: translateX(-50%) translateY(0); }
@@ -1736,7 +1740,7 @@ button.glass-card {
    这里仍补上，防止将来复用时把白纱带回深色页。 */
 [data-theme='dark'] .chip,
 [data-theme='dark'] .category-chip,
-[data-theme='dark'] .action-chip {
+[data-theme='dark'] .action-chip:not(.action-chip--emphasized) {
   background: rgba(34, 36, 40, 0.72);
 }
 
@@ -1796,10 +1800,6 @@ button.glass-card {
 }
 
 /* ── 刻意不覆盖（两套主题取值相同，逐条依据）─────────────────────
-   · .chip--selected / .action-chip--emphasized / .check-badge 的
-     --gradient-primary 实底 + 白字：primary/secondary 在 Theme.kt L59-60
-     （浅）与 L69-70（深）同值，白字压主题色底恒成立；
-   · .search-source-label 的 rgba(5,150,105,0.1)：primary 派生，同上；
    · .app-tabbar-badge 的 #e5484d + 白字：AppBottomTabBar.kt L414
      `Color(0xFFE5484D)` 编译期常量；
    · .toast 的 rgba(24,25,28,0.88) 深胶囊 + #f5f5f7 字：Android 侧
@@ -1811,8 +1811,6 @@ button.glass-card {
    · .glass-card 的 rgba(24,25,28,0.06) 投影：components.css L1399 的
      `[data-theme='dark'] .glass-card`（属性选择器特异度更高）已换成
      深阴影 + 内侧发丝高光，此处无须重复；
-   · .app-button--secondary/--outline/--ghost：底 --glass-surface、
-     描边 --color-divider-gray 全是 token，随基座翻转；
    · .switch-thumb 的 #fff（L984/L996）：白色拨钮两套主题一致
      （AppSwitch 家族的拨钮都是白色圆片，settings.css L1234 同款留档）。
    ═══════════════════════════════════════════════════════════════════════════ */

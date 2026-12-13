@@ -38,13 +38,14 @@ import {
 import { glassThicknessGains, rescaleCornerRadius } from '../../core/glass/cardTweaks';
 import { prefersReducedTransparency, supportsRealtimeBlur } from '../../core/glass/liquidGlass';
 import { systemReduceMotion } from '../../core/glass/motion';
-import { COLORS } from '../theme/tokens';
+import { resolveAccentColors } from '@core/ui-theme/theme';
 import { useAppStore } from '../state/appStore';
 import { useCardTweaks } from './CardTweaks';
 import { RenderQuality, useRenderQuality } from './GlassQuality';
 import { MaxCardLayers } from './MaxFx';
 import { SCROLL_TILT_CSS_VAR, SCROLL_TILT_MAX_DEG } from './ScrollTilt';
 import { WenkuGlass } from './wenku/WenkuGlass';
+import '../../styles/cardSurface.css';
 
 /**
  * `GlassCard.kt:265` 的 tint 基底 = `MaterialTheme.colorScheme.surface`。
@@ -95,7 +96,8 @@ function WenkuMainCard(props: GlassCardProps) {
   const tweaks = useCardTweaks();
   const quality = useRenderQuality();
   const primaryIndex = useAppStore((state) => state.primaryIndex);
-  const primary = COLORS.primaryPalette[primaryIndex] ?? COLORS.primaryPalette[2] ?? '#059669';
+  const darkTheme = useAppStore((state) => state.autoNightMode);
+  const { primary } = resolveAccentColors({ darkTheme, colorPrimaryIndex: primaryIndex });
   const minimum = quality === 'MINIMAL';
   const reducedTransparency = prefersReducedTransparency();
   const blur = Math.max(0, tweaks.blurRadiusDp);
@@ -105,12 +107,14 @@ function WenkuMainCard(props: GlassCardProps) {
   const tint = themedTint(panel, primary, tweaks.tintMix);
   const alpha = minimum ? tweaks.cardAlpha : (0.82 + 0.18 * tweaks.tintMix) * tweaks.cardAlpha;
   const contrast = typeof window !== 'undefined' && window.matchMedia?.('(prefers-contrast: more)').matches;
+  const lit = !minimum && !contrast && !reducedTransparency;
   const edge = contrast ? 'var(--wenku-outline)' : 'var(--wenku-glass-border)';
   return (
     <WenkuGlass
-      className={['glass-card', 'glass-card--wenku', props.className].filter(Boolean).join(' ')}
+      className={['glass-card', 'glass-card--wenku', lit && 'glass-card--lit', props.className].filter(Boolean).join(' ')}
+      {...(lit && props.onClick ? { cardTweaks: tweaks } : {})}
       radius={radius}
-      tint={contrast ? panel : withAlpha(tint, alpha)}
+      tint={contrast ? panel : reducedTransparency ? tint : withAlpha(tint, alpha)}
       blur={realtime ? blur : 0}
       solid={!realtime}
       flat={minimum || realtime || contrast}
@@ -118,7 +122,7 @@ function WenkuMainCard(props: GlassCardProps) {
       style={{
         padding: props.padding ?? 16,
         border: minimum ? 'none' : `0.7px solid ${edge}`,
-        boxShadow: minimum || realtime || contrast ? 'none' : '0 1px 2px rgb(0 0 0 / 5%), 0 4px 14px rgb(0 0 0 / 10%)',
+        boxShadow: lit ? 'var(--card-depth)' : 'none',
         backdropFilter: realtime ? `blur(${blur}px)` : 'none',
         WebkitBackdropFilter: realtime ? `blur(${blur}px)` : 'none',
         ...props.style,
@@ -135,8 +139,10 @@ function OpticalGlassCard(props: GlassCardProps) {
   const qualityId = RenderQuality[quality].id;
   const primaryIndex = useAppStore((s) => s.primaryIndex);
   const secondaryIndex = useAppStore((s) => s.secondaryIndex);
-  const primary = COLORS.primaryPalette[primaryIndex] ?? COLORS.primaryPalette[2] ?? '#059669';
-  const secondary = COLORS.secondaryPalette[secondaryIndex] ?? COLORS.secondaryPalette[2] ?? '#10B981';
+  const darkTheme = useAppStore((s) => s.autoNightMode);
+  const { primary, secondary } = resolveAccentColors({
+    darkTheme, colorPrimaryIndex: primaryIndex, colorSecondaryIndex: secondaryIndex,
+  });
   const reduceMotion = systemReduceMotion();
   const reducedTransparency = prefersReducedTransparency();
 

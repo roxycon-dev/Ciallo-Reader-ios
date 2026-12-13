@@ -1,4 +1,5 @@
 import { requireTransfer } from './transferWire';
+import { readBookmarkAnchor, type BookmarkAnchor } from '@core/library/bookmarkAnchor';
 import { JOURNAL_TABLES } from './archiveJournalRows';
 import { archiveTables, portableLocalBookId, type PortableEnvelope, type PortableRow } from './portableFormat';
 import type { SqliteExecutor } from '@platform/interfaces';
@@ -19,8 +20,14 @@ export class ArchiveDatabaseRows {
     this.columns(table, columns); requireTransfer(columns.length === values.length, '导入查询参数无效');
     return (await this.database.query<PortableRow>(`SELECT * FROM "${table}" WHERE ${columns.map((column) => `"${column}" IS ?`).join(' AND ')} LIMIT 1`, values))[0] ?? null;
   }
-  async insert(table: string, row: PortableRow, replace = false): Promise<number> {
+  async insert(table: string, row: PortableRow, replace = false, anchor?: BookmarkAnchor): Promise<number> {
     const columns = Object.keys(row); this.columns(table, columns);
+    // Never extend the allowlist for sender-supplied row keys.
+    const local = table === 'bookmarks' ? readBookmarkAnchor(anchor) : null;
+    if (local) {
+      columns.push('rawTextOffset', 'rawTextHash');
+      row = { ...row, ...local };
+    }
     const result = await this.database.execute(`INSERT ${replace ? 'OR REPLACE ' : ''}INTO "${table}" (${columns.map((column) => `"${column}"`).join(',')}) VALUES (${columns.map(() => '?').join(',')})`, columns.map((column) => row[column]!));
     if (result.lastInsertRowId !== undefined) return result.lastInsertRowId;
     const inserted = (await this.database.query<{ id: number }>('SELECT last_insert_rowid() AS id'))[0]?.id;
@@ -66,8 +73,8 @@ export class RelatedArchiveRows {
         return legacy ? 'merged' : 'added';
       }
       const existing = await this.rows.find(table, keys, keys.map((key) => row[key]!));
-      if (!existing) { await this.rows.insert(table, row); return 'added'; }
-      if (table === 'bookmarks' && (row.createdTime as number) > (existing.createdTime as number)) { row.id = existing.id!; await this.rows.insert(table, row, true); return 'merged'; }
+      if (!existing) { await this.rows.insert(table, row, false, envelope.bookmarkAnchor); return 'added'; }
+      if (table === 'bookmarks' && (row.createdTime as number) > (existing.createdTime as number)) { row.id = existing.id!; await this.rows.insert(table, row, true, envelope.bookmarkAnchor); return 'merged'; }
       return 'skipped';
     }
     if (table === 'god_moments') {

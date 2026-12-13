@@ -22,6 +22,7 @@ import {
 } from '@core/comic/comicImagePipeline';
 import { probeImageSize } from '@core/parser/imageBytes';
 import { encode } from 'fast-png';
+import type { NetworkStatus } from '@platform/interfaces';
 import type { PlatformBundle } from '@platform/index';
 import {
   createMobileMangaJaNaiEnhancer,
@@ -85,7 +86,7 @@ export interface AppComicLoaderPort extends ComicPageLoaderPort {
 
 /** Production adapter for the complete geometry/filter/cache pipeline. */
 export function createAppComicLoader(platform: PlatformBundle, options: {
-  fetchRemote?: (url: string, headers: Record<string, string>) => Promise<Uint8Array>;
+  fetchRemote?: (url: string, headers: Record<string, string>, signal?: AbortSignal) => Promise<Uint8Array>;
   /** 覆盖原生增强缝（测试/宿主装配）；默认用 `platform.fs` + `ReaderMangaModels`。 */
   enhanceFor?: () => MobileMangaJaNaiEnhancer | null;
 } = {}): AppComicLoaderPort {
@@ -105,21 +106,72 @@ export function createAppComicLoader(platform: PlatformBundle, options: {
   const processor = new RasterProcessor(options.enhanceFor ?? defaultEnhancer);
   const localPath = (path: string): string => path.replace(/^file:\/\//, '');
   const read = (path: string): Promise<Uint8Array> => fs.readFile(localPath(path));
-  const fetchRemote = options.fetchRemote ?? (async (url, headers) => {
-    const response = await requestSourceMedia(platform.http, { url, headers, method: 'GET', timeoutMs: 30_000 });
+  const fetchRemote = options.fetchRemote ?? (async (url, headers, signal) => {
+    const response = await requestSourceMedia(platform.http, { url, headers, method: 'GET', timeoutMs: 30_000, ...(signal ? { signal } : {}) });
     if (response.status < 200 || response.status >= 300) throw new Error(`图片加载失败：HTTP ${response.status}`);
     return response.body;
   });
-  let wifi = true; let wifiOnly = false;
-  void platform.network.wifiConnectedOrUnmetered().then((value) => { wifi = value; }).catch(() => {});
+  // Until the preference resolves only user-visible and local pages may start.
+  // A network event must outrank a stale initial status read. Never infer Wi-Fi
+  // from bandwidth (e.g. effectiveType=4g) or a failed reachability probe.
+  let wifiOnly = true, ready = false, wifi = false, stopped = false, revision = 0;
+  let unsubscribeNetwork: (() => void) | undefined;
+  let replayWindow: (() => void) | undefined;
+  const active = new Map<AbortController, string>();
+  const promote = (id: string) => {
+    for (const [controller, page] of active) if (page === id) active.delete(controller);
+  };
+  const stopPreloads = () => {
+    for (const controller of active.keys()) controller.abort();
+    active.clear();
+  };
+  const changed = (status: NetworkStatus | null) => {
+    if (stopped) return;
+    revision++;
+    const next = status?.connected === true && status.connectionType === 'wifi';
+    if (wifi === next) return;
+    wifi = next;
+    if (!wifi) stopPreloads();
+    replayWindow?.();
+  };
+  const refresh = async () => {
+    const before = ++revision;
+    let status: NetworkStatus | null = null;
+    try { status = await platform.network.getStatus?.() ?? null; } catch { /* unknown */ }
+    if (before === revision) changed(status);
+    return status?.connected === true && status.connectionType === 'wifi';
+  };
   void import('@core/settings/settingsRepository').then(async ({ PreferencesManager, SettingsRepository }) => {
-    wifiOnly = await new PreferencesManager(new SettingsRepository(platform.db)).preloadWifiOnly();
-  }).catch(() => {});
+    const only = await new PreferencesManager(new SettingsRepository(platform.db)).preloadWifiOnly();
+    if (stopped) return;
+    wifiOnly = only;
+    if (!only) { replayWindow?.(); return; }
+    try { unsubscribeNetwork = await platform.network.subscribeStatus?.(changed); } catch { /* read per window */ }
+    if (stopped) { unsubscribeNetwork?.(); return; }
+    await refresh();
+    ready = true;
+  }).catch(() => { /* leave background reads disabled */ });
+
+  const loadRemote = async (ref: Extract<CorePage, { kind: 'Remote' }>, background: boolean) => {
+    const headers = { ...ref.headers, ...(ref.referer ? { Referer: ref.referer } : {}) };
+    if (!background) return fetchRemote(ref.url, headers);
+    // Re-check after the prefetch/decode queues and disk lookup, just before I/O.
+    const controller = new AbortController();
+    active.set(controller, ref.id);
+    try {
+      if (wifiOnly && !unsubscribeNetwork && !await refresh()) controller.abort();
+      if (stopped || controller.signal.aborted || (wifiOnly && !wifi)) throw new DOMException('Preload deferred', 'AbortError');
+      return await fetchRemote(ref.url, headers, controller.signal);
+    } catch (error) {
+      if (controller.signal.aborted) throw new DOMException('Preload deferred', 'AbortError');
+      throw error;
+    } finally { active.delete(controller); }
+  };
   const source: PageSource = {
     normalizedLocalCoordinates: true,
     decodeLocal: async (path, edge) => decode(await read(path), edge),
-    decodeRemote: async (ref, edge) => ref.kind === 'Remote'
-      ? decode(await fetchRemote(ref.url, { ...ref.headers, ...(ref.referer ? { Referer: ref.referer } : {}) }), edge) : null,
+    decodeRemote: async (ref, edge, _onPreview, background = false) => ref.kind === 'Remote'
+      ? decode(await loadRemote(ref, background), edge) : null,
     async probeBoundsLocal(path) {
       const bytes = await read(path);
       const bounds = probeImageSize(bytes);
@@ -249,14 +301,26 @@ export function createAppComicLoader(platform: PlatformBundle, options: {
     loadThumb,
     loadCropPreview,
     peekProcessed: (key) => rendered(loader.peekProcessed(key)), peekReadingPreview: (key) => rendered(loader.peekReadingPreview(key)),
-    async loadForDisplay(request) { const result = await loader.loadForDisplay(refOf(request.ref), request.cacheKey, request.geometry, request.tone, request.visible); return render(result.bitmap); },
+    async loadForDisplay(request) {
+      if (request.visible) promote(request.ref.id);
+      const result = await loader.loadForDisplay(refOf(request.ref), request.cacheKey, request.geometry, request.tone, request.visible);
+      return render(result.bitmap);
+    },
     async decodeRegion(ref, rect, tag) { const result = await loader.decodeRegion(refOf(ref), new RectF(rect.left, rect.top, rect.right, rect.bottom), 2800, tag); return result ? render(result) : null; },
-    preloadWindow: (entries, tone) => loader.preloadWindow(entries.map((entry) => ({ ...entry, ref: refOf(entry.ref), geo: entry.geometry })), tone),
+    preloadWindow(entries, tone) {
+      for (const entry of entries) if (entry.visible) promote(entry.ref.id);
+      replayWindow = () => loader.preloadWindow(entries.map((entry) => ({ ...entry, ref: refOf(entry.ref), geo: entry.geometry })), tone);
+      replayWindow();
+      if (ready && wifiOnly && !wifi && !unsubscribeNetwork) void refresh();
+    },
     replaceProcessed() { throw new Error('译文位图必须通过翻译协调器提交'); },
     evictProcessed: (key) => { loader.evictProcessed(key); },
     async probeSizes(pages) { loader.probeSizes(pages.map(refOf)); },
     clearProcessedCache: () => { loader.clearProcessedCache(); clear(); },
-    shutdown: () => { loader.shutdown(); processor.close(); unsubscribe(); clear(); listeners.clear(); },
+    shutdown() {
+      stopped = true; replayWindow = undefined; unsubscribeNetwork?.(); stopPreloads();
+      loader.shutdown(); processor.close(); unsubscribe(); clear(); listeners.clear();
+    },
     sizes: () => sizes, subscribeSizes(listener) { listeners.add(listener); return () => { listeners.delete(listener); }; },
   };
 }

@@ -1,4 +1,4 @@
-import { NetworkError, ParseError } from '@core/source/sourceException';
+import { BookNotFound, NetworkError, ParseError } from '@core/source/sourceException';
 import { openNovelArchive } from './novelArchive';
 import { Zip, ZipPassThrough } from 'fflate';
 import type { FileSystemApi, HttpClient } from '@platform/interfaces';
@@ -14,6 +14,9 @@ import { GuestNovelCheckpoint, digestHex as hash } from './guestNovelCheckpoint'
 
 export interface GeneratedNovelSource extends BookSource {
   getChapters(id: string): Promise<SourceResult<ComicChapter[]>>;
+  /** A public online reader may use a stricter transport than a pre-existing EPUB job. */
+  getDownloadChapters?(id: string): Promise<SourceResult<ComicChapter[]>>;
+  readonly epubImageHttp?: HttpClient;
   getEpubBookId(url: string): string;
   getNovelParts(chapterId: string, signal?: AbortSignal): Promise<NovelPart[]>;
   invalidateBook?(id: string): void;
@@ -66,6 +69,8 @@ async function fetchChapter(source: GeneratedNovelSource, id: string, options: N
       return parts;
     } catch (error) {
       throwIfAborted(signal);
+      // Guest transport reports a missing chapter as BookNotFound, just like a missing book.
+      if (keepReadable && error instanceof BookNotFound) throw new ParseError('未找到所选章节，请重试');
       if (!keepReadable || !isTransientContent(error) || attempt >= 2) throw error;
       if (delayMs > 0) await abortable(new Promise<void>((resolve) => setTimeout(resolve, delayMs * (attempt + 1))), signal);
     }
@@ -77,7 +82,8 @@ export async function writeSourceNovelEpub(source: GeneratedNovelSource, downloa
   options: NovelWriteOptions): Promise<void> {
   const { fs, signal } = options; throwIfAborted(signal);
   const id = source.getEpubBookId(downloadUrl), book = value(await abortable(source.getDetail(id), signal));
-  const directory = value(await abortable(source.getChapters(id), signal));
+  const directoryRequest = () => source.getDownloadChapters ? source.getDownloadChapters(id) : source.getChapters(id);
+  const directory = value(await abortable(directoryRequest(), signal));
   if (!directory.length || directory.length > 30_000 || new Set(directory.map((c) => c.id)).size !== directory.length) throw new Error('源站目录为空、重复或过大');
   if (options.previous?.replace(/^file:\/\//, '') === path.replace(/^file:\/\//, '')) throw new Error('不能覆盖书架原书');
   const previous = options.previous ? await openNovelArchive(fs, options.previous, source.id, id) : null;
@@ -161,7 +167,7 @@ export async function writeSourceNovelEpub(source: GeneratedNovelSource, downloa
             if (!image) {
               let bytes = old;
               if (!bytes) {
-                const response = await withChapterPermit(source.id, signal, () => abortable(options.http.request({
+                const response = await withChapterPermit(source.id, signal, () => abortable((source.epubImageHttp ?? options.http).request({
                   url: part.url, headers: { Referer: chapter.id, 'User-Agent': 'Mozilla/5.0' },
                   maxResponseBytes: 16 * 1024 * 1024, ...(signal ? { signal } : {}),
                 }), signal));
@@ -197,7 +203,7 @@ export async function writeSourceNovelEpub(source: GeneratedNovelSource, downloa
     }
     if (!options.keepReadable) {
       source.invalidateBook?.(id);
-      const latest = value(await abortable(source.getChapters(id), signal));
+      const latest = value(await abortable(directoryRequest(), signal));
       if (JSON.stringify(directory.map((c) => [c.id, c.title])) !== JSON.stringify(latest.map((c) => [c.id, c.title]))) throw new Error('下载期间源站目录变化，请重试；未导入旧目录的残缺书籍');
     }
     const nav = written.map((chapter, i) => `<li><a href="chapter${i}.xhtml">${xml(chapter.title)}</a></li>`).join('');

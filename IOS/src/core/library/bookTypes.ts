@@ -65,6 +65,8 @@ export interface CategoryRow {
 }
 
 export interface Bookmark {
+  rawTextOffset?: number | null
+  rawTextHash?: string | null
   id?: number
   bookId: number
   chapterIndex: number
@@ -75,6 +77,8 @@ export interface Bookmark {
 }
 
 export interface BookmarkRow {
+  rawTextOffset?: number | null
+  rawTextHash?: string | null
   id?: number
   bookId: number
   chapterIndex: number

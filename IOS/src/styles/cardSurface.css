@@ -1,0 +1,27 @@
+/* A quiet, directional edge separates the panel from its backdrop. The
+   contact gradient sits below the content, never over text or controls. */
+.glass-card--lit {
+  --card-depth: inset 0 1px 0 rgb(255 255 255 / 74%),
+    0 1px 2px rgb(32 45 57 / 5%), 0 5px 16px rgb(32 45 57 / 5%);
+  --card-glint: linear-gradient(132deg, rgb(255 255 255 / 42%), transparent 62%);
+}
+
+[data-theme='dark'] .glass-card--lit {
+  --card-depth: inset 0 1px 0 rgb(255 255 255 / 9%),
+    0 1px 2px rgb(0 0 0 / 17%), 0 6px 16px rgb(0 0 0 / 12%);
+  --card-glint: linear-gradient(132deg, rgb(255 255 255 / 6%), transparent 62%);
+}
+
+.glass-card--lit::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: -1;
+  background: var(--card-glint);
+}
+
+.glass-card--lit.glass-card--contact::before {
+  background: var(--card-contact-light), var(--card-glint);
+}

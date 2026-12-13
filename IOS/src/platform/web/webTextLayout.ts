@@ -123,11 +123,19 @@ export function createCanvasMeasureLines(
     let lineWidth = 0;
     let offset = start;
     const add = (unit: string, unitWidth: number): void => {
-      if (line.length === 0 || lineWidth + unitWidth <= maxWidth || NO_LINE_START.has(unit.charAt(0))) {
+      if (line.length === 0 || lineWidth + unitWidth <= maxWidth) {
         line += unit;
         lineWidth += unitWidth;
       } else {
-        const carry = NO_LINE_END.has(line.charAt(line.length - 1)) ? line.slice(-1) : '';
+        // WebKit wraps the preceding glyph together with closing punctuation.
+        // Appending the punctuation beyond maxWidth undercounts rendered rows.
+        let carry = NO_LINE_END.has(line.charAt(line.length - 1)) ? line.slice(-1) : '';
+        if (NO_LINE_START.has(unit.charAt(0))) {
+          const glyphs = splitGlyphs(line);
+          let at = glyphs.length - 1;
+          while (at > 0 && NO_LINE_START.has(glyphs[at] ?? '')) at -= 1;
+          carry = glyphs.slice(at).join('');
+        }
         if (line.length > carry.length) lines.push(line.slice(0, line.length - carry.length));
         line = carry + unit;
         lineWidth = carry ? measureAt(line, offset - carry.length) : unitWidth;

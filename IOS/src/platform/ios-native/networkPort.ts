@@ -14,6 +14,10 @@ import type { NetworkPort } from '@platform/interfaces';
 
 export function createNativeNetworkPort(): NetworkPort {
   return {
+    async subscribeStatus(changed) {
+      const handle = await Network.addListener('networkStatusChange', changed);
+      return () => { void handle.remove().catch(() => {}); };
+    },
     async getStatus() {
       try {
         const { connected, connectionType } = await Network.getStatus();

@@ -9,6 +9,8 @@ import { createDownloadInfo } from '../downloadInfo';
 import { ParseError, SourceException } from '../sourceException';
 import { SourceResult, type SourceResult as Result } from '../sourceResult';
 import { parseHtmlDocument, type HtmlDocument } from './jsoup';
+import { isolatedReadingClient } from './publicNovelRequest';
+import { requirePublicChapter } from './publicChapterAccess';
 import { GuestNovelTransport } from './guestNovelTransport';
 import { HtmlNovelDiscovery, novelCardCover, novelCoverUrl } from './htmlNovelDiscovery';
 import { LruCache } from './sourceHttp';
@@ -34,14 +36,16 @@ function sfDesktopBookId(href: string): string | null {
 /** Anonymous guest HTML and complete public directories; no user account or browser cookies. */
 export class PublicNovelSource extends ComicSource {
   readonly id: PublicNovelSite; readonly name: string; readonly home: string;
-  readonly capabilities = createSourceCapabilities({ supportEbook: true });
+  readonly capabilities = createSourceCapabilities({ supportEbook: true, supportOnlineText: true });
   private readonly transport: GuestNovelTransport;
+  private readonly online: GuestNovelTransport;
   private readonly discovery: HtmlNovelDiscovery;
   private readonly covers = new LruCache<string, { url: string; at: number }>(256);
   constructor(site: PublicNovelSite, options: { client: HttpClient; baseUrl?: string }) {
     super(); this.id = site; this.name = PUBLIC_NOVEL_SITES[site].name; this.home = options.baseUrl ?? PUBLIC_NOVEL_SITES[site].home;
     const hosts = new Set([new URL(this.home).host]); if (site === 'ihuaben') hosts.add('so.ihuaben.com'); if (site === 'sfacg') { hosts.add('s.sfacg.com'); hosts.add('book.sfacg.com'); }
     this.transport = new GuestNovelTransport(options.client, this.home, this.name, hosts);
+    this.online = new GuestNovelTransport(isolatedReadingClient(options.client), this.home, this.name, hosts);
     this.discovery = new HtmlNovelDiscovery(site, this.home, async (url, signal) => {
       if (site !== 'sfacg' || url !== this.home) return this.page(url, signal);
       const doc = await this.page('https://book.sfacg.com/', signal);
@@ -70,8 +74,8 @@ export class PublicNovelSource extends ComicSource {
     const id = pattern.exec(url.pathname)?.[1]; if (!id) throw new ParseError('小说下载地址无效'); return this.validId(id);
   }
   getEpubBookId(raw: string): string { const url = new URL(raw); if (url.hash !== `#${PUBLIC_EPUB_MARKER}` || url.search) throw new ParseError('小说下载标识无效'); return this.bookId(raw); }
-  private async page(url: string, signal?: AbortSignal): Promise<HtmlDocument> {
-    const doc = parseHtmlDocument(await this.transport.html(url, false, signal));
+  private async page(url: string, signal?: AbortSignal, transport = this.transport): Promise<HtmlDocument> {
+    const doc = parseHtmlDocument(await transport.html(url, false, signal));
     if (/找不到|Redirecting/i.test(doc.title())) throw new ParseError('源站未返回小说页面'); return doc;
   }
   private async result<T>(block: () => Promise<T>, signal?: AbortSignal): Promise<Result<T>> {
@@ -139,11 +143,12 @@ export class PublicNovelSource extends ComicSource {
     return createSearchBook({ id, sourceId: this.id, title, author, cover, description: synopsis, format: 'epub', language: '中文', novelInfo: createNovelInfo({ synopsis, status: meta('og:novel:status') || null, chapterCount: toc.length, latestChapter: toc.at(-1)?.title ?? null, translation: '中文', notice: '整本下载包含源站本次公开目录的全部章节；源站缺章或更新滞后无法由客户端补齐。' }) });
   }, signal); }
   async refreshNovelDetail(id: string) { return this.getDetail(id); }
-  async getChapters(id: string, signal?: AbortSignal) { return this.result(() => this.chapters(id, signal), signal); }
-  private async chapters(id: string, signal?: AbortSignal): Promise<ComicChapter[]> {
+  async getChapters(id: string, signal?: AbortSignal) { return this.result(() => this.chapters(id, signal, this.online), signal); }
+  async getDownloadChapters(id: string, signal?: AbortSignal) { return this.result(() => this.chapters(id, signal), signal); }
+  private async chapters(id: string, signal?: AbortSignal, transport = this.transport): Promise<ComicChapter[]> {
     this.validId(id); let chapters: ComicChapter[];
     if (this.id === 'ihuaben') {
-      const data = await this.transport.json(new URL('book/chapters/' + id, this.home).toString(), undefined, signal);
+      const data = await transport.json(new URL('book/chapters/' + id, this.home).toString(), undefined, signal);
       if (data['code'] !== 0 || !Array.isArray(data['chapters']) || !data['chapters'].length || data['chapters'].length > 30_000) throw new ParseError('话本未返回完整公开目录');
       chapters = data['chapters'].map((item: Record<string, unknown>, index) => {
         if (item['chapterType'] !== 'FREE' || item['status'] !== 'PUBLISHED') throw new ParseError('此书含付费或非公开章节，不能免登录完整下载；请另选全本公开作品');
@@ -153,11 +158,12 @@ export class PublicNovelSource extends ComicSource {
         return createComicChapter({ id: new URL(`book/${id}/${chapter}.html`, this.home).toString(), title, order: index });
       });
     } else {
-      const doc = await this.page(this.id === 'sfacg' ? new URL('i/' + id + '/', this.home).toString() : new URL('list.html', this.bookUrl(id)).toString(), signal);
+      const doc = await this.page(this.id === 'sfacg' ? new URL('i/' + id + '/', this.home).toString() : new URL('list.html', this.bookUrl(id)).toString(), signal, transport);
       const root = this.id === 'sfacg' ? doc.selectFirst('.mulu_list') : doc.selectFirst('.list3');
       if (!root) throw new ParseError('源站未返回完整章节目录');
       const anchors = root.select('a[href]');
       if (this.id === 'sfacg' && anchors.some((a) => a.select('.icon-lock2, .icon-lock, .vip').length)) throw new ParseError('此书含 VIP 或锁定章节，不能免登录完整下载；请另选全本公开作品');
+      if (transport === this.online) requirePublicChapter(root);
       chapters = anchors.flatMap((a) => {
         const url = new URL(a.attr('href'), this.home), title = a.text().trim(), home = new URL(this.home);
         const valid = url.origin === home.origin && !url.username && !url.password && (this.id === 'sfacg' ? /^\/c\/[0-9]+\/$/.test(url.pathname) : url.pathname.startsWith(`/n/${id}/`));
@@ -171,17 +177,21 @@ export class PublicNovelSource extends ComicSource {
     return chapters.map((chapter, order) => ({ ...chapter, order }));
   }
   async getNovelParts(chapterId: string, signal?: AbortSignal): Promise<NovelPart[]> {
+    return this.parts(chapterId, this.transport, signal);
+  }
+  private async parts(chapterId: string, transport: GuestNovelTransport, signal?: AbortSignal): Promise<NovelPart[]> {
     const url = new URL(chapterId), home = new URL(this.home);
     const pattern = this.id === 'sfacg' ? /^\/c\/[0-9]+\/$/ : this.id === 'ihuaben' ? /^\/book\/[0-9]+\/[0-9]+\.html$/ : /^\/n\/[A-Za-z0-9_-]+\/[^/]+$/;
     if (url.origin !== home.origin || url.username || url.password || url.hash || !pattern.test(url.pathname)) throw new ParseError('小说章节地址无效');
-    const doc = await this.page(chapterId, signal), root = doc.selectFirst(this.id === 'sfacg' ? '.yuedu' : this.id === 'ihuaben' ? '#contentsource[data-ssr-read=true]' : '#content');
+    const doc = await this.page(chapterId, signal, transport), root = doc.selectFirst(this.id === 'sfacg' ? '.yuedu' : this.id === 'ihuaben' ? '#contentsource[data-ssr-read=true]' : '#content');
     if (!root) throw new ParseError('未找到章节正文，不能保存空章');
+    if (transport === this.online) requirePublicChapter(doc);
     const parts = extractNovelParts(root, chapterId, this.id === 'ihuaben'), text = parts.filter((part) => part.kind === 'text').map((part) => part.value).join('\n');
     if (hasMissingNovelContent(text) || ['请登录后阅读', '請登入後閱讀', '购买本章', '購買本章', '本章未完'].some((marker) => text.includes(marker))) throw new ParseError('章节未完整公开，下载已停止');
     if (doc.select('a[href]').some((a) => ['下一頁', '下一页', '继续阅读', '繼續閱讀'].includes(a.text().trim()) && new URL(a.attr('href'), chapterId).toString().includes(url.pathname.slice(0, url.pathname.lastIndexOf('/')) + '/') && /_[0-9]+\.html(?:$|[?#])/.test(a.attr('href')))) throw new ParseError('检测到分页正文，未将不完整章节保存为完成');
     return parts;
   }
-  override async getChapterText(id: string, signal?: AbortSignal) { return this.result(async () => (await this.getNovelParts(id, signal)).map((part) => part.kind === 'text' ? part.value : `[插图] ${part.url}`).join('\n\n'), signal); }
+  override async getChapterText(id: string, signal?: AbortSignal) { return this.result(async () => (await this.parts(id, this.online, signal)).map((part) => part.kind === 'text' ? part.value : `[插图] ${part.url}`).join('\n\n'), signal); }
   async getChapterImages() { return SourceResult.Error(new ParseError('请使用小说阅读器')); }
   async getDownloadInfo(id: string) { return this.result(async () => createDownloadInfo({ url: `${this.bookUrl(id)}#${PUBLIC_EPUB_MARKER}`, fileName: `${this.validId(id)}.epub`, format: 'epub' })); }
   override async discoverCatalog(_dynamic = false, signal?: AbortSignal) { return this.result(() => this.discovery.catalog(signal), signal); }

@@ -13,8 +13,33 @@
 .card-appearance__layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 14px; /* Kotlin L79 `spacedBy(14.dp)` */
+  gap: 6px;
   margin-top: 8px; /* Kotlin L80 `top = 8.dp` */
+}
+
+/* Keep the sample beside the controls on large screens and pinned while
+   scrolling on phones. The painted backdrop makes blur visible even without a wallpaper. */
+.card-appearance__preview-part {
+  position: sticky;
+  top: var(--safe-top, 0px);
+  align-self: start;
+  z-index: 3;
+  isolation: isolate;
+  min-width: 0;
+  padding: 8px 0;
+  background: var(--color-light-bg);
+}
+
+.card-appearance__preview-part::before {
+  content: '';
+  position: absolute;
+  inset: 8px 0;
+  z-index: -1;
+  border-radius: var(--ca-preview-radius);
+  background:
+    radial-gradient(ellipse 26% 95% at 9% 111%, color-mix(in srgb, var(--color-primary) 62%, transparent), transparent 90%),
+    radial-gradient(ellipse 32% 130% at 98% 4%, color-mix(in srgb, var(--color-secondary) 57%, transparent), transparent 88%),
+    linear-gradient(125deg, var(--wenku-panel) 55%, color-mix(in srgb, var(--color-primary) 18%, var(--wenku-panel)) 55% 69%, var(--wenku-panel) 69%);
 }
 
 @media (min-width: 1040px) {
@@ -25,9 +50,7 @@
 
   .card-appearance__preview-part {
     order: 2;
-    position: sticky;
-    top: 12px;
-    padding: 10px 24px 0; /* Kotlin L53 `padding(horizontal = 24.dp, vertical = 10.dp)` */
+    top: max(12px, var(--safe-top, 0px));
   }
 
   .card-appearance__list {
@@ -76,7 +99,13 @@
 
 .card-appearance__preview-icon {
   display: inline-flex;
-  color: var(--color-primary, #059669);
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 40px;
+  height: 40px;
+  border-radius: 14px;
+  color: color-mix(in srgb, var(--color-primary) 65%, var(--wenku-ink));
+  background: color-mix(in srgb, var(--color-primary) 14%, var(--wenku-panel));
 }
 
 .card-appearance__preview-icon svg {
@@ -103,7 +132,7 @@
   margin: 0;
   font-size: 12px; /* bodySmall */
   line-height: 16px;
-  color: var(--color-medium-gray, #61666d);
+  color: color-mix(in srgb, var(--wenku-ink) 78%, var(--wenku-panel));
 }
 
 /* ── 面板 ──────────────────────────────────────────────────────────────── */
@@ -147,136 +176,29 @@
 .card-appearance__slider-label {
   flex: 1;
   min-width: 0;
-  font-size: 12px; /* Kotlin L178 `fontSize = 12.sp` */
+  font-size: clamp(12px, 3.2vw, 13px);
+  text-wrap: balance;
   line-height: 18px; /* Kotlin L179 `lineHeight = 18.sp` */
   font-weight: 600;
   color: var(--color-on-light, #18191c);
 }
 
 .card-appearance__slider-value {
-  font-size: 12px;
+  font-size: 13px;
   line-height: 18px;
   font-weight: 700;
-  color: var(--color-primary, #059669);
   font-variant-numeric: tabular-nums;
+  color: color-mix(in srgb, var(--color-primary) 58%, var(--wenku-ink));
 }
 
-.card-appearance__slider-track {
-  position: relative;
-  height: 44px; /* 触控目标（FluidSlider 的拇指 + 气泡区） */
-  margin-top: 6px;
+.card-appearance__slider .liquid-slider {
+  margin-top: 4px;
 }
 
-.card-appearance__slider-track::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 50%;
-  height: 4px;
-  transform: translateY(-50%);
-  border-radius: 999px;
-  background: rgba(24, 25, 28, 0.12);
+.card-appearance__slider .liquid-slider > input {
+  scroll-margin-top: calc(144px + var(--safe-top, 0px));
 }
 
-.card-appearance__slider-fill {
-  position: absolute;
-  left: 0;
-  top: 50%;
-  height: 4px;
-  transform: translateY(-50%);
-  border-radius: 999px;
-  background-image: linear-gradient(90deg, var(--color-primary-start, #2563eb), var(--color-secondary, #10b981));
-  pointer-events: none;
-}
-
-.card-appearance__slider-thumb {
-  position: absolute;
-  top: 50%;
-  width: 20px;
-  height: 20px;
-  margin-left: -10px;
-  transform: translateY(-50%);
-  border-radius: 999px;
-  background: var(--wenku-panel);   /* Kotlin: WenkuTokens.kt:33 PanelLight / :39 PanelDark */
-  box-shadow: 0 2px 6px rgba(24, 25, 28, 0.24);
-  transition: transform 150ms var(--ease-out, cubic-bezier(0, 0, 0.58, 1));
-  pointer-events: none;
-}
-
-.card-appearance__slider:has(.card-appearance__range:active) .card-appearance__slider-thumb,
-.card-appearance__slider:has(.card-appearance__range:focus-visible) .card-appearance__slider-thumb {
-  transform: translateY(-50%) scale(1.15);
-}
-
-.card-appearance__slider:has(.card-appearance__range:focus-visible) .card-appearance__slider-thumb {
-  outline: 2px solid var(--color-primary, #059669);
-  outline-offset: 2px;
-}
-
-.card-appearance__slider-bubble {
-  position: absolute;
-  top: 50%;
-  transform: translate(-50%, -140%);
-  padding: 2px 8px;
-  border-radius: 999px;
-  background-image: linear-gradient(90deg, var(--color-primary-start, #2563eb), var(--color-secondary, #10b981));
-  color: #ffffff;   /* Kotlin: 滑条气泡 = 白底黑字（Compose SliderState 气泡） */
-  font-size: 11px;
-  line-height: 16px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 150ms var(--ease-out, cubic-bezier(0, 0, 0.58, 1));
-}
-
-.card-appearance__slider:hover .card-appearance__slider-bubble,
-.card-appearance__slider:has(.card-appearance__range:active) .card-appearance__slider-bubble,
-.card-appearance__slider:has(.card-appearance__range:focus-visible) .card-appearance__slider-bubble {
-  opacity: 1;
-}
-
-/* 真正的输入：铺满轨道但完全透明，键盘与指针事件都由它承担。 */
-.card-appearance__range {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  padding: 0;
-  opacity: 0;
-  background: transparent;
-  appearance: none;
-  -webkit-appearance: none;
-  cursor: pointer;
-  touch-action: pan-y;
-}
-
-.card-appearance__range::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  width: 44px;
-  height: 44px;
-  border-radius: 999px;
-}
-
-.card-appearance__range::-moz-range-thumb {
-  width: 44px;
-  height: 44px;
-  border: 0;
-  border-radius: 999px;
-}
-
-.card-appearance__slider-ends {
-  display: flex;
-  justify-content: space-between;
-  padding: 0 4px;
-  font-size: 11px; /* FluidSlider `startText` / `endText` 的 11sp */
-  line-height: 16px;
-  color: var(--color-medium-gray, #61666d);
-}
-
-/* AppButton 的图标尺寸（Kotlin `WenkuSymbol.Refresh` 18dp）。 */
 .card-appearance-page .app-button__icon svg {
   width: 18px;
   height: 18px;

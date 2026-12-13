@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { tr } from '@core/i18n';
+import { getAppLanguage, tr } from '@core/i18n';
+import { BookNotFound } from '@core/source/sourceException';
 import {
   getOnlineReaderTarget,
   type OnlineReaderTarget,
@@ -202,7 +203,11 @@ export function OnlineReaderRoute({ textMode = false }: { textMode?: boolean }) 
     })()
       .catch((reason: unknown) => {
         if (!cancelled && token === loadToken.current) {
-          setError(reason instanceof Error ? reason.message : '章节加载失败');
+          // The shared source transport maps every HTTP 404 to BookNotFound, even for a single chapter.
+          const message = textMode && reason instanceof BookNotFound
+            ? (getAppLanguage() === 'en' ? 'Could not load this chapter. Try again.' : '这一章加载失败，可重试')
+            : reason instanceof Error ? reason.message : '章节加载失败';
+          setError(message);
           // 小说：**不动** `body` / `loadedId` —— Kotlin 失败分支用的是
           // `pending.copy(loading = false, error = …)`，`page` 仍是上一次成功的正文，
           // 阅读器因此还能继续读、继续选中批注、继续朗读同一章。

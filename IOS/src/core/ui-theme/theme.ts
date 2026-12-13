@@ -139,20 +139,18 @@ export type AccentPalette = readonly [string, string, string, string, string];
 
 /** Kotlin L16-L22 — `val BasePrimaryColors = listOf(...)`. */
 export const BASE_PRIMARY_COLORS: AccentPalette = [
-  '#2563EB', // 0: 蓝
-  '#7C3AED', // 1: 紫
-  '#059669', // 2: 绿
-  '#DB2777', // 3: 粉
-  '#EA580C', // 4: 橙
+  '#1D4DB9', '#682BB9', '#046849', '#AC175B', '#AB410B',
+];
+export const BASE_SECONDARY_COLORS: AccentPalette = [
+  '#265DB3', '#7343B5', '#087454', '#AC316B', '#AA4E13',
 ];
 
-/** Kotlin L24-L30 — `val BaseSecondaryColors = listOf(...)`. */
-export const BASE_SECONDARY_COLORS: AccentPalette = [
-  '#3B82F6', // 0: 蓝
-  '#8B5CF6', // 1: 紫
-  '#10B981', // 2: 绿
-  '#EC4899', // 3: 粉
-  '#F97316', // 4: 橙
+// Same stable blue / purple / green / pink / orange preference indices in both modes.
+export const DARK_PRIMARY_COLORS: AccentPalette = [
+  '#83B8FF', '#BCABFF', '#4FD1A5', '#FF9FCB', '#FFB076',
+];
+export const DARK_SECONDARY_COLORS: AccentPalette = [
+  '#9FC7FF', '#CAB8FF', '#83DCBD', '#FFB5D6', '#FFC392',
 ];
 
 /** Kotlin L36-L37 — both accent indices default to 2. */
@@ -294,9 +292,12 @@ export function resolveAccentColors(options: ThemeOptions): {
   secondary: string;
 } {
   return {
-    primary: resolveAccent(BASE_PRIMARY_COLORS, options.colorPrimaryIndex ?? DEFAULT_PRIMARY_INDEX),
+    primary: resolveAccent(
+      options.darkTheme ? DARK_PRIMARY_COLORS : BASE_PRIMARY_COLORS,
+      options.colorPrimaryIndex ?? DEFAULT_PRIMARY_INDEX,
+    ),
     secondary: resolveAccent(
-      BASE_SECONDARY_COLORS,
+      options.darkTheme ? DARK_SECONDARY_COLORS : BASE_SECONDARY_COLORS,
       options.colorSecondaryIndex ?? DEFAULT_SECONDARY_INDEX,
     ),
   };

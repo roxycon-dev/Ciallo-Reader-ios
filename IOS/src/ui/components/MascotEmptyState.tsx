@@ -50,12 +50,12 @@ export interface MascotEmptyStateProps {
   onActionClick?: (() => void) | null;
   /** Kotlin default `"mascot_empty_state"`. */
   testTagPrefix?: string;
-  /** Brand mint; Kotlin `MintPrimary`. */
+  /** Optional override; Kotlin `MintPrimary` otherwise follows the live palette. */
   primary?: string;
 }
 
 /** Reuse the Android illustration without replacing a page's own title, actions or layout. */
-export function MascotEmptyIllustration(props: Pick<MascotEmptyStateProps, 'mascotSrc' | 'mood' | 'testTagPrefix'>) {
+export function MascotEmptyIllustration(props: Pick<MascotEmptyStateProps, 'mascotSrc' | 'mood' | 'testTagPrefix'> & { haloColor?: string }) {
   const quality = useRenderQuality();
   const { reduceMotion } = useMotion();
   // 极简 / 流畅档：跳过全部装饰性循环动画，静态展示以省电省性能
@@ -82,7 +82,17 @@ export function MascotEmptyIllustration(props: Pick<MascotEmptyStateProps, 'masc
   const alpha = mood === 'SAD' ? sadAlpha : 1;
 
   return (
-    <div className="mascot-empty-state__glow">
+    <div className="mascot-empty-state__glow" style={{ position: 'relative', zIndex: 0 }}>
+      {props.haloColor && (
+        <span
+          aria-hidden="true"
+          className="mascot-empty-state__halo"
+          style={{
+            zIndex: -1,
+            background: `radial-gradient(circle closest-side, ${props.haloColor}, transparent)`,
+          }}
+        />
+      )}
       {imgOk ? (
         <img
           className="mascot-empty-state__image"
@@ -109,7 +119,7 @@ export function MascotEmptyIllustration(props: Pick<MascotEmptyStateProps, 'masc
 }
 
 export function MascotEmptyState(props: MascotEmptyStateProps) {
-  const primary = props.primary ?? '#059669';
+  const haloColor = props.primary ? withAlpha(props.primary, 0.12) : 'rgba(var(--home-primary-rgb), 0.12)';
   const prefix = props.testTagPrefix ?? 'mascot_empty_state';
 
   return (
@@ -119,7 +129,7 @@ export function MascotEmptyState(props: MascotEmptyStateProps) {
       style={props.style}
     >
       <div className="mascot-empty-state__body">
-        <MascotEmptyIllustration {...props} />
+        <MascotEmptyIllustration {...props} haloColor={haloColor} />
 
         <div style={{ height: 20 }} />
 
@@ -150,14 +160,6 @@ export function MascotEmptyState(props: MascotEmptyStateProps) {
           </>
         ) : null}
       </div>
-      {/* 背景光晕：Brush.radialGradient(MintPrimary@0.12 → Transparent) */}
-      <span
-        aria-hidden="true"
-        className="mascot-empty-state__halo"
-        style={{
-          background: `radial-gradient(circle at 50% 50%, ${withAlpha(primary, 0.12)} 0%, rgba(0,0,0,0) 100%)`,
-        }}
-      />
     </div>
   );
 }

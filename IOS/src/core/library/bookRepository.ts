@@ -65,9 +65,6 @@ const BOOK_COLUMNS =
 const PROGRESS_COLUMNS =
   '"currentChapterIndex", "scrollOffset", "isFinished", "lastReadTime"';
 
-const BOOKMARK_COLUMNS =
-  '"id", "bookId", "chapterIndex", "scrollOffset", "title", "snippet", "createdTime"';
-
 const CHAPTER_COLUMNS =
   '"id", "bookId", "chapterOrder", "title", "content", "startCharIndex", "endCharIndex", ' +
   '"formatting", "writingMode"';
@@ -734,7 +731,7 @@ export class BookRepository {
   listBookmarks(bookId: number): Promise<BookmarkRow[]> {
     return this.db
       .query<BookmarkRow>(
-        `SELECT ${BOOKMARK_COLUMNS} FROM bookmarks ORDER BY "createdTime" DESC`,
+        'SELECT * FROM bookmarks ORDER BY "createdTime" DESC',
       )
       .then((rows) => rows.filter((row) => row.bookId === bookId));
   }
@@ -746,7 +743,7 @@ export class BookRepository {
   addBookmark(b: Omit<Bookmark, 'id'>): Promise<number> {
     return this.upsertBookmark(b).then(() =>
       this.db
-        .query<BookmarkRow>(`SELECT ${BOOKMARK_COLUMNS} FROM bookmarks`)
+        .query<BookmarkRow>('SELECT * FROM bookmarks')
         .then((rows) => {
           const match = rows.find(
             (row) => row.bookId === b.bookId && row.chapterIndex === b.chapterIndex,
@@ -759,11 +756,12 @@ export class BookRepository {
   upsertBookmark(b: Omit<BookmarkRow, 'id'>): Promise<void> {
     return this.db
       .execute(
-        'INSERT INTO bookmarks ("bookId", "chapterIndex", "scrollOffset", "title", "snippet", "createdTime") ' +
-          'VALUES (?,?,?,?,?,?) ON CONFLICT("bookId", "chapterIndex") DO UPDATE SET ' +
+        'INSERT INTO bookmarks ("bookId", "chapterIndex", "scrollOffset", "title", "snippet", "createdTime", "rawTextOffset", "rawTextHash") ' +
+          'VALUES (?,?,?,?,?,?,?,?) ON CONFLICT("bookId", "chapterIndex") DO UPDATE SET ' +
           '"scrollOffset" = excluded."scrollOffset", "title" = excluded."title", ' +
+          '"rawTextOffset" = excluded."rawTextOffset", "rawTextHash" = excluded."rawTextHash", ' +
           '"snippet" = excluded."snippet", "createdTime" = excluded."createdTime"',
-        [b.bookId, b.chapterIndex, b.scrollOffset, b.title, b.snippet, b.createdTime],
+        [b.bookId, b.chapterIndex, b.scrollOffset, b.title, b.snippet, b.createdTime, b.rawTextOffset ?? null, b.rawTextHash ?? null],
       )
       .then(() => undefined);
   }
@@ -1223,7 +1221,10 @@ export class BookRepository {
   }
 
   /** Replace a parsed download atomically while retaining the original book identity and annotations. */
-  async mergeDownloadedNovel(parsed: BookRow, sourceId: string, resourceId: string, replace: boolean): Promise<BookRow> {
+  async mergeDownloadedNovel(
+    parsed: BookRow, sourceId: string, resourceId: string, replace: boolean,
+    chapterIds?: { previousPath: string; before: string[]; after: string[] },
+  ): Promise<BookRow> {
     return contentMutationGate.mutex.withLock(async () => {
       await this.db.execute('BEGIN');
       try {
@@ -1247,7 +1248,22 @@ export class BookRepository {
         const oldTitles = new Set(before.map((chapter) => cleanSplitTitle(chapter.title)));
         const newTitles = new Set(after.map((chapter) => cleanSplitTitle(chapter.title)));
         if ([...oldTitles].some((title) => !newTitles.has(title))) throw new Error('新版缺少原有章节，已保留旧书；请等待源站补齐下载包');
+        // Source IDs are in EPUB spine order. A split chapter or a legacy file may not
+        // have a one-to-one correspondence; keep the previous title mapping in that case.
+        let positions: number[] | undefined;
+        if (chapterIds && chapterIds.previousPath === old.filePath
+            && chapterIds.before.length === before.length && chapterIds.after.length === after.length) {
+          const byId = new Map(chapterIds.after.map((id, index) => [id, index]));
+          positions = chapterIds.before.map((id) => {
+            const index = byId.get(id);
+            if (index === undefined) throw new Error('新版缺少原有章节，已保留旧书；请等待源站补齐下载包');
+            return index;
+          });
+        }
+        const added = positions ? after.length > before.length : newTitles.size > oldTitles.size;
         const mapped = (index: number): number => {
+          const position = positions?.[index];
+          if (position !== undefined) return position;
           const title = before[index]?.title;
           if (title === undefined) return Math.min(Math.max(0, index), after.length - 1);
           const occurrence = before.slice(0, index).filter((chapter) => chapter.title === title).length;
@@ -1265,7 +1281,7 @@ export class BookRepository {
         for (const bookmark of bookmarks) await this.insertBookmark({ ...bookmark, chapterIndex: mapped(bookmark.chapterIndex) });
         for (const highlight of highlights) await this.insertHighlight({ ...highlight, chapterIndex: mapped(highlight.chapterIndex) });
         const merged = { ...old, filePath: parsed.filePath, author: parsed.author, coverUri: parsed.coverUri ?? old.coverUri,
-          totalChapters: after.length, currentChapterIndex: mapped(old.currentChapterIndex), isFinished: newTitles.size > oldTitles.size ? 0 : old.isFinished };
+          totalChapters: after.length, currentChapterIndex: mapped(old.currentChapterIndex), isFinished: added ? 0 : old.isFinished };
         await this.updateBook(merged);
         await this.db.execute('COMMIT');
         return merged;

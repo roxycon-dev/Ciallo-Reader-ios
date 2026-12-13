@@ -149,6 +149,7 @@ import {
   type ReactElement,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -329,6 +330,7 @@ import {
 import { ShelfRegionHeading } from '@ui/components/shelf/ShelfRegionHeading';
 import { MascotEmptyState } from '@ui/components/MascotEmptyState';
 import { MascotAssetMap, mascotAssetUrl } from '@core/mascot/mascotSpriteSheet';
+import { useCardTweaks } from '@ui/components/CardTweaks';
 import { GlassCard } from '@ui/components/GlassCard';
 import { useRenderQuality } from '@ui/components/GlassQuality';
 import { ScrollTiltHost, scrollTiltSampleOf, useScrollTiltSource } from '@ui/components/ScrollTilt';
@@ -341,7 +343,6 @@ import { usePrivateImageSrc } from '@ui/hooks/usePrivateImageSrc';
 import { FavoriteCover } from '@ui/components/favorite/FavoriteCover';
 import { openOnlineBook } from '@ui/lib/openOnlineBook';
 import { createSearchBook as createSourceSearchBook } from '@core/source/searchBook';
-import { COLORS } from '@ui/theme/tokens';
 import { StarryNightBackground } from '@ui/components/StarryNightBackground';
 import { playMascotEvent } from '@ui/components/mascot/MascotAnimationController';
 import { DeletionUndoWindow } from '@core/app/mainViewModel';
@@ -1309,8 +1310,8 @@ function ShelfBookCard(props: {
   favKeyed: boolean;
   breathing: boolean;
   breathDelayMs: number;
-  onOpen: (book: HomeBook) => void;
-  onTapItem: (book: HomeBook) => void;
+  onOpen: (book: HomeBook, top: number) => void;
+  onTapItem: (book: HomeBook, top: number) => void;
   handlers: CardPointerHandlers;
 }) {
   const book = props.book;
@@ -1328,11 +1329,11 @@ function ShelfBookCard(props: {
       onPointerMove={(e) => props.handlers.onPointerMove(e.clientX, e.clientY)}
       onPointerUp={props.handlers.onPointerUp}
       onPointerCancel={props.handlers.onPointerUp}
-      onClick={() => props.onTapItem(book)}
+      onClick={(e) => props.onTapItem(book, e.currentTarget.getBoundingClientRect().top)}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
-          props.onOpen(book);
+          props.onOpen(book, e.currentTarget.getBoundingClientRect().top);
         }
       }}
     >
@@ -1345,7 +1346,7 @@ function ShelfBookCard(props: {
           /* ⚠️ 必须用独立的 `scale` 长属性而不是 `transform: scale()`：
            * 呼吸动画的 @keyframes hp-shelf-breathe 也写 `transform: translateY(±3px)`，
            * 而 CSS 动画的优先级高于内联样式 —— 两者会互相覆盖，浏览态下按压缩放
-           * （PRESS_SCALE 0.96）会被呼吸关键帧吃掉。独立长属性可以和 transform 叠加。 */
+           * 会被呼吸关键帧吃掉。独立长属性可以和 transform 叠加。 */
           scale: String(props.scale),
           animationDelay: `${String(props.breathDelayMs)}ms`,
         }}
@@ -1689,11 +1690,17 @@ async function canDeleteDownloadedChapter(target: HomeBook, row: BookRow): Promi
   return !!category && getPrivacyService().canAccessCategory(homeCategoryFromRow(category));
 }
 
-export function HomePage() {
+export type ShelfReturnAnchor = { id: number; category: string; top: number };
+
+export function HomePage({ shelfReturn }: { shelfReturn?: React.RefObject<ShelfReturnAnchor | null> } = {}) {
+  const gridRef = useRef<HTMLDivElement>(null);
+  const pendingReturn = useRef<ShelfReturnAnchor | null>(null);
+  useLayoutEffect(() => {
+    pendingReturn.current = shelfReturn?.current ?? null;
+  }, [shelfReturn]);
+
   /* ── Android: injected params (118–183) ── */
   const storeBooks = useAppStore((s) => s.books);
-  const primaryIndex = useAppStore((s) => s.primaryIndex);
-  const secondaryIndex = useAppStore((s) => s.secondaryIndex);
   const setRoute = useAppStore((s) => s.setRoute);
   const setTab = useAppStore((s) => s.setTab);
   const setCurrentBookId = useAppStore((s) => s.setCurrentBookId);
@@ -1793,6 +1800,7 @@ export function HomePage() {
   const [sortBy, setSortBy] = useState(0);
   const [selection, setSelection] = useState<ShelfSelectionState>(() => createShelfSelection());
   const { reduceMotion } = useMotion();
+  const { pressStrength } = useCardTweaks();
   useShelfDockVisibility(selection.phase, reduceMotion);
   const [chapterToDelete, setChapterToDelete] = useState<HomeBook | null>(null);
   const checkingChapter = useRef<symbol | null>(null);
@@ -2385,15 +2393,10 @@ export function HomePage() {
   const breathing = books.length > 0 && selection.phase === 'BROWSE' && !gridScrolling;
 
   const rootStyle = useMemo(() => {
-    const primary = COLORS.primaryPalette[primaryIndex] ?? COLORS.primaryPalette[2] ?? '#059669';
-    const secondary =
-      COLORS.secondaryPalette[secondaryIndex] ?? COLORS.secondaryPalette[2] ?? '#10B981';
     return {
-      '--home-primary': primary,
-      '--home-secondary': secondary,
       '--hp-cols': String(gridColumns(screenWidthDp)),
     } as CSSProperties;
-  }, [primaryIndex, secondaryIndex, screenWidthDp]);
+  }, [screenWidthDp]);
 
   /* ═══════════════ helpers ═══════════════ */
 
@@ -2483,8 +2486,25 @@ export function HomePage() {
     [commitBookDeletion, showUndo],
   );
 
+  // Re-sorting by reading time can move the opened card. Wait for both the list
+  // preference and the shelf rows, then restore the card's viewport position once.
+  useLayoutEffect(() => {
+    const anchor = pendingReturn.current;
+    if (!anchor) return;
+    if (selectedCategory !== anchor.category || protectedCategoryNames.has(selectedCategory)) {
+      pendingReturn.current = null;
+      return;
+    }
+    if (!storeLoaded) return;
+    const index = sortedBooks.findIndex((book) => book.id === anchor.id);
+    if (index >= 0 && shelfUses3d) return;
+    pendingReturn.current = null;
+    const card = index < 0 ? null : gridRef.current?.children.item(index);
+    if (card) window.scrollBy({ top: card.getBoundingClientRect().top - anchor.top, behavior: 'instant' });
+  }, [storeLoaded, shelfUses3d, selectedCategory, protectedCategoryNames, sortedBooks]);
+
   const openBookToReader = useCallback(
-    async (book: HomeBook, from3dShelf = false): Promise<void> => {
+    async (book: HomeBook, from3dShelf = false, cardTop?: number): Promise<void> => {
       if (book.id < 0) return;
       const key = String(book.id);
       const volumeRequest = from3dShelf && wenkuVolumeFlightBridge.isOpening(key)
@@ -2500,12 +2520,16 @@ export function HomePage() {
       if (state.currentBookId !== book.id) return;
       if (volumeRequest !== null && (state.route !== 'main' || state.activeTab !== 'bookshelf' ||
           wenkuVolumeFlightBridge.request !== volumeRequest)) return;
+      if (shelfReturn && cardTop !== undefined && book.contentType !== 'COMIC' &&
+          state.route === 'main' && state.activeTab === 'bookshelf' && !protectedCategoryNames.has(selectedCategory)) {
+        shelfReturn.current = { id: book.id, category: selectedCategory, top: cardTop };
+      }
       setRoute(
         book.contentType === 'COMIC' ? 'comicReader' : 'reader',
         volumeRequest === null ? undefined : { volumeShelfEntry: key },
       );
     },
-    [openBook, setCurrentBookId, setRoute],
+    [openBook, setCurrentBookId, setRoute, shelfReturn, selectedCategory, protectedCategoryNames],
   );
 
   const openFavorite = useCallback((item: FavoriteItem): void => openOnlineBook(createSourceSearchBook({
@@ -2640,7 +2664,7 @@ export function HomePage() {
 
   /** 857–884 onTapItem */
   const onTapItem = useCallback(
-    (key: string): void => {
+    (key: string, cardTop?: number): void => {
       /* Kotlin 的抬手分支（`ShelfMultiSelect.kt L591–599` / 宿主 `onPointerUp`）只把
          **短按**当点击；长按（进多选 / 拿起拖拽）之后的那次 pointerup 绝不打开书。
          浏览器里 pointerup 之后还会补一个 click —— 不吞掉就会「拖到分类后顺手打开」。 */
@@ -2694,7 +2718,7 @@ export function HomePage() {
             });
           }
         }
-        openBookToReader(tapped);
+        openBookToReader(tapped, false, cardTop);
       }
     },
     [selection, favSorted, sortedBooks, openFavorite, openBookToReader],
@@ -3493,6 +3517,7 @@ export function HomePage() {
             />
           ) : (
             <div
+              ref={gridRef}
               className={
                 /* 1055–1056 拖拽中关掉网格自身的滚动 */
                 selection.phase === 'DRAGGING' ? 'hp-grid hp-grid--drag-locked' : 'hp-grid'
@@ -3507,6 +3532,7 @@ export function HomePage() {
                   dragging: selection.dragging,
                   flyingHome: new Set(selection.flyingHome),
                   pressed: selection.pressedKey === key,
+                  pressStrength,
                 });
                 return (
                   <ShelfBookCard
@@ -3521,8 +3547,8 @@ export function HomePage() {
                     favKeyed={favKeyedOf(book, favoriteKeys)}
                     breathing={breathing}
                     breathDelayMs={breathDelayMsOf(book.id)}
-                    onOpen={openBookToReader}
-                    onTapItem={(b) => onTapItem(String(b.id))}
+                    onOpen={(b, top) => openBookToReader(b, false, top)}
+                    onTapItem={(b, top) => onTapItem(String(b.id), top)}
                     handlers={pointerHandlers}
                   />
                 );

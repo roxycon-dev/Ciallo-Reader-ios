@@ -1,5 +1,6 @@
+import { useSegmentedInput } from './useSegmentedInput';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { withAlpha } from '../../core/glass/color';
+
 import { AcrylicDialog } from './AcrylicDialog';
 import { AppButton } from './AppButton';
 import { tr } from '@core/i18n';
@@ -58,135 +59,53 @@ export interface SegmentedPillSelectorProps {
   secondary?: string;
 }
 
-/**
- * 胶囊分段选择器：选中指示器弹簧滑动、半透明玻璃质感（文字始终在指示器上方）。
- *
- * Kotlin measures each label so the indicator is `labelWidth + 16.dp` and centred
- * on the label; `useRef` holds the measured map, and the resize observer updates
- * it outside render (no `ref.current` read during render).
- */
+/** Settings and the reader share the same horizontal-drag / keyboard contract. */
 export function SettingsSegmentedPillSelector(props: SegmentedPillSelectorProps) {
-  const primary = props.primary ?? '#059669';
-  const secondary = props.secondary ?? '#10B981';
-  const trackRef = useRef<HTMLDivElement | null>(null);
-
-  // The measured layout lives in state so it can be read during render (React 19
-  // forbids `ref.current` reads in render). Kotlin's `onGloballyPositioned` /
-  // `onSizeChanged` callbacks become (a) the per-option `ref` callback and
-  // (b) a ResizeObserver on the track; both write here, guarded by an equality
-  // check so a re-render never loops.
-  const [layout, setLayout] = useState<{
-    trackWidth: number;
-    positions: Record<number, { left: number; width: number }>;
-    textWidths: Record<number, number>;
-  }>({ trackWidth: 0, positions: {}, textWidths: {} });
-
-  const measureOption = useCallback((mode: number, el: HTMLElement | null) => {
-    if (el === null) return;
-    const rect = el.getBoundingClientRect();
-    const text = el.firstElementChild as HTMLElement | null;
-    const textWidth = text !== null ? text.offsetWidth : 0;
-    setLayout((prev) => {
-      const pos = prev.positions[mode];
-      if (
-        pos !== undefined &&
-        pos.left === rect.left &&
-        pos.width === rect.width &&
-        prev.textWidths[mode] === textWidth
-      ) {
-        return prev;
-      }
-      return {
-        trackWidth: prev.trackWidth,
-        positions: { ...prev.positions, [mode]: { left: rect.left, width: rect.width } },
-        textWidths: { ...prev.textWidths, [mode]: textWidth },
-      };
-    });
-  }, []);
-
-  useEffect(() => {
-    const el = trackRef.current;
-    if (el === null) return;
-    const measure = (): void => {
-      setLayout((prev) =>
-        prev.trackWidth === el.clientWidth
-          ? prev
-          : { ...prev, trackWidth: el.clientWidth },
-      );
-    };
-    measure();
-    if (typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [props.options.length]);
-
-  const target = layout.positions[props.selected];
-  const labelW = layout.textWidths[props.selected] ?? 0;
-  const indicatorWidth = target !== undefined && labelW > 0 ? labelW + 16 : 0;
-  const indicatorX =
-    target !== undefined && indicatorWidth > 0
-      ? target.left + target.width / 2 - indicatorWidth / 2
-      : 0;
-  const showIndicator = target !== undefined && layout.trackWidth > 0 && labelW > 0;
-
+  const selected = props.options.findIndex(([id]) => id === props.selected);
+  const { track, option, preview } = useSegmentedInput(props.options.length, selected, (index) => {
+    const target = props.options[index];
+    if (target) props.onSelect(target[0]);
+  });
+  const position = preview ?? selected;
+  const primary = props.primary ?? 'var(--color-primary)';
+  const secondary = props.secondary ?? 'var(--color-secondary)';
   return (
     <div
-      ref={trackRef}
+      {...track}
       className={['settings-pill', props.className ?? ''].filter(Boolean).join(' ')}
       style={{
-        width: '100%',
-        height: 48,
-        borderRadius: 999,
-        background: 'rgba(255, 255, 255, 0.55)',
-        border: `1px solid ${withAlpha(primary, 0.3)}`,
-        position: 'relative',
-        overflow: 'hidden',
+        width: '100%', height: 48, position: 'relative', borderRadius: 24,
+        overflow: 'hidden', touchAction: 'pan-y', userSelect: 'none',
+        background: 'var(--wenku-raised)',
+        border: `1px solid color-mix(in srgb, ${primary} 32%, transparent)`,
         ...props.style,
       }}
     >
-      {showIndicator ? (
-        <span
-          className="settings-pill__indicator"
+      {position >= 0 && (
+        <span className="settings-pill__indicator" aria-hidden="true"
           style={{
-            position: 'absolute',
-            left: 0,
-            top: 3,
-            bottom: 3,
-            height: 42,
-            width: `${indicatorWidth}px`,
-            transform: `translateX(${indicatorX}px)`,
-            borderRadius: 999,
-            backgroundImage: `linear-gradient(90deg, ${withAlpha(primary, 0.22)}, ${withAlpha(
-              secondary,
-              0.16,
-            )})`,
-            border: `1.5px solid ${withAlpha(primary, 0.45)}`,
-            transition:
-              'transform 350ms cubic-bezier(0.25, 1.35, 0.5, 1), width 350ms cubic-bezier(0.25, 1.35, 0.5, 1)',
+            position: 'absolute', top: 3, bottom: 3, left: 0, pointerEvents: 'none',
+            width: `${100 / props.options.length}%`, borderRadius: 999, boxSizing: 'border-box',
+            transform: `translateX(${position * 100}%)`,
+            backgroundImage: `linear-gradient(90deg, color-mix(in srgb, ${primary} 14%, transparent), color-mix(in srgb, ${secondary} 16%, transparent))`,
+            border: `1.5px solid ${primary}`,
+            transition: preview === null ? 'transform 220ms ease-out' : 'none',
           }}
         />
-      ) : null}
-
+      )}
       <div className="settings-pill__row">
-        {props.options.map(([mode, label]) => {
-          const active = mode === props.selected;
-          return (
-            <button
-              key={mode}
-              type="button"
-              className={
-                active
-                  ? 'settings-pill__option settings-pill__option--active'
-                  : 'settings-pill__option'
-              }
-              ref={(el) => measureOption(mode, el)}
-              onClick={() => props.onSelect(mode)}
-            >
-              {label}
-            </button>
-          );
-        })}
+        {props.options.map(([mode, label], index) => (
+          <button
+            key={mode}
+            type="button"
+            className={index === selected ? 'settings-pill__option settings-pill__option--active' : 'settings-pill__option'}
+            {...option(index)}
+            style={{ minWidth: 0, padding: '0 2px', lineHeight: 1.2, overflowWrap: 'anywhere',
+              color: Math.round(position) === index ? 'var(--wenku-ink)' : 'var(--wenku-ink-secondary)' }}
+          >
+            {label}
+          </button>
+        ))}
       </div>
     </div>
   );
@@ -205,8 +124,8 @@ export interface PageTurnSelectorRowProps {
 
 /** 翻页动画选择行：选中态渐变胶囊 + 弹簧勾选反馈。 */
 export function SettingsPageTurnSelectorRow(props: PageTurnSelectorRowProps) {
-  const primary = props.primary ?? '#059669';
-  const secondary = props.secondary ?? '#10B981';
+  const primary = props.primary ?? 'var(--color-primary)';
+  const secondary = props.secondary ?? 'var(--color-secondary)';
 
   // 选中瞬间触发一次迷你试翻；初始选中的行进入页面即演示一遍
   // Kotlin: `LaunchedEffect(selected) { if (selected) playTick++ }`. React's
@@ -255,7 +174,7 @@ export function SettingsPageTurnSelectorRow(props: PageTurnSelectorRowProps) {
           transition: 'transform 300ms cubic-bezier(0.34, 1.56, 0.64, 1)',
         }}
       >
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#FFFFFF" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="var(--color-on-primary, #FFFFFF)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M5 12.5l4.5 4.5L19 7.5" />
         </svg>
       </span>
@@ -311,7 +230,7 @@ export function PageTurnPreview(props: {
   const p = progress;
   const pageBg = 'rgba(24, 25, 28, 0.06)';
   const lineColor = 'rgba(24, 25, 28, 0.22)';
-  const nextLineColor = 'rgba(16, 185, 129, 0.38)';
+  const nextLineColor = 'color-mix(in srgb, var(--color-secondary) 38%, transparent)';
   const edgeColor = '#E3E5E7';
 
   const lines = (alpha: number, xShift: number, color: string): ReactNode => (
@@ -475,8 +394,8 @@ export function CustomMinutesDialog(props: {
   primary?: string;
   secondary?: string;
 }) {
-  const primary = props.primary ?? '#059669';
-  const secondary = props.secondary ?? '#10B981';
+  const primary = props.primary ?? 'var(--color-primary)';
+  const secondary = props.secondary ?? 'var(--color-secondary)';
   const [value, setValue] = useState(() => Math.max(1, Math.min(180, props.current)));
   const [text, setText] = useState(() => String(Math.max(1, Math.min(180, props.current))));
 
@@ -504,7 +423,7 @@ export function CustomMinutesDialog(props: {
             }}
             style={{
               borderColor: `${primary}`,
-              ['--unfocused-border' as string]: withAlpha(primary, 0.35),
+              ['--unfocused-border' as string]: `color-mix(in srgb, ${primary} 35%, transparent)`,
             }}
           />
           <div style={{ height: 14 }} />
@@ -519,7 +438,7 @@ export function CustomMinutesDialog(props: {
             </AppButton>
             <span
               className="settings-dialog__minutes"
-              style={{ background: withAlpha(primary, 0.08), color: primary }}
+              style={{ background: `color-mix(in srgb, ${primary} 8%, transparent)`, color: primary }}
             >
               {value} 分钟
             </span>
@@ -570,8 +489,8 @@ export function JunoSlider(props: {
   primary?: string;
   secondary?: string;
 }) {
-  const primary = props.primary ?? '#059669';
-  const secondary = props.secondary ?? '#10B981';
+  const primary = props.primary ?? 'var(--color-primary)';
+  const secondary = props.secondary ?? 'var(--color-secondary)';
   const trackRef = useRef<HTMLDivElement | null>(null);
   // The measured track width lives in state (React 19 forbids `ref.current` reads
   // during render); Kotlin's `onSizeChanged { sliderWidth = it.width }` maps here.
@@ -657,7 +576,7 @@ export function JunoSlider(props: {
           height: trackHeight,
           borderRadius: 999,
           background: 'rgba(26, 26, 30, 0.5)',
-          boxShadow: `0 1px 2px ${withAlpha(primary, 0.2)}`,
+          boxShadow: `0 1px 2px color-mix(in srgb, ${primary} 20%, transparent)`,
           transition: 'height 250ms cubic-bezier(0.4, 0, 0.2, 1)',
         }}
       >
@@ -676,7 +595,7 @@ export function JunoSlider(props: {
           {dragging ? (
             <span
               className="juno-slider__thumb"
-              style={{ boxShadow: `0 1px 2px ${withAlpha(primary, 0.3)}` }}
+              style={{ boxShadow: `0 1px 2px color-mix(in srgb, ${primary} 30%, transparent)` }}
             />
           ) : null}
         </div>

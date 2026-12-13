@@ -52,6 +52,7 @@ interface Site {
   gate: AsyncMutex;
   finishedAt: number | null;
   cache: Map<string, SiteCacheEntry>;
+  generation: number;
 }
 
 async function delay(ms: number, signal?: AbortSignal): Promise<void> {
@@ -108,6 +109,15 @@ export class SourceSearchCoordinator {
     this.onLoaded = onLoaded;
   }
 
+  /** Keep the site's gate and rate limit; discard only its retired search generation. */
+  invalidate(sourceId: string): void {
+    const site = this.sites.get(sourceId);
+    if (site) {
+      site.generation++;
+      site.cache.clear();
+    }
+  }
+
   /** Kotlin `suspend fun search(source, keyword, request = null): SourceResult<List<SearchBook>>`. */
   async search(
     source: BookSource,
@@ -119,16 +129,21 @@ export class SourceSearchCoordinator {
     const query = keyword.trim();
     let site = this.sites.get(source.id);
     if (site === undefined) {
-      site = { gate: new AsyncMutex(), finishedAt: null, cache: new Map() };
+      site = { gate: new AsyncMutex(), finishedAt: null, cache: new Map(), generation: 0 };
       this.sites.set(source.id, site);
     }
     const current = site;
+    const generation = current.generation;
+    const ensureCurrent = () => {
+      throwIfAborted(signal);
+      if (generation !== current.generation) throw new DOMException('书源已变更', 'AbortError');
+    };
 
     const cachedNow = cachedIn(current, source, query, this.now(), this.cacheMs);
     if (cachedNow !== null) return cachedNow;
 
     return abortable(current.gate.withLock(async () => {
-      throwIfAborted(signal);
+      ensureCurrent();
       const cachedLocked = cachedIn(current, source, query, this.now(), this.cacheMs);
       if (cachedLocked !== null) return cachedLocked;
       const finishedAt = current.finishedAt;
@@ -137,11 +152,12 @@ export class SourceSearchCoordinator {
       }
       // Kotlin SourceSearchCoordinator.kt:39 `val start = now()` — sampled after the site
       // cooldown, so the spacing wait never inflates the measured load time.
+      ensureCurrent();
       const start = this.now();
       try {
         const result =
           request !== undefined ? await request() : signal ? await source.search(query, signal) : await source.search(query);
-        throwIfAborted(signal);
+        ensureCurrent();
         // Kotlin :41-44 measures with the same monotonic `now` and reports every success
         // (even an empty one); only the cache write requires a non-empty list. A cache hit
         // returned above, a cancelled search, and a failure *result* report nothing — the
@@ -149,6 +165,7 @@ export class SourceSearchCoordinator {
         // past the `finally` without a report, also matching Kotlin.
         const elapsed = this.now() - start;
         if (result.kind === 'success') await this.onLoaded(source, elapsed);
+        ensureCurrent();
         // Empty results and failures may be temporary throttling responses.
         if (result.kind === 'success' && result.data.length > 0) {
           const at = this.now();

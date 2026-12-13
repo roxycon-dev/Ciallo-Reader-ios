@@ -290,8 +290,8 @@
   margin: 0 6px 0 0;
   border: 0;
   border-radius: 50%;
-  background: var(--lib-primary);
-  color: var(--wenku-ink);   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
+  background: var(--color-primary);
+  color: var(--color-on-primary);
   cursor: pointer;
 }
 
@@ -468,6 +468,8 @@
 
 /* ── KeywordSearchPreview (KeywordSearchPreview.kt:53-137) ── */
 .lib-keyword {
+  --lib-primary: var(--color-primary);
+  --lib-secondary: var(--color-secondary);
   width: 100%;
   margin: 8px 16px 0;
   padding: 16px;
@@ -755,13 +757,13 @@
   height: 4px;
   margin-top: 4px;
   border-radius: 2px;
-  background: rgba(var(--lib-secondary-rgb), 0.2);
+  background: color-mix(in srgb, var(--color-secondary) 20%, transparent);
   overflow: hidden;
 }
 
 .lib-dl-progress__fill {
   height: 100%;
-  background: var(--lib-secondary);
+  background: var(--color-secondary);
   transition: width 220ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
@@ -775,7 +777,7 @@
 
 .lib-progress-track__fill {
   height: 100%;
-  background: var(--lib-primary);
+  background: var(--color-primary);
   transition: width 220ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
@@ -814,7 +816,8 @@
 }
 
 .lib-fav--on {
-  color: var(--lib-primary);
+  background: var(--wenku-panel);
+  color: var(--color-primary);
 }
 
 /* ── NovelSearchCard / NovelDetailContent (NovelBookUi.kt:90-129, 132-192) ── */

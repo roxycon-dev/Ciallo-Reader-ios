@@ -133,6 +133,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { type AppLanguage, getAppLanguage, subscribeAppLanguage, tr } from '@core/i18n';
 import { getPlatform } from '@platform/index';
+import { LOCAL_BOOK_ACCEPT } from '@platform/localBookImport';
 import { getMangaTranslationRuntime, type MangaTranslationStorageEntry } from '@platform/ios-native/mangaTranslationRuntime';
 import { useAppStore } from '@ui/state/appStore';
 import {
@@ -718,6 +719,26 @@ export interface CacheManagementPageProps {
   now?: () => number;
 }
 
+// DownloadManager stores finished books directly under downloads/, not Android's
+// files/downloads. Keep this aggregate separate from legacy detail and delete targets.
+async function deviceDownloadBytes(signal: AbortSignal): Promise<number> {
+  const fs = getPlatform().fs;
+  if (!fs.size || signal.aborted) return 0;
+  const names = await fs.list('downloads').catch(() => []);
+  const extensions = new Set(LOCAL_BOOK_ACCEPT.split(','));
+  let bytes = 0;
+  for (const name of new Set(names)) {
+    if (signal.aborted) return 0;
+    // Only direct, visible book files. Exclude .tmp, .resume, partials and subfolders.
+    if (!name || name.startsWith('.') || name.includes('/') || name.includes('\\') || name.includes('\0')) continue;
+    if (!extensions.has(name.slice(name.lastIndexOf('.')).toLowerCase())) continue;
+    // Both iOS and the web mock reject directories in size(). Never read book contents.
+    const size = await fs.size('downloads/' + name).catch(() => 0);
+    if (Number.isSafeInteger(size) && size > 0) bytes += size;
+  }
+  return bytes;
+}
+
 export function CacheManagementPage(props: CacheManagementPageProps) {
   const goBack = useAppStore((s) => s.goBack);
   // Android `onBack` / `LocalContext.current` — defaulted so the routed page can render
@@ -847,7 +868,19 @@ export function CacheManagementPage(props: CacheManagementPageProps) {
           confirmTip: '清理后漫画翻译将不可用，直到重新下载模型。',
         });
       }
-      const total = Math.max(0, scanned.appTotalSize - oldManagedBytes + cacheBytes + modelBytes);
+      const deviceBytes = props.fs === undefined && props.layout === undefined
+        ? await deviceDownloadBytes(controller.signal) : 0;
+      if (deviceBytes > 0) {
+        rows.push({
+          key: 'device_downloads',
+          name: '离线书籍',
+          desc: '下载的书籍原文件，属于你的离线内容',
+          size: deviceBytes,
+          zone: 1,
+          deletable: false,
+        });
+      }
+      const total = Math.max(0, scanned.appTotalSize - oldManagedBytes + cacheBytes + modelBytes + deviceBytes);
       const {
         systemMeasured: measured,
         otherSize: other,

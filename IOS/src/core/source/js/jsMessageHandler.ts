@@ -780,6 +780,13 @@ export class JsMessageHandler {
   // http
   // ------------------------------------------------------------------
 
+  /** These bundled sites expose denial and rate limits to the user. Never turn
+   * them into a second request, an automatic verification or a route change. */
+  private terminalAccess(status: number): boolean {
+    return (status === 401 || status === 403 || status === 429) &&
+      (this.sourceKey === 'aimanhua' || this.sourceKey === 'nineteen' || this.sourceKey === 'bilimanga');
+  }
+
   /** Kotlin `private fun handleHttp(msg: Map<*, *>): Any?`. */
   private async handleHttp(msg: Record<string, unknown>): Promise<string> {
     const url = typeof msg['url'] === 'string' ? (msg['url'] as string) : null;
@@ -868,7 +875,7 @@ export class JsMessageHandler {
         let res = await this.cronetRequestHttp1(httpMethod, url, effectiveHeaders, bodyBytes);
         // Cloudflare 挑战：用无头 WebView 自动过盾一次（cf_clearance 会同步进共享
         // Cookie 存储），刷新请求头里的 Cookie 后重试原请求
-        if (res.error === null && this.deps.isChallengeResponse(res.status, res.headers)) {
+        if (!this.terminalAccess(res.status) && res.error === null && this.deps.isChallengeResponse(res.status, res.headers)) {
           const solved = await this.deps
             .solveCloudflare(url, headerEntry(effectiveHeaders, 'User-Agent') ?? '', effectiveHeaders)
             .catch(() => false);
@@ -888,12 +895,11 @@ export class JsMessageHandler {
         }
         const systemProxy = this.deps.systemProxy();
         const retryViaProxy =
-          systemProxy !== null &&
+          systemProxy !== null && !this.terminalAccess(res.status) &&
           (res.error !== null || res.status === 403 || res.status === 429 || res.status >= 500);
         const retryViaHttp =
           httpMethod === 'GET' &&
-          ((new Set(['pufei', 'bilimanga']).has(this.sourceKey) && res.error !== null) ||
-            (this.sourceKey === 'bilimanga' && res.status === 403));
+          new Set(['pufei', 'bilimanga']).has(this.sourceKey) && res.error !== null;
         if (res.error !== null || retryViaProxy || retryViaHttp) {
           if (!retryViaProxy && !retryViaHttp) {
             return new JSONObject().put('error', res.error).toString();
@@ -934,6 +940,9 @@ export class JsMessageHandler {
         insecureTls: this.insecureTls,
         timeouts: this.deps.timeouts,
       });
+      if (this.terminalAccess(response.status)) {
+        return JSON.stringify({ status: response.status, url: response.finalUrl || url, headers: {}, body: null });
+      }
       if (httpMethod === 'GET') {
         if (response.status >= 200 && response.status < 300) {
           this.deps.sourceProxy.rememberProxySuccess(url);
@@ -1029,7 +1038,7 @@ export class JsMessageHandler {
         response.status === 403 ||
         response.status === 429 ||
         response.status >= 500;
-      if (retryable) {
+      if (retryable && !this.terminalAccess(response.status)) {
         if (directMirror) this.publicDirectRoutes.delete(host);
         lastError = empty
           ? '源站返回空响应，重新连接后仍未收到页面'
@@ -1092,6 +1101,7 @@ export class JsMessageHandler {
           timeouts: { connectMs: 8_000, readMs: 12_000, callMs: 18_000 },
           ...(directMirror ? { viaProxy: 'no-proxy' } : {}),
         });
+        if (this.terminalAccess(res.status)) return { status: res.status, headers: {}, body: null, finalUrl: res.finalUrl, error: null };
         this.saveCookies(res.finalUrl, res.setCookies);
         const responseHeaders: Record<string, string> = {};
         for (const [key, value] of Object.entries(res.headers)) {
@@ -1115,7 +1125,7 @@ export class JsMessageHandler {
         this.requestJob,
         COMIC_READ_TIMEOUT_MS,
       );
-      if (result.error === null && this.deps.isChallengeResponse(result.status, result.headers)) {
+      if (!this.terminalAccess(result.status) && result.error === null && this.deps.isChallengeResponse(result.status, result.headers)) {
         const solved = await this.deps.solveCloudflare(
           requestUrl,
           headerEntry(requestHeaders, 'User-Agent') ?? '',
@@ -1256,6 +1266,7 @@ export class JsMessageHandler {
     }
     const res = response;
     const finalUrl = res.finalUrl === '' ? url : res.finalUrl;
+    if (this.terminalAccess(res.status)) return { status: res.status, headers: {}, body: null, finalUrl, error: null };
     // Kotlin `onResponseStarted` saves Set-Cookie while building the header map,
     // and `onReadCompleted` throws once the accumulated body passes 16 MiB:
     //   `require(bodyOut.size()+bytes.size <= 16L*1024*1024) { "JS 网络响应超过 16MiB" }`

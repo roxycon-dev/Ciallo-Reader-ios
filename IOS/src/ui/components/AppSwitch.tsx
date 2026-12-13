@@ -65,7 +65,7 @@ export function AppSwitch(props: AppSwitchProps) {
   const containerHeight = props.containerHeight ?? 32;
   const circleSize = props.circleSize ?? 24;
   const padding = props.padding ?? 4;
-  const color = props.color ?? '#059669';
+  const color = props.color ?? 'var(--color-primary)';
 
   // 位移量 = containerWidth − circleSize − padding×2
   const travel = containerWidth - circleSize - padding * 2;

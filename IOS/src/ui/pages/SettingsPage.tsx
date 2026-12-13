@@ -21,9 +21,9 @@ import { CategoryProtectionRemovalOverlay, protectCategory } from '@ui/component
  *   onBack                    → props.onBack → the `leading` button (L332–343)
  *   onOpenSourceManager       → props.onOpenSourceManager (the help sheet's 书源管理 row)
  *   extraBottomPadding        → props.extraBottomPadding (px on `.settings-list`)
- *   autoNightModeVal / onAutoNightModeChange   → local state + `auto_night_mode`
- *   blueLightFilterVal / onBlueLightFilterChange → local state + `blue_light_filter`
- *   blueLightAlphaVal / onBlueLightAlphaChange   → local state + `blue_light_alpha`
+ *   autoNightModeVal / onAutoNightModeChange   → app store + `auto_night_mode`
+ *   blueLightFilterVal / onBlueLightFilterChange → app store + `blue_light_filter`
+ *   blueLightAlphaVal / onBlueLightAlphaChange   → app store + `blue_light_alpha`
  *   colorPrimaryIndexVal / colorSecondaryIndexVal → `useAppStore` primary/secondary
  *   onColorThemeChange        → `setPrimaryIndex` / `setSecondaryIndex` + persist
  *   onAdultSourcesChange      → props.onAdultSourcesChange (L735)
@@ -297,7 +297,7 @@ import { CategoryProtectionRemovalOverlay, protectCategory } from '@ui/component
  *           it shares the slider's 1.5×barH bubble airspace. Reproduced with a negative
  *           margin in CSS so the two states never overlap, exactly as in Kotlin.
  *   L1687–1688 `barHeightDp = 28, onDraggingChange = { dragging = it }` → the
- *           `dragging` prop threaded into `SettingsSlider`.
+ *           `dragging` prop threaded into `LiquidSlider`.
  *   L1618    `adaptiveTitleColor()` needs `LocalBackgroundTone`, which is derived from
  *           the decoded wallpaper bitmap (`ui/AppBackground.kt`) — Android-only. The
  *           LIGHT-theme value `Color(0xFF1A1A1E)` is hard-coded, per the light-theme
@@ -311,6 +311,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { GlassCard } from '@ui/components/GlassCard';
 import { clearVisualAsset, reloadVisualAssets, replaceVisualAsset, setWallpaperDim, setWallpaperMode, useVisualAssets } from '@ui/lib/appVisualAssets';
 import { TabScreenHeader } from '@ui/components/TabScreenHeader';
+import { LiquidSlider } from '@ui/components/LiquidSlider';
 import { SettingsNavigationCard } from '@ui/components/settings/SettingsNavigationCard';
 import { AppButton } from '@ui/components/AppButton';
 import { showToast } from '@ui/toast';
@@ -343,7 +344,7 @@ import {
 import { SettingsRepository } from '@core/settings/settingsRepository';
 import { GodMomentRepository } from '@core/god/godMomentRepository';
 import { setGodStyleSettingsJumpPending } from '@core/god/godRankingSettings';
-import { AppLanguage, tr } from '@core/i18n';
+import { AppLanguage, getAppLanguage, tr } from '@core/i18n';
 import { PageTurnType, pageTurnTypeOf } from '@ui/components/pageturn/PageTurnContainer';
 import {
   CustomMinutesDialog,
@@ -766,63 +767,6 @@ function AppSwitch(props: {
 /* ── SegmentedPillSelector — SettingsControls.kt:80–212 —— 生产用移植版
  * `SettingsSegmentedPillSelector`（见本文件 import），此处不再维护副本。 */
 
-/* ── SettingsSlider — FluidSlider stand-in ──
- * Kotlin `FluidSlider.onDraw` (L375–395) always paints the bar, both end texts and the
- * bubble oval; `showLabel` / `hideLabel` (L570–597) only animate the bubble's vertical
- * offset with a 400 ms `OvershootInterpolator`. `dragging` drives that offset here so
- * `CardTweakSlider` can hand the airspace to its label row (see L1636–1656). */
-function SettingsSlider(props: {
-  value: number;
-  min: number;
-  max: number;
-  step?: number;
-  onChange: (value: number) => void;
-  startText: string;
-  endText: string;
-  bubbleText: string;
-  /** Kotlin `FluidSlider.onDraggingChange` (L1688). */
-  dragging?: boolean;
-  /** Kotlin `hideLabel()` at rest — keeps the bubble behind the bar's top edge. */
-  bubbleSunk?: boolean;
-  /** Kotlin `beginTrackingListener` → `showLabel()` (L411–412). */
-  onDragStart?: () => void;
-  /** Kotlin `endTrackingListener` → `hideLabel()` (L430–431). */
-  onDragEnd?: () => void;
-}) {
-  const range = props.max - props.min || 1;
-  const pct = Math.max(0, Math.min(1, (props.value - props.min) / range));
-  return (
-    <div
-      className={
-        props.bubbleSunk === true
-          ? 'settings-slider settings-slider--sunk'
-          : 'settings-slider'
-      }
-      data-dragging={props.dragging === true ? 'true' : 'false'}
-    >
-      <div className="settings-slider__bubble" style={{ left: `${8 + pct * 84}%` }}>
-        {props.bubbleText}
-      </div>
-      <input
-        type="range"
-        min={props.min}
-        max={props.max}
-        step={props.step ?? 1}
-        value={props.value}
-        onChange={(event) => props.onChange(Number(event.target.value))}
-        onPointerDown={props.onDragStart}
-        onPointerUp={props.onDragEnd}
-        onPointerCancel={props.onDragEnd}
-        onBlur={props.onDragEnd}
-      />
-      <div className="settings-slider__ends">
-        <span>{props.startText}</span>
-        <span>{props.endText}</span>
-      </div>
-    </div>
-  );
-}
-
 /* ── PageTurnSelectorRow / PageTurnPreview — SettingsControls.kt:214–320 / 605–742 ——
  * 生产用 @ui/components/SettingsControls 的移植版（见本文件 import），此处不再维护副本。 */
 
@@ -954,20 +898,31 @@ export function autoBackupTimeText(at: number): string {
 
 /** The in-app directory is not an external backup, even when enabled. */
 export function autoBackupStatusText(state: AutoBackupCardState): string {
-  if (!state.enabled) return '自动备份已关闭';
-  if (state.label === null) return '已开启，尚未启用应用内目录';
+  const english = getAppLanguage() === AppLanguage.EN;
+  if (!state.enabled) return english ? 'Automatic backups are off' : '自动备份已关闭';
+  if (state.label === null) return english ? 'On · App folder not set up' : '已开启，尚未启用应用内目录';
+  const folder = english && state.label === AUTO_BACKUP_FOLDER_LABEL ? 'App backup folder' : state.label;
   if (state.lastSuccessAt > 0) {
-    return `已开启 · ${autoBackupTimeText(state.lastSuccessAt)} · ${state.label}`;
+    return `${english ? 'On' : '已开启'} · ${autoBackupTimeText(state.lastSuccessAt)} · ${folder}`;
   }
-  return `已开启，尚未备份 · ${state.label}`;
+  return `${english ? 'On · No backups yet' : '已开启，尚未备份'} · ${folder}`;
+}
+
+// Translate only at display time so changing language also updates a previous result.
+function autoBackupMessageText(message: string): string {
+  if (getAppLanguage() !== AppLanguage.EN) return message;
+  const count = /^已备份 (\d+) 本书$/.exec(message)?.[1];
+  if (count) return `Backed up ${count} ${count === '1' ? 'book' : 'books'}`;
+  return tr(message);
 }
 
 /** 「最近一次结果」：本轮动作的结果 > 落库的 `lastResult` > 上次成功时间 > 尚未备份。 */
 export function autoBackupResultText(state: AutoBackupCardState, message: string | null): string {
-  if (message !== null && message !== '') return message;
-  if (state.lastResult !== null) return state.lastResult;
-  if (state.lastSuccessAt > 0) return `上次备份 ${autoBackupTimeText(state.lastSuccessAt)}`;
-  return '尚未备份';
+  if (message !== null && message !== '') return autoBackupMessageText(message);
+  if (state.lastResult !== null) return autoBackupMessageText(state.lastResult);
+  const english = getAppLanguage() === AppLanguage.EN;
+  if (state.lastSuccessAt > 0) return `${english ? 'Last backup:' : '上次备份'} ${autoBackupTimeText(state.lastSuccessAt)}`;
+  return english ? 'No backups yet' : '尚未备份';
 }
 
 /* 自动备份恢复确认 —— 与 `RestoreBackupDialog` 同一个玻璃壳，只是覆盖源换成自动备份。
@@ -1139,9 +1094,9 @@ export function SettingsPage(props: SettingsPageProps = {}) {
   /* `hapticsEnabled` 不在这里 —— Kotlin 那 14 个 `remember` 字段里**不含**它，
      见上方 `useAppStore` 订阅（`SettingsTabScreen.kt:113` 是注入参数）。 */
   const [restReminderMinutes, setRestReminderMinutes] = useState(30);
-  const [autoNightMode, setAutoNightMode] = useState(false);
-  const [blueLightFilter, setBlueLightFilter] = useState(false);
-  const [blueLightAlpha, setBlueLightAlpha] = useState(0.15);
+  const autoNightMode = useAppStore((s) => s.autoNightMode);
+  const blueLightFilter = useAppStore((s) => s.blueLightFilter);
+  const blueLightAlpha = useAppStore((s) => s.blueLightAlpha);
   const [preloadWifiOnly, setPreloadWifiOnly] = useState(false);
   const [showCustomMinutes, setShowCustomMinutes] = useState(false);
   /**
@@ -1388,9 +1343,6 @@ export function SettingsPage(props: SettingsPageProps = {}) {
           orientation,
           quality,
           restMinutes,
-          night,
-          blueFilter,
-          blueAlpha,
           wifiOnly,
           incognito,
           favorites,
@@ -1410,9 +1362,6 @@ export function SettingsPage(props: SettingsPageProps = {}) {
           settings.getInt('screen_orientation_lock', 0),
           settings.getInt('render_quality', 2),
           settings.getInt('rest_reminder_minutes', 30),
-          settings.getBoolean('auto_night_mode', false),
-          settings.getBoolean('blue_light_filter', false),
-          settings.getFloat('blue_light_alpha', 0.15),
           settings.getBoolean('preload_wifi_only', false),
           settings.getBoolean('incognito_browsing_enabled', false),
           settings.getBoolean('favorites_protected', false),
@@ -1439,9 +1388,6 @@ export function SettingsPage(props: SettingsPageProps = {}) {
         // 由 `bootstrapLibrary()` 在首帧前水合（Kotlin `MainViewModel.kt:876`）。
         // 本页再读一次只会产生第二份副本（旧实现正是这么退化成「只在本页有效」的）。
         setRestReminderMinutes(restMinutes);
-        setAutoNightMode(night);
-        setBlueLightFilter(blueFilter);
-        setBlueLightAlpha(blueAlpha);
         setPreloadWifiOnly(wifiOnly);
         setIncognitoBrowsingEnabled(incognito);
         setFavoritesProtected(favorites);
@@ -1811,7 +1757,7 @@ export function SettingsPage(props: SettingsPageProps = {}) {
           // 所以开启时顺手挂上，避免落进「开着但没有目录」的死状态。
           if (next && !(await runtime.hasFolder())) await runtime.attachDefaultFolder();
         } catch (error) {
-          showToast(error instanceof Error ? error.message : '自动备份开关写入失败', {
+          showToast(autoBackupMessageText(error instanceof Error ? error.message : '自动备份开关写入失败'), {
             kind: 'error',
           });
         } finally {
@@ -1832,11 +1778,11 @@ export function SettingsPage(props: SettingsPageProps = {}) {
         if (!(await runtime.hasFolder())) await runtime.attachDefaultFolder();
         const outcome = await runtime.backupNow();
         setAutoBackupMessage(outcome.message);
-        showToast(outcome.message, outcome.ok ? {} : { kind: 'error' });
+        showToast(autoBackupMessageText(outcome.message), outcome.ok ? {} : { kind: 'error' });
       } catch (error) {
         const message = error instanceof Error ? error.message : '备份失败';
         setAutoBackupMessage(message);
-        showToast(message, { kind: 'error' });
+        showToast(autoBackupMessageText(message), { kind: 'error' });
       } finally {
         setAutoBackupBusy(false);
         await refreshAutoBackup();
@@ -1850,9 +1796,9 @@ export function SettingsPage(props: SettingsPageProps = {}) {
         if (!(await getAutoBackupRuntime().attachDefaultFolder())) {
           throw new Error('无法使用应用备份目录');
         }
-        showToast(`已使用「${AUTO_BACKUP_FOLDER_LABEL}」`);
+        showToast(getAppLanguage() === AppLanguage.EN ? 'Using the app backup folder' : `已使用「${AUTO_BACKUP_FOLDER_LABEL}」`);
       } catch (error) {
-        showToast(error instanceof Error ? error.message : '无法使用应用备份目录', {
+        showToast(autoBackupMessageText(error instanceof Error ? error.message : '无法使用应用备份目录'), {
           kind: 'error',
         });
       } finally {
@@ -1867,9 +1813,9 @@ export function SettingsPage(props: SettingsPageProps = {}) {
         if (!(await getAutoBackupRuntime().resetFolder())) {
           throw new Error('无法重置备份目录');
         }
-        showToast(`已重置为「${AUTO_BACKUP_FOLDER_LABEL}」`);
+        showToast(getAppLanguage() === AppLanguage.EN ? 'Reset to the app backup folder' : `已重置为「${AUTO_BACKUP_FOLDER_LABEL}」`);
       } catch (error) {
-        showToast(error instanceof Error ? error.message : '无法重置备份目录', {
+        showToast(autoBackupMessageText(error instanceof Error ? error.message : '无法重置备份目录'), {
           kind: 'error',
         });
       } finally {
@@ -1883,9 +1829,13 @@ export function SettingsPage(props: SettingsPageProps = {}) {
     void (async () => {
       try {
         const removed = await getAutoBackupRuntime().prune();
-        showToast(removed > 0 ? `已清理 ${removed} 份旧备份` : '没有需要清理的旧备份');
+        if (getAppLanguage() === AppLanguage.EN) {
+          showToast(removed > 0 ? `Removed ${removed} old ${removed === 1 ? 'backup' : 'backups'}` : 'No old backups to remove');
+        } else {
+          showToast(removed > 0 ? `已清理 ${removed} 份旧备份` : '没有需要清理的旧备份');
+        }
       } catch (error) {
-        showToast(error instanceof Error ? error.message : '清理旧备份失败', { kind: 'error' });
+        showToast(autoBackupMessageText(error instanceof Error ? error.message : '清理旧备份失败'), { kind: 'error' });
       } finally {
         await refreshAutoBackup();
       }
@@ -2021,14 +1971,6 @@ export function SettingsPage(props: SettingsPageProps = {}) {
           onClick={() => setRoute('cardAppearance')}
         />
         {/* ── Section: 书库与发现 ── */}
-        {/* Kotlin `SettingsTabScreen.kt:330-339`：
-            `item(key = "discover_settings") { SettingsSection(str.t("书库与发现")) { SettingsNavigationCard(
-                title = str.t("发现设置"), symbol = WenkuSymbol.Discover,
-                subtitle = str.t("浏览布局、推荐偏好与屏蔽管理"),
-                onClick = { showDiscoverSettings = true }) } }`
-            —— 这一节此前在 iOS 侧**整节缺失**（设置页直接跳到开屏海报），
-            与 Android 的分节清单对不上。 */}
-        <SettingsSectionHeader text={tr('书库与发现')} />
         <SettingsNavigationCard
           title={tr('发现设置')}
           symbol="Discover"
@@ -2045,8 +1987,6 @@ export function SettingsPage(props: SettingsPageProps = {}) {
             partition="COMIC"
           />
         ) : null}
-        {/* ── Section 1: Splash Poster (开屏海报设置) ── */}
-        <SettingsSectionHeader text={tr('开屏海报设置')} />
         <GlassCard>
           <div className="settings-card-title-row">
             <div className="settings-card-title-row__left">
@@ -2101,8 +2041,6 @@ export function SettingsPage(props: SettingsPageProps = {}) {
           </div>
         </GlassCard>
 
-        {/* ── Section: 软件背景设置 ── */}
-        <SettingsSectionHeader text={tr('软件背景设置')} />
         <GlassCard>
           <span className="settings-card-title-row__label">{tr('软件背景')}</span>
           <div className="settings-spacer-10" />
@@ -2137,7 +2075,8 @@ export function SettingsPage(props: SettingsPageProps = {}) {
                     <span className="settings-value-row__label">{tr('背景遮罩强度')}</span>
                     <span className="settings-value-row__value">{appBgDim}%</span>
                   </div>
-                  <SettingsSlider
+                  <LiquidSlider
+                    ariaLabel={tr('背景遮罩强度')}
                     value={appBgDim}
                     min={0}
                     max={50}
@@ -2174,8 +2113,7 @@ export function SettingsPage(props: SettingsPageProps = {}) {
           ) : null}
         </GlassCard>
 
-        {/* ── Section: 屏幕方向 ── */}
-        <SettingsSectionHeader text={tr('屏幕方向')} />
+        <WenkuSectionHeader index="02" latin="READING" title={tr('阅读与交互')} />
         <GlassCard>
           <div className="settings-card-title-row__left">
             <span className="settings-card-icon">
@@ -2211,8 +2149,6 @@ export function SettingsPage(props: SettingsPageProps = {}) {
           />
         </GlassCard>
 
-        {/* ── Section: 画面与性能 ── */}
-        <SettingsSectionHeader text={tr('画面与性能')} />
         <GlassCard>
           <div className="settings-card-title-row__left">
             <span className="settings-card-icon">
@@ -2325,8 +2261,7 @@ export function SettingsPage(props: SettingsPageProps = {}) {
         {/* ── Section: 神回（GodMoment）设置分组 ── */}
         <GodSettingsSection />
 
-        {/* ── Section: 护眼与提醒 ── */}
-        <SettingsSectionHeader text={tr('护眼与提醒')} />
+        <WenkuSectionHeader index="03" latin="CARE" title={tr('护眼与隐私')} />
         <GlassCard>
           <div className="settings-card-title-row__left">
             <span className="settings-card-icon">
@@ -2377,10 +2312,8 @@ export function SettingsPage(props: SettingsPageProps = {}) {
             <AppSwitch
               checked={autoNightMode}
               onCheckedChange={(next) => {
-                setAutoNightMode(next);
                 // 走 store 的单一入口：写 `data-theme` + 落库（App.tsx 监听 store 换肤）
                 void setAutoNightModePreference(next);
-                void persist((settings) => settings.setBoolean('auto_night_mode', next));
               }}
               ariaLabel={tr('夜间模式')}
             />
@@ -2400,36 +2333,10 @@ export function SettingsPage(props: SettingsPageProps = {}) {
             <AppSwitch
               checked={blueLightFilter}
               onCheckedChange={(next) => {
-                setBlueLightFilter(next);
+                useAppStore.setState({ blueLightFilter: next });
                 void persist((settings) => settings.setBoolean('blue_light_filter', next));
               }}
               ariaLabel={tr('护眼滤镜')}
-            />
-          </div>
-
-          <div className="settings-spacer-12" />
-          <hr className="settings-divider" />
-          <div className="settings-spacer-12" />
-          <div className="settings-card-title-row">
-            <div className="settings-card-title-row__left">
-              <span className="settings-card-icon">
-                <IconWifi />
-              </span>
-              <div style={{ minWidth: 0 }}>
-                <div className="settings-card-title-row__label settings-card-title-row__label--semibold">
-                  {tr('仅 Wi-Fi 预加载漫画')}</div>
-                <div style={{ fontSize: 11, color: 'var(--color-medium-gray)' }}>
-                  开启后移动网络不会提前下载后面的页，更省流量
-                </div>
-              </div>
-            </div>
-            <AppSwitch
-              checked={preloadWifiOnly}
-              onCheckedChange={(next) => {
-                setPreloadWifiOnly(next);
-                void persist((settings) => settings.setBoolean('preload_wifi_only', next));
-              }}
-              ariaLabel={tr('仅 Wi-Fi 预加载漫画')}
             />
           </div>
 
@@ -2443,13 +2350,14 @@ export function SettingsPage(props: SettingsPageProps = {}) {
                 </span>
               </div>
               <div className="settings-spacer-6" style={{ height: 6 }} />
-              <SettingsSlider
+              <LiquidSlider
+                ariaLabel={tr('当前强度')}
                 value={blueLightAlpha}
                 min={0}
                 max={1}
                 step={0.01}
                 onChange={(next) => {
-                  setBlueLightAlpha(next);
+                  useAppStore.setState({ blueLightAlpha: next });
                   void persist((settings) => settings.setFloat('blue_light_alpha', next));
                 }}
                 startText="0"
@@ -2460,8 +2368,6 @@ export function SettingsPage(props: SettingsPageProps = {}) {
           ) : null}
         </GlassCard>
 
-        {/* ── Section: 隐私与安全 ── */}
-        <SettingsSectionHeader text={tr('隐私与安全')} />
         <GlassCard>
           <div
             style={{
@@ -2514,8 +2420,33 @@ export function SettingsPage(props: SettingsPageProps = {}) {
           </div>
         </GlassCard>
 
-        {/* SettingsTabScreen.kt:947-960. iOS delegates proxy and DNS to the system. */}
-        <SettingsSectionHeader text={appLanguage === AppLanguage.EN ? 'Network toolbox' : '网络工具箱'} />
+        <WenkuSectionHeader index="04" latin="NETWORK" title={tr('网络与数据')} />
+        <GlassCard>
+          <div className="settings-card-title-row">
+            <div className="settings-card-title-row__left">
+              <span className="settings-card-icon">
+                <IconWifi />
+              </span>
+              <div style={{ minWidth: 0 }}>
+                <div className="settings-card-title-row__label settings-card-title-row__label--semibold">
+                  {tr('仅 Wi-Fi 预加载漫画')}</div>
+                <div style={{ fontSize: 11, color: 'var(--color-medium-gray)' }}>
+                  {appLanguage === AppLanguage.EN ? 'Save cellular data by preloading pages only on Wi-Fi.' : '开启后移动网络不会提前下载后面的页，更省流量'}
+                </div>
+              </div>
+            </div>
+            <AppSwitch
+              checked={preloadWifiOnly}
+              onCheckedChange={(next) => {
+                setPreloadWifiOnly(next);
+                void persist((settings) => settings.setBoolean('preload_wifi_only', next));
+              }}
+              ariaLabel={tr('仅 Wi-Fi 预加载漫画')}
+            />
+          </div>
+        </GlassCard>
+
+        {/* iOS delegates proxy and DNS to the system. */}
         <SettingsNavigationCard
           title={appLanguage === AppLanguage.EN ? 'Network toolbox' : '网络工具箱'}
           symbol="Wifi"
@@ -2524,20 +2455,6 @@ export function SettingsPage(props: SettingsPageProps = {}) {
           onClick={() => setRoute('networkToolbox')}
         />
 
-        {/* ── Section: 存储管理（Kotlin `SettingsTabScreen.kt:939-950`）──
-            ```
-            SettingsNavigationCard(
-                title = str.t("缓存管理"),
-                subtitle = str.t("查看存储占用与离线文件"),
-                symbol = WenkuSymbol.Folder,
-                onClick = open
-            )
-            ```
-            —— 副标题是 Kotlin 原文的 `查看存储占用与离线文件`（词表里有对应英文
-            `Storage use and offline files`）；此前 iOS 写的是自造的
-            `查看应用占用，清理缓存与离线数据`（词表里没有，英文界面永远是中文），
-            图标也换成了 `CleaningServices` 而不是 Kotlin 的 `WenkuSymbol.Folder`。 */}
-        <SettingsSectionHeader text={tr('存储管理')} />
         <SettingsNavigationCard
           title={tr('缓存管理')}
           symbol="Folder"
@@ -2545,23 +2462,6 @@ export function SettingsPage(props: SettingsPageProps = {}) {
           onClick={() => setRoute('cacheManagement')}
         />
 
-        {/* ── Section: 数据管理（Kotlin `SettingsTabScreen.kt:952-960`）──
-            ```
-            item(key = "user_backup") {
-                SettingsSection(str.t("数据管理")) {
-                    SettingsNavigationCard(
-                        str.t("设备互传与备份"), WenkuSymbol.Sync,
-                        modifier = Modifier.testTag("device_transfer_entry"),
-                        onClick = { com.example.transfer.TransferManager.get(context).show() }
-                    )
-                }
-            }
-            ```
-            —— 这一节此前在 iOS 侧**整节缺失**（只有「数据备份」，没有「数据管理」）。
-            Android 里是两节：「数据管理」= 一行导航入口（跳到设备互传），
-            「数据备份」在 iOS 侧承担导出/恢复卡片。这里**新增**导航节，
-            既有的「数据备份」卡片保持不动（它的内容属于设备互传页）。 */}
-        <SettingsSectionHeader text={tr('数据管理')} />
         <SettingsNavigationCard
           title={tr('设备互传与备份')}
           symbol="Sync"
@@ -2580,8 +2480,7 @@ export function SettingsPage(props: SettingsPageProps = {}) {
         />
 
         {/* ── Section: 数据备份 ── */}
-        <SettingsSectionHeader text="数据备份" />
-        <GlassCard><h3 style={{ margin: '0 0 8px' }}>{tr('设备互传')}</h3><p style={{ margin: '0 0 12px', fontSize: 14 }}>向附近设备迁移书籍、收藏、标注和设置。</p><AppButton size="sm" onClick={() => setRoute('deviceTransfer')}>打开设备互传</AppButton></GlassCard>
+        <SettingsSectionHeader text={tr('数据备份')} />
         <GlassCard>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <p style={{ margin: 0, fontSize: 14, lineHeight: 1.6 }}>
@@ -2592,7 +2491,7 @@ export function SettingsPage(props: SettingsPageProps = {}) {
                 ? ' Protected categories and protected favorites are also excluded.'
                 : '受保护的分类和收藏也不导出。')}
             </p>
-            <div style={{ display: 'flex', gap: 12 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
               <AppButton
                 size="sm"
                 variant="primary"
@@ -2601,7 +2500,9 @@ export function SettingsPage(props: SettingsPageProps = {}) {
                   void handleExport();
                 }}
               >
-                {backupBusy ? '正在处理…' : appLanguage === AppLanguage.EN ? 'Export backup' : '导出备份'}
+                {appLanguage === AppLanguage.EN
+                  ? (backupBusy ? 'Processing…' : 'Export backup')
+                  : (backupBusy ? '正在处理…' : '导出备份')}
               </AppButton>
               {/* Kotlin L1293–1295: `importBackupLauncher.launch(arrayOf(...))` —
                   picking a file only opens the confirm dialog; the restore itself waits for
@@ -2624,7 +2525,9 @@ export function SettingsPage(props: SettingsPageProps = {}) {
                     }).catch((error: unknown) => showToast(error instanceof Error ? error.message : '无法打开备份文件'));
                 }}
               >
-                {restoreInspecting ? '正在读取…' : '恢复备份'}
+                {appLanguage === AppLanguage.EN
+                  ? (restoreInspecting ? 'Reading…' : 'Restore backup')
+                  : (restoreInspecting ? '正在读取…' : '恢复备份')}
               </AppButton>
               {/* 旧导出通道是 JSON 信封；原生文件选择器只接受 ZIP/数据包，
                   因此保留一条显式的旧版 JSON 入口（读取量受 16 MiB 信封上限约束）。 */}
@@ -2641,7 +2544,7 @@ export function SettingsPage(props: SettingsPageProps = {}) {
                       }).catch((error: unknown) => showToast(error instanceof Error ? error.message : '无法打开备份文件'));
                   }}
                 >
-                  恢复旧版 JSON
+                  {appLanguage === AppLanguage.EN ? 'Restore legacy JSON' : '恢复旧版 JSON'}
                 </AppButton>
               ) : null}
             </div>
@@ -2710,8 +2613,7 @@ export function SettingsPage(props: SettingsPageProps = {}) {
           </div>
         </GlassCard>
 
-        {/* ── Section: 帮助手册 ── */}
-        <SettingsSectionHeader text={tr('帮助手册')} />
+        <WenkuSectionHeader index="05" latin="ABOUT" title={tr('帮助与关于')} />
         {/* Kotlin L1306–1339 + L1445–1451 — `GlassCard(testTag("library_help_entry_card"),
            clickableWithFeedback { showHelpBottomSheet = true })` then
            `if (showHelpBottomSheet) LibraryHelpBottomSheet(onDismissRequest = …,
@@ -2725,13 +2627,6 @@ export function SettingsPage(props: SettingsPageProps = {}) {
           }}
         />
 
-        {/* ── Kotlin `SettingsTabScreen.kt:973-975` Section 8 — About ──
-            `item(key = "settings-关于", span = { GridItemSpan(maxLineSpan) }) {
-                SettingsSection(str.t("关于")) { GlassCard(…testTag("software-info")) { … } } }`
-            —— 卡片本体（Ciallo Reader / 版本 / 检查更新 / GitHub 发布页 / Star）早已移植在下面，
-            但**节标题一直没渲染**，所以 Android 的「关于」这一节在 iOS 上整体不可见。
-            这一行就是补上那个缺失的分节头。 */}
-        <SettingsSectionHeader text={tr('关于')} />
         {/* Kotlin L1341–1435: Section 8 — About + 检查更新 */}
         <GlassCard>
           <div className="settings-about">
@@ -2858,7 +2753,6 @@ export function SettingsPage(props: SettingsPageProps = {}) {
         {/* ── Kotlin L1049–1090: `item(key = "language_section")` + `item(key = "language_card")`
             —— 界面语言。选项值 0/1 ↔ ZH/EN，与 Kotlin `listOf(0 to str.t("中文"), 1 to "English")`
             一致；`"English"` 在词表里的 value 仍是 `"English"`，所以英文那一项保持字面量。 */}
-        <SettingsSectionHeader text={tr('界面语言')} />
         <GlassCard>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <span style={{ fontWeight: 700, fontSize: 15 }}>{tr('界面语言')}</span>

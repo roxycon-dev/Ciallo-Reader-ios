@@ -58,7 +58,7 @@ import { ComicChaptersPage } from '@ui/pages/ComicChaptersPage';
 import { OnlineReaderRoute } from '@ui/pages/OnlineReaderRoute';
 import { LocalComicReaderRoute } from '@ui/pages/LocalComicReaderRoute';
 import { GodRankingPage } from '@ui/pages/GodRankingPage';
-import { HomePage } from '@ui/pages/HomePage';
+import { HomePage, type ShelfReturnAnchor } from '@ui/pages/HomePage';
 import { LibraryPage } from '@ui/pages/LibraryPage';
 import { mountLibraryPaperRoute, pruneLibraryPaperRoutes, revealsPaperContent } from '@ui/shared/paperRouteHost';
 import { WenkuPageEntrance } from '@ui/components/wenku/WenkuPageEntrance';
@@ -78,6 +78,7 @@ import { CardAppearancePage } from '@ui/pages/CardAppearancePage';
 import { useCardTweaks } from '@ui/components/CardTweaks';
 import { setRuntimeCardTweaks } from '@ui/components/glassAppearanceRuntime';
 import { writeCardTweaks } from '@ui/lib/cardTweaksPersistence';
+import { resolveAccentColors } from '@core/ui-theme/theme';
 import { SettingsRepository } from '@core/settings/settingsRepository';
 import { DeviceTransferPage } from '@ui/pages/DeviceTransferPage';
 import { NetworkToolboxPage } from '@ui/pages/NetworkToolboxPage';
@@ -112,6 +113,7 @@ import { WenkuFlightOverlay, wenkuFlightBridge } from '@ui/components/wenku/Wenk
 import { WenkuVolumeFlightOverlay } from '@ui/components/wenku/WenkuVolumeFlightOverlay';
 import { wenkuVolumeFlightBridge } from '@ui/components/wenku/WenkuVolumeFlightBridge';
 import { WenkuCoverFlight } from '@ui/components/wenku/WenkuCoverFlight';
+import { BlueLightOverlay } from '@ui/components/BlueLightOverlay';
 import { DuplicateFavoriteHost } from '@ui/components/favorite/DuplicateFavoriteHost';
 import { RenderRecoveryBoundary } from '@ui/shell/RenderRecoveryBoundary';
 import { getAutoBackupRuntime } from '@platform/autoBackupRuntime';
@@ -212,7 +214,7 @@ function LibrarySearchRoute(props: { route: RouteKey; request: LibrarySearchRequ
  * 而 `when (tab)` 的 1 分支是 `HomeScreen`（书架）。store 的 `activeTab`
  * 初值已按此对齐为 `'bookshelf'`（见 `appStore.ts` 文件头）。
  */
-function MainShell() {
+function MainShell({ shelfReturn }: { shelfReturn: React.RefObject<ShelfReturnAnchor | null> }) {
   const activeTab = useAppStore((s) => s.activeTab);
   const setTab = useAppStore((s) => s.setTab);
   const [discoverRefresh, setDiscoverRefresh] = useState(0);
@@ -231,7 +233,7 @@ function MainShell() {
             case 'discover':
               return <DiscoverPage refreshRequest={discoverRefresh} />;
             case 'bookshelf':
-              return <HomePage />;
+              return <HomePage shelfReturn={shelfReturn} />;
             case 'stats':
               // Android `MainActivity.kt` L1083-1121：`StatisticsScreen(...)` 带
               // `recordCovers / recordBooks / recordCoverHeaders` 与四个回调
@@ -434,14 +436,19 @@ export function App() {
   const { wallpaper, mode: wallpaperMode, dim: wallpaperDim } = useVisualAssets();
   const quality = useRenderQuality();
   const activeWallpaper = wallpaperMode === 1 && quality !== 'MINIMAL' ? wallpaper : null;
+  const shelfReturn = useRef<ShelfReturnAnchor | null>(null);
   const previousRoute = useRef<AppRoute>(route);
   useEffect(() => {
+    // Only the immediate destination of a reader pop can claim this one-shot anchor.
+    if (route !== 'reader') shelfReturn.current = null;
     if (previousRoute.current === 'deviceTransfer' && route !== 'deviceTransfer') void reloadVisualAssets();
     previousRoute.current = route;
   }, [route]);
   const routeHistory = useAppStore((s) => s.routeHistory);
   const librarySearchRequests = useAppStore((s) => s.librarySearchRequests);
   const autoNightMode = useAppStore((s) => s.autoNightMode);
+  const primaryIndex = useAppStore((s) => s.primaryIndex);
+  const secondaryIndex = useAppStore((s) => s.secondaryIndex);
   const screenOrientationLock = useAppStore((s) => s.screenOrientationLock);
   useEffect(() => {
     const decoder = createFileInlineImageDecoder(getPlatform().fs);
@@ -589,11 +596,24 @@ export function App() {
    * `Theme.kt` L35 的参数默认值，被 MainActivity 用设置项 `auto_night_mode` 覆盖了。
    * 所以这里读写 `data-theme` 属性，深色 token 由 `theme.css` 的 `[data-theme='dark']` 提供。
    */
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = document.documentElement;
+    const { primary, secondary } = resolveAccentColors({
+      darkTheme: autoNightMode,
+      colorPrimaryIndex: primaryIndex,
+      colorSecondaryIndex: secondaryIndex,
+    });
+    // Shelf glass uses rgba(var(--home-*-rgb), alpha). Publish all channels
+    // from the same palette before paint, including overlays outside the page.
+    const rgb = (hex: string) =>
+      [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16)).join(', ');
+    root.style.setProperty('--color-primary', primary);
+    root.style.setProperty('--color-secondary', secondary);
+    root.style.setProperty('--home-primary-rgb', rgb(primary));
+    root.style.setProperty('--home-secondary-rgb', rgb(secondary));
     if (autoNightMode) root.setAttribute('data-theme', 'dark');
     else root.removeAttribute('data-theme');
-  }, [autoNightMode]);
+  }, [autoNightMode, primaryIndex, secondaryIndex]);
 
   /**
    * 界面语言 —— Android 侧 `AppLocale.language` 是 `mutableStateOf`，切语言会让整棵
@@ -760,7 +780,7 @@ export function App() {
          * 不该被报成「主页渲染失败」。 */}
         {route === 'main' ? (
           <RenderRecoveryBoundary>
-            <MainShell />
+            <MainShell shelfReturn={shelfReturn} />
           </RenderRecoveryBoundary>
         ) : null}
         {route === 'settings' ? <AppSettings standalone /> : null}
@@ -839,6 +859,7 @@ export function App() {
           `favoriteActionMessage` 璧?`AppToast`锛圠ENGTH_LONG锛夈€傚鏃呮寕鏍瑰眰涓€娆★紝
           涓変釜鍏ュ彛椤碉紙涔﹀簱 / 鍙戠幇 / 婕敾鐩綍锛夐兘缁?`requestFavoriteAdd` 鍙戣姹傘€?*/}
       <DuplicateFavoriteHost />
+      <BlueLightOverlay />
     </div>
     </WenkuCardSurface.Provider>
     </MotionProvider>

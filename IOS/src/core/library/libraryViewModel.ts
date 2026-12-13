@@ -452,7 +452,9 @@ export class LibraryViewModel {
   private aggregateSearchSeq = 0;
   private detailSearchToken = 0;
   private aggregateSearchJob: Job | null = null;
+  private readonly aggregateRequests = new Map<BookSource, AbortController>();
   private singleSearchJob: Job | null = null;
+  private singleSearchSource: BookSource | null = null;
   private readonly aggregateSearchSlots = new ComicAggregateSearchSlots(4);
   private readonly comicAggregateSearch: ComicAggregateSearch;
   private readonly novelAggregateSearch: ComicAggregateSearch;
@@ -883,8 +885,28 @@ export class LibraryViewModel {
     this.aggregateSearchSeq += 1;
     this.aggregateSearchJob?.cancel();
     this.aggregateSearchJob = null;
+    for (const request of this.aggregateRequests.values()) request.abort();
+    this.aggregateRequests.clear();
     this.singleSearchJob?.cancel();
     this.singleSearchJob = null;
+    this.singleSearchSource = null;
+  }
+
+  invalidateSearchSource(source: BookSource): void {
+    this.sourceSearches.invalidate(source.id);
+    const request = this.aggregateRequests.get(source);
+    if (request) {
+      request.abort();
+      this.aggregateRequests.delete(source);
+      const state = this.uiStateState.value;
+      if (state.kind === 'AggregateResults') {
+        const groups = state.groups.filter((group) => group.sourceId !== source.id);
+        this.uiStateState.value = libraryAggregateResults(groups, groups.some((group) => group.loading));
+      }
+    }
+    if (this.singleSearchSource !== source) return;
+    this.searchRequestSeq++;
+    this.resetSearchResults();
   }
 
   /** LibraryViewModel.kt:382-391 `private fun resetSearchResults()`. */
@@ -1001,6 +1023,7 @@ export class LibraryViewModel {
     }
     const job = new Job();
     this.aggregateSearchJob = job;
+    for (const source of sources) this.aggregateRequests.set(source, new AbortController());
     job.run(
       this.launch(async () => {
         this.errorMessageState.value = null;
@@ -1019,6 +1042,7 @@ export class LibraryViewModel {
             }
           },
           job.signal,
+          this.aggregateRequests,
         );
       }),
     );
@@ -1456,6 +1480,7 @@ export class LibraryViewModel {
     if (source === null) return;
     const requestSeq = (this.searchRequestSeq += 1);
     const job = new Job();
+    this.singleSearchSource = source;
     this.singleSearchJob = job;
     job.run(
       this.launch(async () => {

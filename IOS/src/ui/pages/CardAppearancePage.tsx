@@ -81,6 +81,9 @@ import { useState, type ReactElement } from 'react';
 import { AppButton } from '@ui/components/AppButton';
 import { CardTweaksProvider } from '@ui/components/CardTweaks';
 import { GlassCard } from '@ui/components/GlassCard';
+import { LiquidSlider } from '@ui/components/LiquidSlider';
+import { useRenderQuality } from '@ui/components/GlassQuality';
+import { useWenkuReducedMotion } from '@ui/components/wenku/WenkuGlass';
 import { TabScreenHeader } from '@ui/components/TabScreenHeader';
 import {
   DEFAULT_CARD_TWEAKS,
@@ -139,7 +142,9 @@ export function CardAppearancePage(props: CardAppearancePageProps): ReactElement
   const [draft, setDraft] = useState<CardTweaks>(() => props.value ?? DEFAULT_CARD_TWEAKS);
   const tw = props.value ?? draft;
   // Kotlin L40 `pressPreview = !LocalReduceMotion.current && !LocalRenderQuality.current.minimal`
-  const pressPreview = props.reduceMotion !== true && props.minimalQuality !== true;
+  const reduced = useWenkuReducedMotion();
+  const quality = useRenderQuality();
+  const pressPreview = !reduced && quality !== 'MINIMAL' && !props.reduceMotion && !props.minimalQuality;
 
   const update = (transform: (current: CardTweaks) => CardTweaks): void => {
     const next = transform(tw);
@@ -170,17 +175,12 @@ export function CardAppearancePage(props: CardAppearancePageProps): ReactElement
       />
 
       <div className="card-appearance__layout">
-        {/*
-          Kotlin L47 `key(tw.cornerRadiusDp, tw.blurRadiusDp, tw.tintMix, tw.cardAlpha)`：
-          the sample layer is rebuilt whenever its painted surface changes.
-        */}
         <div
-          key={`${String(tw.cornerRadiusDp)}-${String(tw.blurRadiusDp)}-${String(tw.tintMix)}-${String(tw.cardAlpha)}`}
           className="card-appearance__preview-part"
+          style={{ '--ca-preview-radius': tw.cornerRadiusDp + 'px' } as React.CSSProperties}
         >
           <CardTweaksProvider tweaks={tw}>
             <GlassCard
-              radius={DESIGN_TOKENS.radius.lg}
               padding={0}
               {...(pressPreview ? { onClick: () => undefined } : {})}
             >
@@ -200,6 +200,7 @@ export function CardAppearancePage(props: CardAppearancePageProps): ReactElement
         </div>
 
         <div className="card-appearance__list">
+          <CardTweaksProvider>
           <div className="card-appearance__part" style={{ ['--ca-part' as string]: 2 }}>
             <CardTweakPanel title="表面与色调">
               <CardTweakSlider
@@ -303,6 +304,7 @@ export function CardAppearancePage(props: CardAppearancePageProps): ReactElement
               重置默认
             </AppButton>
           </div>
+          </CardTweaksProvider>
         </div>
       </div>
     </div>
@@ -336,37 +338,24 @@ export function CardTweakSlider(props: {
   onChange: (position: number) => void;
 }): ReactElement {
   const position = Math.min(1, Math.max(0, props.position));
-  const percent = `${String(position * 100)}%`;
   return (
     <div className="card-appearance__slider">
       <div className="card-appearance__slider-head">
         <span className="card-appearance__slider-label">{props.label}</span>
         <span className="card-appearance__slider-value">{props.valueText}</span>
       </div>
-      <div className="card-appearance__slider-track">
-        <span className="card-appearance__slider-fill" style={{ width: percent }} aria-hidden="true" />
-        <span className="card-appearance__slider-thumb" style={{ left: percent }} aria-hidden="true" />
-        <span className="card-appearance__slider-bubble" style={{ left: percent }} aria-hidden="true">
-          {props.valueText}
-        </span>
-        <input
-          className="card-appearance__range"
-          type="range"
-          min={0}
-          max={1}
-          step={0.001}
-          value={position}
-          aria-label={props.label}
-          aria-valuetext={props.valueText}
-          onChange={(event) => {
-            props.onChange(Number(event.currentTarget.value));
-          }}
-        />
-      </div>
-      <div className="card-appearance__slider-ends" aria-hidden="true">
-        <span>{props.startText}</span>
-        <span>{props.endText}</span>
-      </div>
+      <LiquidSlider
+        ariaLabel={props.label}
+        value={position}
+        min={0}
+        max={1}
+        step={0.001}
+        onChange={props.onChange}
+        startText={props.startText}
+        endText={props.endText}
+        bubbleText={props.valueText}
+        bubbleSunk
+      />
     </div>
   );
 }

@@ -549,7 +549,7 @@ function ChasingDots52() {
 export interface ComicReaderSurfaceProps {
   bookTitle?: string;
   bookKey?: string | null;
-  loadPageBytes?: (ref: ComicPageRef) => Promise<Uint8Array>;
+  loadPageBytes?: (ref: ComicPageRef, signal?: AbortSignal) => Promise<Uint8Array>;
   pages: readonly ComicPageRef[];
   /** Android `chapterTitle: String?`. */
   chapterTitle: string | null;
@@ -1047,9 +1047,9 @@ export function OnlineComicReaderPage(props: OnlineComicReaderPageProps) {
     },
     [pipelineDeps],
   );
-  const loadPageBytes = useCallback(async (ref: ComicPageRef): Promise<Uint8Array> => {
+  const loadPageBytes = useCallback(async (ref: ComicPageRef, signal?: AbortSignal): Promise<Uint8Array> => {
     if (ref.kind === 'LOCAL') return getPlatform().fs.readFile(ref.path.replace(/^file:\/\//, ''));
-    return createComicImagePipeline(ref.url, ref.headers, ref.referer, pipelineDeps, null);
+    return createComicImagePipeline(ref.url, ref.headers, ref.referer, pipelineDeps, signal ?? null);
   }, [pipelineDeps]);
 
   return (

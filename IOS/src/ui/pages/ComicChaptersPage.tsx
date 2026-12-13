@@ -141,7 +141,7 @@ import { SourceMigrateSheet, type SourceCandidate } from '@ui/components/favorit
 import { findSourceCandidates } from '@core/favorite/favoriteUi';
 import { showToast } from '@ui/toast';
 import { useAppStore } from '@ui/state/appStore';
-import { COLORS } from '@ui/theme/tokens';
+import { resolveAccentColors } from '@core/ui-theme/theme';
 import {
   BOOKMARK_COMMIT_THRESHOLD,
   BOOKMARK_DRAG_LIMIT,
@@ -1720,8 +1720,10 @@ export function ComicChaptersPage() {
   const positionedBook = useRef<string | null>(null);
   const migrationRequest = useRef(0);
 
-  const primary = COLORS.primaryPalette[primaryIndex] ?? '#059669';
-  const secondary = COLORS.secondaryPalette[secondaryIndex] ?? '#10B981';
+  const darkTheme = useAppStore((s) => s.autoNightMode);
+  const { primary, secondary } = resolveAccentColors({
+    darkTheme, colorPrimaryIndex: primaryIndex, colorSecondaryIndex: secondaryIndex,
+  });
 
   const favoritesVisible = useFavoriteVisibility();
   const { book, chapters, chapterStates: privateStates, progress: privateProgress, textMode, favorite, favoriteEnabled } =
@@ -2009,25 +2011,27 @@ export function ComicChaptersPage() {
     void comicChaptersStore.toggleFavorite(next)
   }, [favoritesVisible])
 
+  // The dark surface and ink already live on [data-theme=dark] .cc-root.
+  // Inline light-only values would mask them, leaving pale text on white.
   const rootStyle = {
-    '--cc-bg': LIGHT_SCHEME.background,
-    '--cc-surface': LIGHT_SCHEME.surface,
-    '--cc-on-bg': LIGHT_SCHEME.onBackground,
-    '--cc-on-surface-variant': LIGHT_SCHEME.onSurfaceVariant,
-    '--cc-surface-variant': LIGHT_SCHEME.surfaceVariant,
-    '--cc-surface-container-high': LIGHT_SCHEME.surfaceContainerHigh,
-    '--cc-error': LIGHT_SCHEME.error,
+    ...(!darkTheme && {
+      '--cc-bg': LIGHT_SCHEME.background,
+      '--cc-surface': LIGHT_SCHEME.surface,
+      '--cc-on-bg': LIGHT_SCHEME.onBackground,
+      '--cc-on-surface-variant': LIGHT_SCHEME.onSurfaceVariant,
+      '--cc-surface-variant': LIGHT_SCHEME.surfaceVariant,
+      '--cc-surface-container-high': LIGHT_SCHEME.surfaceContainerHigh,
+      '--cc-error': LIGHT_SCHEME.error,
+      '--cc-on-bg-12': withAlpha(LIGHT_SCHEME.onBackground, 0.12),
+      '--cc-on-bg-18': withAlpha(LIGHT_SCHEME.onBackground, 0.18),
+      '--cc-on-bg-35': withAlpha(LIGHT_SCHEME.onBackground, 0.35),
+    }),
     '--cc-primary': primary,
     '--cc-secondary': secondary,
-    // MintPrimary.copy(alpha = …) 的全部档位（L549 / L851 / L867 / L999–1000 / L1044–1050）
-    '--cc-primary-08': withAlpha(primary, 0.08),
+    '--cc-primary-08': withAlpha(primary, darkTheme ? 0.15 : 0.08),
     '--cc-primary-10': withAlpha(primary, 0.1),
     '--cc-primary-12': withAlpha(primary, 0.12),
-    '--cc-primary-18': withAlpha(primary, 0.18),
-    // onSurface.copy(alpha = …)
-    '--cc-on-bg-12': withAlpha(LIGHT_SCHEME.onBackground, 0.12),
-    '--cc-on-bg-18': withAlpha(LIGHT_SCHEME.onBackground, 0.18),
-    '--cc-on-bg-35': withAlpha(LIGHT_SCHEME.onBackground, 0.35),
+    '--cc-primary-18': withAlpha(primary, darkTheme ? 0.32 : 0.18),
   } as CSSProperties;
 
   const textSecondary = withAlpha(LIGHT_SCHEME.onBackground, 0.55);
@@ -2114,12 +2118,12 @@ export function ComicChaptersPage() {
                       setSortDesc((prev) => !prev)
                     }}
                   >
-                    <span style={{ color: LIGHT_SCHEME.onSurfaceVariant }}>
+                    <span style={{ color: 'var(--cc-on-surface-variant)' }}>
                       <Icon name="sort" size={16} />
                     </span>
                     <span
                       className="cc-toolbar__chip-text"
-                      style={{ color: LIGHT_SCHEME.onSurfaceVariant }}
+                      style={{ color: 'var(--cc-on-surface-variant)' }}
                     >
                       {sortDesc ? tr('倒序') : tr('正序')}
                     </span>
@@ -2149,7 +2153,7 @@ export function ComicChaptersPage() {
                         setSelectionMode(true)
                       }}
                     >
-                      <span style={{ color: LIGHT_SCHEME.onBackground }}>
+                      <span style={{ color: 'var(--cc-on-bg)' }}>
                         <Icon name="checklist" size={16} />
                       </span>
                       <span className="cc-toolbar__chip-text cc-toolbar__chip-text--strong">
@@ -2358,8 +2362,8 @@ export function ComicChaptersPage() {
                         )
                       }}
                       primary={primary}
-                      textMuted={LIGHT_SCHEME.onSurfaceVariant}
-                      textPrimary={LIGHT_SCHEME.onBackground}
+                      textMuted="var(--cc-on-surface-variant)"
+                      textPrimary="var(--cc-on-bg)"
                       textSecondary={visual === ChapterVisual.READING ? textSecondaryCurrent : textSecondary}
                     />
                   </div>

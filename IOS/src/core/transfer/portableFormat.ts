@@ -1,4 +1,5 @@
 import { sha256 } from '@noble/hashes/sha2.js';
+import { readBookmarkAnchor, type BookmarkAnchor } from '@core/library/bookmarkAnchor';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { BACKUP_TABLES, MIGRATION_14_15_COLUMNS, TABLES } from '@core/db/schemaV15';
 import { isTransferHash, isTransferSessionId, requireTransfer, TRANSFER_MAX_BYTES } from './transferWire';
@@ -25,7 +26,7 @@ export const PORTABLE_ROWS_HEADER = { version: 2, schema: 13 } as const;
 // Android 1.6.9 tags its archive schema as 13 while exporting current Room rows.
 const optionalRoomColumns = new Set(MIGRATION_14_15_COLUMNS.map(({ table, column }) => `${table}.${column}`));
 export type PortableRow = Record<string, string | number | null>;
-export interface PortableEnvelope { table: string; row: PortableRow; identity?: string; parentOnly?: boolean; bodyVersion?: string; }
+export interface PortableEnvelope { table: string; row: PortableRow; identity?: string; parentOnly?: boolean; bodyVersion?: string; bookmarkAnchor?: BookmarkAnchor; }
 export interface PortableEntry { path: string; size: number; sha256: string; }
 export interface PortableManifest {
   format: 'ciallo-transfer'; version: 2; schema: 13; packageId: string; createdAt: number;
@@ -108,7 +109,9 @@ export function parsePortableRow(line: string): PortableEnvelope {
     requireTransfer(envelope.bodyVersion === undefined || isTransferHash(envelope.bodyVersion), '章节版本无效');
     requireTransfer(envelope.parentOnly === undefined || typeof envelope.parentOnly === 'boolean', '关联书籍标记无效');
   }
+  const bookmarkAnchor = envelope.table === 'bookmarks' ? readBookmarkAnchor(envelope.bookmarkAnchor) : null;
   return { table: envelope.table, row: row as PortableRow,
+    ...(bookmarkAnchor ? { bookmarkAnchor } : {}),
     ...(envelope.identity !== undefined ? { identity: envelope.identity as string } : {}),
     ...(envelope.parentOnly !== undefined ? { parentOnly: envelope.parentOnly as boolean } : {}),
     ...(envelope.bodyVersion !== undefined ? { bodyVersion: envelope.bodyVersion as string } : {}) };

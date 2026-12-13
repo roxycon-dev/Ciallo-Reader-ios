@@ -215,6 +215,7 @@ export class ComicAggregateSearch {
     variants: AsyncIterable<string[]> | string[][],
     onGroup: (group: LibraryAggregateGroup) => void,
     signal?: AbortSignal,
+    requests?: ReadonlyMap<BookSource, AbortController>,
   ): Promise<void> {
     throwIfAborted(signal);
     if (sources.length === 0) return;
@@ -225,7 +226,9 @@ export class ComicAggregateSearch {
 
     // Enqueue EVERY original request before aliases can take a permit. UNDISPATCHED
     // only acquires/queues the permit; the source itself always runs on dispatcher.
-    const originals = sources.map((source) => this.request(source, keyword, signal));
+    // Capture this run's signals before a source can be removed and re-enabled.
+    const signals = sources.map((source) => requests?.get(source)?.signal ?? signal);
+    const originals = sources.map((source, index) => this.request(source, keyword, signals[index]));
 
     const feed = (async () => {
       const seen = new Set<string>([keywordKeysQuery(keyword)]);
@@ -251,12 +254,13 @@ export class ComicAggregateSearch {
 
     const perSource = sources.map((source, index) =>
       (async () => {
+        const local = signals[index];
         const books = new Map<string, SearchBook>();
         let lastError: string | null = null;
         let lastFailure: SourceException | null = null;
 
         const publish = (loading: boolean): void => {
-          if (signal?.aborted) return;
+          if (local?.aborted || signal?.aborted) return;
           onGroup({
             sourceId: source.id,
             sourceName: source.name,
@@ -285,13 +289,18 @@ export class ComicAggregateSearch {
           }
         };
 
-        accept(await originals[index]);
-        // Aliases stay sequential WITHIN a source, respecting its runtime/session.
-        for await (const variant of queues[index] as AsyncQueue<string>) {
-          throwIfAborted(signal);
-          accept(await this.request(source, variant, signal));
+        try {
+          accept(await originals[index]);
+          for await (const variant of queues[index] as AsyncQueue<string>) {
+            throwIfAborted(signal);
+            if (local?.aborted) return;
+            accept(await this.request(source, variant, local));
+          }
+          publish(false);
+        } catch (error) {
+          // A retired source must not close the other sources' alias queues.
+          if (!local?.aborted || signal?.aborted) throw error;
         }
-        publish(false);
       })(),
     );
 

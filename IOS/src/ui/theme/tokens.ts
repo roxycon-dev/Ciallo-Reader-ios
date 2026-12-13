@@ -1,3 +1,4 @@
+import { BASE_PRIMARY_COLORS, BASE_SECONDARY_COLORS } from '@core/ui-theme/theme';
 export { DESIGN_TOKENS } from '../tokens';
 
 export type ReaderThemeEntry = {
@@ -23,8 +24,8 @@ export const COLORS = {
     { id: 4, label: '护眼绿', bg: '#E8F5E9', text: '#1B5E20' },
     { id: 5, label: 'OLED', bg: '#000000', text: '#E0E0E0' },
   ] satisfies ReaderThemeEntry[],
-  primaryPalette: ['#2563EB', '#7C3AED', '#059669', '#DB2777', '#EA580C'],
-  secondaryPalette: ['#3B82F6', '#8B5CF6', '#10B981', '#EC4899', '#F97316'],
+  primaryPalette: [...BASE_PRIMARY_COLORS],
+  secondaryPalette: [...BASE_SECONDARY_COLORS],
   defaultPrimaryIndex: 2,
   defaultSecondaryIndex: 2,
 };

@@ -160,6 +160,8 @@
 /* ── 滚动正文块（BasicText bodyLarge 样式：fontSize/lineHeight/0.92α）── */
 .rd-body {
   color: var(--rd-text-92, inherit);
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
 }
 
 .rd-text {
@@ -199,7 +201,7 @@
 
 /* 搜索页内高亮（SpanStyle background=MintPrimary 0.45 + Bold，ReaderScreen.kt:999）*/
 .rd-search-hl {
-  background: rgba(5, 150, 105, 0.45);
+  background: color-mix(in srgb, var(--color-secondary) 30%, transparent);
   font-weight: 700;
 }
 
@@ -513,7 +515,7 @@
   max-width: 220px;
   padding: 8px 16px;
   border-radius: 16px;
-  background: var(--rd-surface-variant, rgba(5, 150, 105, 0.16));
+  background: var(--rd-surface-variant, color-mix(in srgb, var(--rd-primary) 16%, transparent));
   color: var(--rd-on-surface, inherit);
   font-size: 14px;
   font-weight: 700;
@@ -612,8 +614,8 @@
   transform: translateX(-50%);
   padding: 16px;
   border-radius: 16px;
-  background: rgba(5, 150, 105, 0.92);
-  color: #ffffff;   /* Kotlin: 下拉 chip = primary 底 + 白字 */
+  background: var(--rd-primary);
+  color: var(--color-on-primary);
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.22);
   animation: rd-fade-in 120ms var(--ease-out);
 }
@@ -742,7 +744,7 @@
   border: 0;
   border-radius: 50%;
   background: var(--rd-primary);
-  color: var(--wenku-ink);   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
+  color: var(--color-on-primary);
   font-size: 22px;
   cursor: pointer;
 }
@@ -765,7 +767,7 @@
   border: 0;
   border-radius: 20px;
   background: var(--rd-primary);
-  color: #ffffff;   /* Kotlin: 返回 chip = primary 底 + 白字 */
+  color: var(--color-on-primary);
   font-family: inherit;
   font-size: 12px;
   font-weight: 700;
@@ -804,8 +806,8 @@
   padding: 6px 14px;
   border: 0;
   border-radius: 20px;
-  background: rgba(5, 150, 105, 0.9);
-  color: #ffffff;   /* Kotlin: 自动滚动 chip = primary 底 + 白字 */
+  background: var(--rd-primary);
+  color: var(--color-on-primary);
   font-family: inherit;
   font-size: 12px;
   font-weight: 500;
@@ -825,7 +827,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid rgba(5, 150, 105, 0.5);
+  border: 1px solid color-mix(in srgb, var(--rd-primary) 50%, transparent);
   border-radius: 50%;
   background: color-mix(in srgb, var(--wenku-panel) 90%, transparent);   /* Kotlin: WenkuGlass.kt:157 panel@0.9 */
   color: var(--rd-primary);
@@ -1255,6 +1257,13 @@
  * 卡片读这两个值，所以 `tint` / `ink` 保留；`strong` 档与三段高光只属于容器，已删。
  */
 .rd-sheet--settings {
+  /* The sheet is app chrome, not paper. Pair the surface and ink even
+     when a light app is displaying a dark book (or the reverse). */
+  --rd-surface: var(--color-surface);
+  --rd-on-surface: var(--color-on-light);
+  --rd-on-surface-variant: var(--color-medium-gray);
+  --rd-slider-track: color-mix(in srgb, var(--rd-on-surface) 56%, var(--rd-surface));
+
   /* L86 `ReadingGlassStyle(backdrop, themeColor, contentColor)` 注入的两个值。 */
   --rd-reading-glass-tint: var(--rd-surface, #232329);
   --rd-reading-glass-ink: var(--rd-on-surface, #ffffff);
@@ -1268,10 +1277,12 @@
   --rd-settings-border-alpha: 0.12;
 
   padding: 0 20px calc(32px + var(--safe-bottom));
+  /* WebKit may accept backdrop-filter but leave sharp glyphs behind
+     this scrolling sheet. Keep the tint over a 93% surface, not air. */
   background-color: color-mix(
     in srgb,
     var(--rd-reading-glass-tint) calc(var(--rd-settings-tint-alpha) * 100%),
-    transparent
+    var(--rd-surface-93)
   );
   /* L79 两段竖直渐变：白 @ .10 → 全透明。没有第三段 ink。 */
   background-image: linear-gradient(
@@ -1294,6 +1305,22 @@
     0 2px 6px rgb(0 0 0 / 0.08),
     0 10px 24px -6px rgb(0 0 0 / 0.1);
   box-shadow: var(--rd-settings-shadow);
+}
+
+@supports not (color: color-mix(in srgb, black, white)) {
+  .rd-sheet--settings {
+    background-color: var(--rd-surface);
+    --rd-slider-track: var(--rd-on-surface-variant);
+  }
+}
+
+/* Retain the sheet's high-contrast track and opaque thumb on older WebKit. */
+.rd-sheet--settings .liquid-slider__track {
+  background: var(--rd-slider-track);
+}
+
+.rd-sheet--settings .liquid-slider__lens {
+  background-color: var(--rd-surface);
 }
 
 @keyframes rd-sheet-up {
@@ -1517,7 +1544,7 @@
 }
 
 .rd-font-row--selected {
-  background: rgba(5, 150, 105, 0.1);
+  background: color-mix(in srgb, var(--rd-primary) 10%, transparent);
 }
 
 .rd-font-icon {
@@ -1645,8 +1672,8 @@
 }
 
 .rd-mode-chip--selected {
-  border: 1px solid rgba(5, 150, 105, 0.8);
-  background: rgba(5, 150, 105, 0.14);
+  border: 1px solid color-mix(in srgb, var(--rd-primary) 80%, transparent);
+  background: color-mix(in srgb, var(--rd-primary) 14%, transparent);
   color: var(--rd-primary);
   font-weight: 600;
 }
@@ -1954,10 +1981,10 @@
 
 @keyframes rd-rest-glow {
   from {
-    border-color: rgba(5, 150, 105, 0.4);
+    border-color: color-mix(in srgb, var(--rd-primary) 40%, transparent);
   }
   to {
-    border-color: rgba(5, 150, 105, 0.9);
+    border-color: color-mix(in srgb, var(--rd-primary) 90%, transparent);
   }
 }
 
@@ -2007,7 +2034,7 @@
 .rd-spinner {
   width: 40px;
   height: 40px;
-  border: 3px solid rgba(5, 150, 105, 0.25);
+  border: 3px solid color-mix(in srgb, var(--rd-primary) 25%, transparent);
   border-top-color: var(--rd-primary);
   border-radius: 50%;
   animation: rd-spin 900ms linear infinite;
@@ -2176,7 +2203,7 @@
       否则 L5081 `MintPrimary.copy(alpha = 0.14f)` 的淡底会被基础规则吃掉。
       深色底上 0.14 太闷，抬到 0.16。 */
 [data-theme='dark'] .rd-mode-chip--selected {
-  background: rgba(5, 150, 105, 0.16);
+  background: color-mix(in srgb, var(--rd-primary) 16%, transparent);
   color: var(--rd-primary);
 }
 

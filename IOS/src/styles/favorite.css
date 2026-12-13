@@ -26,18 +26,7 @@
   overflow: visible;
 }
 
-.fav-heart__glow {
-  fill: url(#fav-heart-glow-gradient);
-}
-
-.fav-heart__body {
-  fill: url(#fav-heart-body-gradient);
-}
-
-.fav-heart__sheen {
-  fill: url(#fav-heart-sheen-gradient);
-}
-
+/* HeartArt supplies per-instance SVG gradient IDs; keep its fill attributes. */
 .fav-heart__edge {
   fill: none;
   stroke: #ffffff;   /* Kotlin: 心形描边（光学层） */

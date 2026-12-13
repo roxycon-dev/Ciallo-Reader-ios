@@ -6,6 +6,7 @@ import { archiveTables, BACKUP_TABLES, PORTABLE_ROWS_HEADER, PORTABLE_TABLE_CATE
 import { requireTransfer } from './transferWire';
 import { boundedTransferBatch } from './rowBatch';
 import { portableCoverRow } from './importedCoverReference';
+import { takeBookmarkExtension } from '@core/library/bookmarkAnchor';
 
 export interface ArchiveExportSelection { categories: readonly TransferCategory[]; protectedAuthorized: boolean; }
 export interface ExportResourceCatalog {
@@ -54,6 +55,7 @@ export async function exportPortableRows(database: SqliteExecutor, stageId: stri
       if (['favorites', 'favorite_categories', 'comic_progress', 'comic_chapter_read'].includes(table) && !mayFavorites) continue;
       for await (const original of tableRows(database, table)) {
         requireTransfer(!signal?.aborted, '导出已取消'); let row = { ...original };
+        const extension = takeBookmarkExtension(table, row);
         if (table === 'books' && !selectedBooks.has(row.id as number)) continue;
         if (['chapters', 'bookmarks', 'highlights', 'reading_records', 'reading_sessions'].includes(table) && row.bookId !== null && !selectedBooks.has(row.bookId as number)) continue;
         if (['reading_records', 'reading_sessions'].includes(table) && row.bookId === null && !mayFavorites) continue;
@@ -87,7 +89,7 @@ export async function exportPortableRows(database: SqliteExecutor, stageId: stri
           if (table === 'chapters') row.content = await resources.exportBody(row.content as string, selectedBooks.get(row.bookId as number)!.contentType as string);
         }
         const metadata = table === 'books' ? bodies.get(row.id as number)! : undefined;
-        const envelope: PortableEnvelope = { table, row, ...(metadata ? { identity: metadata.identity, bodyVersion: metadata.version, parentOnly: parent } : {}) };
+        const envelope: PortableEnvelope = { table, row, ...extension, ...(metadata ? { identity: metadata.identity, bodyVersion: metadata.version, parentOnly: parent } : {}) };
         const text = JSON.stringify(envelope); inspector.add(parsePortableRow(text));
         if (buffer.length + text.length > 256 * 1024) await flush(); buffer += text + '\n';
         if (buffer.length >= 256 * 1024) await flush();

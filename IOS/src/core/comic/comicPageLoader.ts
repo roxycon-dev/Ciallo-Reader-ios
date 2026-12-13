@@ -374,6 +374,7 @@ export interface PageSource {
     ref: ComicPageRef,
     maxEdge: number,
     onPreview: ((partial: PixImage) => void) | null,
+    background?: boolean,
   ): Promise<PixImage | null>
   /** `BitmapFactory.decodeFile(path, Options{inJustDecodeBounds=true})` */
   probeBoundsLocal(path: string): Promise<RegionInt | null>
@@ -806,7 +807,11 @@ export class ComicPageLoader {
     }
     return this.preloadGate.withPermit(async () => {
       if (ref.kind === 'Remote') await this.awaitForeground()
-      return this.load(ref, cacheKey, geo, tone)
+      return this.load(ref, cacheKey, geo, tone, true)
+    }).catch((error: unknown) => {
+      // Wait outside both locks. Promotion to visible starts its own producer.
+      if (error instanceof Error && error.name === 'AbortError') return this.neverResolving<PageLoadResult>()
+      throw error
     })
   }
 
@@ -917,6 +922,7 @@ export class ComicPageLoader {
     cacheKey: string,
     geo: Geometry,
     tone: Toning,
+    background = false,
   ): Promise<PageLoadResult> {
     const warm = this.cachedOrPinned(cacheKey)
     if (warm !== null) return { bitmap: warm, fromCache: true }
@@ -937,7 +943,7 @@ export class ComicPageLoader {
           const suffix = `|s${slice.top}:${slice.bottom}`
           if (cacheKey.endsWith(suffix)) {
             const pageKey = cacheKey.slice(0, -suffix.length)
-            const page = await this.load(ref, pageKey, whole, tone)
+            const page = await this.load(ref, pageKey, whole, tone, background)
             const view = sliceComicBitmap(page.bitmap, slice)
             // A failed enhancement returns an uncached fallback. Do not promote
             // that fallback to a successful, pinned slice either.
@@ -960,7 +966,7 @@ export class ComicPageLoader {
         const raw = await this.decodeRaw(ref, DECODE_MAX_EDGE, (partial) => {
           // 组合期预览：只几何/色调（无增强），避免双份推理；从不进入最终结果缓存
           this.publishReadingPreview(cacheKey, partial, geo)
-        })
+        }, background)
         if (raw === null) {
           throw new Error(`图片解码失败: ${ref.id}`)
         }
@@ -1419,7 +1425,7 @@ export class ComicPageLoader {
           if (e.ref.kind === 'Remote') await this.awaitForeground()
           if (aborted || this.cancelled) return
           try {
-            await this.load(e.ref, e.cacheKey, e.geo, tone)
+            await this.load(e.ref, e.cacheKey, e.geo, tone, true)
           } catch {
             /* runCatching { load(…) } */
           }
@@ -1481,6 +1487,7 @@ export class ComicPageLoader {
     ref: ComicPageRef,
     maxEdge = DECODE_MAX_EDGE,
     onPreview: ((partial: PixImage) => void) | null,
+    background = false,
   ): Promise<PixImage | null> {
     return this.decodeGate.withPermit(async () => {
       const decode = (edge: number): Promise<PixImage | null> => {
@@ -1488,7 +1495,7 @@ export class ComicPageLoader {
           case 'Local':
             return this.deps.source.decodeLocal(ref.path, edge)
           case 'Remote':
-            return this.deps.source.decodeRemote(ref, edge, onPreview)
+            return this.deps.source.decodeRemote(ref, edge, onPreview, background)
         }
       }
       let decoded: PixImage | null

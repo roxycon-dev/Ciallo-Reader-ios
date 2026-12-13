@@ -2687,14 +2687,18 @@ export function LibraryPage(props: LibraryPageProps = {}) {
   const detailId = novelDetailBook?.id ?? '';
   useEffect(() => {
     const book = novelDetailRequestRef.current;
-    if (book === null) return undefined;
+    // Dismissal changes both keys to empty; the retained request is not a new selection.
+    if (book === null || book.sourceId !== detailSourceId || book.id !== detailId) return undefined;
     let cancelled = false;
     void vm
       .novelDetail(book)
       .then((result) => {
         if (cancelled) return;
         if (result.kind === 'success') {
-          setNovelDetailBook(result.data);
+          // A close or a different selection can be queued before effect cleanup runs.
+          setNovelDetailBook((current) =>
+            current?.sourceId === book.sourceId && current.id === book.id ? result.data : current,
+          );
           setNovelDetailError(null);
         } else {
           setNovelDetailError(result.exception.message ?? tr('详情暂时无法加载'));
@@ -2753,10 +2757,22 @@ export function LibraryPage(props: LibraryPageProps = {}) {
   }, [vm]);
 
   /* ── Download state + shelf keys + comic task subscriptions ── */
+  // Import commits the source/resource IDs before reloading the shelf. A completed
+  // download alone is not proof that a local novel exists.
+  const shelfBooks = useAppStore((s) => s.books);
+  useEffect(() => {
+    let active = true;
+    void vm.downloadedNovelKeys().then((keys) => {
+      if (active) setDownloadedNovelKeys(keys);
+    }).catch(() => {
+      if (active) setDownloadedNovelKeys(new Set());
+    });
+    return () => { active = false; };
+  }, [vm, shelfBooks]);
+
   const comicDownloads = runtime?.comicDownloads ?? null;
   useEffect(() => {
     void vm.downloadStates().then(setDownloadStates);
-    void vm.downloadedNovelKeys().then(setDownloadedNovelKeys);
     const offStates = vm.subscribeDownloadStates((next) => {
       setDownloadStates(next);
     });

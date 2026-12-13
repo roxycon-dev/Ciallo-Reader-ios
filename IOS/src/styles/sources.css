@@ -117,7 +117,7 @@
 }
 
 .source-mgmt-relogin-btn:active {
-  background: rgba(5, 150, 105, 0.08);
+  background: color-mix(in srgb, var(--color-primary) 8%, transparent);
 }
 
 /* 鈹€鈹€ Venera 婧愪粨搴?card (screenshot card 2) 鈹€鈹€ */
@@ -211,7 +211,7 @@
   border-radius: 999px;
   border: 0;
   background: var(--color-primary, #059669);
-  color: #ffffff;   /* Kotlin: 更新按钮 = primary 底 + 白字 */
+  color: var(--color-on-primary);
   font-family: inherit;
   font-size: 14px;
   font-weight: 600;
@@ -375,8 +375,8 @@
   padding: 0 12px;
   border-radius: 999px;
   border: 0;
-  background: rgba(5, 150, 105, 0.12);
-  color: #047854;
+  background: color-mix(in srgb, var(--color-primary) 12%, transparent);
+  color: color-mix(in srgb, var(--color-primary) 78%, var(--wenku-ink));
   font-family: inherit;
   font-size: 12px;
   font-weight: 600;
@@ -420,7 +420,7 @@
 }
 
 .source-mgmt-switch--on {
-  background: #a7d5bf;
+  background: color-mix(in srgb, var(--color-primary) 30%, var(--wenku-panel));
 }
 
 .source-mgmt-switch--on .source-mgmt-switch-thumb {
@@ -433,7 +433,7 @@
   margin: 16px 16px 0;
   height: 48px;
   border-radius: 20px;
-  border: 1px dashed rgba(5, 150, 105, 0.45);
+  border: 1px dashed color-mix(in srgb, var(--color-primary) 45%, transparent);
   background: transparent;
   display: flex;
   align-items: center;
@@ -441,7 +441,7 @@
   gap: 8px;
   cursor: pointer;
   width: calc(100% - 32px);
-  color: #047854;
+  color: var(--color-primary);
   font-family: inherit;
   font-size: 14px;
   font-weight: 600;
@@ -559,7 +559,7 @@
 
 .source-mgmt-modal-btn--primary {
   background: var(--color-primary, #059669);
-  color: #ffffff;   /* Kotlin: 主按钮 = primary 底 + 白字 */
+  color: var(--color-on-primary);
 }
 
 .source-mgmt-modal-btn--ghost {
@@ -697,9 +697,9 @@
   backdrop-filter: blur(24px);
   -webkit-backdrop-filter: blur(24px);
   box-shadow:
-    0 12px 28px rgba(5, 150, 105, 0.1),
+    0 12px 28px color-mix(in srgb, var(--color-primary) 10%, transparent),
     0 4px 10px color-mix(in srgb, var(--wenku-ink) 8%, transparent);     /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
-  border: 1px solid rgba(5, 150, 105, 0.18);
+  border: 1px solid color-mix(in srgb, var(--color-primary) 18%, transparent);
 }
 
 .source-quick-tile {
@@ -732,8 +732,8 @@
   width: 40px;
   height: 40px;
   border-radius: 10px;
-  background: rgba(5, 150, 105, 0.12);
-  color: #059669;
+  background: color-mix(in srgb, var(--color-primary) 12%, transparent);
+  color: var(--color-primary);
   margin-bottom: 6px;
 }
 
@@ -771,7 +771,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #059669;
+  background: var(--color-primary);
   margin-right: 6px;
   flex: 0 0 6px;
   animation: source-breath 1.4s cubic-bezier(0.33, 1, 0.68, 1) infinite alternate;
@@ -813,9 +813,9 @@
   backdrop-filter: blur(24px);
   -webkit-backdrop-filter: blur(24px);
   box-shadow:
-    0 12px 28px rgba(5, 150, 105, 0.1),
+    0 12px 28px color-mix(in srgb, var(--color-primary) 10%, transparent),
     0 4px 10px color-mix(in srgb, var(--wenku-ink) 8%, transparent);     /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
-  border: 1px solid rgba(5, 150, 105, 0.18);
+  border: 1px solid color-mix(in srgb, var(--color-primary) 18%, transparent);
   overflow: hidden;
 }
 
@@ -882,7 +882,7 @@
 .source-count-badge {
   margin-left: 8px;
   border-radius: 50px;
-  background: rgba(5, 150, 105, 0.12);
+  background: color-mix(in srgb, var(--color-primary) 12%, transparent);
   padding: 2px 8px;
   font-size: 11px;
   font-weight: 600;
@@ -904,7 +904,7 @@
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
-  color: #059669;
+  color: var(--color-primary);
 }
 
 .source-card-expand__chevron {
@@ -964,7 +964,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #059669;
+  background: var(--color-primary);
   margin-left: 6px;
   flex: 0 0 6px;
 }
@@ -972,7 +972,7 @@
 .source-row__label {
   margin-left: 6px;
   border-radius: 50px;
-  background: rgba(5, 150, 105, 0.12);
+  background: color-mix(in srgb, var(--color-primary) 12%, transparent);
   padding: 2px 6px;
   font-size: 11px;
   font-weight: 600;
@@ -1001,7 +1001,7 @@
   font-family: var(--font-mono, ui-monospace, monospace);
   font-size: 11px;
   line-height: 15px;
-  color: #059669;
+  color: var(--color-primary);
   cursor: pointer;
   text-align: left;
 }
@@ -1021,11 +1021,11 @@
   padding: 0 12px;
   border: none;
   border-radius: 50px;
-  background: rgba(5, 150, 105, 0.12);
+  background: color-mix(in srgb, var(--color-primary) 12%, transparent);
   font: inherit;
   font-size: 12px;
   font-weight: 600;
-  color: #059669;
+  color: color-mix(in srgb, var(--color-primary) 78%, var(--wenku-ink));
   cursor: pointer;
   transition: transform 200ms cubic-bezier(0.3, 1.4, 0.6, 1);
 }
@@ -1049,7 +1049,7 @@
 }
 
 .source-row__switch--on {
-  background: #059669;
+  background: var(--color-primary);
 }
 
 .source-row__switch-thumb {
@@ -1092,7 +1092,7 @@
   height: 48px;
   box-sizing: border-box;
   padding: 0 16px;
-  border: 1px dashed rgba(5, 150, 105, 0.45);
+  border: 1px dashed color-mix(in srgb, var(--color-primary) 45%, transparent);
   border-radius: 20px;
   background: transparent;
   font: inherit;
@@ -1195,8 +1195,8 @@
 
 .zlib-login-tabs__tab--on {
   font-weight: 700;
-  color: #10b981;
-  box-shadow: inset 0 -2px 0 #10b981;
+  color: var(--color-primary);
+  box-shadow: inset 0 -2px 0 var(--color-primary);
 }
 
 .zlib-login-field {
@@ -1264,7 +1264,7 @@
   background: transparent;
   font: inherit;
   font-size: 13px;
-  color: #10b981;
+  color: var(--color-primary);
   text-align: center;
   padding: 10px 0;
   cursor: pointer;
@@ -1309,7 +1309,7 @@
 }
 
 .zlib-node-card--selected {
-  background: rgba(5, 150, 105, 0.15);
+  background: color-mix(in srgb, var(--color-primary) 15%, transparent);
 }
 
 .zlib-node-card--ok {
@@ -1340,8 +1340,8 @@
 .zlib-node-card__current {
   margin-left: 6px;
   border-radius: 8px;
-  background: rgba(5, 150, 105, 0.2);
-  color: #059669;
+  background: color-mix(in srgb, var(--color-primary) 20%, transparent);
+  color: color-mix(in srgb, var(--color-primary) 78%, var(--wenku-ink));
   font-size: 11px;
   font-weight: 700;
   padding: 2px 6px;
@@ -1392,7 +1392,7 @@
   margin: 8px 0 0;
   font-size: 14px;
   font-weight: 700;
-  color: #059669;
+  color: var(--color-primary);
 }
 
 .zlib-node-add {
@@ -1403,7 +1403,7 @@
 
 /* 缃戠粶瀵煎叆鐨勭ぞ鍖烘簮蹇嵎琛?(L663-676) */
 .source-mgmt-modal-option--link {
-  color: #059669;
+  color: var(--color-primary);
   font-size: 12px;
   padding: 8px 0;
 }
@@ -1435,10 +1435,7 @@
      - 卡片/弹层的 `#ffffff` 换成 `--color-surface`，原来的
        `box-shadow: … rgba(24,25,28,α)` 在深色底上不可见，
        改成纯黑投影 + 一圈白 10% 描边来负责分层；
-     - `--color-primary` / `--color-medium-gray` 这两个 token
-       在 theme.css 里**没有**随主题翻转（M3 强调色两套底同值），
-       所以 12% 绿色底、#047854 深绿字这些要在组件层单独提亮到
-       `--color-secondary`(#10b981)。 */
+     - 主色由根主题提供昼夜两套色阶；功能态随主色，状态色和站点标识保持独立。 */
 
 /* ── 书源排序入口行（SourceOrderSheet.kt L64-86）──────────────────────
    GlassKitCard(22dp, interactiveHighlight) + heightIn(min = 56.dp)：
@@ -1583,7 +1580,7 @@
 
 [data-theme='dark'] .source-order-entry {
   background: var(--glass-card-bg);
-  border-color: rgba(5, 150, 105, 0.28);
+  border-color: color-mix(in srgb, var(--color-primary) 28%, transparent);
   color: var(--color-on-light);
 }
 
@@ -1619,33 +1616,32 @@
   color: #cbb6f5;
 }
 
-/* ── 12% 绿色底 + 深绿字（SourceMiniActionChip）─────────────────────
-   绿色 12% 蒙在 #18191c 上只剩 rgb(18,52,44)；#047854 深绿字
-   对比只有 2.9:1，11px 完全读不出来。 */
+/* 功能态使用用户主色；小号字在同色浅底上再向正文色混合。 */
 [data-theme='dark'] .source-mgmt-chip,
 [data-theme='dark'] .source-mgmt-import-row {
-  color: #10b981;
+  color: var(--color-primary);
 }
 
-[data-theme='dark'] .source-mgmt-zlib-icon,
 [data-theme='dark'] .source-quick-tile__iconbox,
 [data-theme='dark'] .source-count-badge,
 [data-theme='dark'] .source-row__label,
 [data-theme='dark'] .source-row__chip {
-  background: rgba(5, 150, 105, 0.2);
-  color: #10b981;
+  background: color-mix(in srgb, var(--color-primary) 20%, transparent);
+  color: color-mix(in srgb, var(--color-primary) 78%, var(--wenku-ink));
 }
 
-[data-theme='dark'] .source-mgmt-zlib-icon,
 [data-theme='dark'] .source-quick-tile__iconbox,
 [data-theme='dark'] .source-mgmt-modal-option,
 [data-theme='dark'] .source-mgmt-modal-option--link,
 [data-theme='dark'] .source-card-expand,
-[data-theme='dark'] .source-row__chip,
 [data-theme='dark'] .source-row__info,
 [data-theme='dark'] .source-row__active-dot,
-[data-theme='dark'] .source-breath-dot,
 [data-theme='dark'] .zlib-node-section {
+  color: var(--color-primary);
+}
+
+[data-theme='dark'] .source-mgmt-zlib-icon {
+  background: rgba(5, 150, 105, 0.2);
   color: #10b981;
 }
 
@@ -1654,12 +1650,12 @@
 }
 
 [data-theme='dark'] .source-mgmt-relogin-btn {
-  border-color: rgba(5, 150, 105, 0.65);
+  border-color: color-mix(in srgb, var(--color-primary) 65%, transparent);
 }
 
 [data-theme='dark'] .source-mgmt-import-row,
 [data-theme='dark'] .source-import-row {
-  border-color: rgba(5, 150, 105, 0.65);
+  border-color: color-mix(in srgb, var(--color-primary) 65%, transparent);
 }
 
 /* ── 列表行之间的发丝线（本页最关键的一条）──────────────────────────
@@ -1680,7 +1676,7 @@
 [data-theme='dark'] .source-quick-tiles,
 [data-theme='dark'] .source-card {
   background: var(--glass-card-bg);
-  border: 1px solid rgba(5, 150, 105, 0.28);
+  border: 1px solid color-mix(in srgb, var(--color-primary) 28%, transparent);
   box-shadow:
     0 12px 28px rgba(0, 0, 0, 0.5),
     0 4px 10px rgba(0, 0, 0, 0.35);
@@ -1700,7 +1696,7 @@
 }
 
 [data-theme='dark'] .source-mgmt-switch--on {
-  background: rgba(5, 150, 105, 0.55);
+  background: color-mix(in srgb, var(--color-primary) 55%, transparent);
 }
 
 [data-theme='dark'] .source-mgmt-switch-thumb {
@@ -1712,7 +1708,7 @@
   background: var(--color-secondary, #10b981);
 }
 
-[data-theme='dark'] .source-row__switch {
+[data-theme='dark'] .source-row__switch:not(.source-row__switch--on) {
   background: color-mix(in srgb, var(--wenku-raised) 14%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.14 */
 }
 
@@ -1781,7 +1777,7 @@
 }
 
 [data-theme='dark'] .zlib-node-card--selected {
-  background: rgba(5, 150, 105, 0.24);
+  background: color-mix(in srgb, var(--color-primary) 24%, transparent);
 }
 
 [data-theme='dark'] .zlib-node-card--ok {
@@ -1793,8 +1789,8 @@
 }
 
 [data-theme='dark'] .zlib-node-card__current {
-  background: rgba(5, 150, 105, 0.28);
-  color: #10b981;
+  background: color-mix(in srgb, var(--color-primary) 28%, transparent);
+  color: color-mix(in srgb, var(--color-primary) 78%, var(--wenku-ink));
 }
 
 [data-theme='dark'] .zlib-node-card__status,
@@ -1848,7 +1844,7 @@
 }
 
 .zlib-login-cookie:focus {
-  border-color: #10B981;
+  border-color: var(--color-primary);
 }
 
 .zlib-login-cookie:disabled {
@@ -1934,7 +1930,7 @@
   margin-bottom: 6px;
   font-size: 13px;
   font-weight: 600;
-  color: #10B981;
+  color: var(--color-primary);
 }
 
 .source-credential-field__row {
@@ -1961,7 +1957,7 @@
 }
 
 .source-credential-field__input:focus {
-  border-color: #10B981;
+  border-color: var(--color-primary);
 }
 
 .source-credential-field__input:disabled {
@@ -1980,7 +1976,7 @@
   border: 0;
   border-radius: 16px;
   background: transparent;
-  color: #10B981;
+  color: var(--color-primary);
   font-size: 15px;
   line-height: 1;
   cursor: pointer;

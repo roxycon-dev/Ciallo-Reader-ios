@@ -56,6 +56,11 @@ export const WHOLE_BOOK_NOVEL_SOURCE_IDS: ReadonlySet<string> = new Set([
   'sfacg',
   'fanqie',
   'alicesw',
+  'sudugu',
+  'biquge_co',
+  'dingdian888',
+  'xyuzhaiwu',
+  'copymanga_novel',
 ]);
 
 export function isWholeBookNovelSource(id: string | null | undefined): boolean {

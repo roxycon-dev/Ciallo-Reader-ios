@@ -14,6 +14,7 @@ import { extractCleanTextFromHtmlLocal, parseEpubFromZip } from '@core/parser/ep
 import { importFb2 } from '@core/parser/fb2Parser';
 import { importDocx } from '@core/parser/docxParser';
 import { importComic } from '@core/parser/comicParser';
+import { openNovelArchive } from '@core/download/novelArchive';
 import type { NovelBookImporter } from '@core/download/downloadWorker';
 import { importMobi } from '@core/parser/mobiParser';
 import { importPdfBook } from './ios-native/pdfImport';
@@ -133,7 +134,21 @@ export function createNovelBookImporter(
       if (existing !== null && !replace) return;
       const parsed = await importLocalBook({ name: `${book.title}.${book.format ?? 'epub'}`, mime: '', bytes: await fs.readFile(path) }, repo, fs);
       try {
-        await repo.mergeDownloadedNovel({ ...parsed, author: book.author || parsed.author, coverUri: parsed.coverUri ?? book.cover ?? null }, book.sourceId, book.id, replace);
+        // Read the app's manifests before entering the database transaction. Ordinary
+        // and legacy EPUBs have no such manifest and use the existing title fallback.
+        const ids = async (file: string) => {
+          const archive = await openNovelArchive(fs, file, book.sourceId, book.id).catch(() => null);
+          if (!archive) return null;
+          const order = [...archive.ids];
+          return order.every((id) => typeof id === 'string' && id.trim()) ? order : null;
+        };
+        const previousPath = existing?.filePath;
+        const before = previousPath && /\.epub$/i.test(previousPath) ? await ids(previousPath) : null;
+        const after = before && parsed.filePath ? await ids(parsed.filePath) : null;
+        await repo.mergeDownloadedNovel(
+          { ...parsed, author: book.author || parsed.author, coverUri: parsed.coverUri ?? book.cover ?? null },
+          book.sourceId, book.id, replace, previousPath && before && after ? { previousPath, before, after } : undefined,
+        );
       } catch (error) {
         await repo.deleteBookDb(parsed);
         if (parsed.filePath) await fs.delete(parsed.filePath);

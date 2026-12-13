@@ -128,6 +128,9 @@ export function accentText(primary: string = SOURCE_PRIMARY): string {
   return hslToHex(h, s, l2);
 }
 
+// Match small text to the active primary tint without darkening it on dark surfaces.
+const SOURCE_ACTION_INK = `color-mix(in srgb, var(--color-primary, ${accentText()}) 78%, var(--wenku-ink, ${SOURCE_PRIMARY_TEXT}))`;
+
 function hslToHex(h: number, s: number, l: number): string {
   if (s === 0) {
     const v = Math.round(l * 255);
@@ -201,7 +204,7 @@ export function SourceCollapsingTopBar(props: {
           fontSize: titleSize,
           // 主文字 onSurface 100%：大标题是整页唯一压在"背景"上的文字，
           // 由顶部渐变遮罩保护，这里不再降透明度。
-          color: SOURCE_PRIMARY_TEXT,
+          color: `var(--wenku-ink, ${SOURCE_PRIMARY_TEXT})`,
           transition: 'font-size 220ms ease-out',
         }}
       >
@@ -459,7 +462,7 @@ function SourceLine(props: { indentStart?: number }) {
 /** 卡头的数量徽标（primary 12% 底 + 加深 20% 的主色文字，数字等宽 + tnum）。 — L1273–1292 */
 function SourceCountBadge(props: { text: string }) {
   return (
-    <span className="source-count-badge" style={{ color: accentText() }}>
+    <span className="source-count-badge" style={{ color: SOURCE_ACTION_INK }}>
       {props.text}
     </span>
   );
@@ -497,7 +500,10 @@ function SourceGroupHeader(props: {
       <span className="source-card-header__spacer" />
       <span
         className="source-card-header__chevron"
-        style={{ color: SOURCE_SECONDARY_TEXT, transform: props.expanded ? 'none' : 'rotate(-180deg)' }}
+        style={{
+          color: `var(--wenku-ink-secondary, ${SOURCE_SECONDARY_TEXT})`,
+          transform: props.expanded ? 'none' : 'rotate(-180deg)',
+        }}
       >
         <IconChevronDown />
       </span>
@@ -521,7 +527,7 @@ function SourceExpandRestRow(props: {
       type="button"
       className="source-card-expand"
       onClick={props.onClick}
-      style={{ color: accentText() }}
+      style={{ color: SOURCE_ACTION_INK }}
     >
       {props.showAll ? tr('收起') : `展开其余 ${String(props.rest)} 个`}
       <span
@@ -556,7 +562,7 @@ function SourceMiniLabel(props: { text: string; success?: boolean }) {
       style={
         props.success === true
           ? { background: SOURCE_SUCCESS_CONTAINER, color: SOURCE_SUCCESS_TEXT }
-          : { color: accentText() }
+          : { color: SOURCE_ACTION_INK }
       }
     >
       {props.text}
@@ -575,7 +581,7 @@ function SourceMiniActionChip(props: { text: string; onClick: () => void }) {
     <button
       type="button"
       className="source-row__chip"
-      style={{ color: accentText() }}
+      style={{ color: SOURCE_ACTION_INK }}
       onClick={props.onClick}
     >
       {props.text}
@@ -978,7 +984,7 @@ export function SourceImportEntryRow(props: { onClick: () => void }) {
     <button
       type="button"
       className="source-import-row"
-      style={{ color: accentText() }}
+      style={{ color: SOURCE_ACTION_INK }}
       onClick={props.onClick}
     >
       <IconAddSvg />

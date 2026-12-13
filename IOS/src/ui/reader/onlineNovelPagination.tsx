@@ -17,9 +17,10 @@ import { useAppStore } from '@ui/state/appStore';
 export function useOnlineNovelPagination(
   book: string | undefined, chapter: string | undefined, text: string,
   history: boolean, fontOverride: number | null, stage: RefObject<HTMLDivElement | null>,
+  displayedIndex?: number,
 ) {
   const [prefs, setPrefs] = useState({
-    mode: PAGE_TURN_SCROLL, fontSize: 17, family: 0, theme: 1, margin: 16, lineHeight: 28,
+    loadedFor: '', mode: PAGE_TURN_SCROLL, fontSize: 17, family: 0, theme: 1, margin: 16, lineHeight: 28,
   });
   const [chosenMode, setChosenMode] = useState<number | null>(null);
   useEffect(() => {
@@ -31,7 +32,7 @@ export function useOnlineNovelPagination(
         repo.getInt('page_turn_mode'), repo.getFloat('font_size'), repo.getInt('font_family_index'),
         repo.getInt('reader_theme'), repo.getInt('margin_horizontal'), repo.getFloat('line_height'),
       ]);
-      if (!cancelled) setPrefs({ mode, fontSize, family, theme, margin, lineHeight });
+      if (!cancelled) setPrefs({ loadedFor: book, mode, fontSize, family, theme, margin, lineHeight });
     })().catch(() => { /* Missing preferences: retain the original scrolling reader. */ });
     return () => { cancelled = true; };
   }, [book]);
@@ -96,10 +97,24 @@ export function useOnlineNovelPagination(
   const go = (page: number) => {
     if (page >= 0 && page < pages.length) seek(charOffsetForPage(pages, page));
   };
+  const [session] = useState(getOnlineReaderTarget);
   const target = getOnlineReaderTarget()?.target;
   const favorites = getLibraryRuntime()?.favorites;
   const [bookmark, setBookmark] = useState<{ key: string; value: boolean } | null>(null);
   const resolved = target && book === `online:${target.sourceId}:${target.comicId}` ? target : null;
+  const ready = box.width > 0 && box.height > 0 && pages.length > 0;
+  const pageLabel = enabled ? (ready ? index : null) : 0;
+  useEffect(() => {
+    if (!history || !favorites || !resolved || !chapter || !text.trim() || prefs.loadedFor !== book
+        || displayedIndex === undefined || pageLabel === null || session !== getOnlineReaderTarget()
+        || session?.chapters[displayedIndex]?.id !== chapter) return;
+    // The directory needs the active chapter, but text reflows. Keep its page as a
+    // label only: a positive page count would trigger comic completion heuristics.
+    // Reading still resumes at the independent character or scroll anchor.
+    void favorites.saveProgress(resolved.sourceId, resolved.comicId, chapter, displayedIndex, pageLabel, 0, false)
+      .catch((error: unknown) => console.warn('[reader] 在线小说续读位置保存失败', error));
+  }, [history, favorites, resolved, chapter, text, prefs.loadedFor, book, displayedIndex, pageLabel, session]);
+
   useEffect(() => {
     if (!enabled || !favorites || !resolved || !chapter) return;
     let stale = false;
@@ -120,6 +135,6 @@ export function useOnlineNovelPagination(
   return {
     enabled, mode, chooseMode, pages, index, offset, seek, go, bookmarked, toggleBookmark,
     fontSize, fontFamily, lineHeight, margin, theme: readerThemeColors(prefs.theme),
-    ready: box.width > 0 && box.height > 0 && pages.length > 0,
+    ready,
   };
 }

@@ -707,6 +707,7 @@ export const SHELF_BREATH_AMPLITUDE_DP = 3;
  * 相乘 ≈ 0.987 等于互相抵消。
  */
 export const SELECTED_SCALE = 0.94;
+/** Shelf press scale at 100% strength; applied once to the whole item. */
 export const PRESS_SCALE = 0.96;
 export const DRAG_SCALE = 0.92;
 export const DIM_UNSELECTED = 0.85;
@@ -718,6 +719,7 @@ export function bookCardVisual(input: {
   dragging: ReadonlyArray<string>;
   flyingHome: ReadonlySet<string>;
   pressed: boolean;
+  pressStrength?: number;
 }): { hidden: boolean; alpha: number; scale: number } {
   const isDragged = input.dragging.includes(input.key);
   const isFlyingHome = input.flyingHome.has(input.key);
@@ -732,7 +734,7 @@ export function bookCardVisual(input: {
   const scale =
     (isDragged ? DRAG_SCALE : 1) *
     (isSelected ? SELECTED_SCALE : 1) *
-    (input.pressed ? PRESS_SCALE : 1);
+    (input.pressed ? 1 - (1 - PRESS_SCALE) * (input.pressStrength ?? 1) : 1);
   return { hidden: isDragged || isFlyingHome, alpha, scale };
 }
 

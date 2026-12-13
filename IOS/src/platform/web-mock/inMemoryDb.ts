@@ -762,13 +762,47 @@ function parseUpsertSuffix(suffix: string): { columns: string[]; updates: string
 
 function projectColumns(rows: Row[], colsRaw: string): Row[] {
   const cols = splitTopLevel(colsRaw, ',').map((c) => {
-    const parts = c.split(/\s+as\s+/i);
-    return unquoteIdent((parts[0] ?? c).trim());
+    const alias = /\s+AS\s+([A-Za-z_]\w*|"(?:[^"]|"")+")$/i.exec(c);
+    const expression = alias ? c.slice(0, alias.index).trim() : c;
+    const parts = splitOutsideQuotes(expression, '||');
+    if (parts.length === 1) {
+      const column = unquoteIdent(expression);
+      return { name: alias ? unquoteIdent(alias[1]!) : column, read: (row: Row) => row[column] ?? null };
+    }
+
+    // Only column references and SQL string literals; never evaluate arbitrary SQL.
+    const operands = parts.map((part) => {
+      const token = part.trim();
+      if (/^'(?:[^']|'')*'$/.test(token)) {
+        const value = parseSqlLiteral(token);
+        return () => value;
+      }
+      if (!/^(?:[A-Za-z_]\w*|"(?:[^"]|"")+")$/.test(token)) {
+        throw new Error('unsupported SQL concatenation operand');
+      }
+      const column = unquoteIdent(token);
+      return (row: Row) => row[column] ?? null;
+    });
+    return {
+      name: alias ? unquoteIdent(alias[1]!) : expression,
+      read(row: Row) {
+        let result = '';
+        for (const operand of operands) {
+          const value = operand(row);
+          if (value === null) return null;
+          if (typeof value !== 'string' && typeof value !== 'number') {
+            throw new Error('unsupported binary SQL concatenation');
+          }
+          result += value;
+        }
+        return result;
+      },
+    };
   });
-  return rows.map((r) => {
-    const o: Row = {};
-    for (const col of cols) o[col] = r[col] ?? null;
-    return o;
+  return rows.map((row) => {
+    const projected: Row = {};
+    for (const col of cols) projected[col.name] = col.read(row);
+    return projected;
   });
 }
 

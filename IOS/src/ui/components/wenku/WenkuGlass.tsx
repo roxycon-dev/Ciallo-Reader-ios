@@ -25,6 +25,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type AriaRole, type CSSProperties, type ReactNode } from 'react';
 
 import { WENKU_CONTROL_DP, WENKU_MOTION, WENKU_RADII_DP, WENKU_TOKENS } from '@core/wenku/tokens';
+import type { CardTweaks } from '@core/glass/cardTweaks';
 import { useAppHaptics } from '../feedback/Motion';
 import { useWenkuAccessibility } from './WenkuAccessibility';
 import { WenkuIcon } from './WenkuIcon';
@@ -249,6 +250,7 @@ export function useWenkuPressScale(options: {
 }
 
 export interface WenkuGlassProps {
+  readonly cardTweaks?: Pick<CardTweaks, 'tiltMaxDeg' | 'cameraDistMult' | 'pressStrength' | 'pressRadius'>;
   readonly children?: ReactNode;
   /** \`WenkuGlassSurface\` 的 \`onClick\`：非 null 时整块可点并带 0.97 按压缩放。 */
   readonly onClick?: () => void;
@@ -294,14 +296,16 @@ export function WenkuGlass(props: WenkuGlassProps) {
    */
   const solid = props.solid === true || !a11y.blurEnabled;
   const realtime = !solid && !a11y.highContrast && blurPx > 0;
+  const tuning = interactive && !reduceMotion && !a11y.highContrast ? props.cardTweaks : undefined;
   const press = useWenkuPressScale({
-    scale: WENKU_GLASS_PRESS_SCALE,
+    scale: tuning ? 1 - 0.03 * tuning.pressStrength : WENKU_GLASS_PRESS_SCALE,
     enabled: interactive,
     reduceMotion,
     baseTransform: typeof props.style?.transform === 'string' ? props.style.transform : undefined,
   });
 
   const classNames = ['wenku-glass'];
+  if (tuning && press.pressed) classNames.push('glass-card--contact');
   if (interactive) classNames.push('wenku-glass--interactive');
   if (props.flat === true) classNames.push('wenku-glass--flat');
   if (solid) classNames.push('wenku-glass--solid');
@@ -365,6 +369,10 @@ export function WenkuGlass(props: WenkuGlassProps) {
     ...press.style,
   } as CSSProperties;
 
+  if (tuning && press.pressed) {
+    style.transform = 'perspective(var(--card-camera)) rotateX(var(--card-rx)) rotateY(var(--card-ry)) ' + press.style.transform;
+  }
+
   if (!interactive) {
     return (
       <div className={classNames.join(' ')} style={style} data-testid={props.testId}>
@@ -386,6 +394,24 @@ export function WenkuGlass(props: WenkuGlassProps) {
         props.onClick?.();
       }}
       {...press.handlers}
+      onPointerDown={(event) => {
+        if (tuning && (!event.isPrimary || event.button !== 0)) return;
+        if (tuning) {
+          // WenkuGlass.kt:117–148. Sample once, so dragging does not compete with scrolling.
+          const card = event.currentTarget;
+          const r = card.getBoundingClientRect();
+          const x = Math.max(0, Math.min(1, (event.clientX - r.left) / Math.max(1, r.width)));
+          const y = Math.max(0, Math.min(1, (event.clientY - r.top) / Math.max(1, r.height)));
+          const radius = Math.min(r.width, r.height) * 0.52 * tuning.pressRadius;
+          const alpha = Math.min(0.28, 0.16 * tuning.pressStrength);
+          card.style.setProperty('--card-camera', String(Math.max(r.width, r.height) * tuning.cameraDistMult) + 'px');
+          card.style.setProperty('--card-rx', String((1 - 2 * y) * tuning.tiltMaxDeg) + 'deg');
+          card.style.setProperty('--card-ry', String((2 * x - 1) * tuning.tiltMaxDeg) + 'deg');
+          card.style.setProperty('--card-contact-light', 'radial-gradient(circle ' + radius + 'px at ' +
+            x * 100 + '% ' + y * 100 + '%, ' + wenkuTint(wenkuInk(dark), alpha) + ', transparent)');
+        }
+        press.handlers.onPointerDown();
+      }}
     >
       {props.children}
     </div>

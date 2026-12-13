@@ -28,6 +28,7 @@
 import { create } from 'zustand';
 import { BookRepository, ProgressSaveCoordinator } from '@core/library/bookRepository';
 import { DEFAULT_CATEGORY, type BookRow, type Bookmark, type ChapterRow } from '@core/library/bookTypes';
+import type { BookmarkAnchor } from '@core/library/bookmarkAnchor';
 import { resolveShelfCategory } from '@core/home/homeViewModel';
 import type { BootstrapAniListResult } from '@core/startup/bootstrapAnilist';
 // E50：shared-element 转场（对应 Kotlin `MainActivity.kt:472` 的 `SharedTransitionLayout`）。
@@ -217,6 +218,8 @@ interface AppState {
   fontFamilyIndex: number;
   pageTurnMode: number;
   autoNightMode: boolean;
+  blueLightFilter: boolean;
+  blueLightAlpha: number;
   /**
    * 方向锁定（Android `MainViewModel.screenOrientationLock`，键 `screen_orientation_lock`）：
    * `0` 跟随系统 / `1` 锁定竖屏 / `2` 锁定横屏。
@@ -318,6 +321,7 @@ interface AppState {
     scrollOffset: number,
     title: string,
     snippet: string,
+    anchor?: BookmarkAnchor | null,
   ) => Promise<void>;
   importSampleBook: () => Promise<void>;
   addCategory: (name: string) => Promise<void>;
@@ -382,6 +386,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   // Android `PreferencesManager.kt` L82 `autoNightMode`（默认 false），
   // 由 `MainActivity.kt` L213 `MyApplicationTheme(darkTheme = autoNightMode)` 消费。
   autoNightMode: false,
+  blueLightFilter: false,
+  blueLightAlpha: 0.15,
   // Android `PreferencesManager` 的 `screenOrientationLock`（键 `screen_orientation_lock`，
   // 默认 0 = 跟随系统）。`MainActivity.kt:399` 的 `when` 把 0 映射成
   // `SCREEN_ORIENTATION_UNSPECIFIED`，所以 0 必须是默认而不是"竖屏"。
@@ -667,7 +673,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
-  toggleBookmark: async (chapterIndex, scrollOffset, title, snippet) => {
+  toggleBookmark: async (chapterIndex, scrollOffset, title, snippet, anchor) => {
     const repo = bookRepository;
     const bookId = get().currentBookId;
     if (!repo || bookId == null) {
@@ -680,6 +686,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       await repo.removeBookmark(existing.id);
     } else {
       await repo.addBookmark({
+        ...anchor,
         bookId,
         chapterIndex,
         scrollOffset,
@@ -830,11 +837,14 @@ export function bootstrapLibrary(): Promise<void> {
       }
       useAppStore.setState({
         autoNightMode: await settings.getBoolean('auto_night_mode', false),
+        blueLightFilter: await settings.getBoolean('blue_light_filter', false),
+        blueLightAlpha: Math.max(0, Math.min(1, await settings.getFloat('blue_light_alpha', 0.15))),
         // Kotlin `MainActivity.kt` L457 读的是 prefs，这里同样要落库值而不是常量 false
         // Kotlin `PreferencesManager.kt` L281–283 `prefs.getBoolean("has_seen_onboarding", false)`。
         // 这里的 `settings` 是裸 `SettingsRepository`（KV 门面），没有具名访问器，
         // 所以直接按 Kotlin 的 key + 默认值取。
         hasSeenOnboarding: await settings.getBoolean('has_seen_onboarding', false),
+        splashPureMode: await settings.getBoolean('splash_pure_mode', false),
         primaryIndex: await settings.getInt('color_primary_index', 2),
         secondaryIndex: await settings.getInt('color_secondary_index', 2),
         // Android `MainActivity.kt` L457 一并读的 prefs 集合里含方向锁；

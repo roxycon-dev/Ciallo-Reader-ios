@@ -15,32 +15,6 @@ const HEIGHTS: Record<AppButtonSize, number> = {
   lg: 52,
 };
 
-const secondaryStyles: CSSProperties = {
-  background: 'rgba(255, 255, 255, 0.78)',
-  color: '#18191C',
-  border: '1px solid #E3E5E7',
-  boxShadow: '0 2px 8px rgba(24, 25, 28, 0.06)',
-};
-
-const VARIANTS: Record<AppButtonVariant, CSSProperties> = {
-  primary: {
-    background: 'linear-gradient(135deg, #2563EB 0%, #059669 100%)',
-    color: '#FFFFFF',
-    boxShadow: '0 8px 20px rgba(5, 150, 105, 0.28)',
-  },
-  secondary: secondaryStyles,
-  outline: secondaryStyles,
-  tertiary: {
-    background: 'transparent',
-    color: '#61666D',
-  },
-  destructive: {
-    background: 'linear-gradient(135deg, #F87171 0%, #DC2626 100%)',
-    color: '#FFFFFF',
-    boxShadow: '0 8px 20px rgba(220, 38, 38, 0.28)',
-  },
-};
-
 export function AppButton(props: {
   children: ReactNode;
   onClick?: () => void;
@@ -84,7 +58,6 @@ export function AppButton(props: {
       style={{
         height: HEIGHTS[size],
         borderRadius: HEIGHTS[size] / 2,
-        ...VARIANTS[variant],
         ...props.style,
         // AppButton.kt L208：禁用 / 加载中一律 0.4，而不是交给浏览器的 disabled 默认样式
         opacity: interactive ? 1 : APP_BUTTON_DISABLED_ALPHA,

@@ -331,6 +331,13 @@
   }
 }
 
+/* Only animate press scaling in stationary browse mode, never when dragging or selecting. */
+@media (prefers-reduced-motion: no-preference) {
+  .hp-book-card__body--breathing {
+    transition-property: transform, opacity, scale;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .hp-empty {
     animation: none;
@@ -363,11 +370,6 @@
   );
   border: 1px solid rgba(0, 0, 0, 0.07);
   box-shadow: 0 8px 16px rgba(0, 0, 0, 0.1), 0 2px 6px rgba(0, 0, 0, 0.06);
-  transition: transform 220ms cubic-bezier(0, 0, 0.58, 1);
-}
-
-.hp-book-card:active .hp-book-card__cover {
-  transform: scale(0.96);
 }
 
 .hp-book-card__cover-img {
@@ -543,9 +545,9 @@
   font-family: var(--home-font-sans);
   font-size: 13px;
   font-weight: 500;
-  color: #fff;   /* Kotlin: 同 .home-btn-continue */
+  color: var(--color-on-primary);
   cursor: pointer;
-  background: linear-gradient(180deg, #059669 0%, #047857 100%);
+  background: var(--home-primary);
   box-shadow: 0 8px 16px rgba(var(--home-primary-rgb), 0.28);
   transition: transform 150ms cubic-bezier(0, 0, 0.58, 1);
 }
@@ -872,7 +874,7 @@
   padding: 0 8px;
   border-radius: 999px;
   background: var(--home-primary);
-  color: #fff;   /* Kotlin: 多选条计数徽标 = primary 底 + 白字 */
+  color: var(--color-on-primary);
   font-size: 13px;
   font-weight: 700;
 }
@@ -897,7 +899,7 @@
 .hp-ms-pill--active {
   background: var(--home-primary);
   border-color: var(--home-primary);
-  color: #fff;   /* Kotlin: 选中药丸 = primary 底 + 白字 */
+  color: var(--color-on-primary);
 }
 
 /* ── 1994–2089 多选态底部悬浮操作栏（26.dp 玻璃胶囊，4 项恒定） ── */
@@ -1739,8 +1741,6 @@
  *   / `--source rgba(0,0,0,.5)` / `--downloaded primary@0.85` 与
  *   `.hp-fav-card__dead`(L720) `rgba(0,0,0,.45)` + `#ffd166`：Kotlin L361-427 全部
  *   写死的黑/红/金蒙版，压在封面上做遮罩 —— 白字对比度两个主题相同（任务第 9 条）。
- * · `.hp-btn-continue`(L499) 的 `linear-gradient(#059669 → #047857)` + 白字：
- *   primary 胶囊，两种底色上都够。
  * · `.hp-sheet__cover`(L1090) `rgba(128,128,128,0.2)`：中性灰缺图占位，
  *   深浅底上都能读出方块。
  * · `.hp-undo`(L1293) `rgba(36,38,42,0.94)` + 白字：本来就是深色浮条，
@@ -1855,3 +1855,18 @@
 .hp-empty-mark,.lib-welcome__mascot,.stats-empty-mascot { display:grid; place-items:center; width:76px; height:76px; margin-inline:auto; border-radius:24px; color:var(--color-primary); background:color-mix(in srgb,var(--color-primary) 10%,transparent); }
 .hp-empty .empty-state { padding-block:20px 6px; }
 .hp-empty .hp-btn-continue,.hp-empty .hp-empty__import { min-height:44px; font-size:14px; }
+
+/* Keep the two empty-shelf actions above the floating tab bar on short screens. */
+@media (max-height: 680px) {
+  .hp-empty {
+    padding: 8px 0;
+  }
+
+  .hp-empty .mascot-empty-state__body {
+    padding: 16px 8px;
+  }
+
+  .hp-empty .mascot-empty-state__glow {
+    height: 112px;
+  }
+}

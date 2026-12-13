@@ -38,6 +38,7 @@
 
 import { throwIfAborted } from '@core/download/abortable';
 import type { HttpClient } from '@platform/interfaces';
+import { NetworkError } from '../sourceException';
 import { AsyncMutex, decodeUtf8, executeSourceRequest, isSuccessful } from './sourceHttp';
 
 /* ── 线路发现（Kotlin `AliceSwDiscovery.kt`）─────────────────────────────── *
@@ -128,6 +129,15 @@ export interface AliceSwEndpointsOptions {
   client: HttpClient;
   cache?: AliceSwRouteCache;
   timings?: AliceSwEndpointTimings;
+}
+
+/** A service refusal is not a dead route. Never retry it via another host. */
+export class AliceSwRefusal extends NetworkError {
+  static check(status: number): void {
+    if (status === 401 || status === 403 || status === 429) {
+      throw new AliceSwRefusal(`爱丽丝书屋返回 HTTP ${status}`);
+    }
+  }
 }
 
 export class AliceSwEndpoints {
@@ -227,7 +237,7 @@ export class AliceSwEndpoints {
     const timer = setTimeout(abortRound, this.probeRoundMs);
     if (signal) signal.addEventListener('abort', abortRound, { once: true });
     try {
-      return await new Promise<string | null>((resolve) => {
+      return await new Promise<string | null>((resolve, reject) => {
         let settled = false;
         const finish = (value: string | null): void => {
           if (settled) return;
@@ -236,9 +246,15 @@ export class AliceSwEndpoints {
         };
         round.signal.addEventListener('abort', () => { finish(null); }, { once: true });
         for (const host of candidates) {
-          void this.reachable(host, round.signal)
-            .then((ok) => { if (ok) finish(host); })
-            .catch(() => undefined);
+          // Settle both results in the same turn: a chained catch lets a later OK win.
+          void this.reachable(host, round.signal).then(
+            (ok) => { if (ok) finish(host); },
+            (error: unknown) => {
+              if (settled || !(error instanceof AliceSwRefusal)) return;
+              settled = true;
+              reject(error);
+            },
+          );
         }
       });
     } finally {
@@ -261,9 +277,10 @@ export class AliceSwEndpoints {
         timeoutMs: this.probeTimeoutMs,
         signal,
       });
+      AliceSwRefusal.check(response.status);
       return isSuccessful(response) && this.isAlicePage(decodeUtf8(response.body.subarray(0, PROBE_BODY_BYTES)));
     } catch (error) {
-      if (isAbortError(error)) throw error;
+      if (isAbortError(error) || error instanceof AliceSwRefusal) throw error;
       return false;
     }
   }
@@ -280,9 +297,10 @@ export class AliceSwEndpoints {
           timeoutMs: this.discoveryTimeoutMs,
           ...(signal ? { signal } : {}),
         });
+        AliceSwRefusal.check(response.status);
         html = isSuccessful(response) ? decodeUtf8(response.body.subarray(0, DISCOVERY_BODY_BYTES)) : '';
       } catch (error) {
-        if (isAbortError(error)) throw error;
+        if (isAbortError(error) || error instanceof AliceSwRefusal) throw error;
         html = '';
       }
       if (html.trim() !== '') hosts.push(...AliceSwDiscovery.hosts(html));

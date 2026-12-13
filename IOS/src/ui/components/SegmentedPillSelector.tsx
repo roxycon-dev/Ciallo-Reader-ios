@@ -1,5 +1,6 @@
 import { type ReactElement } from 'react';
 import { MOTION } from '../theme/tokens';
+import { useSegmentedInput } from './useSegmentedInput';
 
 type OptionLike<T extends string | number> = T | { value: T; label: string };
 
@@ -39,22 +40,26 @@ export function SegmentedPillSelector<T extends string | number>(props: {
     }
   }
 
+  const { track, option, preview } = useSegmentedInput(count, index, (i) => {
+    const item = items[i];
+    if (item) onChange(valueMode ? item.value : i as unknown as T);
+  });
   if (count === 0) {
     return <div className="segmented-pill" style={{ height: 48 }} />;
   }
 
   return (
-    <div className="segmented-pill" style={{ height: 48 }}>
+    <div className="segmented-pill" {...track} style={{ height: 48, touchAction: 'pan-y', userSelect: 'none' }}>
       <div
         className="segmented-pill__indicator"
         style={{
           width: `calc(100% / ${count})`,
-          transform: `translateX(${index * 100}%)`,
-          transition: `transform ${MOTION.transition}ms ${MOTION.easeOutQuart}`,
+          transform: `translateX(${(preview ?? index) * 100}%)`,
+          transition: preview === null ? `transform ${MOTION.transition}ms ${MOTION.easeOutQuart}` : 'none',
         }}
       />
       {items.map((item, i) => {
-        const active = valueMode ? item.value === value : i === index;
+        const active = Math.round(preview ?? index) === i;
         return (
           <button
             key={`${String(item.value)}-${item.label}`}
@@ -64,10 +69,7 @@ export function SegmentedPillSelector<T extends string | number>(props: {
                 ? 'segmented-pill__option segmented-pill__option--active'
                 : 'segmented-pill__option'
             }
-            onClick={() => {
-              if (valueMode) onChange(item.value);
-              else onChange(i as unknown as T);
-            }}
+            {...option(i)}
           >
             {item.label}
           </button>

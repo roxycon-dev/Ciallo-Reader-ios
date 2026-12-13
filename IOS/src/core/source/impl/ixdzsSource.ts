@@ -47,7 +47,11 @@
  *   - `java.io.IOException` → `SourceNetworkError` (the transport throws it).
  */
 
-import { BookSource } from '../bookSource';
+import { ComicSource } from '../comicSource';
+import { createComicChapter, type ComicChapter } from '../comicChapter';
+import { extractNovelParts } from './novelParts';
+import { requirePublicChapter } from './publicChapterAccess';
+import { publicText, requireFree, row } from './publicNovelRequest';
 import { throwIfAborted } from '@core/download/abortable';
 import { createNovelInfo } from '../novelInfo';
 import { createDownloadInfo } from '../downloadInfo';
@@ -98,10 +102,10 @@ export const IXDZS_USER_AGENT = 'EASYREADER/1.6 (+Android Reader)';
 export const IXDZS_CN_COOKIE = '__cn_v=ix26_k7m9p3w8';
 
 
-export class IxdzsSource extends BookSource {
+export class IxdzsSource extends ComicSource {
   readonly id = 'ixdzs8';
   readonly name = '爱下电子书';
-  readonly capabilities: SourceCapabilities = createSourceCapabilities({ supportEbook: true });
+  readonly capabilities: SourceCapabilities = createSourceCapabilities({ supportEbook: true, supportOnlineText: true });
 
   private readonly baseUrl: string;
   private readonly http: HttpClient;
@@ -348,6 +352,52 @@ export class IxdzsSource extends BookSource {
   async refreshNovelDetail(bookId: string): Promise<SourceResultType<SearchBook>> {
     return this.result(async () => (await this.detail(bookId, true)).book);
   }
+
+  /** Public directory and text only. Do not replay cookies or solve site challenges. */
+  async getChapters(bookId: string, signal?: AbortSignal) {
+    return this.result(async () => {
+      this.bookUrl(bookId);
+      const { text } = await publicText(this.http, new URL('novel/clist/', this.baseUrl), signal, { form: 'bid=' + bookId, json: true });
+      const data = row(JSON.parse(text));
+      requireFree(data);
+      const list = data['data'];
+      if (data['rs'] !== 200 || !Array.isArray(list) || list.length > 30_000) throw new ParseError('爱下电子书目录不可用');
+      let volume: string | null = null;
+      const chapters = new Map<string, ComicChapter>();
+      for (const entry of list) {
+        const item = row(entry);
+        requireFree(item);
+        const title = String(item['title'] ?? '').trim();
+        const order = String(item['ordernum'] ?? '');
+        const type = String(item['ctype'] ?? '0');
+        if (type === '1' || (type === '0' && (!order || order === '0'))) { volume = title || null; continue; }
+        if (type !== '0' || !/^[1-9][0-9]{0,7}$/.test(order) || !title || ('bid' in item && String(item['bid']) !== bookId)) {
+          throw new ParseError('爱下电子书目录格式异常');
+        }
+        const id = bookId + '/p' + order;
+        if (!chapters.has(id)) chapters.set(id, createComicChapter({ id, title, volume, order: Number(order) }));
+      }
+      if (!chapters.size) throw new ParseError('爱下电子书目录为空');
+      return [...chapters.values()].sort((a, b) => a.order - b.order);
+    }, signal);
+  }
+
+  override async getChapterText(id: string, signal?: AbortSignal) {
+    return this.result(async () => {
+      if (!/^[1-9][0-9]{0,8}\/p[1-9][0-9]{0,7}$/.test(id)) throw new ParseError('爱下电子书章节标识无效');
+      const url = new URL('read/' + id + '.html', this.baseUrl);
+      const doc = parseHtmlDocument((await publicText(this.http, url, signal)).text);
+      requirePublicChapter(doc);
+      const root = doc.selectFirst('.page-content section, article section, section') ?? doc.selectFirst('article');
+      if (!root) throw new ParseError('爱下电子书未返回正文');
+      for (const node of root.select('.ad, .ads, h1, h2, h3')) node.remove();
+      const text = extractNovelParts(root, url.href).flatMap((part) => part.kind === 'text' ? [part.value] : []).join('\n\n');
+      if (!text) throw new ParseError('爱下电子书正文为空');
+      return text;
+    }, signal);
+  }
+
+  async getChapterImages() { return SourceResult.Error(new ParseError('请使用小说阅读器')); }
 
   async getDownloadInfo(bookId: string): Promise<SourceResultType<DownloadInfo>> {
     return this.result(async () => {

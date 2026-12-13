@@ -7,6 +7,7 @@
  */
 
 import { BACKUP_TABLES } from '@core/db/schemaV12';
+import { readBookmarkAnchor, takeBookmarkExtension, type BookmarkAnchor } from '@core/library/bookmarkAnchor';
 
 export const BACKUP_HEADER = { version: 1, schema: 12 } as const;
 
@@ -103,15 +104,18 @@ export const MAX_LINE_BYTES = 512 * 1024;
 export const MAX_ROWS = 1_000_000;
 
 export function encodeRowLine(table: string, row: Record<string, unknown>): string {
-  return JSON.stringify({ table, row });
+  const fields = { ...row };
+  const extension = takeBookmarkExtension(table, fields);
+  return JSON.stringify({ table, row: fields, ...extension });
 }
 
-export function parseRowLine(line: string): { table: string; row: Record<string, unknown> } {
-  const obj = JSON.parse(line) as { table?: unknown; row?: unknown };
+export function parseRowLine(line: string): { table: string; row: Record<string, unknown>; bookmarkAnchor?: BookmarkAnchor } {
+  const obj = JSON.parse(line) as { table?: unknown; row?: unknown; bookmarkAnchor?: unknown };
   if (typeof obj.table !== 'string' || typeof obj.row !== 'object' || obj.row === null) {
     throw new Error('无效的备份行');
   }
-  return { table: obj.table, row: obj.row as Record<string, unknown> };
+  const anchor = obj.table === 'bookmarks' ? readBookmarkAnchor(obj.bookmarkAnchor) : null;
+  return { table: obj.table, row: obj.row as Record<string, unknown>, ...(anchor ? { bookmarkAnchor: anchor } : {}) };
 }
 
 /**

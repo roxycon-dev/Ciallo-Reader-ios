@@ -106,10 +106,10 @@ export function ProductionComicSurface(props: ComicReaderSurfaceProps) {
     let current: ComicPageLoaderPort | null = null;
     void Promise.resolve().then(() => {
       if (cancelled) return;
-      current = createAppComicLoader(getPlatform(), { fetchRemote: async (url) => {
+      current = createAppComicLoader(getPlatform(), { fetchRemote: async (url, _headers, signal) => {
         const ref = pages.find((page) => page.kind === 'REMOTE' && page.url === url);
         if (!ref || !loadPageBytes) throw new Error('在线页面已失效，请重新打开章节');
-        return loadPageBytes(ref);
+        return loadPageBytes(ref, signal);
       } });
       setLoader(current);
     });

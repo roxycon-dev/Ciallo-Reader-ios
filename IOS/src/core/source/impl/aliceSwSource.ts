@@ -59,6 +59,7 @@ import { AliceSwDiscover } from './aliceSwDiscover';
 import {
   ALICE_SW_USER_AGENT,
   AliceSwEndpoints,
+  AliceSwRefusal,
   type AliceSwEndpointTimings,
   type AliceSwRouteCache,
 } from './aliceSwEndpoints';
@@ -224,6 +225,7 @@ export class AliceSwSource extends ComicSource implements UpdatableNovelSource {
       const id = requireBookId(bookId);
       const base = await this.baseUrlOrThrow();
       const detail = await this.getDetail(id);
+      if (detail.kind === 'error' && detail.exception instanceof AliceSwRefusal) throw detail.exception;
       const title = detail.kind === 'success' ? detail.data.title : id;
       const fileName = title.replace(/[\\/:*?"<>|]/g, '_').trim() || id;
       return createDownloadInfo({
@@ -274,7 +276,7 @@ export class AliceSwSource extends ComicSource implements UpdatableNovelSource {
 
   /**
    * 带线路切换的页面抓取：失败一次就换下一条线路重试一次。
-   * 404 与解析失败不重试——换线路不会让不存在的章节变成存在。
+   * 访问拒绝、限流、404 与解析失败不重试。
    */
   private async fetch(target: string, signal?: AbortSignal): Promise<string> {
     let last: unknown = null;
@@ -285,7 +287,7 @@ export class AliceSwSource extends ComicSource implements UpdatableNovelSource {
         return await this.request(this.absoluteUrl(base, target), base, signal);
       } catch (error) {
         if (isAbortError(error)) throw error;
-        if (error instanceof BookNotFound) throw error;
+        if (error instanceof BookNotFound || error instanceof AliceSwRefusal) throw error;
         if (error instanceof ParseError) throw error;
         last = error;
         this.endpoints.reportFailure(base);
@@ -326,6 +328,7 @@ export class AliceSwSource extends ComicSource implements UpdatableNovelSource {
       timeoutMs: REQUEST_TIMEOUT_MS,
       ...(signal ? { signal } : {}),
     });
+    AliceSwRefusal.check(response.status);
     if (response.status === 404) throw new BookNotFound();
     if (!isSuccessful(response)) throw new NetworkError(`爱丽丝书屋返回 HTTP ${response.status}`);
     const final = new URL(response.url !== '' ? response.url : url);

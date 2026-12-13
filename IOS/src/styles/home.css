@@ -19,9 +19,9 @@
  */
 
 :root {
-  --home-primary: #059669;
+  --home-primary: var(--color-primary);
   --home-primary-rgb: 5, 150, 105;
-  --home-secondary: #10b981;
+  --home-secondary: var(--color-secondary);
   --home-secondary-rgb: 16, 185, 129;
   --home-gold: #e8c97a;
   --home-gold-rgb: 232, 201, 122;
@@ -389,14 +389,9 @@
   font-family: var(--home-font-sans);
   font-size: 13px;
   font-weight: 500;
-  color: #fff;   /* Kotlin: 继续阅读按钮 = Color.Black 底（浅色）/ primary，字取 Color.White */
+  color: var(--color-on-primary);
   cursor: pointer;
-  /* Primary variant: vertical gradient primary → primaryVariant, top inner highlight */
-  background: linear-gradient(
-    180deg,
-    rgba(var(--home-primary-rgb), 0.92) 0%,
-    rgba(var(--home-primary-rgb), 0.78) 100%
-  );
+  background: var(--home-primary);
   box-shadow: 0 8px 16px rgba(var(--home-primary-rgb), 0.35);
   transition: transform 150ms cubic-bezier(0, 0, 0.58, 1),
     box-shadow 150ms cubic-bezier(0, 0, 0.58, 1);
@@ -535,7 +530,7 @@
 .category-pill--selected {
   background: var(--home-primary);
   border-color: transparent;
-  color: #fff;   /* Kotlin: 选中分类 = primary，字取 Color.White */
+  color: var(--color-on-primary);
   font-weight: 600;
 }
 
@@ -579,7 +574,7 @@
 
 .category-pill--selected .category-pill__count {
   background: color-mix(in srgb, var(--wenku-raised) 24%, transparent);   /* Kotlin: WenkuTokens.kt:258 raised@0.24 */
-  color: #fff;   /* Kotlin: 选中分类 = primary，字取 Color.White */
+  color: var(--color-on-primary);
 }
 
 /* ── Book grid (HomeScreen.kt LazyVerticalGrid, cover aspect 0.72) ── */
@@ -1244,8 +1239,6 @@
 }
 
 /* ── 10. 以下刻意不覆盖（两套主题取值相同，逐条给出依据）──────────────────
- * · `.home-btn-continue`（L366-388）/ `.hp-btn-continue`：primary 绿色胶囊 +
- *   白字（Kotlin AppButton Primary Small），两种底色上对比都够。
  * · `.home-import-link`（L457）/ `.home-action-chip--emphasized`（L441）/
  *   `.category-pill--selected`（L522）：Kotlin L2393 `MintPrimary.copy(0.40f)`
  *   描边 + L114 `accent.copy(bgAlpha)` 填充，primary 在两种底上都过对比。
