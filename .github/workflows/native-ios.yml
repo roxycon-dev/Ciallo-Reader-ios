@@ -68,9 +68,18 @@ jobs:
           pid=$(awk -v bundle="$bundle:" '$1 == bundle {print $2}' native-smoke.log)
           container=$(python3 scripts/run-bounded.py 20 xcrun simctl get_app_container "$device_id" "$bundle" data)
           python3 scripts/run-bounded.py 150 python3 scripts/wait-ios-startup.py "$container/Library/Caches/reader-startup.json" native-smoke.json --timeout 120 --not-before "$launch_epoch" --launch-id "$launch_id" --pid "$pid" --app-info "$app/Info.plist"
-          python3 scripts/run-bounded.py 30 xcrun simctl io "$device_id" screenshot native-smoke.png
-          test -s native-smoke.png
-          python3 scripts/run-bounded.py 30 xcrun simctl terminate "$device_id" "$bundle"
+          # On a busy simulator host, the screen capture command can outlast 30s
+          # even after the app has reported ready. Keep the screenshot mandatory.
+          captured=0
+          for attempt in 1 2; do
+            if python3 scripts/run-bounded.py 90 xcrun simctl io "$device_id" screenshot native-smoke.png && test -s native-smoke.png; then
+              captured=1
+              break
+            fi
+            echo "::warning::Cold-start screenshot attempt $attempt did not finish"
+          done
+          test "$captured" = 1
+          python3 scripts/run-bounded.py 90 xcrun simctl terminate "$device_id" "$bundle"
       - name: Prepare the three original Android translation models
         run: python3 scripts/fetch-manga-model-fixtures.py native-model-fixtures
       - name: Launch the native app in the simulator
@@ -118,8 +127,12 @@ jobs:
         if: always() && env.CIALLO_SIMULATOR_ID != ''
         run: |
           device_id="$CIALLO_SIMULATOR_ID"
-          python3 scripts/run-bounded.py 30 xcrun simctl io "$device_id" screenshot native-startup.png
-          python3 scripts/run-bounded.py 45 xcrun simctl spawn "$device_id" log show --last 10m --style compact --predicate 'process == "App" OR (process == "SpringBoard" AND eventMessage CONTAINS "com.aistudio.ciallo.reader") OR process == "amfid"' > native-runtime.log 2>&1
+          if ! test -s native-smoke.png; then
+            python3 scripts/run-bounded.py 90 xcrun simctl io "$device_id" screenshot native-startup.png ||
+              echo "::warning::Unable to capture a diagnostic simulator screenshot"
+          fi
+          python3 scripts/run-bounded.py 75 xcrun simctl spawn "$device_id" log show --last 3m --style compact --predicate '(process == "App" AND subsystem != "com.apple.WebKit") OR (process == "SpringBoard" AND eventMessage CONTAINS "com.aistudio.ciallo.reader") OR process == "amfid"' > native-runtime.log 2>&1 ||
+            echo "::warning::Simulator diagnostic logs may be incomplete"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
