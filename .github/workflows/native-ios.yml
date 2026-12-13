@@ -38,6 +38,16 @@ jobs:
       - run: npm run ios:sync
       - name: Check the plugin registry generated on this simulator runner
         run: npx --no-install vitest run tests/unit/nativePluginRegistry.official.test.ts tests/unit/nativePluginRegistry.reachability.test.ts
+      - name: Stage same-version Microsoft iOS binaries with checksum verification
+        run: |
+          # The CocoaPods CDN has a hostname certificate mismatch (microsoft/onnxruntime#34408).
+          # Leave the pinned vendor manifest intact; it supports local binary ZIP paths.
+          set -euo pipefail
+          python3 scripts/prepare-ort-ios-binaries.py ios/App/onnxruntime-swift-package-manager/ci-binaries
+          {
+            echo 'ORT_POD_LOCAL_PATH=ci-binaries/onnxruntime.xcframework.zip'
+            echo 'ORT_EXTENSIONS_POD_LOCAL_PATH=ci-binaries/onnxruntime_extensions.xcframework.zip'
+          } >> "$GITHUB_ENV"
       - name: Compile registered Swift plugins and the complete app
         run: |
           set -o pipefail
