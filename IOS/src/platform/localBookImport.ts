@@ -160,14 +160,26 @@ export async function importLocalBook(
   if (file.bytes.length > 200 * 1024 * 1024) throw new Error('文件超过 200 MB，请拆分后导入。');
   const directory = `imports/${crypto.randomUUID()}`;
   const path = `${directory}/${name}`;
-  await fs.writeFile(path, file.bytes);
   const assets: string[] = [path];
+  const writes: Promise<void>[] = [];
   const trackedFs: FileSystemApi = {
     readFile: (target) => fs.readFile(target), exists: (target) => fs.exists(target),
     delete: (target) => fs.delete(target), list: (target) => fs.list(target),
     async writeFile(target, bytes) { assets.push(target); await fs.writeFile(target, bytes); },
   };
   try {
+    // A provider can create the destination and then fail (e.g. out of space).
+    // Do not turn the just-chunked picker data back into one full-size Base64
+    // bridge message. Write the first block normally to create/truncate the file.
+    const block = 512 * 1024;
+    if (fs.appendFile && file.bytes.length > block) {
+      await fs.writeFile(path, file.bytes.subarray(0, block));
+      for (let offset = block; offset < file.bytes.length; offset += block) {
+        await fs.appendFile(path, file.bytes.subarray(offset, offset + block));
+      }
+    } else {
+      await fs.writeFile(path, file.bytes);
+    }
     return await contentMutationGate.mutex.withLock(async () => {
       const requested = normalizeImportCategory(requestedCategory);
       const categoryExists = requested === DEFAULT_CATEGORY || (await repo.getCategoryByName(requested)) !== null;
@@ -233,13 +245,10 @@ export async function importLocalBook(
         // not a bug to fix here.
         const text = decodeTextWithCharsetDetection(file.bytes);
         if (text.trim() === '') throw new Error('文件中没有可阅读的正文');
-        const book = await repo.importTextBook(path, text.split(/\r?\n/), { category });
-        // The parser receives a stable disk path; display the original file name.
-        const updated = { ...book, title: name.replace(/\.[^.]+$/, ''), filePath: path };
-        await repo.updateBook(updated);
-        return updated;
+        return repo.importTextBook(path, text.split(/\r?\n/), {
+          category, displayTitle: name.replace(/\.[^.]+$/, ''),
+        });
       }
-      const writes: Promise<void>[] = [];
       let illustration = 0;
       let coverUri: string | null = null;
       const parsed = parseEpubFromZip(file.bytes, {
@@ -286,6 +295,9 @@ export async function importLocalBook(
       );
     });
   } catch (error) {
+    // A parser error or the first rejected EPUB write does not cancel the other
+    // writes. Drain them before cleanup so a late write cannot recreate a file.
+    await Promise.allSettled(writes);
     await Promise.all(assets.map((asset) => fs.delete(asset).catch(() => {})));
     throw error;
   }

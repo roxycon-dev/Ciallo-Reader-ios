@@ -97,13 +97,15 @@ import {
   type CSSProperties,
   type ReactNode,
 } from 'react';
-import { tr } from '@core/i18n';
+import { AppLanguage, tr } from '@core/i18n';
+import { filterChapterDirectory, updateVisibleSelection, type DirectoryFilter } from '@core/comic/chapterDirectoryFilter';
+import { WenkuSearchField, WenkuTextButton } from '@ui/components/wenku/WenkuGlass';
 import { getPlatform } from '@platform/index';
 import { currentComicDownloads, subscribeComicDownloads, startComicDownload, controlComicDownload } from '@ui/lib/comicDownloadActions';
 import { getLibraryRuntime } from '@core/library/libraryRuntime';
-import { isImportedMediaReference } from '@core/source/js/importedComicSourceNetwork';
 import { useSourceCover } from '@ui/hooks/useSourceCover';
-import { NovelDownloadAction } from '@ui/components/NovelDownloadAction';
+import { isWholeBookNovelSource } from '@core/download/downloadRequest';
+import { NovelDownloadAction, useNovelDirectory } from '@ui/components/NovelDownloadAction';
 import { readFavoriteVisibility, useFavoriteVisibility } from '@ui/hooks/useFavoriteVisibility';
 import { createSearchBook as createFullSearchBook } from '@core/source/searchBook';
 import { bootstrapLibrary } from '@ui/state/appStore';
@@ -185,13 +187,11 @@ import {
   heroDescriptionOf,
   heroTitleOf,
   infoRowLabelOf,
-  latestChapterListItemIndex,
   listItemIndexOf,
   metadataTagNameOf,
   newChapterIdSetOf,
   normalChaptersOf,
   orderedOf,
-  quickInvert,
   quickSelectLastTen,
   quickSelectUnread,
   readCountOf,
@@ -1139,18 +1139,15 @@ function ComicHeroHeader(props: {
   // Kotlin L1282 `var descriptionExpanded by remember(book.sourceId, book.id)`
   // → 换书即重置。宿主在 hero 容器上挂 `key={sourceId::id}`（重挂载 = 重置）。
   const [descriptionExpanded, setDescriptionExpanded] = useState(false);
-  const importedCover = isImportedMediaReference(book.cover);
-  const coverSource = importedCover ? getLibraryRuntime()?.sourceManager?.getSource(book.sourceId) ?? null : null;
-  const { attach, image } = useSourceCover(importedCover ? book.cover : null, coverSource);
-  const coverSrc = importedCover ? image : book.cover;
-  const cover = useImageFallback(coverSrc);
+  const coverSource = getLibraryRuntime()?.sourceManager?.getSource(book.sourceId) ?? null;
+  const { attach, image: coverSrc, onError: coverError } = useSourceCover(book.cover, coverSource);
   const desc = heroDescriptionOf(book);
   const comicIdLine = heroComicIdLineOf(book);
   const heroAuthorKnown = isKnownComicAuthor(book.author);
   return (
     <div className="cc-hero">
       <div className="cc-hero__art" ref={attach}>
-        {cover.missing ? (
+        {!coverSrc ? (
           <span
             className="cc-hero__bg cc-hero__bg--fallback"
             style={{
@@ -1161,9 +1158,10 @@ function ComicHeroHeader(props: {
         ) : (
           <img
             className="cc-hero__bg cc-hero__bg--blur"
-            src={coverSrc ?? ''}
+            src={coverSrc}
             alt=""
-            onError={cover.markFailed}
+            referrerPolicy="no-referrer"
+            onError={coverError}
           />
         )}
         <span
@@ -1173,16 +1171,17 @@ function ComicHeroHeader(props: {
         />
         <div className="cc-hero__row">
           <div className="cc-hero__cover">
-            {cover.missing ? (
+            {!coverSrc ? (
               <span className="cc-hero__cover-fallback">
                 <Icon name="menuBook" size={36} />
               </span>
             ) : (
               <img
                 className="cc-hero__cover-img"
-                src={coverSrc ?? ''}
+                src={coverSrc}
                 alt={book.title}
-                onError={cover.markFailed}
+                referrerPolicy="no-referrer"
+                onError={coverError}
               />
             )}
           </div>
@@ -1414,6 +1413,7 @@ export function DownloadGlyph(props: {
  * ══════════════════════════════════════════════════════════════ */
 
 function ComicTopBar(props: {
+  textMode?: boolean
   selectionMode: boolean
   /** Kotlin L325 `effectiveSelection.size`（已按 `selectableIds` 过滤，不是原始选中数）。 */
   selectedCount: number
@@ -1434,7 +1434,7 @@ function ComicTopBar(props: {
         <AppIconButton onClick={props.onExitSelection} size={40} label={tr('退出多选')}>
           <Icon name="close" size={22} />
         </AppIconButton>
-        <span className="cc-topbar__count">{`已选 ${String(props.selectedCount)} 话`}</span>
+        <span className="cc-topbar__count">{`已选 ${String(props.selectedCount)} ${props.textMode ? "章" : "话"}`}</span>
         <button
           type="button"
           className="cc-text-button"
@@ -1473,6 +1473,7 @@ function ComicBottomBar(props: {
   selectionMode: boolean
   selectedCount: number
   estimatedChapterSizeMb: number
+  textMode?: boolean
   continueLabel: { strong: string; soft: string }
   favorite: boolean
   favoriteEnabled: boolean
@@ -1484,7 +1485,9 @@ function ComicBottomBar(props: {
   onFavoriteDisabledClick: () => void
 }) {
   if (props.selectionMode) {
-    const label = downloadButtonLabelOf(props.selectedCount, props.estimatedChapterSizeMb);
+    const label = props.textMode
+      ? { strong: '下载所选 ' + props.selectedCount + ' 章', soft: '合并为 EPUB' }
+      : downloadButtonLabelOf(props.selectedCount, props.estimatedChapterSizeMb);
     return (
       <footer className="cc-bottombar">
         <button
@@ -1696,11 +1699,13 @@ export function ComicChaptersPage() {
   const secondaryIndex = useAppStore((s) => s.secondaryIndex);
 
   const snapshot = useSyncExternalStore(subscribeChapters, getChapters, getChapters);
-  const downloads = useSyncExternalStore(subscribeDownloads, getDownloads, getDownloads);
+  const comicDownloads = useSyncExternalStore(subscribeDownloads, getDownloads, getDownloads);
   const highlightId = useSyncExternalStore(subscribeHighlight, getHighlight, getHighlight);
   const reduceMotion = usePrefersReducedMotion();
 
   const [sortDesc, setSortDesc] = useState(false);
+  const en = useAppStore((s) => s.appLanguage === AppLanguage.EN);
+  const [search, setSearch] = useState<{ key: string | null; query: string; filter: DirectoryFilter } | null>(null);
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedChapterIds, setSelectedChapterIds] = useState<ReadonlySet<string>>(
     () => new Set<string>(),
@@ -1712,6 +1717,7 @@ export function ComicChaptersPage() {
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const pendingFocusRef = useRef<string | null>(null);
+  const positionedBook = useRef<string | null>(null);
   const migrationRequest = useRef(0);
 
   const primary = COLORS.primaryPalette[primaryIndex] ?? '#059669';
@@ -1720,6 +1726,13 @@ export function ComicChaptersPage() {
   const favoritesVisible = useFavoriteVisibility();
   const { book, chapters, chapterStates: privateStates, progress: privateProgress, textMode, favorite, favoriteEnabled } =
     snapshot;
+  const novelBook = useMemo(() => textMode && book
+    ? createFullSearchBook({ ...book, novelInfo: null }) : null, [textMode, book]);
+  const directory = useNovelDirectory(novelBook, getPlatform().fs);
+  const allowSelection = !textMode || directory.supported;
+  const downloads = useMemo(() => !textMode ? comicDownloads : {
+    downloaded: directory.downloaded, downloading: new Set<string>(), paused: new Set<string>(), progress: new Map<string, number>(),
+  }, [textMode, comicDownloads, directory.downloaded]);
   const chapterStates = useMemo(() => favoritesVisible ? privateStates : new Map(), [favoritesVisible, privateStates]);
   const progress = favoritesVisible ? privateProgress : null;
   const bookId = snapshot.target === null ? null : `${snapshot.target.sourceId}::${snapshot.target.comicId}`;
@@ -1743,9 +1756,20 @@ export function ComicChaptersPage() {
     [chapters, stateOnly, progress],
   );
   const newIds = useMemo(() => newChapterIdSetOf(chapters, progress), [chapters, progress]);
+  const bookmarkedChapterIds = useMemo(() => {
+    const out = new Set<string>();
+    for (const [chapterId, state] of chapterStates) {
+      if (state.bookmarked) out.add(chapterId);
+    }
+    return out;
+  }, [chapterStates]);
+  const searchEnabled = ordered.length > 1;
+  const currentSearch = searchEnabled && search?.key === bookId ? search : null;
+  const query = currentSearch?.query ?? '';
+  const filter = !allowSelection && currentSearch?.filter === 'missing' ? 'all' : currentSearch?.filter ?? 'all';
   const displayChapters = useMemo(
-    () => displayChaptersOf(ordered, sortDesc),
-    [ordered, sortDesc],
+    () => filterChapterDirectory(displayChaptersOf(ordered, sortDesc), query, filter, stateOnly, bookmarkedChapterIds, downloads.downloaded),
+    [ordered, sortDesc, query, filter, stateOnly, bookmarkedChapterIds, downloads.downloaded],
   );
   const godList = useMemo(() => godListOf(godMoments), [godMoments]);
   const godChapterIds = useMemo(() => godChapterIdsOf(godList), [godList]);
@@ -1763,21 +1787,16 @@ export function ComicChaptersPage() {
     () => new Set([...selectedChapterIds].filter((id) => selectableIds.has(id))),
     [selectedChapterIds, selectableIds],
   );
-  // `val allSelected = selectableIds.isNotEmpty() && effectiveSelection.size == selectableIds.size`
-  const allSelected = selectableIds.size > 0 && effectiveSelection.size === selectableIds.size;
+  const visibleIds = useMemo(
+    () => new Set(displayChapters.map(({ chapter }) => chapter.id).filter((id) => selectableIds.has(id))),
+    [displayChapters, selectableIds],
+  );
+  const allSelected = visibleIds.size > 0 && [...visibleIds].every((id) => effectiveSelection.has(id));
   const continueLabel = useMemo(() => continueButtonLabelOf(target, ordered), [target, ordered]);
   const infoLabel = useMemo(
     () => infoRowLabelOf(snapshot.sourceName, book, chapters.length, readCount),
     [snapshot.sourceName, book, chapters.length, readCount],
   );
-  const bookmarkedChapterIds = useMemo(() => {
-    const out = new Set<string>();
-    for (const [chapterId, state] of chapterStates) {
-      if (state.bookmarked) out.add(chapterId);
-    }
-    return out;
-  }, [chapterStates]);
-
   /* ── L255–258 exitSelection ── */
   const exitSelection = useCallback((): void => {
     setSelectedChapterIds(new Set<string>());
@@ -1803,32 +1822,34 @@ export function ComicChaptersPage() {
     const idx = listItemIndexOf(focusId, godList, normalChapters);
     if (idx < 0) return;
     pendingFocusRef.current = null;
+    positionedBook.current = bookId;
     scrollToListItem(scrollRef.current, idx);
     comicHighlightStore.pulse(focusId, 1600);
-  }, [godList, normalChapters, ordered.length]);
+  }, [godList, normalChapters, ordered.length, bookId]);
 
   /* ── L216–233 进入页面：自动滚动到「阅读中」或「下一话」 ── */
   useEffect(() => {
-    if (ordered.length === 0) return;
+    // Search, sorting and bookmark changes must not scroll the search field out from under the user.
+    if (ordered.length === 0 || !bookId || positionedBook.current === bookId || query || filter !== 'all') return;
+    if (progress === null && stateOnly.size === 0) return;
     const focusId = ordered[focusIndexOf(target, ordered, stateOnly)]?.chapter.id ?? null;
     if (focusId === null) return;
     const idx = listItemIndexOf(focusId, godList, normalChapters);
     if (idx < 0) return;
+    positionedBook.current = bookId;
     scrollToListItem(scrollRef.current, idx);
     comicHighlightStore.pulse(focusId, 1000);
-    // Android: LaunchedEffect(ordered.size, target)。这里把 stateOnly 一并列入依赖
-    // （Kotlin L222 同样读 chapterStates 的 READING 态），不使用 eslint 消音。
-  }, [ordered, target, stateOnly, godList, normalChapters]);
+  }, [ordered, target, stateOnly, godList, normalChapters, progress, bookId, query, filter]);
 
   /* ── L260–264 多选模式下按返回：先退出多选（Web 用 Escape 等价） ── */
   useEffect(() => {
-    if (!selectionMode || textMode) return;
+    if (!selectionMode || !allowSelection) return;
     const onKey = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') exitSelection();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [selectionMode, textMode, exitSelection]);
+  }, [selectionMode, allowSelection, exitSelection]);
 
   /* ── 启动：打开数据库 → 接端口 → 解析目标（信标 / 显式 / 第一条收藏） ── */
   useEffect(() => {
@@ -1905,11 +1926,11 @@ export function ComicChaptersPage() {
 
   /* ── L545–565 工具行「跳到最新章」 ── */
   const jumpToLatest = useCallback((): void => {
-    scrollToListItem(
-      scrollRef.current,
-      latestChapterListItemIndex(sortDesc, godList, normalChapters),
-    )
-  }, [sortDesc, godList, normalChapters])
+    const latest = sortDesc ? displayChapters[0] : displayChapters.at(-1);
+    if (!latest) return;
+    const index = listItemIndexOf(latest.chapter.id, godList, normalChapters);
+    if (index >= 0) scrollToListItem(scrollRef.current, index);
+  }, [sortDesc, displayChapters, godList, normalChapters])
 
   /* ── L469 / L714–719 错误态「换源」与 L550–555 换源弹层 ── */
   const openChangeSource = useCallback((): void => {
@@ -1957,13 +1978,18 @@ export function ComicChaptersPage() {
       showToast('先勾选要下载的章节')
       return
     }
+    if (textMode) {
+      directory.download([...effectiveSelection]);
+      if (!directory.active) exitSelection();
+      return;
+    }
     const current = snapshot.target
     // Kotlin L367 `selectableChapters.filter { it.chapter.id in effectiveSelection }`
     for (const chapter of chaptersInSelection(chapters, effectiveSelection)) {
       if (current !== null) startComicDownload(current, chapter)
     }
     exitSelection()
-  }, [effectiveSelection, chapters, snapshot.target, exitSelection])
+  }, [effectiveSelection, chapters, snapshot.target, exitSelection, textMode, directory])
 
   const onSearchText = useCallback(
     (text: string): void => {
@@ -2010,17 +2036,17 @@ export function ComicChaptersPage() {
   return (
     <div className="cc-root" style={rootStyle}>
       <ComicTopBar
-        selectionMode={selectionMode && !textMode}
+        textMode={textMode}
+        selectionMode={selectionMode && allowSelection}
         /* Kotlin L325 `已选 ${effectiveSelection.size} 话` —— 分母是过滤后的有效选择，
            不是原始 `selectedChapterIds`（下载完成的章节会自动退出可选集合）。 */
         selectedCount={effectiveSelection.size}
         allSelected={allSelected}
-        selectAllEnabled={selectableIds.size > 0}
+        selectAllEnabled={visibleIds.size > 0}
         title={heroTitleOf(book)}
         onExitSelection={exitSelection}
         onToggleSelectAll={() => {
-          // Kotlin L341 `replaceSelection(if (allSelected) emptySet() else selectableIds)`
-          setSelectedChapterIds(allSelected ? new Set<string>() : new Set(selectableIds));
+          setSelectedChapterIds(updateVisibleSelection(effectiveSelection, visibleIds, allSelected ? 'clear' : 'select'));
         }}
         onBack={() => useAppStore.getState().goBack()}
         onSearchText={onSearchText}
@@ -2106,12 +2132,13 @@ export function ComicChaptersPage() {
                       color: primary,
                     }}
                     onClick={jumpToLatest}
+                    disabled={displayChapters.length === 0}
                   >
                     跳到最新章
                   </button>
                   <span className="cc-toolbar__spacer" />
-                  {textMode && book ? <NovelDownloadAction book={createFullSearchBook({ ...book, novelInfo: null })} /> : null}
-                  {textMode ? null : (
+                  {novelBook && isWholeBookNovelSource(novelBook.sourceId) ? <NovelDownloadAction book={novelBook} directory={directory} /> : null}
+                  {!allowSelection ? null : (
                     <button
                       type="button"
                       className="cc-toolbar__chip"
@@ -2131,36 +2158,60 @@ export function ComicChaptersPage() {
                     </button>
                   )}
                 </div>
-                {selectionMode && !textMode ? (
+                {directory.supported && directory.downloaded.size > 0 ? (
                   <div className="cc-pills">
-                    {/* Kotlin L539-543：`selectableChapters.filter { state != READ }` ——
-                        取值域是**可选章**，不是 `ordered` 全集。 */}
+                    <span role="status">已保存 {directory.downloaded.size} 章{directory.missing > 0 ? '，上次跳过 ' + directory.missing + ' 章' : ''}</span>
+                    {selectableIds.size > 0 && !directory.active ? (
+                      <QuickPill text="补齐未下载章节" onClick={() => directory.download([...selectableIds])} />
+                    ) : null}
+                  </div>
+                ) : null}
+                {searchEnabled ? (
+                  <div className="cc-directory-search">
+                    <WenkuSearchField
+                      value={query}
+                      hint={en ? 'Search by chapter, volume or number' : '搜索章名、卷名或序号'}
+                      onValueChange={(value) => setSearch({ key: bookId, query: value, filter })}
+                    />
+                    <div className="cc-directory-filters">
+                      {(['all', 'unread', 'bookmarked', 'missing'] as const).map((key) =>
+                        key === 'missing' && !allowSelection ? null : (
+                          <WenkuTextButton compact key={key} selected={filter === key}
+                            text={en
+                              ? { all: 'All', unread: 'Unread', bookmarked: 'Bookmarked', missing: 'Not downloaded' }[key]
+                              : { all: '全部', unread: '未读', bookmarked: '书签', missing: '未下载' }[key]}
+                            onClick={() => setSearch({ key: bookId, query, filter: key })}
+                          />
+                        ))}
+                    </div>
+                    {displayChapters.length === 0 && <span role="status">{en ? 'No matching chapters' : '没有符合条件的章节'}</span>}
+                  </div>
+                ) : null}
+                {selectionMode && allowSelection ? (
+                  <div className="cc-pills">
+                    {/* Shortcuts operate on visible, selectable rows in reading order. */}
                     <QuickPill
                       text={tr('选未读')}
                       onClick={() => {
                         setSelectedChapterIds(
                           new Set(
-                            quickSelectUnread(ordered, stateOnly).filter((id) => selectableIds.has(id)),
+                            quickSelectUnread(ordered, stateOnly).filter((id) => visibleIds.has(id)),
                           ),
                         )
                       }}
                     />
-                    {/* Kotlin L544-546：`ordered.takeLast(10).map { … }.filter { it in selectableIds }` */}
                     <QuickPill
-                      text={`选后 ${String(QUICK_SELECT_LAST)} 话`}
+                      text={textMode ? "选后 10 章" : `选后 ${String(QUICK_SELECT_LAST)} 话`}
                       onClick={() => {
                         setSelectedChapterIds(
-                          new Set(quickSelectLastTen(ordered).filter((id) => selectableIds.has(id))),
+                          new Set(quickSelectLastTen(ordered.filter(({ chapter }) => visibleIds.has(chapter.id)))),
                         )
                       }}
                     />
-                    {/* Kotlin L547-549：`selectableIds - selectedChapterIds.toSet()` */}
                     <QuickPill
                       text={tr('反选')}
                       onClick={() => {
-                        setSelectedChapterIds((prev) =>
-                          new Set(quickInvert(ordered, prev).filter((id) => selectableIds.has(id))),
-                        )
+                        setSelectedChapterIds(updateVisibleSelection(effectiveSelection, visibleIds, 'invert'))
                       }}
                     />
                   </div>
@@ -2175,11 +2226,11 @@ export function ComicChaptersPage() {
                       god={god}
                       chapterTitle={godChapterTitleOf(god, chapter)}
                       highlighted={highlightId === god.chapterId}
-                      selecting={selectionMode && !textMode}
+                      selecting={selectionMode && allowSelection}
                       checked={selectedChapterIds.has(god.chapterId)}
                       canSelect={selectableIds.has(god.chapterId)}
                       onOpen={() => {
-                        if (selectionMode && !textMode) {
+                        if (selectionMode && allowSelection) {
                           toggleChapterSelected(god.chapterId)
                           return
                         }
@@ -2196,7 +2247,8 @@ export function ComicChaptersPage() {
                         if (target2 === undefined || target2.external || current === null) {
                           showToast(tr('站外链接章节暂不支持下载'))
                         } else {
-                          startComicDownload(current, target2)
+                          if (textMode) directory.download([target2.id])
+                          else startComicDownload(current, target2)
                         }
                       }}
                       onToggleCheck={() => {
@@ -2240,9 +2292,9 @@ export function ComicChaptersPage() {
                   paused,
                   downloadProgress: downloads.progress.get(chapter.id) ?? 0,
                   external: chapter.external,
-                  selecting: selectionMode && !textMode,
+                  selecting: selectionMode && allowSelection,
                   checked: selectedChapterIds.has(chapter.id),
-                  textMode,
+                  textMode: textMode && !directory.supported,
                   bookmarked: bookmarkedChapterIds.has(chapter.id),
                 })
                 return (
@@ -2256,7 +2308,7 @@ export function ComicChaptersPage() {
                       bookmarkEnabled={bookmarkEnabled}
                       canSelect={selectableIds.has(chapter.id)}
                       onClick={() => {
-                        if (selectionMode && !textMode) {
+                        if (selectionMode && allowSelection) {
                           toggleChapterSelected(chapter.id)
                         } else if (chapter.external) {
                           showToast(tr('站外链接章节暂不支持在线阅读'))
@@ -2278,7 +2330,8 @@ export function ComicChaptersPage() {
                         if (chapter.external || current === null) {
                           showToast(tr('站外链接章节暂不支持下载'))
                         } else {
-                          startComicDownload(current, chapter)
+                          if (textMode) directory.download([chapter.id])
+                          else startComicDownload(current, chapter)
                         }
                       }}
                       onPause={() => {
@@ -2298,8 +2351,7 @@ export function ComicChaptersPage() {
                         )
                       }}
                       onLongPress={() => {
-                        // Kotlin L649-655：`if (!textMode && chapter.id in selectableIds)` 才进多选
-                        if (textMode || !selectableIds.has(chapter.id)) return
+                        if (!allowSelection || !selectableIds.has(chapter.id)) return
                         setSelectionMode(true)
                         setSelectedChapterIds((prev) =>
                           prev.has(chapter.id) ? prev : toggleSelected(prev, chapter.id),
@@ -2323,7 +2375,8 @@ export function ComicChaptersPage() {
       </div>
 
       <ComicBottomBar
-        selectionMode={selectionMode && !textMode}
+        textMode={textMode}
+        selectionMode={selectionMode && allowSelection}
         /* Kotlin L362 `val count = effectiveSelection.size`（底栏「下载 N 话」的分母） */
         selectedCount={effectiveSelection.size}
         estimatedChapterSizeMb={DEFAULT_ESTIMATED_CHAPTER_SIZE_MB}

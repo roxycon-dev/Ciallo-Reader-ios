@@ -1,7 +1,8 @@
 import { strFromU8, strToU8 } from 'fflate';
 import { createIndexSql, createTableSql, TABLES } from '@core/db/schemaV12';
 import type { SettingsRepository } from '@core/settings/settingsRepository';
-import type { FileSystemApi, SQLiteDatabase, SqlValue } from '@platform/interfaces';
+import type { FileSystemApi, SQLiteDatabase, SqliteExecutor, SqlValue } from '@platform/interfaces';
+import { backupTransaction } from './backupTransaction';
 import type { GodMomentRepository } from '@core/god/godMomentRepository';
 import {
   buildJsonBackup,
@@ -20,6 +21,7 @@ import {
 import {
   BACKUP_TABLES_ORDER,
   MAX_ROWS,
+  filesRootFsPath,
   parseBoundedLines,
   parseRowLine,
   restoreFilesPath,
@@ -97,15 +99,9 @@ export class BackupService {
    */
   async exportBackup(path: string): Promise<void> {
     await this.ensureSchema();
-    await this.db.execute('BEGIN');
-    let databaseRows: string;
-    try {
-      databaseRows = await buildDatabaseRowsNdjson(this, this.filesRoot);
-      await this.db.execute('COMMIT');
-    } catch (error) {
-      await this.db.execute('ROLLBACK');
-      throw error;
-    }
+    const databaseRows = await backupTransaction(this.db, (tx) =>
+      buildDatabaseRowsNdjson({ selectAll: (table) => this.selectAll(table, tx) }, this.filesRoot),
+    );
     const settingsJson = encodeSettingsPayload(await this.settingsRepo.exportEntries(this.filesRoot));
     // Kotlin L51-55：`exportBackupArchive(...)` 的 ZIP 字节直接进信封（内存中完成，
     // 不落临时文件）；16 MiB 闸门在 buildJsonBackup 内（Kotlin L53）。
@@ -277,10 +273,9 @@ export class BackupService {
     // `check(editor.commit()) { "设置恢复失败，书籍数据已恢复" }`. So a failure while
     // restoring rows leaves the user's preferences untouched. The previous order here
     // (settings first) meant a failed row restore left settings already wiped.
-    await this.db.execute('BEGIN');
-    try {
+    await backupTransaction(this.db, async (tx) => {
       for (const table of [...BACKUP_TABLES_ORDER].reverse()) {
-        await this.db.execute(`DELETE FROM "${table}"`);
+        await tx.execute(`DELETE FROM "${table}"`);
       }
       for (const { table, row } of parsedRows) {
         const names = Object.keys(row);
@@ -294,14 +289,10 @@ export class BackupService {
             ? restoreFilesPath(value, this.filesRoot)
             : (value as SqlValue);
         });
-        await this.db.execute(`INSERT INTO "${table}" (${columns}) VALUES (${placeholders})`, params);
+        await tx.execute(`INSERT INTO "${table}" (${columns}) VALUES (${placeholders})`, params);
       }
-      await this.assertNoOrphanBookReferences();
-      await this.db.execute('COMMIT');
-    } catch (error) {
-      await this.db.execute('ROLLBACK');
-      throw error;
-    }
+      await this.assertNoOrphanBookReferences(tx);
+    });
 
     try {
       await this.settingsRepo.restoreSafeEntries(settingsEntries, this.filesRoot);
@@ -320,9 +311,13 @@ export class BackupService {
    */
   private async restoreFileAssets(files: Map<string, Uint8Array>): Promise<void> {
     if (this.filesRoot === '') return;
+    // The platform Data root (`.` on iOS) resolves to the rooted FS path `''`; an
+    // absolute Android root keeps its prefix. Joining `.` naively would write
+    // `./imports/…`, which is not the path the restored DB rows point at.
+    const root = filesRootFsPath(this.filesRoot);
     for (const [name, data] of files) {
       const rel = name.slice('files/'.length);
-      await this.fs.writeFile(`${this.filesRoot.replace(/\/+$/, '')}/${rel}`, data);
+      await this.fs.writeFile(root === '' ? rel : `${root}/${rel}`, data);
     }
   }
 
@@ -344,19 +339,19 @@ export class BackupService {
    * The predicate is evaluated in JS rather than SQL so it behaves the same on the
    * Capacitor bridge and on the in-memory web mock.
    */
-  private async assertNoOrphanBookReferences(): Promise<void> {
-    const bookRows = await this.db.query<{ id: number }>('SELECT "id" FROM "books"');
+  private async assertNoOrphanBookReferences(tx: SqliteExecutor): Promise<void> {
+    const bookRows = await tx.query<{ id: number }>('SELECT "id" FROM "books"');
     const bookIds = new Set(bookRows.map((row) => row.id));
     for (const table of ['chapters', 'bookmarks', 'highlights']) {
-      const rows = await this.db.query<{ bookId: number | null }>(`SELECT "bookId" FROM "${table}"`);
+      const rows = await tx.query<{ bookId: number | null }>(`SELECT "bookId" FROM "${table}"`);
       if (rows.some((row) => row.bookId == null || !bookIds.has(row.bookId))) {
         throw new Error('备份包含孤立的书籍关联');
       }
     }
   }
 
-  async selectAll(table: string): Promise<Array<Record<string, unknown>>> {
-    return this.db.query(`SELECT * FROM "${table}"`);
+  async selectAll(table: string, tx: SqliteExecutor = this.db): Promise<Array<Record<string, unknown>>> {
+    return tx.query(`SELECT * FROM "${table}"`);
   }
 
   private async ensureSchema(): Promise<void> {

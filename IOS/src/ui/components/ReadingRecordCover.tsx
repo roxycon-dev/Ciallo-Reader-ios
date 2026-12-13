@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { checkSourceUrl } from '@core/source/networkCalls';
 import { getLibraryRuntime } from '@core/library/libraryRuntime';
 import { nodeDomain } from '@core/library/zLibraryNodeConfig';
 import { isImportedMediaReference } from '@core/source/js/importedComicSourceNetwork';
@@ -6,50 +7,7 @@ import { buildCoverRequestHeaders } from '@core/library/zLibraryCoverLoader';
 import { usePrivateImageSrc } from '@ui/hooks/usePrivateImageSrc';
 import { useSourceCover } from '@ui/hooks/useSourceCover';
 
-/**
- * Kotlin → TS map
- * ──────────────
- * - `ui/components/ReadingRecordCover.kt` (26 non-blank lines) — FULL PORT
- *   line 15-27 `internal fun ReadingRecordCover(cover, sourceId, headers,
- *              contentDescription, modifier)`
- *
- * Kotlin body verbatim:
- *   val request = remember(context, cover, headers) {
- *     ImageRequest.Builder(context).data(cover).apply {
- *       headers.forEach { (name, value) -> addHeader(name, value) }
- *     }.build()
- *   }
- *   AsyncImage(model = request,
- *     imageLoader = if (sourceId == "zlibrary") ZLibraryCoverLoader.get(context)
- *                   else GenericCoverLoader.get(context),
- *     contentDescription = contentDescription,
- *     contentScale = ContentScale.Crop,
- *     modifier = modifier)
- *
- * ADAPTATION — Coil `AsyncImage` → `<img onError>` fallback
- * ────────────────────────────────────────────────────────
- * ① `ImageRequest.Builder().data(cover)` 接受的是 `Any`：`Uri` / `File` / URL / 裸路径
- *    **全部交给 Coil**，Coil 对 `File`/`content://`/`file://` 自己读字节。所以
- *    `StatisticsScreen.kt:723-733` 的 `localBook?.coverUri`（**应用私有路径**，
- *    `localBookImport.ts:198` 的 `imports/<uuid>/cover.<ext>`）在 Android 上画得出来。
- *    iOS 没有 Coil，WKWebView **读不了应用私有路径**（见 `usePrivateImageSrc.ts:5`），
- *    因此封面句柄分三路：
- *      · 导入源媒体引用 → `useSourceCover`（既有受限传输，见 ③）；
- *      · `http(s):` / `data:` / `blob:` / `capacitor:` → 直接当 `src`；
- *      · 其余（裸路径、`file://`）→ `usePrivateImageSrc` 读字节换成 `blob:` 地址。
- *    裸路径不再拼成 `file://…` 塞给 `<img>` —— 那在 WKWebView 里必然是裂图，
- *    而本地封面是统计页最常出现的一种（本地导入的书）。
- * ② `headers` — Coil attached them to the network request. A plain `<img>` cannot
- *    set request headers, so they are emitted as a `data-cover-headers` payload for
- *    a caller that swaps in an authenticated loader (fetch + blob URL). Only for the
- *    direct remote lane: a local `blob:` cover has no request to attach them to.
- *    This is the one functional gap; see the report.
- * ③ `ZLibraryCoverLoader` vs `GenericCoverLoader` differed in cookie/Referer
- *    injection; the web equivalent is the `sourceId` switch below, which appends
- *    the Referer as a query parameter, since that is what Z-Library's hotlink guard
- *    actually inspects. Only `http(s)` handles get it — a local path never does.
- * ④ `contentScale = ContentScale.Crop` → `object-fit: cover`.
- */
+/** Source-backed records use the active source session. Local files are decoded from app storage. */
 export interface ReadingRecordCoverProps {
   /**
    * Kotlin `cover: Any` — a `Uri`, a `java.io.File`, or a plain URL/path.
@@ -59,7 +17,7 @@ export interface ReadingRecordCoverProps {
   cover: string | null | undefined;
   /** Kotlin `sourceId: String?` — `"zlibrary"` selects the Z-Library loader. */
   sourceId?: string | null;
-  /** Kotlin `headers: Map<String, String>` — see note ② above. */
+  /** Legacy display hints for a record whose source is no longer installed. */
   headers?: Record<string, string>;
   contentDescription?: string | null;
   className?: string;
@@ -100,23 +58,18 @@ export function resolveCoverUrl(
 ): string | null {
   const lane = coverLane(cover);
   if (lane !== 'remote' || cover == null) return null;
+  if (/^https?:/i.test(cover)) {
+    if (sourceId?.startsWith('js_import_')) return null;
+    try {
+      checkSourceUrl(cover);
+      const parsed = new URL(cover);
+      if (parsed.username || parsed.password) return null;
+    } catch { return null; }
+  }
   return withSourceReferer(cover, sourceId);
 }
 
-/**
- * The Z-Library loader set a Referer header; the URL equivalent is `?referer=`.
- *
- * ⚠️ **值优先取节点域名，不是页面 origin。** Kotlin `ZLibraryCoverLoader.kt:47` 的拦截器写的是
- * `header("Referer", "https://${ZLibraryNodeConfig.domain}/")` —— 防盗链校验的是「请求来自
- * Z-Library 站内」，而 WebView 的 origin 是 `capacitor://localhost` 或某个本地端口，
- * 发给 covers.* 只会被判成外站盗链。此前一律用 `window.location.origin`，等于给防盗链
- * 递了一张「我不是本站」的名片。
- *
- * 回退：节点域名还没恢复时（`ZLibraryNodeConfig.domain` 初始值就是空串，启动后才由
- * `ZLibraryNodeManager.restoreSelection()` 写回），保留迁移前的 origin 行为，而不是拼出
- * Kotlin 那句 `https:///`（那是个不可用地址，会把封面变成必然 403）。两条分支都只是
- * 「尽力带上一个 Referer」；真正的凭据通道是 `data-cover-headers` + 鉴权加载器（见 ②）。
- */
+/** Compatibility for old history records without an installed source. */
 function withSourceReferer(url: string, sourceId: string | null): string {
   if (sourceId !== ZLIBRARY_SOURCE_ID) return url;
   // 只有 http(s) 句柄能带查询参数：`data:` / `blob:` / `capacitor:` 上追加会毁掉 URL。
@@ -152,16 +105,11 @@ function sourceReferer(url: string): string {
 
 export function ReadingRecordCover(props: ReadingRecordCoverProps) {
   const lane = coverLane(props.cover);
-  const source = lane === 'imported' && props.sourceId
-    ? getLibraryRuntime()?.sourceManager?.getSource(props.sourceId) ?? null
-    : null;
-  const { attach, image } = useSourceCover(lane === 'imported' ? props.cover ?? null : null, source);
-  /*
-   * Keep the local decoder mounted for the whole private-lane lifetime (hook order must
-   * stay unconditional), but hand it `null` on every other lane so it never reads bytes.
-   */
+  const source = props.sourceId ? getLibraryRuntime()?.sourceManager?.getSource(props.sourceId) ?? null : null;
+  const managed = lane === 'imported' || (source !== null && lane === 'remote');
+  const { attach, image, onError } = useSourceCover(managed ? props.cover ?? null : null, source);
   const localSrc = usePrivateImageSrc(lane === 'private' ? props.cover ?? null : null);
-  const src = lane === 'imported' ? image : lane === 'private' ? localSrc : resolveCoverUrl(props.cover, props.sourceId ?? null);
+  const src = managed ? image : lane === 'private' ? localSrc : resolveCoverUrl(props.cover, props.sourceId ?? null);
   // The latch is keyed on the URL, so a *new* cover automatically starts clean —
   // exactly what Kotlin's `remember(context, cover, headers)` rebuild did. React's
   // documented "adjust state during render" pattern avoids a `setState` in an
@@ -185,13 +133,9 @@ export function ReadingRecordCover(props: ReadingRecordCoverProps) {
     );
   }
 
-  // `headers` 是远端请求的凭据载荷；本地 `blob:` 封面没有请求，不能挂上去。
-  const headers = lane === 'remote' ? props.headers ?? {} : {};
-  const headerKeys = Object.keys(headers);
-  const headerSig =
-    headerKeys.length > 0
-      ? headerKeys.map((k) => `${k}=${headers[k] ?? ''}`).join('&')
-      : '';
+  // A record must never serialize cookies or tokens into the DOM.
+  const hint = !managed && lane === 'remote' ? props.headers?.Referer : null;
+  const publicReferer = hint && /^https?:\/\/[a-z0-9.-]+(?::\d+)?\/$/i.test(hint) ? hint : null;
 
   return (
     <img
@@ -201,8 +145,9 @@ export function ReadingRecordCover(props: ReadingRecordCoverProps) {
       alt={props.contentDescription ?? ''}
       style={{ objectFit: 'cover', ...props.style }}
       data-cover-lane={lane}
-      data-cover-headers={headerSig === '' ? undefined : headerSig}
-      onError={() => setFailedFor(src)}
+      data-cover-headers={publicReferer ? `Referer=${publicReferer}` : undefined}
+      referrerPolicy="no-referrer"
+      onError={managed ? onError : () => setFailedFor(src)}
     />
   );
 }

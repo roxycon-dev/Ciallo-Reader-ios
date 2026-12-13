@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { strFromU8, unzipSync } from 'fflate';
+import { createV12Database } from '../port/data/support/androidSqlite';
+import { parsePortableManifest, parsePortableRow, parsePortableRowsHeader, PortableRowsInspector } from '@core/transfer/portableFormat';
 import {
   encodeTransferControl, TRANSFER_CHUNK_BYTES, TRANSFER_MAX_BYTES, transferHash,
   transferPairingCode, TransferWire, verifyTransferChunk, type TransferStream,
@@ -83,6 +88,12 @@ class MemoryTransferFile implements TransferFile {
   async truncate(length: number) { this.bytes = this.bytes.slice(0, length); }
   async appendDurable(bytes: Uint8Array) { const next = new Uint8Array(this.bytes.length + bytes.length); next.set(this.bytes); next.set(bytes, this.bytes.length); this.bytes = next; this.onAppend?.(bytes); }
   async remove() { this.bytes = new Uint8Array(0); }
+}
+// Compare every byte and the length without enumerating a large typed array
+// as object properties in Vitest's generic deep-equality matcher.
+function expectPayload(actual: Uint8Array, expected: Uint8Array): void {
+  expect(actual.byteLength).toBe(expected.byteLength);
+  expect(Buffer.compare(Buffer.from(actual), Buffer.from(expected))).toBe(0);
 }
 function outgoing(bytes: Uint8Array): OutgoingTransfer {
   return { sessionId, token, createdAt: now, peerId: 'receiver', size: bytes.length, sha256: transferHash(bytes) };
@@ -174,7 +185,7 @@ describe('authenticated resumable device transfer', () => {
     const result = await together(sendTransferPayload(pair.first, sender, { file: new MemoryTransferFile(bytes), saveCheckpoint: async () => {} }), receiveTransferPayload(pair.second, receiver, {
       file: incoming, availableSpace: async () => TRANSFER_MAX_BYTES, saveCheckpoint: async (s) => { saves.push(structuredClone(s)); }, inspect, importArchive: importer,
     }), pair);
-    expect(result.map((r) => r.status)).toEqual(['fulfilled', 'fulfilled']); expect(incoming.bytes).toEqual(bytes); expect(inspect).toHaveBeenCalledOnce(); expect(importer).toHaveBeenCalledOnce();
+    expect(result.map((r) => r.status)).toEqual(['fulfilled', 'fulfilled']); expectPayload(incoming.bytes, bytes); expect(inspect).toHaveBeenCalledOnce(); expect(importer).toHaveBeenCalledOnce();
     expect(saves.map((s) => s.offset ?? 0)).toEqual([0, TRANSFER_CHUNK_BYTES, bytes.length, bytes.length]); expect(saves.at(-1)?.result).toEqual(imported);
     expect(pair.controls[1].filter((c) => c.type === 'ack').map((c) => c.offset)).toEqual([TRANSFER_CHUNK_BYTES, bytes.length]);
   });
@@ -197,8 +208,101 @@ describe('authenticated resumable device transfer', () => {
     const success = await together(sendTransferPayload(next.first, a, { file: source, saveCheckpoint: async () => {} }), receiveTransferPayload(next.second, b, {
       file: target, availableSpace: async () => TRANSFER_MAX_BYTES, saveCheckpoint: async () => {}, inspect: async () => ({}), importArchive: async () => imported,
     }), next);
-    expect(success.every((r) => r.status === 'fulfilled')).toBe(true); expect(target.bytes).toEqual(bytes);
+    expect(success.every((r) => r.status === 'fulfilled')).toBe(true); expectPayload(target.bytes, bytes);
     expect(next.controls[0].filter((c) => c.type === 'chunk').map((c) => c.offset)).toEqual([TRANSFER_CHUNK_BYTES]); expect(resumedSender.confirm).not.toHaveBeenCalled();
+  });
+  it('revalidates a complete Android ZIP on reconnect after a failed import, without resending its bytes', async () => {
+    const bytes = new Uint8Array(readFileSync(resolve(import.meta.dirname, '../../parity/fixtures/android169-library.ciallo')));
+    const source = new MemoryTransferFile(bytes), target = new MemoryTransferFile();
+    const checkpoints: { outgoing?: TransferCheckpoint; incoming?: TransferCheckpoint } = {};
+    const inspect = vi.fn(async () => {
+      const entries = unzipSync(target.bytes);
+      const manifest = parsePortableManifest(strFromU8(entries['manifest.json']!));
+      for (const entry of manifest.entries) {
+        const data = entries[entry.path]!;
+        expect(data.length).toBe(entry.size);
+        expect(transferHash(data)).toBe(entry.sha256);
+      }
+      const rows = strFromU8(entries['database.rows']!).trimEnd().split(/\r?\n/);
+      parsePortableRowsHeader(rows.shift()!);
+      const inspector = new PortableRowsInspector();
+      for (const row of rows) inspector.add(parsePortableRow(row));
+      inspector.finish(manifest);
+      return manifest;
+    });
+    // The first transaction reports rollback. A full file is not an import
+    // receipt, so a later retry must inspect again before applying it.
+    const importer = vi.fn(async () => imported).mockRejectedValueOnce(new Error('import rolled back'));
+    const attempt = async () => {
+      const pair = duplex(17); // Ordinary fragmented reads of both control frames and ZIP.
+      const send = options('sender', { ...outgoing(bytes), ...checkpoints.outgoing });
+      const receive = options('receiver');
+      send.saveCheckpoint = async (value) => { checkpoints.outgoing = structuredClone(value); };
+      receive.loadIncoming = async () => checkpoints.incoming ?? null;
+      const persist = async (value: TransferCheckpoint) => { checkpoints.incoming = structuredClone(value); };
+      receive.saveCheckpoint = persist;
+      const [sender, receiver] = await Promise.all([authenticateTransfer(pair.first, send), authenticateTransfer(pair.second, receive)]);
+      const results = await together(sendTransferPayload(pair.first, sender, { file: source, saveCheckpoint: async () => {} }),
+        receiveTransferPayload(pair.second, receiver, {
+          file: target, availableSpace: async () => TRANSFER_MAX_BYTES, saveCheckpoint: persist, inspect, importArchive: importer,
+        }), pair);
+      return { status: results.map((result) => result.status), controls: pair.controls };
+    };
+    const first = await attempt();
+    expect(first.status).toEqual(['rejected', 'rejected']);
+    expect(checkpoints.incoming?.offset).toBe(bytes.length);
+    expect(checkpoints.incoming?.result).toBeUndefined();
+    expect(first.controls[1].some((item) => item.type === 'import_failed')).toBe(true);
+    const retry = await attempt();
+    expect(retry.status).toEqual(['fulfilled', 'fulfilled']);
+    expect(retry.controls[1]).toContainEqual({ type: 'ready', offset: bytes.length });
+    expect(retry.controls[0].some((item) => item.type === 'chunk')).toBe(false);
+    expect(inspect).toHaveBeenCalledTimes(2);
+    expect(importer).toHaveBeenCalledTimes(2);
+    expect(checkpoints.incoming?.result).toEqual(imported);
+    expectPayload(target.bytes, bytes);
+  });
+  it('keeps the committed receipt when the socket drops between SQLite commit and return, preserving later shelf edits on reconnect', async () => {
+    const db = createV12Database();
+    try {
+      const bytes = new TextEncoder().encode('跨端测试分类');
+      const source = new MemoryTransferFile(bytes), target = new MemoryTransferFile();
+      const checkpoints: { outgoing?: TransferCheckpoint; incoming?: TransferCheckpoint } = {};
+      const notifyShelf = vi.fn();
+      const attempt = async (dropAfterCommit: boolean) => {
+        const pair = duplex();
+        const send = options('sender', { ...outgoing(bytes), ...checkpoints.outgoing });
+        const receive = options('receiver');
+        receive.confirm = async () => ({ accepted: true, mode: 'REPLACE' });
+        send.saveCheckpoint = async (value) => { checkpoints.outgoing = structuredClone(value); };
+        receive.loadIncoming = async () => checkpoints.incoming ?? null;
+        const persist = async (value: TransferCheckpoint) => { checkpoints.incoming = structuredClone(value); };
+        receive.saveCheckpoint = persist;
+        const [sender, receiver] = await Promise.all([authenticateTransfer(pair.first, send), authenticateTransfer(pair.second, receive)]);
+        const results = await together(sendTransferPayload(pair.first, sender, { file: source, saveCheckpoint: async () => {} }),
+          receiveTransferPayload(pair.second, receiver, {
+            file: target, availableSpace: async () => TRANSFER_MAX_BYTES, saveCheckpoint: persist,
+            inspect: async () => new TextDecoder().decode(target.bytes),
+            importArchive: async (_file, name, mode) => {
+              expect(mode).toBe('REPLACE');
+              db.exec('BEGIN');
+              await db.execute('INSERT OR REPLACE INTO categories (id,name,isProtected) VALUES (1,?,0)', [name]);
+              db.exec('COMMIT');
+              if (dropAfterCommit) pair.second.close();
+              notifyShelf();
+              return imported;
+            },
+          }), pair);
+        return results.map((result) => result.status);
+      };
+      const first = await attempt(true);
+      expect(await db.query('SELECT name FROM categories WHERE id=1')).toEqual([{ name: '跨端测试分类' }]);
+      await db.execute("UPDATE categories SET name='本机更新',isProtected=1 WHERE id=1");
+      expect(await attempt(false)).toEqual(['fulfilled', 'fulfilled']);
+      expect(await db.query('SELECT name,isProtected FROM categories WHERE id=1')).toEqual([{ name: '本机更新', isProtected: 1 }]);
+      expect(notifyShelf).toHaveBeenCalledOnce();
+      expect(first).toEqual(['rejected', 'fulfilled']);
+    } finally { db.close(); }
   });
   it('replays an imported receipt even after the archive was removed, without invoking import twice', async () => {
     const bytes = new Uint8Array([8, 9]), pair = duplex(), session = { ...outgoing(bytes), peerFingerprint: hashB };
@@ -224,5 +328,8 @@ describe('authenticated resumable device transfer', () => {
       saveCheckpoint: async (s) => { if (s.offset) throw new Error('disk full'); }, inspect: async () => ({}), importArchive: async () => imported,
     }), pair);
     expect(result.every((r) => r.status === 'rejected')).toBe(true); expect(pair.controls[1].some((c) => c.type === 'ack')).toBe(false);
+    // A failed atomic checkpoint write must not expose an optimistic offset
+    // through the session object used to resume or report progress.
+    expect(receiver.checkpoint.offset ?? 0).toBe(0);
   });
 });

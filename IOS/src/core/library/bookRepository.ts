@@ -42,6 +42,13 @@ import {
 } from './bookRepositoryDisk'
 import type { PreferencesManager } from '@core/settings/settingsRepository'
 
+interface TextBookImportOptions {
+  sourceId?: string | null
+  comicId?: string | null
+  category?: string
+  displayTitle?: string
+}
+
 export interface DatabaseLike {
   execute(
     sql: string,
@@ -516,7 +523,7 @@ export class BookRepository {
       }
       const godCovers = this.db.transaction
         ? await this.db.transaction(deleteRows)
-        : await this.deleteBookRowsLegacy(deleteRows)
+        : await this.runLegacyTransaction(deleteRows)
       // Kotlin L647-652: `withContext(NonCancellable + Dispatchers.IO)`.
       const fs = this.fileSystemOf(deps)
       if (fs !== undefined) {
@@ -545,12 +552,12 @@ export class BookRepository {
     })
   }
 
-  private async deleteBookRowsLegacy(deleteRows: (db: DatabaseLike) => Promise<string[]>): Promise<string[]> {
+  private async runLegacyTransaction<T>(operation: (db: DatabaseLike) => Promise<T>): Promise<T> {
     await this.db.execute('BEGIN')
     try {
-      const covers = await deleteRows(this.db)
+      const result = await operation(this.db)
       await this.db.execute('COMMIT')
-      return covers
+      return result
     } catch (error) {
       await this.db.execute('ROLLBACK')
       throw error
@@ -825,7 +832,7 @@ export class BookRepository {
       .then((res) => res.lastInsertRowId ?? 0);
   }
 
-  async deleteCategoryRow(category: CategoryRow): Promise<void> {
+  private async deleteCategoryRow(category: CategoryRow): Promise<void> {
     await this.db.execute('DELETE FROM categories WHERE id = ?', [category.id ?? 0])
   }
 
@@ -835,14 +842,6 @@ export class BookRepository {
       [name],
     )
     return rows[0] ?? null
-  }
-
-  /** 第七轮第 6.3 条：切换分类密码保护标记。 */
-  async setCategoryProtected(id: number, isProtected: boolean): Promise<void> {
-    await this.db.execute('UPDATE categories SET isProtected = ? WHERE id = ?', [
-      isProtected ? 1 : 0,
-      id,
-    ])
   }
 
   /** 第七轮第 6.2 条：删除分类时将其书籍迁回默认分类。 */
@@ -1456,26 +1455,31 @@ export class BookRepository {
     }
   }
 
-  /** 第七轮第 6.1/6.2 条：删除分类。返回 true = 已删除；false = 被拒绝（默认分类）。 */
-  async deleteCategory(category: CategoryRow): Promise<boolean> {
-    if (category.name === DEFAULT_CATEGORY) return false
+  /** 先在同一个事务内核实分类身份及保护状态，才允许把书移回默认分类。 */
+  async deleteCategory(category: CategoryRow, requireUnprotected = true): Promise<boolean> {
+    if (category.name === DEFAULT_CATEGORY || category.id == null) return false
     return contentMutationGate.mutex.withLock(async () => {
-    await this.db.execute('BEGIN')
-    try {
-      await this.migrateBooksCategory(category.name, DEFAULT_CATEGORY)
-      await this.deleteCategoryRow(category)
-      await this.db.execute('COMMIT')
-    } catch (err) {
-      await this.db.execute('ROLLBACK')
-      throw err
-    }
-    return true
-    });
+      const remove = async (db: DatabaseLike): Promise<boolean> => {
+        const dao = db === this.db ? this : new BookRepository(db)
+        const stored = await dao.getCategoryByName(category.name)
+        if (!stored || stored.id !== category.id || (requireUnprotected && stored.isProtected !== 0)) return false
+        await dao.migrateBooksCategory(stored.name, DEFAULT_CATEGORY)
+        await dao.deleteCategoryRow(stored)
+        return true
+      }
+      return this.db.transaction ? this.db.transaction(remove) : this.runLegacyTransaction(remove)
+    })
   }
 
-  /** 第七轮第 6.3 条：设置分类的密码保护标记。 */
+  /** 与分类删除、归档恢复共用互斥锁；过期面板不得把已删除的分类报告为修改成功。 */
   async setCategoryProtectedFlag(categoryId: number, isProtected: boolean): Promise<void> {
-    return this.setCategoryProtected(categoryId, isProtected)
+    await contentMutationGate.mutex.withLock(async () => {
+      const result = await this.db.execute('UPDATE categories SET isProtected = ? WHERE id = ?', [
+        isProtected ? 1 : 0,
+        categoryId,
+      ])
+      if (result.rowsAffected !== 1) throw new Error('分类已变更，请刷新后重试')
+    })
   }
 
   /** Android importUnsupportedFormat (text import path). */
@@ -1522,7 +1526,21 @@ export class BookRepository {
   async importTextBook(
     fileName: string,
     lines: AsyncIterable<string> | Iterable<string>,
-    opts?: { sourceId?: string | null; comicId?: string | null; category?: string },
+    opts?: TextBookImportOptions,
+  ): Promise<BookRow> {
+    // The picker holds the content gate. Use one scoped connection for the
+    // placeholder, all chapter batches and the final book metadata.
+    const write = (db: DatabaseLike) => {
+      const dao = db === this.db ? this : new BookRepository(db)
+      return dao.importTextBookRows(fileName, lines, opts)
+    }
+    return this.db.transaction ? this.db.transaction(write) : this.runLegacyTransaction(write)
+  }
+
+  private async importTextBookRows(
+    fileName: string,
+    lines: AsyncIterable<string> | Iterable<string>,
+    opts?: TextBookImportOptions,
   ): Promise<BookRow> {
     const uriKey = fileName
     const existing = await this.getBookByFilePath(uriKey)
@@ -1551,7 +1569,7 @@ export class BookRepository {
     let sawChapterHeading = false
     const openingTitle = (): string => (hasChapters ? '前言' : '第 1 部分')
     // Caller is responsible for detecting chapter titles; detect from first 20k lines.
-    const title = fileName.includes('.') ? fileName.slice(0, fileName.lastIndexOf('.')) : fileName
+    const title = opts?.displayTitle ?? (fileName.includes('.') ? fileName.slice(0, fileName.lastIndexOf('.')) : fileName)
     const initialBook: Omit<BookRow, 'id'> = {
       title,
       author: '未知作者',
@@ -1636,12 +1654,6 @@ export class BookRepository {
 
     const book: BookRow = { ...initialBook, id: bookId, totalChapters: chapterCount }
     await this.updateBook(book)
-
-    if (opts?.sourceId != null && opts.comicId != null) {
-      const linked = { ...book, sourceId: opts.sourceId, comicId: opts.comicId }
-      await this.updateBook(linked)
-      return linked
-    }
     return book
   }
 

@@ -159,7 +159,7 @@ export function referencePixOps(options: ReferencePixCodecOptions = {}): PixOps 
         const out = bitmap(src.height, src.width)
         for (let y = 0; y < src.width; y++) {
           for (let x = 0; x < src.height; x++) {
-            out.data[x * src.width + (src.width - 1 - y)] = src.data[y * src.height + x] as number
+            out.data[y * out.width + x] = src.data[(src.height - 1 - x) * src.width + y] as number
           }
         }
         return out
@@ -176,7 +176,7 @@ export function referencePixOps(options: ReferencePixCodecOptions = {}): PixOps 
         const out = bitmap(src.height, src.width)
         for (let y = 0; y < src.width; y++) {
           for (let x = 0; x < src.height; x++) {
-            out.data[(src.height - 1 - x) * src.width + y] = src.data[y * src.height + x] as number
+            out.data[y * out.width + x] = src.data[x * src.width + (src.width - 1 - y)] as number
           }
         }
         return out

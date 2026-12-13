@@ -78,6 +78,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -98,7 +99,7 @@ import type { HttpClient } from '@platform/interfaces';
 import { AppButton } from '@ui/components/AppButton';
 import { showToast } from '@ui/components/Toast';
 import { useAppStore } from '@ui/state/appStore';
-import { tr } from '@core/i18n';
+import { getAppLanguage, tr } from '@core/i18n';
 import {
   createListeningState,
   spokenParagraphs,
@@ -116,6 +117,11 @@ import {
   OnlineNovelMarks,
   type OnlineNovelMark,
 } from '@ui/reader/onlineNovelMarks';
+import { trackOnlineNovelPosition } from '@ui/reader/onlineNovelPosition';
+import { useOnlineNovelPagination } from '@ui/reader/onlineNovelPagination';
+import { charOffsetForPage, PAGE_TURN_SCROLL, PAGE_TURN_TYPES } from '@core/reader/readerScreenLogic';
+import { PageTurnHost } from './ReaderPage';
+import '../../styles/onlinePagedText.css';
 import type { ReaderMark } from '@ui/reader/readerTextCoordinates';
 import type { ReaderTextSelection } from '@ui/reader/readerSelection';
 import {
@@ -653,6 +659,8 @@ function onlineNovelCapsuleStyle(): CSSProperties {
  * 可滚动状态（不需要用户先滚一次），也不触犯 `react-hooks/set-state-in-effect`。
  */
 function OnlineNovelControls(props: {
+  readonly pagination?: ReturnType<typeof useOnlineNovelPagination> | undefined;
+  readonly switchMode: (mode: number) => void;
   /** Kotlin `visible`（= `showBars`）—— 决定 chrome 是否在场内。 */
   readonly visible: boolean;
   /** Kotlin `title`（`page?.chapter?.title ?: state.requested?.title`）。 */
@@ -694,8 +702,9 @@ function OnlineNovelControls(props: {
   }, [scrollRef, visible]);
   const key = useSyncExternalStore(subscribe, snapshot, snapshot);
   const [valuePart = '0', scrollablePart = '0'] = key.split('|');
-  const measured = Number(valuePart) / 1000;
-  const scrollable = scrollablePart === '1';
+  const pager = props.pagination?.enabled && props.pagination.ready ? props.pagination : null;
+  const measured = pager ? pager.index / Math.max(1, pager.pages.length - 1) : Number(valuePart) / 1000;
+  const scrollable = pager ? pager.pages.length > 1 : scrollablePart === '1';
   const value = preview ?? measured;
 
   /** Kotlin `onCommit`（L505-509）：`preview = null`，再按 `lastItem` 换算成 item 下标。 */
@@ -703,15 +712,18 @@ function OnlineNovelControls(props: {
     const node = scrollRef.current;
     const target = previewRef.current;
     setPreview(null);
-    if (node === null || target === null) return;
+    if (target === null) return;
+    if (pager) { pager.go(Math.round(target * (pager.pages.length - 1))); return; }
+    if (node === null) return;
     const { lastItem } = measureOnlineNovelProgress(node, true);
     if (lastItem <= 0) return;
     scrollOnlineNovelToItem(node, Math.round(target * lastItem));
-  }, [scrollRef, setPreview]);
+  }, [scrollRef, setPreview, pager]);
 
   const format = (next: number): string => `${String(Math.round(next * 100))}%`;
   /** Kotlin `L515 val label = preview?.let { "$title · ${(it * 100).roundToInt()}%" } ?: title`。 */
-  const dockLabel = preview === null ? title : `${title} · ${format(preview)}`;
+  const dockLabel = preview !== null ? `${title} · ${format(preview)}`
+    : pager?.ready ? `${pager.index + 1}/${pager.pages.length} · ${title}` : title;
 
   return (
     <div
@@ -814,6 +826,7 @@ function OnlineNovelControls(props: {
         <div
           style={{
             ...onlineNovelCapsuleStyle(),
+            ...(props.pagination ? { display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 } : {}),
             paddingLeft: `${String(ONLINE_NOVEL_DOCK_PADDING_PX)}px`,
             paddingRight: `${String(ONLINE_NOVEL_DOCK_PADDING_PX)}px`,
             paddingTop: '14px',
@@ -835,13 +848,27 @@ function OnlineNovelControls(props: {
           >
             {dockLabel}
           </span>
+          {props.pagination ? (
+            <select aria-label={tr('翻页模式')} value={props.pagination.mode}
+              onChange={event => props.switchMode(Number(event.target.value))}
+              style={{ pointerEvents: visible ? 'auto' : 'none', marginLeft: 'auto', color: 'inherit', background: 'transparent', border: 0 }}>
+              {PAGE_TURN_TYPES.map(type => <option key={type.id} value={type.id}>{tr(type.title)}</option>)}
+            </select>
+          ) : null}
         </div>
       </div>
     </div>
   );
 }
 
+interface OnlineCatalog {
+  chapters: readonly ComicChapter[];
+  currentIndex: number;
+  onSelect: (index: number) => void;
+}
+
 export interface NovelReaderOnlinePageProps {
+  catalog?: OnlineCatalog;
   /** Kotlin `bookTitle: String?` (the reader title line). */
   bookTitle?: string | null;
   /** Kotlin `chapter: ComicChapter?`. */
@@ -877,6 +904,8 @@ export interface NovelReaderOnlinePageProps {
    * 省略时回落到 `text` 里是否有段落（演示壳 / 只给 props 的挂载面行为不变）。
    */
   bodyLoaded?: boolean;
+  /** True only after the route confirms that incognito browsing is off. */
+  allowPositionHistory?: boolean;
   /** Kotlin `loading: Boolean`. */
   loading: boolean;
   /** Kotlin `error: String?`. */
@@ -887,6 +916,8 @@ export interface NovelReaderOnlinePageProps {
   hasPrevChapter: boolean;
   onBack: () => void;
   onRetry: () => void;
+  /** Android 1.7.1 OnlineBookReader: dismiss a failed jump or leave a cold failure. */
+  onReturnToLoaded?: () => void;
   /** Android `onLoadPrev: () -> Unit`. */
   onLoadPrev: () => void;
   /** Android `onLoadNext: () -> Unit`. */
@@ -948,6 +979,66 @@ export interface NovelReaderOnlinePageProps {
   onPitchChange?: (pitch: number) => void;
 }
 
+/** Android 1.7.1 ReaderScreen.kt:3578–3708: filter titles but keep the original chapter order. */
+function OnlineContentsSheet(props: OnlineCatalog & { onDismiss: () => void }) {
+  const [filter, setFilter] = useState('');
+  const list = useRef<HTMLDivElement>(null);
+  const active = useRef<HTMLButtonElement>(null);
+  const needle = filter.trim().toLowerCase();
+  const rows = useMemo(() => props.chapters.map((chapter, index) => ({ chapter, index })),
+    [props.chapters]);
+  const visible = needle ? rows.filter(({ chapter }) => chapter.title.toLowerCase().includes(needle)) : rows;
+  useLayoutEffect(() => {
+    const scroller = list.current;
+    const row = active.current;
+    if (!scroller) return;
+    // Confine the jump to the sheet; scrollIntoView can also move the book behind it.
+    scroller.scrollTop = !needle && row
+      ? row.offsetTop - (scroller.clientHeight - row.offsetHeight) / 2
+      : 0;
+  }, [needle, props.currentIndex]);
+  useLayoutEffect(() => {
+    // Only on open: filtering or clearing the query must not steal keyboard focus.
+    active.current?.focus({ preventScroll: true });
+  }, []);
+
+  return (
+    <ReaderSheet onDismissRequest={props.onDismiss} testId="reader-online-toc" fitKeyboard>
+      <div className="wenku-sheet__head">
+        <h2 className="wenku-sheet__title">{tr('目录')} ({rows.length})</h2>
+        <button type="button" className="reader-icon-btn" aria-label={tr('关闭')} onClick={props.onDismiss}>
+          <CloseIcon />
+        </button>
+      </div>
+      <input
+        type="search"
+        className="reader-online-toc-search"
+        aria-label={tr('搜索章节...')}
+        placeholder={tr('搜索章节...')}
+        value={filter}
+        onChange={(event) => setFilter(event.target.value)}
+      />
+      <div className="reader-online-toc-list" ref={list}>
+        {visible.length === 0 ? (
+          <p role="status">{getAppLanguage() === 'en' ? 'No matching chapters' : '没有匹配的章节'}</p>
+        ) : null}
+        {visible.map(({ chapter, index }) => (
+          <button
+            key={chapter.id}
+            type="button"
+            ref={index === props.currentIndex ? active : null}
+            aria-current={index === props.currentIndex ? 'true' : undefined}
+            onClick={() => props.onSelect(index)}
+          >
+            <span>{index + 1}</span>
+            <span>{chapter.title}</span>
+          </button>
+        ))}
+      </div>
+    </ReaderSheet>
+  );
+}
+
 /** Exported separately so other online-reader pages can share the Kotlin behaviour. */
 export function NovelReaderScreen(props: NovelReaderOnlinePageProps) {
   const {
@@ -972,9 +1063,14 @@ export function NovelReaderScreen(props: NovelReaderOnlinePageProps) {
   useReadingTimer(bookTitle ?? '在线小说', onRecordTime, onSessionEnd);
 
   // Kotlin L56-57
-  const [fontSizeSp, setFontSizeSp] = useState(17);
+  const [fontOverride, setFontSizeSp] = useState<number | null>(null);
   const [showBars, setShowBars] = useState(true);
+  const [showCatalog, setShowCatalog] = useState(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const dismissCatalog = () => {
+    setShowCatalog(false);
+    scrollRef.current?.focus({ preventScroll: true });
+  };
 
   // Kotlin L65-69 `text.split("\n\n").map { it.trim() }.filter { it.isNotEmpty() }`
   const paragraphs = useMemo(() => paragraphsOf(text), [text]);
@@ -1060,11 +1156,26 @@ export function NovelReaderScreen(props: NovelReaderOnlinePageProps) {
    */
   const headerTitle = chapter?.title ?? props.requestedChapter?.title ?? '';
 
-  // 切章后回到顶部 (Kotlin L60-63)
-  useEffect(() => {
+  // The old body stays visible while the next chapter loads or fails.
+  // Never reset or re-key it just because the requested id changed.
+  const displayedId = loaded ? chapter?.id : undefined;
+  const positionBook = props.listeningBookKey;
+  const pageStageRef = useRef<HTMLDivElement>(null);
+  const pager = useOnlineNovelPagination(
+    props.catalog ? positionBook : undefined, displayedId, text, props.allowPositionHistory === true, fontOverride, pageStageRef,
+  );
+  const fontSizeSp = pager.fontSize;
+  // Keep the scroll body usable until the real page viewport can be measured.
+  const paged = pager.enabled && pager.ready;
+  useLayoutEffect(() => {
     const el = scrollRef.current;
     if (el !== null) el.scrollTop = 0;
-  }, [chapter?.id, text]);
+  }, [positionBook, displayedId, paged]);
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (paged || !el || !displayedId || !positionBook || !props.allowPositionHistory) return;
+    return trackOnlineNovelPosition(el, positionBook, displayedId, getPlatform().keyValue);
+  }, [positionBook, displayedId, props.allowPositionHistory, paged]);
 
   // ── 听书：NovelReaderScreen.kt L78-93 / L135-183 / L275-278 ──────────────────
   const listening = useOnlineListening({
@@ -1190,6 +1301,84 @@ export function NovelReaderScreen(props: NovelReaderOnlinePageProps) {
     () => onlineParagraphOffsets(text, paragraphs),
     [paragraphs, text],
   );
+  // A manual mode change takes priority over this chapter's older saved cursor.
+  // Transfer the visible paragraph and its in-paragraph fraction in memory only.
+  const switchAnchor = useRef<{ chapter: string; offset: number; scrollTop: number } | null>(null);
+  const switchMode = (next: number) => {
+    const node = scrollRef.current;
+    if (paged && next === PAGE_TURN_SCROLL) {
+      switchAnchor.current = { chapter: chapterKey, offset: pager.offset, scrollTop: -1 };
+    } else if (!paged && next !== PAGE_TURN_SCROLL && node) {
+      const prior = switchAnchor.current;
+      if (prior?.chapter === chapterKey && prior.scrollTop === node.scrollTop) {
+        pager.chooseMode(next, prior.offset);
+        return;
+      }
+      const top = node.getBoundingClientRect().top;
+      const blocks = Array.from(node.querySelectorAll<HTMLElement>('.reader-paragraph'));
+      const i = blocks.findIndex(block => block.getBoundingClientRect().bottom > top);
+      const rect = blocks[i]?.getBoundingClientRect();
+      const fraction = rect && rect.height > 0 ? Math.max(0, (top - rect.top) / rect.height) : 0;
+      const offset = (paragraphOffsets[i] ?? 0) + Math.floor(fraction * (paragraphs[i]?.length ?? 0));
+      pager.chooseMode(next, offset);
+      return;
+    }
+    pager.chooseMode(next);
+  };
+  useLayoutEffect(() => {
+    const anchor = switchAnchor.current;
+    const node = scrollRef.current;
+    if (anchor?.chapter !== chapterKey) { switchAnchor.current = null; return; }
+    if (paged || !node || anchor.scrollTop !== -1) return;
+    let i = 0;
+    while (i + 1 < paragraphOffsets.length && (paragraphOffsets[i + 1] ?? Infinity) <= anchor.offset) i++;
+    const block = node.querySelectorAll<HTMLElement>('.reader-paragraph')[i];
+    if (!block) return;
+    const rect = block.getBoundingClientRect();
+    const fraction = Math.min(1, Math.max(0, (anchor.offset - (paragraphOffsets[i] ?? 0)) / Math.max(1, paragraphs[i]?.length ?? 0)));
+    node.scrollTop = anchor.offset === 0 ? 0 :
+      node.scrollTop + rect.top - node.getBoundingClientRect().top + rect.height * fraction;
+    anchor.scrollTop = node.scrollTop;
+  }, [paged, chapterKey, paragraphOffsets, paragraphs]);
+  const spokenOffset = listening.activeParagraph !== null && listening.follow
+    ? listening.chapter?.paragraphs[listening.activeParagraph]?.start : undefined;
+  const seekPage = pager.seek;
+  useEffect(() => {
+    if (paged && spokenOffset !== undefined) seekPage(spokenOffset);
+  }, [paged, spokenOffset, seekPage]);
+  const pagedSlot = (page: number): ReactNode => {
+    const body = pager.pages[page];
+    if (body === undefined) return null;
+    const offset = charOffsetForPage(pager.pages, page);
+    const current = page === pager.index;
+    const anchor = listening.chapter?.paragraphs.findIndex(item => item.end > offset) ?? -1;
+    return (
+      <div className="online-paged-text" data-page-index={page} aria-hidden={!current}
+        ref={current ? scrollRef : undefined}
+        style={{
+          fontFamily: pager.fontFamily, fontSize: fontSizeSp, lineHeight: `${pager.lineHeight}px`,
+          paddingInline: pager.margin, color: pager.theme.text, background: pager.theme.bg,
+        }}>
+        <OnlineNovelParagraph text={body} offset={offset} marks={markRanges}
+          anchorIndex={anchor < 0 ? undefined : anchor}
+          listening={spokenOffset !== undefined && spokenOffset >= offset && spokenOffset < offset + body.length}
+          onSelect={!current ? null : value => {
+            suppressChromeUntil.current = Date.now() + 600;
+            setSelectionState({ chapterId: chapterKey, store: markStore, body: text, value });
+          }} />
+      </div>
+    );
+  };
+  const turnPaged = (delta: -1 | 1) => {
+    if (Date.now() < suppressChromeUntil.current) return;
+    const target = pager.index + delta;
+    if (target < 0) { if (canPrevious) onLoadPrev(); }
+    else if (target >= pager.pages.length) { if (canNext) onLoadNext(); }
+    else pager.go(target);
+  };
+  const toggleBars = () => {
+    if (Date.now() >= suppressChromeUntil.current) setShowBars(value => !value);
+  };
 
   /**
    * Kotlin L388-390 `onMark = { start, end, text, note, underline -> marks = markStore.save(...) }`。
@@ -1251,15 +1440,21 @@ export function NovelReaderScreen(props: NovelReaderOnlinePageProps) {
         >
           <ArrowBackIcon />
         </button>
-        <div className="reader-online-title">
-          <p className="reader-online-title-main">{bookTitle ?? '阅读'}</p>
-          {/* Kotlin L112 `val title = page?.chapter?.title ?: state.requested?.title.orEmpty()`：
-              还没有正文时顶栏就显示**请求目标**的标题，换章期间显示的是正在读的那一章
-              （正文身份优先），不会因为请求已切到下一章而标题跳走。 */}
-          <p className="reader-online-title-sub">
-            {headerTitle}
-          </p>
-        </div>
+        <button
+          type="button"
+          className="reader-online-contents"
+          aria-label={tr('目录')}
+          aria-haspopup="dialog"
+          aria-expanded={showCatalog}
+          disabled={!props.catalog || loading}
+          onClick={() => setShowCatalog(true)}
+        >
+          {props.catalog ? <WenkuIcon symbol="Contents" size={19} /> : null}
+          <span className="reader-online-title">
+            <span className="reader-online-title-main">{bookTitle ?? '阅读'}</span>
+            <span className="reader-online-title-sub">{headerTitle}</span>
+          </span>
+        </button>
         {/* Kotlin L267-269 `if (marks.isNotEmpty()) AppIconButton(Bookmarks, tr("范围批注"), { showMarks = true })` */}
         {marks.length > 0 ? (
           <button
@@ -1278,7 +1473,7 @@ export function NovelReaderScreen(props: NovelReaderOnlinePageProps) {
           onClick={() => {
             setDictionaryWord('');
             setDictionaryPassage(
-              visibleDictionaryPassage(scrollRef.current, listening.chapter?.paragraphs ?? []),
+              paged ? pager.pages[pager.index] ?? '' : visibleDictionaryPassage(scrollRef.current, listening.chapter?.paragraphs ?? []),
             );
           }}
           disabled={chapter === null || chapter === undefined}
@@ -1341,11 +1536,21 @@ export function NovelReaderScreen(props: NovelReaderOnlinePageProps) {
       {error !== null && !loaded ? (
         /* Kotlin L124-138 + L545-551 `OnlineNovelFailure`：整屏失败（含重试）。 */
         <div className="reader-center" data-testid="reader-online-initial-error">
-          <p className="reader-center-text reader-center-text--error">{error}</p>
+          <p role="alert" className="reader-center-text reader-center-text--error">{error}</p>
           <div style={{ height: 12 }} />
           <AppButton size="sm" onClick={onRetry}>
-            重试
+            {tr('重试')}
           </AppButton>
+          {props.onReturnToLoaded ? (
+            <button
+              type="button"
+              className="reader-online-return"
+              data-testid="reader-online-return"
+              onClick={props.onReturnToLoaded}
+            >
+              {getAppLanguage() === 'en' ? 'Back to contents' : '返回目录'}
+            </button>
+          ) : null}
         </div>
       ) : null}
 
@@ -1379,6 +1584,20 @@ export function NovelReaderScreen(props: NovelReaderOnlinePageProps) {
               <RefreshIcon />
             </button>
           ) : null}
+          {noticeRetryable && props.onReturnToLoaded ? (
+            <button
+              type="button"
+              className="reader-online-return"
+              data-testid="reader-online-return"
+              style={{ pointerEvents: 'auto' }}
+              onClick={() => {
+                props.onReturnToLoaded?.();
+                scrollRef.current?.focus({ preventScroll: true });
+              }}
+            >
+              {getAppLanguage() === 'en' ? 'Back to reading' : '返回阅读'}
+            </button>
+          ) : null}
         </div>
       ) : null}
 
@@ -1389,10 +1608,43 @@ export function NovelReaderScreen(props: NovelReaderOnlinePageProps) {
         </div>
       ) : null}
 
-      {loaded ? (
+      {/* Both the measuring layer and the ready page must be sized below the header.
+          Otherwise each resize invalidates the pages and remounts chapter navigation. */}
+      <div className="online-reading-viewport">
+      {pager.enabled ? (
+        <div ref={pageStageRef} className={paged ? "online-paged-stage" : "online-paged-stage online-paged-stage--measuring"}
+          aria-hidden={!paged} role={paged ? "region" : undefined} aria-label={paged ? (headerTitle || bookTitle || undefined) : undefined}
+          tabIndex={paged ? 0 : -1} onKeyDown={event => {
+            if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+              event.preventDefault();
+              turnPaged(event.key === 'ArrowRight' ? 1 : -1);
+            }
+          }}
+          style={{ background: pager.theme.bg, marginBottom: showBars ? 'calc(112px + var(--safe-bottom, 0px))' : 'var(--safe-bottom, 0px)' }}>
+          {paged ? (
+            <PageTurnHost mode={pager.mode} pageKey={`${chapterKey}:${pager.index}`}
+              currentSlot={pagedSlot(pager.index)} prevSlot={pagedSlot(pager.index - 1)}
+              nextSlot={pagedSlot(pager.index + 1)} menuVisible={showBars}
+              isBookmarked={pager.bookmarked} paperColor={pager.theme.bg}
+              onNextPage={() => turnPaged(1)} onPrevPage={() => turnPaged(-1)}
+              onClickCenter={toggleBars} onToggleBookmark={() => pager.toggleBookmark(props.catalog?.currentIndex ?? -1)}
+              onLongPressCenter={() => setShowBars(true)} onImageTapAt={() => false} touchZones={null}
+              onTouchAction={action => {
+                if (action === 'NEXT') turnPaged(1);
+                else if (action === 'PREVIOUS') turnPaged(-1);
+                else if (action === 'CONTROLS') toggleBars();
+              }} />
+          ) : null}
+        </div>
+      ) : null}
+
+      {loaded && !paged ? (
         /* Kotlin L147-215 LazyColumn（`page != null` 就渲染，与正文是否为空无关） */
         <div
           className="reader-content reader-content--novel-online"
+          role="region"
+          aria-label={headerTitle || bookTitle || undefined}
+          tabIndex={-1}
           ref={scrollRef}
           style={{
             fontSize: `${String(fontSizeSp)}px`,
@@ -1502,6 +1754,7 @@ export function NovelReaderScreen(props: NovelReaderOnlinePageProps) {
         </div>
       ) : null}
 
+      </div>
       {/* Kotlin L293-305 `if (page != null) { OnlineNovelControls(…, modifier = align(BottomCenter)) }`
           —— 门控与正文同一个 `page != null`（= `loaded`）：还没有任何一章装载成功时
           这整块**不存在**，而不是隐藏。`canPrevious/canNext` 与正文里那行翻章键同源
@@ -1510,7 +1763,9 @@ export function NovelReaderScreen(props: NovelReaderOnlinePageProps) {
         <OnlineNovelControls
           // Kotlin `remember(scroll, visible)` 之外，预览值也要跟着**正文身份**复位：
           // 换章后锚点全变，沿用旧章的 item 下标会滚到别的地方。
-          key={chapterKey}
+          key={chapterKey + (paged ? ':paged' : ':scroll')}
+          pagination={props.catalog && positionBook ? pager : undefined}
+          switchMode={switchMode}
           visible={showBars}
           title={headerTitle}
           scrollRef={scrollRef}
@@ -1541,6 +1796,23 @@ export function NovelReaderScreen(props: NovelReaderOnlinePageProps) {
         />
       ) : null}
 
+      {showCatalog && props.catalog ? (
+        <OnlineContentsSheet
+          {...props.catalog}
+          onDismiss={dismissCatalog}
+          onSelect={(index) => {
+            dismissCatalog();
+            if (index === props.catalog?.currentIndex && loaded) {
+              if (paged) pager.go(0);
+              else if (scrollRef.current) scrollRef.current.scrollTop = 0;
+              if (error !== null) props.onReturnToLoaded?.();
+            } else {
+              props.catalog?.onSelect(index);
+            }
+          }}
+        />
+      ) : null}
+
       {/* Kotlin L345-383 `if (showMarks) WenkuSheetDialog { … 列表 + 跳转 + 删除 … }`。
           关闭时按 Kotlin `onDismissRequest` 的语义「若选中过一条就滚到它的段落」
           （L349-357：`paragraphs.indexOfLast { it.start <= offset }.coerceAtLeast(0)` → `scrollToItem(index + 1)`）。 */}
@@ -1548,7 +1820,7 @@ export function NovelReaderScreen(props: NovelReaderOnlinePageProps) {
         <OnlineNovelMarksSheet
           marks={marks}
           onJump={(offset) =>
-            scrollToSpokenParagraph(
+            paged ? pager.seek(offset) : scrollToSpokenParagraph(
               scrollRef.current,
               listening.chapter?.paragraphs ?? [],
               offset,

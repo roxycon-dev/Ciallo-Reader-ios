@@ -67,7 +67,9 @@ export async function applyNativeArchiveSettings(database: SqliteExecutor, input
     for (const [id, enabled] of Object.entries(settings.source_states ?? {})) if (mode === 'REPLACE' || !Object.hasOwn(states, id)) await sources.saveSourceState(id, enabled);
     if (settings.active_source !== undefined && (mode === 'REPLACE' || await sources.getActiveSourceId() === null)) await sources.saveActiveSourceId(settings.active_source);
   }
-  if (selected.has('FAVORITES') && preview.protectedFavorites) await put('favorites_protected', { type: 'boolean', value: true });
+  // Android ArchiveImporter also honors this flag for protected comic
+  // progress (HISTORY) and online moments (ANNOTATIONS), without FAVORITES.
+  if (preview.protectedFavorites) await put('favorites_protected', { type: 'boolean', value: true });
   if (context.recordedSeconds !== null) {
     const replaceHistory = mode === 'REPLACE' && (selected.has('HISTORY') || selected.has('BOOKS'));
     const legacy = replaceHistory ? 0 : await repository.getLong('legacy_unattributed_read_seconds', 0);

@@ -91,4 +91,6 @@ export interface DownloadRequest {
   coverUrl?: string | null;
   novelSnapshot?: SearchBook | null;
   replaceExistingNovel?: boolean;
+  /** Explicit directory selection. Omitted for a whole-book download. */
+  novelChapterIds?: readonly string[];
 }

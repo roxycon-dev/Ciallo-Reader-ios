@@ -379,35 +379,40 @@ export function ComicSheetOverlay(props: {
    */
   glass?: boolean | undefined;
 }) {
-  const dragRef = useRef<{ startY: number; dy: number } | null>(null);
+  const dragRef = useRef<{ pointerId: number; startY: number } | null>(null);
   const [dragDy, setDragDy] = useState(0);
 
   const onPointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0 && e.pointerType === 'mouse') return;
-    dragRef.current = { startY: e.clientY, dy: 0 };
+    if (e.button !== 0 || !e.isPrimary || dragRef.current !== null) return;
+    // WebKit retargets pointerup *and click* to the capture owner. Only the
+    // grip/title should own a dismiss gesture; body buttons, sliders and
+    // scrolling must keep their own pointer stream.
+    if (!(e.target instanceof Element) ||
+        !e.target.closest('.cmcs-sheet__grab-area, .cmcs-sheet__title') ||
+        e.target.closest('button, a, input, select, textarea, [role="button"]')) return;
     e.currentTarget.setPointerCapture(e.pointerId);
+    dragRef.current = { pointerId: e.pointerId, startY: e.clientY };
   }, []);
 
   const onPointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     const drag = dragRef.current;
-    if (drag === null) return;
-    // Adaptation #1：drag-to-dismiss（向下拖过阈值即关闭，与 ModalBottomSheet 一致）
-    const dy = Math.max(0, e.clientY - drag.startY);
-    drag.dy = dy;
-    setDragDy(dy);
+    if (drag?.pointerId !== e.pointerId) return;
+    setDragDy(Math.max(0, e.clientY - drag.startY));
   }, []);
 
-  const onPointerUp = useCallback(
+  const { onDismiss } = props;
+  const endDrag = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
       const drag = dragRef.current;
+      if (drag?.pointerId !== e.pointerId) return;
       dragRef.current = null;
       if (e.currentTarget.hasPointerCapture(e.pointerId)) {
         e.currentTarget.releasePointerCapture(e.pointerId);
       }
       setDragDy(0);
-      if (drag !== null && drag.dy >= DISMISS_DRAG_PX) props.onDismiss();
+      if (e.type === 'pointerup' && e.clientY - drag.startY >= DISMISS_DRAG_PX) onDismiss();
     },
-    [props],
+    [onDismiss],
   );
 
   const sheetGlass = props.glass ?? true;
@@ -430,8 +435,9 @@ export function ComicSheetOverlay(props: {
         onClick={(e) => e.stopPropagation()}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={onPointerUp}
+        onPointerUp={endDrag}
+        onPointerCancel={endDrag}
+        onLostPointerCapture={endDrag}
       >
         <div className="cmcs-sheet__grab-area">
           <div className="cmcs-sheet__grab" />

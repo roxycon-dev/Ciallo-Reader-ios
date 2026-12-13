@@ -32,6 +32,7 @@ export const ROUTES = {
   themePalette: 'theme_palette',
   cardAppearance: 'card_appearance',
   deviceTransfer: 'device_transfer',
+  networkToolbox: 'network_toolbox',
   /** `MainActivity.kt:2050` `paperComposable("credential_vault", revealContent = true)`（1.6.11 新增）。 */
   credentialVault: 'credential_vault',
 } as const;
@@ -142,7 +143,7 @@ export const DEFAULT_ROUTE_TRANSITION: RouteTransition = {
 
 /**
  * 逐条核对 `MainActivity.kt` 的 `NavHost` 目的地：**只有 `god_editor` 自带四个 `None`**
- * （`MainActivity.kt:1360-1363`），其余 16 个 `composable` / `paperComposable` 目的地
+ * （`MainActivity.kt:1360-1363`），其余 `composable` / `paperComposable` 目的地
  * 全部吃 `NavHost` 级默认（= `DEFAULT_ROUTE_TRANSITION` 的 `paperPage*` 四件套）。
  *
  * 本表早先登记的 5 组 per-route 转场（`reader` 280+200 fade、`comicReader` 320 fade+0.96

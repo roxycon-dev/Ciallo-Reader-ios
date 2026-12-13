@@ -37,7 +37,14 @@ export class EnginePreferences {
   private async loadValues(): Promise<void> {
     const raw = await this.secure.get(this.key);
     if (raw !== null) {
-      const parsed: unknown = JSON.parse(raw);
+      let parsed: unknown;
+      try { parsed = JSON.parse(raw); }
+      catch {
+        // A malformed entry must not prevent unrelated bundled sources from starting.
+        // Leave the value on disk intact until this store is deliberately updated.
+        this.loaded = true;
+        return;
+      }
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
         this.values = Object.fromEntries(Object.entries(parsed).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
       }
@@ -80,6 +87,7 @@ export class SourceWorkerEngine implements JsSourceEngineApi {
   private revision = 0;
   private executions = 0;
   private readonly dispatchGate = new AsyncMutex();
+  private interactive = false;
   private ownerLifetime = new AbortController();
   private hostLifetime = new AbortController();
   private lifecycle = new AbortController();
@@ -135,6 +143,9 @@ export class SourceWorkerEngine implements JsSourceEngineApi {
     const signal = this.hostLifetime.signal;
     try {
       const imported = this.boot.importedScope != null;
+      if (!this.interactive && (message.request.method === 'input' || message.request.method === 'verify')) {
+        throw new Error('该书源需要验证，请在书源管理中打开验证页面');
+      }
       let value: HttpResponseSpec | string;
       if (message.request.method === 'input') {
         value = await this.input(message.request.title, message.request.image, signal);
@@ -200,7 +211,7 @@ export class SourceWorkerEngine implements JsSourceEngineApi {
     }
   }
 
-  private async run(operation: SourceWorkerOperation, signal: CancellationSignal = null): Promise<unknown> {
+  private async run(operation: SourceWorkerOperation, signal: CancellationSignal = null, interactive = false): Promise<unknown> {
     if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
     const owner = this.ownerLifetime.signal;
     let dispatched = false;
@@ -218,7 +229,9 @@ export class SourceWorkerEngine implements JsSourceEngineApi {
       if (owner.aborted) throw owner.reason;
       if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
       dispatched = true;
-      return this.runInWorker(operation, signal);
+      this.interactive = interactive;
+      try { return await this.runInWorker(operation, signal); }
+      finally { this.interactive = false; }
     });
     try { return await Promise.race([work, cancelled]); }
     finally {
@@ -274,8 +287,8 @@ export class SourceWorkerEngine implements JsSourceEngineApi {
     sourceWorkerPool.drop(this, reason);
   }
   setInitializationCode(code: string): void { this.initializationCode = code; }
-  async call(code: string, signal: CancellationSignal = null): Promise<string | null> {
-    const result = await this.run({ method: 'call', code }, signal);
+  async call(code: string, signal: CancellationSignal = null, interactive = true): Promise<string | null> {
+    const result = await this.run({ method: 'call', code }, signal, interactive);
     return typeof result === 'string' ? result : null;
   }
   isLoggedIn(): boolean { return this.logged; }

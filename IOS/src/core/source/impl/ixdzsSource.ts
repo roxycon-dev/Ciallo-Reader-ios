@@ -37,10 +37,8 @@
  *     on this side it throws `ParseError('网文页面解析失败')` — the string
  *     `result()`'s `catch (e: Exception) { e.message ?: "网文页面解析失败" }`
  *     produces on Android.
- *   - `absUrl("src")` (lines 65 / 94) → the local `absUrl(baseUrl, raw)`: jsoup
- *     resolves the raw attribute against the document base URI and returns `""`
- *     when unresolvable, so `page()` now hands back `{ doc, baseUrl }` and the
- *     helper mirrors `StringUtil.resolve` via the shared `resolveUrl`.
+ *   - Resolve regular and lazy-loaded images against the page URL, keeping the
+ *     cover nullable when the site provides no matching thumbnail.
  *   - `readImportBytes(2 * 1024 * 1024)` (line 47) → the shared
  *     `executeSourceRequest(..., { maxBytes: MAX_SOURCE_BODY_BYTES })` bound.
  *   - `withContext(Dispatchers.IO)` dropped (JS has no thread switch).
@@ -50,6 +48,7 @@
  */
 
 import { BookSource } from '../bookSource';
+import { throwIfAborted } from '@core/download/abortable';
 import { createNovelInfo } from '../novelInfo';
 import { createDownloadInfo } from '../downloadInfo';
 import type { DownloadInfo } from '../downloadInfo';
@@ -63,7 +62,7 @@ import { SourceResult } from '../sourceResult';
 import type { SourceResult as SourceResultType } from '../sourceResult';
 import { parseHtmlDocument } from './jsoup';
 import type { HtmlDocument } from './jsoup';
-import { HtmlNovelDiscovery } from './htmlNovelDiscovery';
+import { HtmlNovelDiscovery, novelCardCover } from './htmlNovelDiscovery';
 import { sourceResponseText, sourceResponseProblem } from './guestNovelTransport';
 import type { DiscoverQuery } from '@core/discover/models';
 import {
@@ -123,7 +122,7 @@ export class IxdzsSource extends BookSource {
     this.baseUrl = options.baseUrl ?? 'https://ixdzs8.com/';
     this.http = resolveHttpClient(options.client ?? null, options.failover);
     this.cache = new LruCache<string, IxdzsDetail>(16);
-    this.discovery = new HtmlNovelDiscovery(this.id, this.baseUrl, async (url) => (await this.page(url)).doc,
+    this.discovery = new HtmlNovelDiscovery(this.id, this.baseUrl, async (url, signal) => (await this.page(url, signal)).doc,
       (raw) => { const url = new URL(raw); return url.origin === new URL(this.baseUrl).origin ? /^\/read\/([1-9][0-9]{0,8})\/$/.exec(url.pathname)?.[1] ?? null : null; }, 'txt');
   }
 
@@ -181,13 +180,13 @@ export class IxdzsSource extends BookSource {
     return { doc: parseHtmlDocument(html), baseUrl: url };
   }
 
-  private async detail(bookId: string, fresh = false): Promise<IxdzsDetail> {
+  private async detail(bookId: string, fresh = false, signal?: AbortSignal): Promise<IxdzsDetail> {
     return this.mutex.withLock(async () => {
       const cached = this.cache.get(bookId);
       if (cached !== undefined && !fresh && elapsedRealtime() - cached.at < 60_000) {
         return cached;
       }
-      const { doc, baseUrl } = await this.page(this.bookUrl(bookId));
+      const { doc, baseUrl } = await this.page(this.bookUrl(bookId), signal);
       const title = doc.selectFirst('.novel h1')?.text() ?? '';
       if (title.trim() === '') {
         throw new Error('未找到小说详情，站点可能暂时不可用');
@@ -223,10 +222,7 @@ export class IxdzsSource extends BookSource {
         sourceId: this.id,
         title,
         author: info.selectFirst('.bauthor')?.text() ?? '',
-        // Kotlin L65 `doc.selectFirst(".n-img img[src]")?.absUrl("src")` — jsoup's
-        // `absUrl` resolves the raw attribute against the document base URI and
-        // yields "" when the URL cannot be resolved.
-        cover: absUrl(baseUrl, doc.selectFirst('.n-img img[src]')?.attr('src')),
+        cover: novelCardCover(doc.selectFirst('.n-img'), baseUrl),
         format: 'txt',
         language: '中文',
         description:
@@ -256,10 +252,15 @@ export class IxdzsSource extends BookSource {
     });
   }
 
-  private async result<T>(block: () => Promise<T>): Promise<SourceResultType<T>> {
+  private async result<T>(block: () => Promise<T>, signal?: AbortSignal): Promise<SourceResultType<T>> {
     try {
-      return SourceResult.Success(await block());
+      throwIfAborted(signal);
+      const result = await block();
+      throwIfAborted(signal);
+      return SourceResult.Success(result);
     } catch (e) {
+      throwIfAborted(signal);
+      if (e && typeof e === 'object' && 'name' in e && e.name === 'AbortError') throw e;
       if (e instanceof SourceException) return SourceResult.Error(e);
       if (e instanceof SourceNetworkError) {
         return SourceResult.Error(new NetworkError('网文源连接失败，请稍后重试', e));
@@ -281,11 +282,25 @@ export class IxdzsSource extends BookSource {
         const href = link.attr('href');
         const url2 = resolveUrl(this.baseUrl, href);
         if (url2 == null) continue;
-        const match = /^\/read\/([1-9][0-9]{0,8})\/$/.exec(new URL(url2).pathname);
+        const bookUrl = new URL(url2);
+        const match = /^\/read\/([1-9][0-9]{0,8})\/$/.exec(bookUrl.pathname);
         const bookId = match?.[1];
         if (bookId == null) continue;
-        if (new URL(url2).hostname !== new URL(this.baseUrl).hostname || link.text().trim() === '') {
+        if (bookUrl.origin !== new URL(this.baseUrl).origin || bookUrl.username || bookUrl.password || link.text().trim() === '') {
           continue;
+        }
+        // A missing image does not justify climbing into the next result's parent list.
+        const ownsLink = (raw: string): boolean => {
+          const url = resolveUrl(baseUrl, raw);
+          if (!url) return false;
+          const parsed = new URL(url);
+          return parsed.origin === bookUrl.origin && parsed.pathname === bookUrl.pathname && !parsed.username && !parsed.password;
+        };
+        let card = info;
+        for (const parent of info.parents().slice(0, 2)) {
+          if (parent.select('h3.bname a[href]').some((link) => !ownsLink(link.attr('href')))) break;
+          card = parent;
+          if (card.tagName === 'li') break;
         }
         books.push(
           createSearchBook({
@@ -293,8 +308,7 @@ export class IxdzsSource extends BookSource {
             sourceId: this.id,
             title: link.text(),
             author: info.selectFirst('.bauthor')?.text() ?? '',
-            // Kotlin L94 `info.parent()?.parent()?.selectFirst("img[src]")?.absUrl("src")`.
-            cover: absUrl(baseUrl, info.parent()?.parent()?.selectFirst('img[src]')?.attr('src')),
+            cover: novelCardCover(card, baseUrl, ownsLink),
             format: 'txt',
             language: '中文',
             description:
@@ -319,16 +333,16 @@ export class IxdzsSource extends BookSource {
         seen.add(b.id);
         return true;
       });
-    });
+    }, signal);
   }
 
-  async getDetail(bookId: string): Promise<SourceResultType<SearchBook>> {
-    return this.result(async () => (await this.detail(bookId)).book);
+  async getDetail(bookId: string, signal?: AbortSignal): Promise<SourceResultType<SearchBook>> {
+    return this.result(async () => (await this.detail(bookId, false, signal)).book, signal);
   }
 
   override async getShareUrl(bookId: string) { return this.bookUrl(bookId); }
-  override async discoverCatalog() { return this.result(() => this.discovery.catalog()); }
-  override async discover(query: DiscoverQuery) { return this.result(() => this.discovery.discover(query)); }
+  override async discoverCatalog(_dynamic = false, signal?: AbortSignal) { return this.result(() => this.discovery.catalog(signal), signal); }
+  override async discover(query: DiscoverQuery, signal?: AbortSignal) { return this.result(() => this.discovery.discover(query, signal), signal); }
 
   /** Kotlin `override suspend fun refreshNovelDetail(bookId)` (line 103). */
   async refreshNovelDetail(bookId: string): Promise<SourceResultType<SearchBook>> {
@@ -363,21 +377,6 @@ export class IxdzsSource extends BookSource {
 function afterPrefix(value: string, prefix: string): string | null {
   const stripped = value.startsWith(prefix) ? value.slice(prefix.length) : value;
   return stripped.trim() !== '' ? stripped : null;
-}
-
-/**
- * Kotlin `Element.absUrl(attributeKey)` (org.jsoup).
- *
- * jsoup resolves the **raw** attribute against the document's base URI (the URL
- * handed to `Jsoup.parse`, `IxdzsSource.kt:49`) and returns `""` when the attribute
- * is absent or the value cannot be resolved (`StringUtil.resolve` swallows the
- * `MalformedURLException`). A live `<base href>` would take precedence in jsoup;
- * the shared HTML engine does not model that element, and ixdzs8 pages do not
- * carry one — see `docs/pending-exceptions/sourceImpl.md`.
- */
-function absUrl(baseUrl: string, raw: string | null | undefined): string {
-  if (raw == null) return '';
-  return resolveUrl(baseUrl, raw) ?? '';
 }
 
 // `LoginRequired` is re-exported for parity with the Kotlin `import

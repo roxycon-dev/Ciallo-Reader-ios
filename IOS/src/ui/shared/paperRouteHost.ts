@@ -29,6 +29,7 @@ export const PAPER_REVEAL_ROUTES: ReadonlySet<RouteKey> = new Set<RouteKey>([
   'cardAppearance',    // MainActivity.kt:2055
   'sourceManagement',  // MainActivity.kt:2066
   'deviceTransfer',    // MainActivity.kt:2080
+  'networkToolbox',    // MainActivity.kt:2120
   'credentialVault',   // MainActivity.kt:2050（1.6.11 新增，revealContent = true）
 ]);
 

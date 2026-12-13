@@ -400,18 +400,8 @@ export class TtsManager {
   private initializing = false;
   private released = false;
   private foregroundStarted = false;
-  /**
-   * 锁屏媒体会话是否已经建立（= Kotlin 服务里的 `mediaSession != null`）。
-   *
-   * 生命周期严格照抄 `TtsPlaybackService`：
-   *   · 建立 —— `onStartCommand` 里 `if (requestedOwner != null) startMediaSession()`，
-   *     即本文件 `play()` 在 `foreground.start(session)` 之前；`startMediaSession()` 自身
-   *     幂等（`if (mediaSession != null) return`），所以**跨片段、跨段、跨章续播都不重绑**；
-   *   · 释放 —— `onDestroy` 里 `mediaSession?.release()`，即本文件 `pause()` 里
-   *     `foreground.stop()` 之后（`pause()` 是 `stop()` / `fail()` / `serviceEnded()` 的公共入口，
-   *     这三条在 Kotlin 侧都会 `stopService`）。释放后 `stop()` 的锁屏按钮**不会**再点进来。
-   */
-  private mediaBound = false;
+  /** 只有原生锁屏 Pause 能进入 suspended；应用内暂停和停止一律解除会话。 */
+  private mediaMode: 'inactive' | 'active' | 'suspended' = 'inactive';
   /** 已上报过的 `(title, artist, album)` 结构串 —— Kotlin 侧 `distinctUntilChanged()` 的投影。 */
   private mediaSignature: string | null = null;
   private session = 0;
@@ -423,8 +413,10 @@ export class TtsManager {
   private seekFromEnd = false;
   private mediaPlayer: Awaited<ReturnType<SpeechClipPlayerPort['create']>> | null = null;
   private mediaReady = false;
+  private systemSynthesis: number | null = null;
+  private systemFilePlaybackFailed = false;
+  private systemClipRelease: (() => Promise<void> | void) | null = null;
   private buildJob = 0;
-  private pendingAudio: { readonly key: SpeechClip; readonly path: string } | null = null;
   private readonly audioCache = new SpeechClipCache();
   private upcoming: PrefetchedClip | null = null;
   /**
@@ -578,8 +570,7 @@ export class TtsManager {
 
   /** L143-161 `installListener(engine)`：Web 侧没有 `onDone` 回调，合成由 `speak()` 直接等。 */
   private installListener(): void {
-    // Android 的 `UtteranceProgressListener.onDone` 在这里被 `synthesizeToFile` 的
-    // Promise 取代（见 `speak()` 的 System 分支）；`onError` 同样由 catch 承担。
+    // 系统引擎的 speak() 在朗读结束后才 resolve，不返回可供二次播放的文件。
   }
 
   /** L163-164 `savedParagraph(chapter)`。 */
@@ -599,6 +590,7 @@ export class TtsManager {
     continuation?: (chapter: ListeningChapter) => Promise<ListeningChapter | null>,
   ): Promise<void> {
     if (chapter.paragraphs.length === 0 || this.released) return;
+    this.systemFilePlaybackFailed = false;
     const existing = this.state.chapter;
     const sameChapter = existing !== null && existing.bookKey === chapter.bookKey && existing.chapterKey === chapter.chapterKey;
     const canReuseForeground = this.foregroundStarted && this.state.playing;
@@ -756,14 +748,41 @@ export class TtsManager {
         } else {
           options.voice = voice.identifier;
         }
-        await this.deps.engine.speak(text, options);
+        if (!this.systemFilePlaybackFailed && this.deps.engine.synthesizeClip !== undefined) {
+          this.closeMedia();
+          this.systemSynthesis = id;
+          this.update({ buffering: '正在准备语音' });
+          if (!this.accepts(id)) return;
+          try {
+            const clip = await this.deps.engine.synthesizeClip(text, options);
+            if (!this.accepts(id)) {
+              this.releaseSystemClip(clip.release);
+              return;
+            }
+            if (this.systemSynthesis === id) this.systemSynthesis = null;
+            if (clip.path.trim() === '') {
+              this.releaseSystemClip(clip.release);
+              throw new Error('System speech audio path is empty');
+            }
+            await this.playClip(clip.path, key, clip.release);
+            return;
+          } catch (error) {
+            if (!this.accepts(id)) return;
+            this.systemFilePlaybackFailed = true;
+            this.deps.diagnostics.record('tts.system-clip', error);
+            // Some installed voices cannot render a file. Preserve direct offline speech.
+            this.resumeTime = 0;
+            this.seekFromEnd = false;
+          } finally {
+            if (this.systemSynthesis === id) this.systemSynthesis = null;
+          }
+        }
+        this.clearBuffering();
         if (!this.accepts(id)) return;
-        const path = await this.deps.files.createTemp('.wav');
-        this.pendingAudio = { key, path };
-        const bytes = await this.captureEngineAudio(text);
-        this.pendingAudio = null;
-        await this.deps.files.write(path, bytes);
-        if (this.accepts(id)) await this.cacheAndPlay(key, path);
+        await this.deps.engine.speak(text, options);
+        // Native stop() also settles the pending speak promise. Only the current
+        // utterance may advance; a pause, seek or replacement invalidates its id.
+        if (this.accepts(id)) this.completeChunk();
       } catch {
         if (this.accepts(id)) this.fail('朗读失败，请检查系统语音引擎');
       }
@@ -864,9 +883,18 @@ export class TtsManager {
     return output;
   }
 
-  /** System 分支的 `synthesizeToFile` 产物：浏览器 TTS 不产出文件，这里返回空字节（占位）。 */
-  private async captureEngineAudio(_text: string): Promise<Uint8Array> {
-    return new Uint8Array(0);
+  /** Advance after either direct speech or file playback finishes. */
+  private completeChunk(): void {
+    this.wanted = null;
+    this.wantedDeferred = false;
+    const text = this.currentParagraph()?.text ?? '';
+    if (this.chunkEnd < text.length) {
+      this.resumeOffset = this.chunkEnd;
+      this.resumeTime = 0;
+      void this.speak();
+    } else {
+      this.advance();
+    }
   }
 
   /** L307-320 `cacheAndPlay(key, file)`。 */
@@ -915,15 +943,25 @@ export class TtsManager {
   /**
    * L322-353 `playClip(file)` + L468-489 `playClip(clip, file)` 的「命中已备好的第二播放器」分支。
    *
-   * `key` 可空（System 占位路径没有稳定身份 —— 该路径本来也不预 opening）。
    * 命中时**直接接管**那个播放器：不再 `create()`、也不再 `setDataSource()` ——
    * 这正是「一次消费、不重开文件」的全部含义。没命中（未备好 / 已失败 / 身份不符）
    * 就退回原路径，一个分支不多。
    */
-  private async playClip(path: string, key?: SpeechClip): Promise<void> {
+  private async playClip(
+    path: string,
+    key?: SpeechClip,
+    releaseSystem: (() => Promise<void> | void) | null = null,
+  ): Promise<void> {
     const matched = key === undefined ? null : this.takePreparedNext(key);
     this.closeMedia();
-    const player = matched?.player ?? this.deps.players.create();
+    this.systemClipRelease = releaseSystem;
+    let player: SpeechClipPlayer;
+    try {
+      player = matched?.player ?? this.deps.players.create();
+    } catch (error) {
+      this.closeMedia();
+      throw error;
+    }
     this.mediaPlayer = player;
     let duration: number;
     if (matched !== null) {
@@ -933,12 +971,14 @@ export class TtsManager {
     } else {
       try {
         duration = await player.setDataSource(path);
-      } catch {
-        // 现场 `setDataSource` 失败：与旧版一致，只在自己仍是当前播放器时报错。
+        if (releaseSystem !== null && (!Number.isFinite(duration) || duration <= 0)) {
+          throw new Error('System speech audio has no valid duration');
+        }
+      } catch (error) {
+        // A stale open must not stop or restart a replacement clip.
         if (this.mediaPlayer === player) {
-          this.mediaPlayer = null;
-          this.mediaReady = false;
-          player.release();
+          this.closeMedia();
+          if (releaseSystem !== null) throw error;
           this.fail('无法播放语音音频');
         }
         return;
@@ -947,7 +987,7 @@ export class TtsManager {
     // 等待期间被 `cancelSpeech()` / 新起播换掉：只释放自己的句柄，绝不去碰新片段。
     if (this.mediaPlayer !== player) {
       if (matched !== null) this.releasePrepared(matched);
-      else player.release();
+      else if (releaseSystem === null) player.release();
       return;
     }
     if (matched !== null) {
@@ -958,19 +998,15 @@ export class TtsManager {
     const position = this.seekFromEnd ? duration + this.resumeTime : this.resumeTime;
     this.seekFromEnd = false;
     this.seekWithinChapter(position, true, duration);
+    // A carried seek may already have opened another chunk.
+    if (this.mediaPlayer !== player || !this.state.playing) return;
     player.onCompletion(() => {
       if (this.mediaPlayer !== player || !this.state.playing) return;
-      // L445 `wantedClip = null`：这一段已经播完，它不再是「当前段」。
-      this.wanted = null;
-      this.wantedDeferred = false;
-      const text = this.currentParagraph()?.text ?? '';
-      if (this.chunkEnd < text.length) {
-        this.resumeOffset = this.chunkEnd;
-        this.resumeTime = 0;
-        void this.speak();
-      } else {
-        this.advance();
-      }
+      this.completeChunk();
+    });
+    player.onExternalPause?.(() => {
+      // WKWebView 可能只发元素暂停而没有媒体按键；不把它当作显式锁屏 Pause。
+      if (this.mediaPlayer === player && this.state.playing) this.pause();
     });
     player.onError(() => {
       if (this.mediaPlayer !== player) return;
@@ -978,9 +1014,15 @@ export class TtsManager {
     });
     try {
       await player.start();
-    } catch {
+    } catch (error) {
       // 只有仍是当前播放器时才报错 —— 旧播放器的迟到 reject 不许打断新起的那一段。
-      if (this.mediaPlayer === player) this.fail('无法播放语音音频');
+      if (this.mediaPlayer === player) {
+        if (releaseSystem !== null) {
+          this.closeMedia();
+          throw error;
+        }
+        this.fail('无法播放语音音频');
+      }
       return;
     }
     // `start()` 期间可能被 `cancelSpeech()` 关掉播放器：只有它仍是当前播放器才预取。
@@ -1445,18 +1487,6 @@ export class TtsManager {
     const safe = Math.min(Math.max(position, 0), duration - 1);
     this.resumeTime = safe;
     if (safe > 0 || !playOnSeek) player.seekTo(safe, 'closest');
-    if (playOnSeek && this.state.playing) {
-      // L571-575：起播之后才预取 —— 此刻 `chunkStart/chunkEnd` 已是新位置，键才是对的。
-      // L573 `update { copy(buffering = null) }`：真正起播（或被新片段替换）即收敛
-      // 「正在准备语音」，否则 `buffering != null` 会一直压住面板上的「朗读中」。
-      this.clearBuffering();
-      void player
-        .start()
-        .then(() => {
-          if (this.mediaPlayer === player) this.prefetchNextClip();
-        })
-        .catch(() => undefined);
-    }
   }
 
   /** L400-410 `moveClip(paragraph, offset, position, fromEnd)`。 */
@@ -1477,7 +1507,17 @@ export class TtsManager {
     const player = this.mediaPlayer;
     this.mediaPlayer = null;
     this.mediaReady = false;
-    player?.release();
+    const release = this.systemClipRelease;
+    this.systemClipRelease = null;
+    try {
+      player?.release();
+    } finally {
+      if (release !== null) this.releaseSystemClip(release);
+    }
+  }
+
+  private releaseSystemClip(release: () => Promise<void> | void): void {
+    void Promise.resolve().then(release).catch(() => undefined);
   }
 
   /* ══════════════ L419-473 选择器 ══════════════ */
@@ -1547,6 +1587,7 @@ export class TtsManager {
   /** L457-460 `selectVoice(name)`。 */
   selectVoice(name: string): void {
     this.voiceNameValue = name;
+    this.systemFilePlaybackFailed = false;
     void this.restartSpeech();
   }
 
@@ -1717,29 +1758,27 @@ export class TtsManager {
    *
    * 调用点只有一处：`play()` 里 `foreground.start(session)` 之前（Kotlin `onStartCommand`：
    * `if (requestedOwner != null) startMediaSession()` 然后才 `startForeground(...)`）。
-   * 幂等：`mediaBound` 就是 Kotlin 的 `if (mediaSession != null) return`，所以
+   * 幂等：active 对应 Kotlin 的 `if (mediaSession != null) return`，所以
    * 「下一段 / 下一章 / 换段」这些**同一次前台服务生命周期内**的推进不会重绑 ——
    * 处理器因此跨片段存活。
    *
    * 只绑 Kotlin 真正 override 的六个动作（Kotlin `TtsPlaybackService.kt:81-88`）：
-   *   `onPause` → `pause()`、`onStop` → `stop()`、`onSkipToNext` → `moveParagraph(1)`、
+   *   `onPause` → `pauseFromMedia()`、`onStop` → `stop()`、`onSkipToNext` → `moveParagraph(1)`、
    *   `onSkipToPrevious` → `moveParagraph(-1)`、`onFastForward` → `skipSeconds(+15)`、
    *   `onRewind` → `skipSeconds(-15)`。
    *
    * **刻意不绑**（Kotlin 没有对应实现，不凭空造动作）：
-   *   · `onPlay` —— `MediaSession.Callback.onPlay` 未被 override，且 `publishMediaState` 的
-   *     action 掩码里没有 `ACTION_PLAY`；Android 锁屏上根本不会出现「播放」键，
-   *     恢复播放只走 App 内的面板。
+   *   · `onPlay` —— 播放中不绑。iOS 仅在锁屏明确暂停后临时切换为 play/stop。
    *   · `onSeek`（`seekto`）—— `onSeekTo` 未被 override，`ACTION_SEEK_TO` 也不在掩码里，
    *     状态上报的是 `PLAYBACK_POSITION_UNKNOWN`；管理器里也没有「绝对毫秒」入口
    *     （`seekWithinChapter` 是私有的、且拿到的是**当前片段内**的位置，不是整章的毫秒）。
    *     因此锁屏拖动进度条不接线，`seekforward` / `seekbackward` 才是 Kotlin 的那两个键。
    */
   private startMediaSession(): void {
-    if (this.mediaBound) return;
-    this.mediaBound = true;
+    if (this.mediaMode === 'active') return;
+    this.mediaMode = 'active';
     this.deps.media.setHandlers({
-      onPause: () => this.pause(),
+      onPause: () => this.pauseFromMedia(),
       onStop: () => this.stop(),
       onNext: () => this.moveParagraph(1),
       onPrevious: () => this.moveParagraph(-1),
@@ -1751,6 +1790,28 @@ export class TtsManager {
     this.syncMediaMetadata();
   }
 
+  private pauseFromMedia(): void {
+    if (this.mediaMode !== 'active') return;
+    const { chapter, playing, finished } = this.state;
+    const session = this.session;
+    this.pausePlayback(true);
+    // 暂停通知可能已让订阅者停止或切换播放，不得覆盖新的会话。
+    if (this.mediaMode !== 'active' || this.session !== session) return;
+    // 章末等待续章、尚未起播或宿主不支持 Play 时，不保留可能重读旧章的入口。
+    if (chapter !== null && playing && !finished && this.deps.media.setPausedHandlers?.({
+      onPlay: () => {
+        if (this.mediaMode !== 'suspended' || this.session !== session || this.state.chapter !== chapter) return;
+        // null 保留段落、分片和播放时间；原有前台确认和音频焦点检查仍然生效。
+        void this.play(chapter, null, this.rate, this.pitch);
+      },
+      onStop: () => this.stop(),
+    })) {
+      this.mediaMode = 'suspended';
+      return;
+    }
+    this.releaseMediaSession();
+  }
+
   /**
    * Kotlin `TtsPlaybackService.kt:142-148` `onDestroy`：`scope.cancel()` + `mediaSession?.release()`。
    *
@@ -1759,8 +1820,8 @@ export class TtsManager {
    *   ② 清掉 metadata —— `release()` 之后通知 / 锁屏条目整体消失，标题不该继续挂着。
    */
   private releaseMediaSession(): void {
-    if (!this.mediaBound) return;
-    this.mediaBound = false;
+    if (this.mediaMode === 'inactive') return;
+    this.mediaMode = 'inactive';
     this.mediaSignature = null;
     this.deps.media.setHandlers({});
     this.deps.media.setMetadata(null);
@@ -1778,7 +1839,7 @@ export class TtsManager {
    */
   private syncMediaMetadata(): void {
     // 会话没建（= Kotlin `mediaSession == null`）：没有可写的面板，也不该在释放后复活它。
-    if (!this.mediaBound) return;
+    if (this.mediaMode === 'inactive') return;
     const info = this.mediaMetadata();
     const signature = info === null ? null : JSON.stringify([info.title, info.artist, info.album]);
     if (signature === this.mediaSignature) return;
@@ -1799,6 +1860,11 @@ export class TtsManager {
 
   /** L564 `pause() = pause(stopService = true)`。 */
   pause(stopService = true): void {
+    this.pausePlayback(stopService);
+    this.releaseMediaSession();
+  }
+
+  private pausePlayback(stopService: boolean): void {
     this.waitingForChapter = false;
     this.foregroundStarted = false;
     const player = this.mediaPlayer;
@@ -1807,9 +1873,6 @@ export class TtsManager {
     this.cancelSpeech();
     this.deps.focus.abandon();
     if (stopService) this.deps.foreground.stop();
-    // `stopService` → `TtsPlaybackService.onDestroy` → `mediaSession?.release()`：
-    // `pause(false)`（`serviceEnded`）同样意味着服务已经没了，所以两条路都释放。
-    this.releaseMediaSession();
   }
 
   /** L576-584 `stop()`。 */
@@ -1841,6 +1904,10 @@ export class TtsManager {
   /** L602-615 `cancelSpeech()`。 */
   private cancelSpeech(): void {
     this.utterance += 1;
+    if (this.systemSynthesis !== null) {
+      this.systemSynthesis = null;
+      void this.deps.engine.cancelSynthesis?.().catch(() => undefined);
+    }
     this.playbackGeneration += 1;
     this.invalidatePrefetch();
     // L803-807：手动 seek / 换源 / 换音色 / 换语速 / 暂停 / 停止 / 释放全会走到这里，
@@ -1853,11 +1920,6 @@ export class TtsManager {
     this.wantedDeferred = false;
     this.closeMedia();
     this.buildJob += 1;
-    if (this.pendingAudio !== null) {
-      const pending = this.pendingAudio;
-      this.pendingAudio = null;
-      void this.deps.files.delete(pending.path).catch(() => undefined);
-    }
     if (this.chapterTimeoutHandle !== null) {
       this.deps.scheduler.cancel(this.chapterTimeoutHandle);
       this.chapterTimeoutHandle = null;

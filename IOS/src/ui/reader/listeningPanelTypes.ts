@@ -24,7 +24,7 @@ export interface ListeningSystemVoice {
 
 /** Kotlin L82 `manager.gapMillis` / L83 `manager.voiceName` / L84 `manager.source` 等读到的管理器面。 */
 export interface ListeningPanelManager {
-  readonly gapMillis: number;
+  gapMillis: number;
   readonly voiceName: string;
   readonly source: SpeechSource;
   readonly edgeVoice: string;

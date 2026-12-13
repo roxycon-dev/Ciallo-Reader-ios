@@ -18,6 +18,24 @@
   min-height: calc(100dvh - var(--tab-bar-height, 68px));
 }
 
+/* SettingsTabScreen.kt: one 12px content gap plus the measured dock OR the safe
+   area. Don't stack the generic tab inset on top of the Settings clearance. */
+.main-shell[data-active-tab='settings'] > .tab-content {
+  padding-bottom: 0;
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+
+.main-shell[data-active-tab='settings'] .settings-page {
+  padding-bottom: calc(12px + var(--settings-dock-height, calc(76px + var(--safe-bottom, 0px))));
+}
+
+.page.settings-page--standalone {
+  padding-bottom: calc(12px + var(--safe-bottom, 0px));
+  padding-left: calc(16px + env(safe-area-inset-left, 0px));
+  padding-right: calc(16px + env(safe-area-inset-right, 0px));
+}
+
 .settings-page--standalone > .tab-screen-header {
   position: sticky;
   top: calc(env(safe-area-inset-top, 0px) + 8px);
@@ -30,6 +48,25 @@
   flex-direction: column;
   gap: 16px;
   width: 100%;
+}
+
+.settings-type-probe {
+  position: absolute; top: 0; left: 0; visibility: hidden; pointer-events: none;
+  width: 1rem; height: 1em;
+  font: -apple-system-body;
+}
+
+/* Only the two appearance links are standalone grid items in this DOM.
+   Keep ungrouped section headings and their following cards on separate full rows. */
+.tab-content[data-wide-settings] .settings-page { max-width: 1120px; }
+.tab-content[data-wide-settings] .settings-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.tab-content[data-wide-settings] .settings-list > * { grid-column: 1 / -1; min-width: 0; }
+.tab-content[data-wide-settings] .settings-list > .wenku-section-header + .settings-navigation-card,
+.tab-content[data-wide-settings] .settings-list > .wenku-section-header + .settings-navigation-card + .settings-navigation-card {
+  grid-column: auto;
 }
 
 /* ── SettingsSectionHeader (SettingsTabScreen.kt:1563–1575)

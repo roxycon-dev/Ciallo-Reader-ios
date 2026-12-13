@@ -84,7 +84,7 @@ function number(raw: string): string | null {
     return null
   }
   const explicit =
-    /第\s*(\d+(?:\.\d+)?)\s*[话話回章]|(?<![\p{L}\p{N}])(?:chapter\s*|ch\.?\s*|episode\s*|ep\.?\s*)(\d+(?:\.\d+)?)/iu.exec(
+    /第\s*(\d+(?:\.\d+)?)\s*[话話回章]|(?:^|[^\p{L}\p{N}])(?:chapter\s*|ch\.?\s*|episode\s*|ep\.?\s*)(\d+(?:\.\d+)?)/iu.exec(
       title,
     )
   const bare = /^(\d+(?:\.\d+)?)(?:$|\s|[话話回章:：])/.exec(title)

@@ -491,6 +491,7 @@ export interface ComicReaderConfig {
   readonly direction: ComicDirection;
   /** 条漫模式磁吸到页边界（第 6/7 条：可关闭；无缝滚动恒无磁吸） */
   readonly webtoonSnap: boolean;
+  readonly paginateLongImages: boolean;
 
   /* ── 页面显示 ── */
   readonly fit: ComicFit;
@@ -597,6 +598,7 @@ export const DEFAULT_COMIC_READER_CONFIG: ComicReaderConfig = {
   direction: 'RTL',
   // L19 webtoonSnap = true
   webtoonSnap: true,
+  paginateLongImages: true,
   // L22 fit = ComicFit.FIT_WIDTH
   fit: 'FIT_WIDTH',
   // L24 customFitBase = ComicFit.FIT_PAGE
@@ -731,6 +733,7 @@ export function comicReaderConfigToJson(config: ComicReaderConfig): Record<strin
   json['mode'] = config.mode; // L107 put("mode", mode.name)
   json['direction'] = config.direction; // L108
   json['webtoonSnap'] = config.webtoonSnap; // L109
+  json['paginateLongImages'] = config.paginateLongImages;
   json['fit'] = config.fit; // L110
   json['customFitBase'] = config.customFitBase; // L111
   json['customFitScale'] = config.customFitScale; // L112
@@ -953,6 +956,7 @@ export function comicReaderConfigFromJson(json: JsonObject): ComicReaderConfig {
     direction: enumFromJson(json, 'direction', 'RTL', COMIC_DIRECTION_VALUES),
     // L180
     webtoonSnap: optBoolean(json, 'webtoonSnap', true),
+    paginateLongImages: optBoolean(json, 'paginateLongImages', true),
     // L181
     fit: enumFromJson(json, 'fit', 'FIT_WIDTH', COMIC_FIT_VALUES),
     // L182

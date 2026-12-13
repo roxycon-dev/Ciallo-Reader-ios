@@ -13,7 +13,7 @@ import { HtmlNovelDiscovery } from './htmlNovelDiscovery';
 import type { DiscoverQuery } from '@core/discover/models';
 import type { LoginCredential } from '../loginCredential';
 import { AuthenticationState } from '../authenticationState';
-import type { NovelPart } from './novelParts';
+import { validateNovelParts, type NovelPart } from './novelParts';
 
 export const XBOOKCN_EPUB_MARKER = 'ciallo-xbookcn-epub-v1';
 export function requireXbookId(id: string): void { if (!/^[0-9a-f]{6,16}$/.test(id)) throw new ParseError('书阁作品标识无效'); }
@@ -107,6 +107,7 @@ export const XbookcnParser = {
     if (!paragraphs.length) throw new ParseError('本章正文为空，可能已下架或需要登录');
     const text = paragraphs.join('\n\n');
     if (['请登录后阅读', '請登入後閱讀', '购买本章', '購買本章', '本章未完'].some((marker) => text.includes(marker))) throw new ParseError('该章节未完整公开，书源无法读取');
+    validateNovelParts([{ kind: 'text', value: text }]);
     return text;
   },
 };

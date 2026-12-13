@@ -4,7 +4,7 @@ import { ImportRecoveryPendingError } from '@core/transfer/importJournal';
 import type { NativeTransferEvents } from '@platform/ios-native/transferPort';
 import { transferHash, type TransferStream } from '@core/transfer/transferWire';
 import type { TransferCheckpoint, TransferPeer } from '@core/transfer/transferSession';
-import type { PortableArchivePreview } from '@core/transfer/portableFormat';
+import { parsePortableRowsHeader, type PortableArchivePreview } from '@core/transfer/portableFormat';
 
 const id = '01234567-89ab-cdef-0123-456789abcdef', stage = '11234567-89ab-cdef-0123-456789abcdef';
 function pipe(first: string, second: string, rejectImported: () => boolean): [TransferStream, TransferStream] {
@@ -78,6 +78,7 @@ describe('visible device transfer controller and actual streaming protocol', () 
     await receiver.controller.start(); const importing = receiver.controller.openFile();
     await until(() => receiver.controller.getSnapshot().phase === 'AWAITING_IMPORT'); expect(receiver.importArchive).not.toHaveBeenCalled();
     receiver.controller.chooseImportMode('REPLACE'); receiver.controller.import(true); await importing;
+    expect(receiver.controller.getSnapshot().result?.peerImported).toBeUndefined();
     expect(receiver.importArchive.mock.calls[0]![1]).toBe('REPLACE'); expect(receiver.controller.getSnapshot().requiresReload).toBe(true); expect(receiver.checkpoints.size).toBe(0); expect(receiver.deps.discard).toHaveBeenCalledWith(stage); expect(receiver.files.size).toBe(0); await receiver.controller.stop();
   });
   it('stopping a file import waits for committed work and retains its reload requirement', async () => {
@@ -126,15 +127,44 @@ describe('visible device transfer controller and actual streaming protocol', () 
   it('requires pair and archive-preview consent before importing and reports a durable result to both devices', async () => {
     const state = fixture(); const { sent: sending } = await paired(state);
     await until(() => state.receiver.controller.getSnapshot().phase === 'AWAITING_IMPORT'); expect(state.receiver.importArchive).not.toHaveBeenCalled();
+    expect(state.sender.controller.getSnapshot().result?.peerImported).toBeUndefined();
     state.receiver.controller.import(true); await sending; await until(() => state.receiver.controller.getSnapshot().phase === 'COMPLETED');
+    expect(state.sender.controller.getSnapshot().result?.peerImported).toBe(true);
+    expect(state.receiver.controller.getSnapshot().result?.peerImported).toBeUndefined();
+    expect(state.receiver.files.has(`transfer/${id}.incoming`)).toBe(false);
     expect(state.sender.controller.getSnapshot().result?.added).toBe(1); expect(state.receiver.checkpoints.get(true)?.result?.added).toBe(1); expect(state.receiver.importArchive.mock.calls[0]![1]).toBe('REPLACE');
     expect(await state.receiver.controller.stop()).toBe(true); await state.sender.controller.stop();
+  });
+  it('reports an incompatible archive to the paired sender before any received or imported receipt', async () => {
+    const state = fixture();
+    const inspect = state.receiver.deps.inspect;
+    state.receiver.deps.inspect = async (path, hash) => {
+      parsePortableRowsHeader('{"version":3,"schema":14}');
+      return inspect(path, hash);
+    };
+    const { sent } = await paired(state);
+    await sent;
+    expect(state.sender.controller.getSnapshot()).toMatchObject({
+      phase: 'FAILED', error: '对方校验失败：不支持的数据版本，请升级应用', result: null,
+    });
+    expect(state.receiver.importArchive).not.toHaveBeenCalled();
+    expect(state.receiver.checkpoints.get(true)?.result).toBeUndefined();
+    expect(state.receiver.files.get(`transfer/${id}.incoming`)).toEqual(new Uint8Array([0, 128, 255]));
+    await state.sender.controller.stop(); await state.receiver.controller.stop();
   });
   it('replays an imported receipt after a lost socket notification without another import or confirmation', async () => {
     const state = fixture(); state.setLostReceipt(true); const { sent: sending } = await paired(state);
     await until(() => state.receiver.controller.getSnapshot().phase === 'AWAITING_IMPORT'); state.receiver.controller.import(true); await sending;
     await until(() => state.sender.controller.getSnapshot().phase === 'FAILED'); await until(() => state.receiver.controller.getSnapshot().phase === 'COMPLETED');
+    expect(state.sender.controller.getSnapshot().result?.peerImported).toBeUndefined();
+    await until(() => state.receiver.controller.getSnapshot().result?.added === 1);
+    expect(state.receiver.checkpoints.get(true)?.result?.added).toBe(1);
+    expect(state.receiver.files.has(`transfer/${id}.incoming`)).toBe(false);
+    // Replaying a receipt must not touch any file that now occupies the old path.
+    state.receiver.files.set(`transfer/${id}.incoming`, new Uint8Array([42]));
     state.setLostReceipt(false); await state.sender.controller.sendTo('receiver');
+    expect(state.sender.controller.getSnapshot().result?.peerImported).toBe(true);
+    expect(state.receiver.files.get(`transfer/${id}.incoming`)).toEqual(new Uint8Array([42]));
     expect(state.sender.controller.getSnapshot().phase).toBe('COMPLETED'); expect(state.receiver.importArchive).toHaveBeenCalledOnce(); expect(state.sender.controller.getSnapshot().pairing).toBeNull();
     await state.sender.controller.stop(); await state.receiver.controller.stop();
   });

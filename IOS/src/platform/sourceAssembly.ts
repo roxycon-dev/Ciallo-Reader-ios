@@ -7,6 +7,7 @@ import { Wenku8LibrarySource } from '@core/source/impl/wenku8LibrarySource';
 import { MangaDexSource } from '@core/source/impl/mangaDexSource';
 import { XbookcnSource } from '@core/source/impl/xbookcnSource';
 import { PublicNovelSource } from '@core/source/impl/publicNovelSource';
+import { QidianNovelSource } from '@core/source/impl/qidianNovelSource';
 import { FanqieSource } from '@core/source/impl/fanqieSource';
 import { AliceSwSource } from '@core/source/impl/aliceSwSource';
 import { verifySourceWebsite } from './ios-native/websiteVerification';
@@ -65,6 +66,7 @@ export async function registerAppBuiltinSources(
     new PublicNovelSource('ihuaben', { client: http }),
     new PublicNovelSource('sfacg', { client: http }),
     new FanqieSource({ client: http }),
+    new QidianNovelSource({ client: http }),
     new MangaDexSource({ client: http }),
     // 书阁（po18 系成人小说）：始终注册，不跟随成人源开关。
     new XbookcnSource({ client: http,
@@ -90,7 +92,12 @@ export async function registerAppBuiltinSources(
   }
   attachComicSourceResolver(async (id) => {
     const source = manager.getSource(id);
-    if (!(source instanceof ComicSource)) return null;
+    if (!(source instanceof ComicSource) || !manager.isSourceEnabled(id)) return null;
+    // Catalog reads can await cached data before using this port.
+    const current = (): ComicSource => {
+      if (!manager.isSourceEnabled(id) || manager.getSource(id) !== source) throw new Error('当前书源不可用');
+      return source;
+    };
     const unwrap = <T>(result: SourceResultType<T>): T => {
       if (result.kind === 'error') throw result.exception;
       return result.data;
@@ -98,9 +105,9 @@ export async function registerAppBuiltinSources(
     return {
       name: source.name,
       supportOnlineText: source.capabilities.supportOnlineText,
-      getChapters: async (bookId) => unwrap(await source.getChapters(bookId)),
-      getChapterImages: async (chapterId) => unwrap(await source.getChapterImages(chapterId)),
-      getChapterImageHeaders: (chapterId, urls) => source.getChapterImageHeaders(chapterId, urls),
+      getChapters: async (bookId) => unwrap(await current().getChapters(bookId)),
+      getChapterImages: async (chapterId) => unwrap(await current().getChapterImages(chapterId)),
+      getChapterImageHeaders: async (chapterId, urls) => current().getChapterImageHeaders(chapterId, urls),
     };
   });
 }

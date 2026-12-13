@@ -470,7 +470,10 @@ private final class NativeByteRequest: NSObject, URLSessionDataDelegate, @unchec
         if let error = error { abort(error); return }
         do {
             guard let response = response else { throw httpFailure("HTTP 响应缺失") }
-            try output?.synchronize(); try output?.close(); output = nil
+            // This spool is consumed by this process and removed on release.
+            // Closing is sufficient for visibility. An fsync on the shared delegate
+            // queue would serialize every cover with all other source requests.
+            try output?.close(); output = nil
             if let expected = declaredLength, expected != size { throw httpFailure("HTTP 响应分块不完整") }
             let metadata = try info(response, length: size)
             completed = true; succeeded = true; timer?.cancel(); timer = nil; session.finishTasksAndInvalidate()

@@ -14,7 +14,7 @@ export interface PortableArchiveNative {
   prepare(): Promise<{ stageId: string }>;
   write(options: { stageId: string; entry: 'database.rows' | 'settings.json'; text: string; reset: boolean }): Promise<void>;
   pack(options: { stageId: string; sessionId: string; resources: { path: string; sourcePath: string }[]; metadata: Record<string, unknown> }): Promise<{ path: string; manifest: string }>;
-  extract(options: { path: string }): Promise<ExtractedNative>;
+  extract(options: { path: string; stageId?: string }): Promise<ExtractedNative>;
   rows(options: { stageId: string; cursor: number }): Promise<{ lines: string[]; cursor: number; done: boolean }>;
   discard(options: { stageId: string }): Promise<void>;
   cancel(): Promise<void>;
@@ -90,11 +90,15 @@ export class NativePortableArchivePort {
     }
     requireTransfer(header, '缺少数据头');
   }
-  async inspect(path: string, archiveHash: string): Promise<InspectedPortableArchive> {
+  async inspect(path: string, archiveHash: string, stageId?: string): Promise<InspectedPortableArchive> {
     requireTransfer(isTransferHash(archiveHash), '归档完整性摘要无效');
-    const extracted = await this.native.extract({ path });
+    if (stageId !== undefined) requireTransfer(isTransferSessionId(stageId), '归档暂存身份无效');
+    const extracted = stageId === undefined
+      ? await this.native.extract({ path })
+      : await this.native.extract({ path, stageId });
     requireTransfer(isTransferSessionId(extracted.stageId), '归档暂存身份无效');
     try {
+      if (stageId !== undefined) requireTransfer(extracted.stageId === stageId, '归档暂存身份与预留不一致');
       requireTransfer(typeof extracted.settings === 'string' && new TextEncoder().encode(extracted.settings).length <= PORTABLE_METADATA_MAX_BYTES, '设置文件过大');
       const manifest = extracted.manifest === null ? null : parsePortableManifest(extracted.manifest);
       requireTransfer(Array.isArray(extracted.entries) && extracted.entries.length > 0 && extracted.entries.length <= 50000, '归档文件清单无效');

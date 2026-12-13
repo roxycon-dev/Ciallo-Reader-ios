@@ -48,8 +48,9 @@ export function MoveBookAnimation(props: { onComplete: () => void }) {
       <MascotPrismBorder from="#5CB8E4" fromAlpha={0.8} to="#03A9F4" toAlpha={0.3} />
 
       <div className="mascot-popup__column">
-        <div className="mascot-popup__figure">
+        <div className="mascot-popup__figure" aria-hidden="true">
           <img
+            key={currentDrawableRes}
             src={mascotAssetUrl(currentDrawableRes)}
             alt="Move Mascot"
             style={{

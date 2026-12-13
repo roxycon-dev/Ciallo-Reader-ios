@@ -130,6 +130,59 @@ export function validatePortableSettings(input: unknown): PortableSettings {
   }
   return output;
 }
+/**
+ * LocalComicReaderRoute uses local_<book> and b<book>_c<chapter> (both are
+ * SQLite primary keys). They cannot be copied literally to a second library.
+ * Perform this step while both import maps exist. The Android numeric-key
+ * rules below still handle legacy keys; online source::comic keys stay opaque.
+ */
+export function relocateLocalComicSettings(
+  settings: PortableSettings,
+  books: ReadonlyMap<number, number>,
+  chapters: ReadonlyMap<number, number>,
+): PortableSettings {
+  if (!settings.comic_reader_store) return settings;
+  const output: PortableSettingEntries = Object.create(null) as PortableSettingEntries;
+  for (const [key, item] of Object.entries(settings.comic_reader_store)) {
+    const match = /^(book_cfg|book_state|resume)_local_(\d+)(?:_(.*))?$/.exec(key);
+    if (!match || key.includes('::')) { output[key] = item; continue; }
+    const [, kind, oldId, suffix] = match;
+    const book = books.get(Number(oldId));
+    if (book === undefined) continue; // No matching book: never attach to a coincidentally equal local id.
+    const pageId = (value: unknown): string | null => {
+      if (typeof value !== 'string') return null;
+      const page = /^b(\d+)_c(\d+)$/.exec(value);
+      if (!page || page[1] !== oldId) return null;
+      const chapter = chapters.get(Number(page[2]));
+      return chapter === undefined ? null : `b${book}_c${chapter}`;
+    };
+    const target = `${kind}_local_${book}`;
+    if (kind === 'resume') {
+      const page = pageId(suffix);
+      if (page !== null) output[`${target}_${page}`] = item;
+    } else if (suffix === undefined && kind === 'book_cfg') {
+      output[target] = item;
+    } else if (suffix === undefined && kind === 'book_state') {
+      const state = portableObject(JSON.parse(item.value as string));
+      if ('lastChapterSig' in state) {
+        const page = pageId(state.lastChapterSig);
+        if (page === null) { delete state.lastChapterSig; state.lastPage = 0; }
+        else state.lastChapterSig = page;
+      }
+      if (state.pageRotations && typeof state.pageRotations === 'object') {
+        const rotations: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
+        for (const [old, angle] of Object.entries(state.pageRotations)) {
+          const page = pageId(old);
+          if (page !== null) rotations[page] = angle;
+        }
+        state.pageRotations = rotations;
+      }
+      output[target] = { type: 'string', value: JSON.stringify(state) };
+    }
+  }
+  return { ...settings, comic_reader_store: output };
+}
+
 /*
  * `PortableSettings.kt L104-110` 是**两条独立规则**，不是「按前缀拼新键」：
  *   L104-106  `Regex("^(?:book_cfg_|book_state_|resume_)(\\d+)(?:_|$)")` → 数字段是 `toIntOrNull()`，

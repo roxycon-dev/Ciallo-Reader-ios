@@ -1,6 +1,7 @@
 import { rememberStrings, tr } from '@core/i18n';
 import { PrivacyPinOverlay as ActualPinOverlay } from '@ui/components/privacy/PrivacyWindows';
 import { getPrivacyService } from '@platform/privacyRuntime';
+import { CategoryProtectionRemovalOverlay, protectCategory, protectionRequiredMessage } from '@ui/components/privacy/CategoryProtection';
 import { flushReadingStatistics } from '@platform/readingStatisticsRuntime';
 /**
  * HomePage.tsx — line-by-line port of Android
@@ -196,6 +197,7 @@ import {
   SHELF_HEAL_LOG_TAG,
   SHELF_KEY_FAV_PREFIX,
   type HomeBook,
+  type ComicArchiveGroup,
   type HomeCategory,
   type Rect,
   type ShelfSelectionState,
@@ -244,6 +246,7 @@ import {
   planDropToCategory,
   planDropToFavorite,
   planDropToFavoriteCategory,
+  projectComicArchive,
   pruneSelection,
   resolveCoverSrc,
   resolveShelfCategory,
@@ -265,9 +268,11 @@ import {
   ShelfSearchPlane,
   useShelfSearchState,
 } from '@ui/components/shelf/ShelfSearch';
+import { useShelfDockVisibility } from '@ui/components/shelf/shelfChrome';
+import { useMotion } from '@ui/components/feedback/Motion';
 import type { ShelfSearchBook, ShelfSearchField } from '@core/wenku/shelfSearch';
 import { ActionChip } from '@ui/components/Chips';
-import { ArchiveShelf, type ArchiveShelfBook } from '@ui/components/wenku/ArchiveShelf';
+import { ArchiveShelf, defaultShelfMenuEntries, type ArchiveShelfBook } from '@ui/components/wenku/ArchiveShelf';
 import { WenkuIcon } from '@ui/components/wenku/WenkuIcon';
 import { WenkuPillButton, WenkuTextButton } from '@ui/components/wenku/WenkuGlass';
 import { WenkuCountUp } from '@ui/components/wenku/WenkuTextMotion';
@@ -322,7 +327,8 @@ import {
   ShelfSelectBadge,
 } from '@ui/components/shelf/CategoryPill';
 import { ShelfRegionHeading } from '@ui/components/shelf/ShelfRegionHeading';
-import { EmptyState } from '@ui/components/EmptyState';
+import { MascotEmptyState } from '@ui/components/MascotEmptyState';
+import { MascotAssetMap, mascotAssetUrl } from '@core/mascot/mascotSpriteSheet';
 import { GlassCard } from '@ui/components/GlassCard';
 import { useRenderQuality } from '@ui/components/GlassQuality';
 import { ScrollTiltHost, scrollTiltSampleOf, useScrollTiltSource } from '@ui/components/ScrollTilt';
@@ -332,6 +338,7 @@ import { showToast } from '@ui/toast';
 import { bootstrapLibrary, getBookRepository, useAppStore } from '@ui/state/appStore';
 import { getLibraryRuntime } from '@core/library/libraryRuntime';
 import { usePrivateImageSrc } from '@ui/hooks/usePrivateImageSrc';
+import { FavoriteCover } from '@ui/components/favorite/FavoriteCover';
 import { openOnlineBook } from '@ui/lib/openOnlineBook';
 import { createSearchBook as createSourceSearchBook } from '@core/source/searchBook';
 import { COLORS } from '@ui/theme/tokens';
@@ -502,18 +509,22 @@ function ShelfDragCover(props: { itemKey: string; books: HomeBook[]; favSorted: 
     const raw = props.favSorted.find(
       (it) => `${SHELF_KEY_FAV_PREFIX}${it.favorite.sourceId}::${it.favorite.comicId}` === props.itemKey,
     );
-    src = raw === undefined ? null : favoriteCoverSrc(raw);
+    if (raw) return <FavoriteCover favorite={raw.favorite} className="hp-drag-ghost__cover" alt="" />;
   } else {
     const book = props.books.find((b) => String(b.id) === props.itemKey);
     src = book === undefined ? null : resolveCoverSrc(book.coverUri, book.isCoverValid);
   }
-  src = usePrivateImageSrc(src);
+  return <ShelfDragImage path={src} favorite={isFavShelfKey(props.itemKey)} />;
+}
+
+function ShelfDragImage({ path, favorite }: { path: string | null; favorite: boolean }) {
+  const src = usePrivateImageSrc(path);
   if (src !== null) {
     return <img className="hp-drag-ghost__cover" src={src} alt="" />;
   }
   return (
     <span className="hp-drag-ghost__fallback">
-      {isFavShelfKey(props.itemKey) ? <FavoriteIcon size={28} /> : <MenuBookIcon size={28} />}
+      {favorite ? <FavoriteIcon size={28} /> : <MenuBookIcon size={28} />}
     </span>
   );
 }
@@ -856,22 +867,25 @@ function MoveBookDialog(props: {
 
 function DeleteBookDialog(props: {
   title: string;
+  chapter?: boolean;
   onConfirm: () => void;
   onDismiss: () => void;
 }) {
+  const heading = props.chapter ? (rememberStrings().isEnglish ? 'Remove chapter download' : '删除本章下载') : '移出此书';
   return (
     <div className="hp-dialog-scrim" role="presentation" onClick={props.onDismiss}>
       <div
         className="hp-dialog"
         role="dialog"
         aria-modal="true"
-        aria-label="移出此书"
+        aria-label={heading}
+        onKeyDown={(event) => { if (event.key === 'Escape') props.onDismiss(); }}
         onClick={(e) => e.stopPropagation()}
       >
-        <h3 className="hp-dialog__title">移出此书</h3>
-        <p className="hp-dialog__text">确认要将《{props.title}》从书架中移出吗？</p>
+        <h3 className="hp-dialog__title">{heading}</h3>
+        <p className="hp-dialog__text">{props.chapter ? props.title : `确认要将《${props.title}》从书架中移出吗？`}</p>
         <div className="hp-dialog__actions">
-          <button type="button" className="hp-dialog__btn" onClick={props.onDismiss}>
+          <button type="button" className="hp-dialog__btn" autoFocus={props.chapter} onClick={props.onDismiss}>
             {tr('取消')}
           </button>
           <button
@@ -879,7 +893,7 @@ function DeleteBookDialog(props: {
             className="hp-dialog__btn hp-dialog__btn--danger"
             onClick={props.onConfirm}
           >
-            确认移出
+            {props.chapter ? tr('删除下载') : '确认移出'}
           </button>
         </div>
       </div>
@@ -987,6 +1001,7 @@ function CategoryActionSheet(props: {
   onDismiss: () => void;
 }) {
   const isDefault = props.category.name === DEFAULT_CATEGORY;
+  const deleteBlocked = isDefault || (props.privacyModeEnabled && props.category.isProtected);
   return (
     <div className="hp-sheet-scrim" role="presentation" onClick={props.onDismiss}>
       <div
@@ -1033,14 +1048,14 @@ function CategoryActionSheet(props: {
         )}
         <button
           type="button"
-          className={isDefault ? 'hp-sheet__row hp-sheet__row--muted' : 'hp-sheet__row hp-sheet__row--danger'}
-          disabled={isDefault}
+          className={deleteBlocked ? 'hp-sheet__row hp-sheet__row--muted' : 'hp-sheet__row hp-sheet__row--danger'}
+          disabled={deleteBlocked}
           onClick={() => {
-            if (!isDefault) props.onDeleteRequest();
+            if (!deleteBlocked) props.onDeleteRequest();
           }}
         >
           <span className="hp-sheet__row-name">
-            {isDefault ? '删除分类（默认分类不可删除）' : tr('删除分类')}
+            {isDefault ? '删除分类（默认分类不可删除）' : deleteBlocked ? protectionRequiredMessage() : tr('删除分类')}
           </span>
         </button>
       </div>
@@ -1405,9 +1420,7 @@ function FavoriteGridCard(props: {
   const item = props.item;
   const fav = item.favorite;
   const meta = favCardMeta(item);
-  const [failed, setFailed] = useState(false);
-  const raw = favoriteCoverSrc(item);
-  const src = usePrivateImageSrc(failed ? null : raw);
+  const sourceName = getLibraryRuntime()?.sourceManager?.getSource(fav.sourceId)?.name ?? fav.sourceId;
   const classes = [
     'hp-fav-card',
     props.dimmed ? 'hp-fav-card--dimmed' : '',
@@ -1440,19 +1453,12 @@ function FavoriteGridCard(props: {
       }}
     >
       <div className="hp-fav-card__cover">
-        {src !== null ? (
-          <img
-            className="hp-fav-card__cover-img"
-            src={src}
-            alt={fav.title}
-            onError={() => setFailed(true)}
-          />
-        ) : null}
+        <FavoriteCover favorite={fav} className="hp-fav-card__cover-img" alt={fav.title} />
         {meta.hasUpdate ? <span className="hp-fav-card__tag hp-fav-card__tag--update">{tr('更新')}</span> : null}
         {meta.unread > 0 ? (
           <span className="hp-fav-card__tag hp-fav-card__tag--unread">{tr('未读')} {String(meta.unread)} 话</span>
         ) : null}
-        <span className="hp-fav-card__tag hp-fav-card__tag--source">{fav.sourceId}</span>
+        <span className="hp-fav-card__tag hp-fav-card__tag--source">{sourceName}</span>
         {item.downloadedChapters > 0 ? (
           <span className="hp-fav-card__tag hp-fav-card__tag--downloaded">
             {tr('已下载')} {String(item.downloadedChapters)} 话
@@ -1533,15 +1539,14 @@ function CategoryDropPill(props: {
  *    「或者 导入本地 TXT / EPUB / Comic 文件」。之前把导入按钮排到了前面。 */
 function EmptyShelf(props: { onImport: () => void; onGoLibrary: () => void }) {
   return (
-    <div className="hp-empty" data-testid={EMPTY_SHELF_TEST_TAG}>
-      <EmptyState
+    <div className="hp-empty">
+      <MascotEmptyState
+        testTagPrefix={EMPTY_SHELF_TEST_TAG}
+        mascotSrc={mascotAssetUrl(MascotAssetMap.sad)}
         title={tr(EMPTY_SHELF_TITLE)}
-        subtitle={tr(EMPTY_SHELF_DESCRIPTION)}
-        action={
-          <button type="button" className="hp-btn-continue" onClick={props.onGoLibrary}>
-            {tr(EMPTY_SHELF_ACTION)}
-          </button>
-        }
+        description={tr(EMPTY_SHELF_DESCRIPTION)}
+        actionLabel={tr(EMPTY_SHELF_ACTION)}
+        onActionClick={props.onGoLibrary}
       />
       <button
         type="button"
@@ -1565,33 +1570,27 @@ function ShelfEmptyState(props: {
     return <CategoryLockedRow categoryName={props.categoryName} onVerify={props.onVerify} />;
   }
   return (
-    <div data-testid={CATEGORY_EMPTY_TEST_TAG}>
-      <EmptyState
-        title={categoryEmptyTitle()}
-        subtitle={categoryEmptyDescription(props.categoryName)}
-        action={
-          <button type="button" className="hp-btn-continue" onClick={props.onImport}>
-            {tr(CATEGORY_EMPTY_ACTION)}
-          </button>
-        }
-      />
-    </div>
+    <MascotEmptyState
+      testTagPrefix={CATEGORY_EMPTY_TEST_TAG}
+      mascotSrc={mascotAssetUrl(MascotAssetMap.sad)}
+      title={categoryEmptyTitle()}
+      description={categoryEmptyDescription(props.categoryName)}
+      actionLabel={tr(CATEGORY_EMPTY_ACTION)}
+      onActionClick={props.onImport}
+    />
   );
 }
 
 function FavEmptyState(props: { onGoLibrary: () => void }) {
   return (
-    <div data-testid={EMPTY_FAVORITES_TEST_TAG}>
-      <EmptyState
-        title={tr(EMPTY_FAVORITES_TITLE)}
-        subtitle={tr(EMPTY_FAVORITES_DESCRIPTION)}
-        action={
-          <button type="button" className="hp-btn-continue" onClick={props.onGoLibrary}>
-            {tr(EMPTY_FAVORITES_ACTION)}
-          </button>
-        }
-      />
-    </div>
+    <MascotEmptyState
+      testTagPrefix={EMPTY_FAVORITES_TEST_TAG}
+      mascotSrc={mascotAssetUrl(MascotAssetMap.idle)}
+      title={tr(EMPTY_FAVORITES_TITLE)}
+      description={tr(EMPTY_FAVORITES_DESCRIPTION)}
+      actionLabel={tr(EMPTY_FAVORITES_ACTION)}
+      onActionClick={props.onGoLibrary}
+    />
   );
 }
 
@@ -1678,6 +1677,16 @@ function nextDeletionToken(): string {
 interface PendingBookDeletion {
   readonly token: string;
   readonly ids: readonly number[];
+}
+
+// Recheck the actual volume, not the aggregate card. The row or PIN grant can
+// change while the prompt is open, or before the undo period expires.
+async function canDeleteDownloadedChapter(target: HomeBook, row: BookRow): Promise<boolean> {
+  if (row.id !== target.id || row.contentType !== 'COMIC' || row.filePath !== target.filePath ||
+      row.sourceId !== target.sourceId || row.comicId !== target.comicId ||
+      (row.category ?? DEFAULT_CATEGORY) !== target.category) return false;
+  const category = await getBookRepository()?.getCategoryByName(target.category);
+  return !!category && getPrivacyService().canAccessCategory(homeCategoryFromRow(category));
 }
 
 export function HomePage() {
@@ -1783,10 +1792,16 @@ export function HomePage() {
   /* ── Android: 222–250 dialog / sheet / selection state ── */
   const [sortBy, setSortBy] = useState(0);
   const [selection, setSelection] = useState<ShelfSelectionState>(() => createShelfSelection());
+  const { reduceMotion } = useMotion();
+  useShelfDockVisibility(selection.phase, reduceMotion);
+  const [chapterToDelete, setChapterToDelete] = useState<HomeBook | null>(null);
+  const checkingChapter = useRef<symbol | null>(null);
+  const [pickedSeries, setPickedSeries] = useState<ComicArchiveGroup | null>(null);
   const [bookToDelete, setBookToDelete] = useState<HomeBook | null>(null);
   const [bookToMove, setBookToMove] = useState<HomeBook | null>(null);
   const [categoryToDelete, setCategoryToDelete] = useState<HomeCategory | null>(null);
   const [categorySheetFor, setCategorySheetFor] = useState<HomeCategory | null>(null);
+  const [protectionRemovalId, setProtectionRemovalId] = useState<number | null>(null);
   const [pinVerifyFor, setPinVerifyFor] = useState<HomeCategory | null>(null);
   const [showAddCategoryDialog, setShowAddCategoryDialog] = useState(false);
   const [showAddFavoriteCategoryDialog, setShowAddFavoriteCategoryDialog] = useState(false);
@@ -1829,8 +1844,12 @@ export function HomePage() {
   const [longPressBook, setLongPressBook] = useState<HomeBook | null>(null);
   useEffect(() => platform.appLifecycle.subscribe((foreground) => {
     if (foreground) return;
+    setProtectionRemovalId(null); setPinVerifyFor(null); setFavoritesPinFor(false);
     setCategorySheetFor(null); setCategoryToDelete(null); setBookToMove(null); setBookToDelete(null); setLongPressBook(null);
     setFavCategorySheetFor(null); setFavCategoryRenameFor(null); setFavCategoryDeleteFor(null); setShowMoreSheet(false);
+    checkingChapter.current = null;
+    setPickedSeries(null);
+    setChapterToDelete(null);
     setSelection(createShelfSelection());
   }), [platform]);
 
@@ -2132,10 +2151,8 @@ export function HomePage() {
     );
     return new Set([...protectedCategoryNames].filter((name) => !unlockedNames.has(name)));
   }, [privacyModeEnabled, protectedCategoryNames, unlockedCategoryIds, categories]);
-  const catLocked = useMemo(
-    () => selectedCategory in inaccessibleCategories,
-    [inaccessibleCategories, selectedCategory],
-  );
+  // JS `in` checks object property names, not category membership in a Set.
+  const catLocked = inaccessibleCategories.has(selectedCategory);
 
   /** 188–195 */
   const hero = useMemo(() => currentlyReading(books), [books]);
@@ -2211,14 +2228,64 @@ export function HomePage() {
   const favoritesUse3d =
     use3dFavorites && !favsLocked && selection.phase === 'BROWSE' && favSorted.length > 0;
 
+  // 只投影当前可见分类的 3D 浏览卡。切分类、上锁、搜索或多选后立即弃用旧投影。
+  const browseArchive = shelfUses3d && !isSearchExpanded;
+  const [projection, setProjection] = useState<Awaited<ReturnType<typeof projectComicArchive>>>(null);
+  useEffect(() => {
+    const downloads = getLibraryRuntime()?.comicDownloads;
+    if (!browseArchive || !downloads) return;
+    let cancelled = false;
+    void projectComicArchive(sortedBooks, downloads).then(
+      (result) => { if (!cancelled) setProjection(result); },
+      () => { if (!cancelled) setProjection(null); },
+    );
+    return () => { cancelled = true; };
+  }, [browseArchive, sortedBooks]);
+  const archive = browseArchive && projection?.source === sortedBooks ? projection : null;
+
+  // Android HomeScreen.kt:349–357. Continue on the next real volume after a
+  // finished chapter, even in grid mode or when browsing a different category.
+  const heroInArchive = browseArchive && hero.category === selectedCategory;
+  const [heroResume, setHeroResume] = useState<{ source: HomeBook; target: HomeBook } | null>(null);
+  useEffect(() => {
+    const downloads = getLibraryRuntime()?.comicDownloads;
+    if (heroLocked || heroInArchive || !downloads || hero.contentType !== 'COMIC' || !hero.sourceId || !hero.comicId) return;
+    const volumes = books.filter((book) => book.contentType === 'COMIC' && book.category === hero.category &&
+      book.sourceId === hero.sourceId && book.comicId === hero.comicId);
+    if (volumes.length < 2) return;
+    let cancelled = false;
+    void projectComicArchive(volumes, downloads).then((result) => {
+      const target = volumes.find((book) => result?.series.has(book.id));
+      if (!cancelled) setHeroResume(target ? { source: hero, target } : null);
+    }, () => { if (!cancelled) setHeroResume(null); });
+    return () => { cancelled = true; };
+  }, [books, hero, heroInArchive, heroLocked]);
+  const heroTarget = useMemo(() => {
+    if (!heroInArchive) return heroResume?.source === hero && books.includes(heroResume.target) ? heroResume.target : hero;
+    if (archive && hero.contentType === 'COMIC') {
+      for (const series of archive.series.values()) {
+        if (series.chapters.some(({ book }) => book.id === hero.id)) {
+          return series.chapters.find(({ book }) => book.id === series.resumeId)?.book ?? hero;
+        }
+      }
+    }
+    return hero;
+  }, [archive, books, hero, heroInArchive, heroResume]);
+
+  const visibleSeries = pickedSeries && archive?.series.get(pickedSeries.resumeId) === pickedSeries ? pickedSeries : null;
+  const pendingChapter = visibleSeries?.chapters.find(({ book }) => book === chapterToDelete);
+  useEffect(() => () => { checkingChapter.current = null; }, [pendingChapter]);
+
   /** 书架卡 → `ArchiveShelfBook`（3D 书架只读这七个字段，映射逐字照抄 Book 取值）。 */
   const shelfArchiveBooks = useMemo<ArchiveShelfBook[]>(
     () =>
-      sortedBooks.map((book) => {
+      (archive?.items ?? sortedBooks).map((book) => {
         const cover = resolveCoverSrc(book.coverUri, book.isCoverValid);
         return {
           id: book.id,
-          title: book.title,
+          title: archive?.series.has(book.id)
+            ? `${book.title} · ${tr('已下载')} ${String(book.totalChapters)} 话`
+            : book.title,
           author: book.author,
           ...(cover === null ? {} : { coverUrl: cover }),
           isComic: book.contentType === 'COMIC',
@@ -2227,7 +2294,7 @@ export function HomePage() {
           lastReadTime: book.lastReadTime,
         };
       }),
-    [sortedBooks],
+    [archive, sortedBooks],
   );
 
   /**
@@ -2345,7 +2412,7 @@ export function HomePage() {
 
   /** Commit an expired deletion batch through the shelf repository. */
   const commitBookDeletion = useCallback(
-    async (ids: readonly number[], token: string): Promise<void> => {
+    async (ids: readonly number[], token: string, chapter?: HomeBook): Promise<void> => {
       const repo = getBookRepository();
       let deleted = 0;
       let failed = 0;
@@ -2355,6 +2422,7 @@ export function HomePage() {
           try {
             const row = await repo.getBook(id);
             if (!row) continue;
+            if (chapter && !await canDeleteDownloadedChapter(chapter, row)) { failed += 1; continue; }
             await repo.deleteBook(row, {});
             deleted += 1;
           } catch {
@@ -2373,50 +2441,44 @@ export function HomePage() {
     [reloadShelf],
   );
 
-  /**
-   * 多选「删除下载」的撤销窗口。
-   *
-   * Kotlin 依据：
-   *   · `MainActivity.kt:1037-1057` `onDeleteDownloads`：
-   *       `val token = UUID.randomUUID().toString()` → `scheduleBooksDeletion(list, token) { … }`
-   *       → `showUndo("已删除 N 本，释放 X（阅读进度保留）") { cancelBooksDeletion(token) }`
-   *     **一批一个 token**，`showUndo` 用的时长是 `SnackbarDuration.Long`（`MainActivity.kt:786`
-   *     ⇒ 10000ms，即本页 `UNDO_WINDOW_MS`），而真正落盘是 `delay(8_000)`
-   *     （`MainViewModel.kt:893`）—— 两个数本来就不同，撤销按钮比提交窗口多活 2 秒，
-   *     超过 8 秒再点「撤销」在 Android 上同样是空操作，这里保持同一时序。
-   */
+  /** 删除按钮的可见时间与实际撤销令牌同步，磁盘统计只补充文案。 */
   const scheduleBookDeletion = useCallback(
-    (targets: readonly HomeBook[]): void => {
+    (targets: readonly HomeBook[], kind: 'book' | 'chapter' = 'book'): void => {
       if (targets.length === 0) return;
       const token = nextDeletionToken();
       const ids = targets.map((book) => book.id);
+      const action = (): void => {
+        if (!deletionUndoWindow.cancel(token)) return;
+        setPendingDeletions((prev) => prev.filter((batch) => batch.token !== token));
+      };
       setPendingDeletions((prev) => [...prev, { token, ids }]);
+      const deletionMessage = (bytes?: number): string => {
+        if (kind === 'chapter') {
+          const label = rememberStrings().isEnglish ? 'Chapter download removed' : '已移除本章下载';
+          return bytes ? label + ' · ' + formatShelfBytes(bytes) : label;
+        }
+        const size = bytes === undefined ? '' : '，释放 ' + formatShelfBytes(bytes);
+        return '已删除 ' + String(ids.length) + ' 本' + size + '（阅读进度保留）';
+      };
+      showUndo(deletionMessage(), action);
       void deletionUndoWindow.schedule(token).then((shouldCommit) => {
         if (!shouldCommit) return;
-        void commitBookDeletion(ids, token);
+        if (aliveRef.current) setUndo((current) => current?.action === action ? null : current);
+        void commitBookDeletion(ids, token, kind === 'chapter' ? targets[0] : undefined);
       });
       void (async () => {
         const repo = getBookRepository();
+        if (repo === null) return;
         const rows: BookRow[] = [];
-        if (repo !== null) {
-          for (const id of ids) {
-            const row = await repo.getBook(id);
-            if (row !== null) rows.push(row);
-          }
+        for (const id of ids) {
+          const row = await repo.getBook(id);
+          if (row !== null) rows.push(row);
         }
-        // E96 × 差异③：`booksDiskBytes` 之前没有 fs → 恒 0。异步端口由装配注入，
-        // 统计口径照 Kotlin `BookRepository.kt:662-693`（书体 + 封面 + 任务文件 +
-        // `.tmp`/`.resume`，同一 canonical path 只计一次）。
-        const bytes = repo === null ? 0 : await repo.booksDiskBytesAsync(rows);
-        showUndo(
-          `已删除 ${String(ids.length)} 本，释放 ${formatShelfBytes(bytes)}（阅读进度保留）`,
-          () => {
-            // 令牌已被 8 秒窗口消费 ⇒ 已经落库，撤销不再生效（Kotlin 同语义）
-            if (!deletionUndoWindow.cancel(token)) return;
-            setPendingDeletions((prev) => prev.filter((batch) => batch.token !== token));
-          },
-        );
-      })();
+        const bytes = await repo.booksDiskBytesAsync(rows);
+        if (!aliveRef.current || !deletionUndoWindow.has(token)) return;
+        const message = deletionMessage(bytes);
+        setUndo((current) => current?.action === action ? { message, action } : current);
+      })().catch(() => { /* Keep the original undo banner if optional statistics fail. */ });
     },
     [commitBookDeletion, showUndo],
   );
@@ -2454,11 +2516,41 @@ export function HomePage() {
   /** 3D 书架的点击回查：`ArchiveShelfBook` 只是 `HomeBook` 的渲染投影，打开的是原书。 */
   const openShelfArchiveBook = useCallback(
     (picked: ArchiveShelfBook): Promise<void> | undefined => {
+      const series = archive?.series.get(picked.id);
+      if (series) {
+        setChapterToDelete(null);
+        setPickedSeries(series);
+        return undefined;
+      }
       const target = sortedBooks.find((book) => book.id === picked.id);
       return target === undefined ? undefined : openBookToReader(target, true);
     },
-    [sortedBooks, openBookToReader],
+    [archive, sortedBooks, openBookToReader],
   );
+
+  const confirmChapterDeletion = async (): Promise<void> => {
+    const target = pendingChapter?.book;
+    if (!target || checkingChapter.current || target.category !== selectedCategory || catLocked) return;
+    const request = Symbol();
+    checkingChapter.current = request;
+    const row = await getBookRepository()?.getBook(target.id).catch(() => null);
+    const allowed = row && await canDeleteDownloadedChapter(target, row).catch(() => false);
+    if (checkingChapter.current !== request) return;
+    checkingChapter.current = null;
+    setChapterToDelete(null);
+    setPickedSeries(null);
+    if (allowed) scheduleBookDeletion([target], 'chapter');
+    else void showToast(tr('删除失败，请重试'));
+  };
+
+  const openDownloadedChapter = (id: number): void => {
+    const chapter = visibleSeries?.chapters.find(({ book }) => book.id === id);
+    setPickedSeries(null);
+    if (!chapter || chapter.book.category !== selectedCategory || catLocked) return;
+    const category = categories.find((cat) => cat.name === selectedCategory);
+    if (category && !getPrivacyService().canAccessCategory(category)) return;
+    void openBookToReader(chapter.book);
+  };
 
   /** Kotlin L1880 `favById[picked.id]?.let(onOpenFavorite)` —— 负 id 回查收藏项。 */
   const openFavoriteFromShelf = useCallback(
@@ -3148,37 +3240,31 @@ export function HomePage() {
     void (async () => {
       const repo = getBookRepository();
       if (repo === null) return;
-      const stored = await repo.getCategoryByName(target.name);
-      if (!getPrivacyService().canAccessCategory({ id: target.id, isProtected: stored?.isProtected === 1 })) { setPinVerifyFor(target); return; }
+      const privacy = await getPrivacyService().ready();
       const deleted = await repo.deleteCategory({
         id: target.id,
         name: target.name,
         isProtected: target.isProtected ? 1 : 0,
-      });
-      if (!deleted) showToast(tr(DEFAULT_CATEGORY_DELETE_TOAST));
-      // 分类已删除：随它一起作废该分类的一次性解锁授权（其余分类/收藏不动）。
-      else await getPrivacyService().revokeCategoryAccess(target.id).catch(() => undefined);
-      if (selectedCategory === target.name) setShelfCategory(DEFAULT_CATEGORY);
+      }, privacy.enabled);
+      if (!deleted) {
+        showToast(target.name === DEFAULT_CATEGORY ? tr(DEFAULT_CATEGORY_DELETE_TOAST) : protectionRequiredMessage());
+      } else {
+        await getPrivacyService().revokeCategoryAccess(target.id);
+        if (selectedCategory === target.name) setShelfCategory(DEFAULT_CATEGORY);
+      }
       await reloadShelf();
-    })();
+    })().catch(() => showToast('分类删除失败，请重试'));
   }, [categoryToDelete, selectedCategory, reloadShelf, setShelfCategory]);
 
-  /* ═══════════════ 2178–2180 toggle category protected ═══════════════ */
   const onToggleCategoryProtected = useCallback(
     (next: boolean): void => {
-      const cat = categorySheetFor;
-      if (cat === null) return;
-      void (async () => {
-        const repo = getBookRepository();
-        if (repo === null) return;
-        const stored = await repo.getCategoryByName(cat.name);
-        if (!getPrivacyService().canAccessCategory({ id: cat.id, isProtected: stored?.isProtected === 1 })) { setCategorySheetFor(null); setPinVerifyFor(cat); return; }
-        // 先落库、成功后才丢弃该分类的一次性解锁授权（Android MainViewModel
-        // L1246-1254）。授权清理走 PrivacyService，页面的 `unlockedCategoryIds`
-        // 与搜索面板的 `inaccessibleCategories` 由既有订阅同步刷新。
-        await getPrivacyService().setCategoryProtected(cat.id, () => repo.setCategoryProtectedFlag(cat.id, next));
-        await reloadShelf();
-      })().catch((error: unknown) => showToast(error instanceof Error ? error.message : '分类保护保存失败'));
+      if (categorySheetFor === null) return;
+      if (!next) {
+        setProtectionRemovalId(categorySheetFor.id);
+        return;
+      }
+      void protectCategory(categorySheetFor.id).then(reloadShelf)
+        .catch(() => showToast('分类保护保存失败，请重试'));
     },
     [categorySheetFor, reloadShelf],
   );
@@ -3297,7 +3383,10 @@ export function HomePage() {
             <>
               {/* 1068 hero_section */}
               {!heroLocked && books.length > 0 ? (
-                <HeroSection book={hero} onOpen={openBookToReader} />
+                <HeroSection book={heroTarget} onOpen={(book) => {
+                  const category = categories.find((cat) => cat.name === book.category);
+                  if (!category || getPrivacyService().canAccessCategory(category)) void openBookToReader(book);
+                }} />
               ) : null}
 
           {/* 1258 bookshelf_header + 1307 category pills */}
@@ -3310,7 +3399,7 @@ export function HomePage() {
                 index="01"
                 code="PERSONAL COLLECTION"
                 title={tr('我的书架')}
-                count={rememberStrings().books(sortedBooks.length)}
+                count={rememberStrings().books(shelfArchiveBooks.length)}
                 actions={
                   <WenkuTextButton
                     compact
@@ -3394,6 +3483,11 @@ export function HomePage() {
             <ArchiveShelf
               books={shelfArchiveBooks}
               onBookClick={openShelfArchiveBook}
+              menuEntries={(book) => archive?.series.has(book.id) ? [
+                { key: 'open', label: tr('打开'), icon: 'Book' },
+                { key: 'list', label: tr('切换列表'), icon: 'Grid' },
+              ] : defaultShelfMenuEntries(false)}
+              onMenuAction={(action) => { if (action === 'list') toggleShelf3d(); }}
               scopeKey={`shelf:${selectedCategory}`}
               className="home-3d-shelf"
             />
@@ -3682,6 +3776,46 @@ export function HomePage() {
         </div>
       ) : null}
 
+      {visibleSeries && pendingChapter ? (
+        <DeleteBookDialog
+          chapter
+          title={visibleSeries.title + ' · ' + pendingChapter.label}
+          onConfirm={() => { void confirmChapterDeletion(); }}
+          onDismiss={() => { checkingChapter.current = null; setChapterToDelete(null); }}
+        />
+      ) : visibleSeries ? (
+        <div className="hp-sheet-scrim" role="presentation" onClick={() => setPickedSeries(null)}>
+          <div className="hp-sheet" role="dialog" aria-modal="true" aria-label={visibleSeries.title}
+            onClick={(event) => event.stopPropagation()}
+            onKeyDown={(event) => { if (event.key === 'Escape') setPickedSeries(null); }}>
+            <p className="hp-sheet__title">{visibleSeries.title}</p>
+            <button className="hp-sheet__row" type="button" autoFocus
+              onClick={() => openDownloadedChapter(visibleSeries.resumeId)}>
+              <strong className="hp-sheet__primary">{tr('继续阅读')}</strong>
+              <span className="hp-sheet__row-name">
+                {visibleSeries.chapters.find(({ book }) => book.id === visibleSeries.resumeId)?.label}
+              </span>
+            </button>
+            {visibleSeries.chapters.map(({ book, label }) => (
+              <div key={book.id} style={{ display: 'flex' }}>
+                <button className="hp-sheet__row" style={{ minWidth: 0 }} type="button"
+                  onClick={() => openDownloadedChapter(book.id)}>
+                  <span className="hp-sheet__row-name" style={{ overflowWrap: 'anywhere' }}>{label}</span>
+                  {book.isFinished ? <span className="hp-sheet__primary">{tr('已读完')}</span> : null}
+                </button>
+                <button className="hp-sheet__row hp-sheet__row--danger" type="button"
+                  style={{ flex: '0 0 48px', justifyContent: 'center' }}
+                  aria-label={tr('删除下载') + ' · ' + label}
+                  onClick={() => setChapterToDelete(book)}>
+                  <DeleteIcon />
+                </button>
+              </div>
+            ))}
+            <button className="hp-sheet__row" type="button" onClick={() => setPickedSeries(null)}>{tr('取消')}</button>
+          </div>
+        </div>
+      ) : null}
+
       {/* 661–675 favorites PIN */}
       {favoritesPinFor ? (
         <PrivacyPinOverlay
@@ -3848,7 +3982,13 @@ export function HomePage() {
       ) : null}
 
       {/* 2168–2188 CategoryActionSheet */}
-      {latestSheetCat !== null ? (
+      {protectionRemovalId !== null ? (
+        <CategoryProtectionRemovalOverlay
+          categoryId={protectionRemovalId}
+          onRemoved={() => { void reloadShelf().catch(() => showToast('书架刷新失败，请重试')); }}
+          onDismiss={() => setProtectionRemovalId(null)}
+        />
+      ) : latestSheetCat !== null ? (
         <CategoryActionSheet
           category={latestSheetCat}
           privacyModeEnabled={privacyModeEnabled}

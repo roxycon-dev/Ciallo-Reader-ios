@@ -12,7 +12,7 @@
  * 两层 absolute 叠放，切换期间旧页 opacity 单调降到 0、新页从 0 升到 1，
  * 中间不会同时出现两个非零不透明度。
  */
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { TAB_ITEMS, type AppTabItem } from '@core/app/navigation';
 import { tr } from '@core/i18n';
 import '../../styles/shell.css';
@@ -22,6 +22,31 @@ export const TAB_FADE_IN_MS = 210;
 export const TAB_FADE_IN_DELAY_MS = 90;
 
 export type TabKey = 'library' | 'discover' | 'bookshelf' | 'stats' | 'settings';
+
+/** MainActivity.kt:839–842,1266: measure the outer dock, including safe area.
+ * Only Settings consumes this value. Other tabs keep their own inset rules. */
+export function useSettingsDock(activeTab: TabKey) {
+  const shellRef = useRef<HTMLDivElement>(null);
+  const dockRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const shell = shellRef.current;
+    const dock = dockRef.current;
+    if (activeTab !== 'settings' || !shell || !dock || typeof ResizeObserver === 'undefined') return;
+    const measure = () => {
+      const height = dock.getBoundingClientRect().height;
+      if (height > 0) shell.style.setProperty('--settings-dock-height', `${height}px`);
+      else shell.style.removeProperty('--settings-dock-height'); // CSS fallback until measured
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(dock, { box: 'border-box' });
+    return () => {
+      observer.disconnect();
+      shell.style.removeProperty('--settings-dock-height');
+    };
+  }, [activeTab]);
+  return { shellRef, dockRef };
+}
 
 /** tab 顺序与 `TAB_ITEMS` 一致（书库/书架/统计/设置）。 */
 export const TAB_KEYS: readonly TabKey[] = ['library', 'discover', 'bookshelf', 'stats', 'settings'];
@@ -85,6 +110,32 @@ function ShellTab(props: ShellTabProps) {
   );
 }
 
+/** SettingsTabScreen.kt:302: use the available content width, not device width.
+ * The hidden probe measures browser text (1rem) and WebKit Dynamic Type (1em)
+ * without applying a system font or a size override to the actual controls. */
+function SettingsTypeProbe() {
+  const ref = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const probe = ref.current;
+    const tab = probe?.parentElement;
+    if (!probe || !tab || typeof ResizeObserver === 'undefined') return;
+    const measure = () => {
+      const style = getComputedStyle(tab);
+      const width = tab.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0);
+      const type = probe.getBoundingClientRect();
+      // WebKit can quantize a 20.8px (130%) rem down to 20.796875px.
+      const scale = Math.round(Math.max(type.width / 16, type.height / 17) * 1000) / 1000;
+      tab.toggleAttribute('data-wide-settings', width >= 720 && scale > 0 && scale < 1.3);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(tab);
+    observer.observe(probe);
+    return () => observer.disconnect();
+  }, []);
+  return <span ref={ref} className="settings-type-probe" aria-hidden="true" />;
+}
+
 /**
  * Tab 内容层：任意时刻只渲染一个 tab 的子树。
  *
@@ -99,6 +150,7 @@ export function TabContent(props: { tab: TabKey; children: (tab: TabKey) => Reac
   return (
     <div className="tab-content" key={props.tab}>
       <ShellTab tab={props.tab}>{props.children(props.tab)}</ShellTab>
+      {props.tab === 'settings' && <SettingsTypeProbe />}
     </div>
   );
 }

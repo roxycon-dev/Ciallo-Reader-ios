@@ -45,6 +45,7 @@ export function classifyTags(tags: readonly string[]): Set<string> {
   return result;
 }
 export function matchesCategories(tags: string[], selected: Set<string>): boolean {
+  if (!selected.size) return true;
   const classified = classifyTags(tags);
   return DISCOVER_CATEGORIES.every((root) => { const picks = [...selected].filter((id) => leaves.get(root.id)!.has(id)); return !picks.length || picks.some((id) => classified.has(id)); });
 }

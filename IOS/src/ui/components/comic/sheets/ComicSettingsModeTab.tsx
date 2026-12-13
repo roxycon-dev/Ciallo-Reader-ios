@@ -23,8 +23,8 @@ import {
   pageAnimIndex,
   type ComicSheetsConfig,
 } from '@core/comic/comicReaderSheets';
-import { tr } from '@core/i18n';
-import { PanelSectionCard, SegmentRow, SwitchRow } from './comicSheetParts';
+import { getAppLanguage, tr } from '@core/i18n';
+import { PanelHint, PanelSectionCard, SegmentRow, SwitchRow } from './comicSheetParts';
 
 export interface ModeTabProps {
   config: ComicSheetsConfig;
@@ -52,6 +52,7 @@ function GridCell(props: { label: string; active: boolean; onClick: () => void }
 
 export function ModeTab(props: ModeTabProps) {
   const { config, update } = props;
+  const english = getAppLanguage() === 'en';
   return (
     <>
       {/* L509–511 阅读模式 */}
@@ -90,6 +91,20 @@ export function ModeTab(props: ModeTabProps) {
           selected={pageAnimIndex(config.pageAnim)}
           onSelect={(i) => update((c) => ({ ...c, pageAnim: pageAnimByIndex(i) }))}
         />
+        {config.mode === 'SINGLE' || config.mode === 'MAGNETIC' ? (
+          <SwitchRow
+            title={english ? 'Page through tall images' : '长图分屏翻页'}
+            subtitle={english
+              ? 'With Fit width or Fill, turn through tall images one screen at a time with a small overlap.'
+              : '选择“适应宽度”或“铺满”时，长图逐屏翻动，相邻两屏略有重叠。'}
+            checked={config.paginateLongImages}
+            onChange={(enabled) => update((c) => ({ ...c, paginateLongImages: enabled }))}
+          />
+        ) : config.mode === 'WEBTOON' || config.mode === 'CONTINUOUS' ? (
+          <PanelHint text={english
+            ? 'Scroll vertically here. For page animations, switch to single page and enable paging through tall images.'
+            : '连续阅读可上下滑动。使用翻页动画时，请切到单页并开启长图分屏翻页。'} />
+        ) : null}
       </PanelSectionCard>
 
       {/* L527–538 垂直滚动（仅条漫 / 无缝滚动） */}

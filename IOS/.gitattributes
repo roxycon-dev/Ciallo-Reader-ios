@@ -1,0 +1,5 @@
+# Vendored Git blobs are pinned byte-for-byte, including mixed LF / CRLF.
+# In particular SUPPORT.md is CRLF upstream. Never normalize this subtree.
+ios/App/onnxruntime-swift-package-manager/** -text
+# This upstream Markdown blob also includes intentional two-space line breaks.
+ios/App/onnxruntime-swift-package-manager/SUPPORT.md whitespace=cr-at-eol,-blank-at-eol

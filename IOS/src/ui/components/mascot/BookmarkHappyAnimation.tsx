@@ -55,8 +55,9 @@ export function BookmarkHappyAnimation(props: { onComplete: () => void }) {
       <MascotPrismBorder from="#52D1AC" fromAlpha={0.8} to="#4DB6AC" toAlpha={0.3} />
 
       <div className="mascot-popup__column">
-        <div className="mascot-popup__figure">
+        <div className="mascot-popup__figure" aria-hidden="true">
           <img
+            key={currentDrawableRes}
             src={mascotAssetUrl(currentDrawableRes)}
             alt="Bookmark Mascot"
             style={{

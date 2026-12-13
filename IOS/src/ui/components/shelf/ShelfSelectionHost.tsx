@@ -251,6 +251,8 @@ import {
 } from './ShelfSelectionState';
 import '../../../styles/shelf.css';
 import { tr } from '@core/i18n';
+import { useShelfDockVisibility } from './shelfChrome';
+export { shelfChrome } from './shelfChrome';
 
 export {
   ShelfSelectBadge,
@@ -307,27 +309,6 @@ type ShelfFlightVars = CSSProperties & {
 type ShelfHeartVars = CSSProperties & {
   '--shelf-heart-dx'?: string;
   '--shelf-heart-dy'?: string;
-};
-
-/* ── 书架外壳（底部 Tab 栏）的显隐：多选态下被悬浮操作栏"替换"。 — L102–110 ── */
-type ChromeListener = (visible: boolean) => void;
-const chromeListeners = new Set<ChromeListener>();
-let tabBarVisibleState = true;
-
-export const shelfChrome = {
-  get tabBarVisible(): boolean {
-    return tabBarVisibleState;
-  },
-  subscribe(listener: ChromeListener): () => void {
-    chromeListeners.add(listener);
-    return () => {
-      chromeListeners.delete(listener);
-    };
-  },
-  setTabBarVisible(visible: boolean): void {
-    tabBarVisibleState = visible;
-    for (const listener of [...chromeListeners]) listener(visible);
-  },
 };
 
 /** 边缘自动滚动的节奏（ms / 跳）。 — L121–122 */
@@ -1361,10 +1342,7 @@ export function useShelfSelectionHost(props: ShelfSelectionHostProps): ShelfHost
   }, [phase, state]);
 
   // 多选态隐藏底部 Tab 栏（悬浮操作栏替换） — L866–872
-  useEffect(() => {
-    shelfChrome.setTabBarVisible(phase === ShelfPhase.BROWSE);
-    return () => shelfChrome.setTabBarVisible(true);
-  }, [phase]);
+  useShelfDockVisibility(phase, reduced);
 
   // 惯性倾斜：横向移动越快倾角越大，停手自动回正（iOS 拖图标的手感）
   // — DragStack.kt L1072–1091 的 48ms 轮询 + `SideEffect { state.ghostTilt = tilt }`

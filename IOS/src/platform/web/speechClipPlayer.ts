@@ -182,6 +182,12 @@ export function createWebSpeechClipPlayerPort(
        */
       let generation = 0;
       let released = false;
+      let externalPause: (() => void) | null = null;
+      const onAudioPause = (): void => {
+        // 自然结束也可能先派发 pause；迟到的事件可能已经不再反映当前播放状态。
+        if (released || !audio.paused || audio.ended || audio.error) return;
+        externalPause?.();
+      };
       /** 当前这份 object URL 的租约（只有注入 `readClipFile` 时才可能非空）。 */
       let leaseUrl: string | null = null;
       /** 正在进行的加载（覆盖「读盘」与「等 loadedmetadata」两个阶段）。 */
@@ -266,7 +272,9 @@ export function createWebSpeechClipPlayerPort(
           detach();
           if (!alive()) return;
           const millis = Number.isFinite(audio.duration) ? Math.round(audio.duration * 1000) : 0;
-          entry.settle(Math.max(millis, 1));
+          // A private clip with no usable timeline must not look like a
+          // one-millisecond success: system speech can fall back to direct TTS.
+          entry.settle(Math.max(millis, readClipFile === undefined ? 1 : 0));
         };
         const onFailed = (): void => {
           detach();
@@ -295,6 +303,7 @@ export function createWebSpeechClipPlayerPort(
       return {
         setDataSource(path: string): Promise<number> {
           if (released) return Promise.reject(new Error(SPEECH_CLIP_PLAYER_RELEASED));
+          audio.removeEventListener('pause', onAudioPause);
           generation += 1;
           const gen = generation;
           // 上一次加载还没结束：先结算它（它已经不可能完成），再回收它的租约。
@@ -326,9 +335,16 @@ export function createWebSpeechClipPlayerPort(
               load.entry.fail(new Error(SPEECH_CLIP_SOURCE_UNAVAILABLE));
               return;
             }
-            const url = urlApi.createObjectURL(
-              new Blob([bytes as Uint8Array<ArrayBuffer>], { type: speechClipMime(path, bytes) }),
-            );
+            let url: string;
+            try {
+              url = urlApi.createObjectURL(
+                new Blob([bytes as Uint8Array<ArrayBuffer>], { type: speechClipMime(path, bytes) }),
+              );
+            } catch (error) {
+              // A WebView may expose the API but refuse the allocation.
+              load.entry.fail(new Error(SPEECH_CLIP_URL_UNAVAILABLE, { cause: error }));
+              return;
+            }
             if (!load.alive()) {
               // 建 URL 与检查之间被抢占：这一份租约没人认领，当场回收。
               urlApi.revokeObjectURL(url);
@@ -347,9 +363,11 @@ export function createWebSpeechClipPlayerPort(
         },
         async start(): Promise<void> {
           if (released) throw new Error(SPEECH_CLIP_PLAYER_RELEASED);
+          if (externalPause !== null) audio.addEventListener('pause', onAudioPause);
           await audio.play();
         },
         pause(): void {
+          audio.removeEventListener('pause', onAudioPause);
           audio.pause();
         },
         seekTo(ms: number): void {
@@ -357,6 +375,8 @@ export function createWebSpeechClipPlayerPort(
         },
         release(): void {
           released = true;
+          audio.removeEventListener('pause', onAudioPause);
+          externalPause = null;
           generation += 1;
           const load = pending;
           pending = null;
@@ -373,6 +393,9 @@ export function createWebSpeechClipPlayerPort(
         },
         onCompletion(listener: () => void): void {
           audio.addEventListener('ended', listener);
+        },
+        onExternalPause(listener: () => void): void {
+          externalPause = listener;
         },
         onError(listener: (error: Error) => void): void {
           errored = listener;

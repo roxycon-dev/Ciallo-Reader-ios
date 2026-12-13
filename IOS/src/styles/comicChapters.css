@@ -418,6 +418,23 @@
   flex: 1;
 }
 
+.cc-directory-search {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 10px 16px 4px;
+  gap: 6px;
+  color: var(--cc-on-bg, var(--wenku-ink));
+  font-size: 14px;
+}
+
+.cc-directory-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cc-toolbar__latest:disabled { opacity: .4; }
+
 /* ── L599–628 多选快捷胶囊 ── */
 .cc-pills {
   display: flex;
@@ -1108,3 +1125,5 @@
    · `ComicChaptersPage.tsx` L1205 `<span style={{ color: LIGHT_SCHEME.error }}>`
      （取消下载按钮图标）—— 同上，且 #B3261E 在 #18191C 上只有 3.4:1。
    ══════════════════════════════════════════════════════════════ */
+
+.cc-scroll > [data-list-item] { flex:0 0 auto; min-width:0; }

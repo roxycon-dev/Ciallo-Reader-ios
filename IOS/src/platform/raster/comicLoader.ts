@@ -1,9 +1,25 @@
 import { ComicPageLoader } from '@core/comic/comicPageLoader';
 import type { PageSource } from '@core/comic/comicPageLoader';
 import { RectF, type ComicPageRef as CorePage } from '@core/comic/comicPortTypes';
-import type { ComicPageLoaderPort, ComicPageRef, ComicBitmap, ComicSizeInfo } from '@core/comic/comicReaderCore';
+import {
+  effectiveRotation,
+  effectiveSplitPosition,
+  toneOf,
+  type ComicBitmap,
+  type ComicPageLoaderPort,
+  type ComicPageRef,
+  type ComicReaderConfig,
+  type ComicSizeInfo,
+} from '@core/comic/comicReaderCore';
 import type { PixImage } from '@core/comic/comicPixOps';
-import { detectCenterGutterDetail, process } from '@core/comic/comicImagePipeline';
+import {
+  DEFAULT_GEOMETRY,
+  DEFAULT_TONING,
+  detectCenterGutterDetail,
+  process,
+  type Geometry,
+  type Toning,
+} from '@core/comic/comicImagePipeline';
 import { probeImageSize } from '@core/parser/imageBytes';
 import { encode } from 'fast-png';
 import type { PlatformBundle } from '@platform/index';
@@ -50,12 +66,29 @@ function png(image: PixImage): Uint8Array {
   return encode({ width: image.width, height: image.height, data: rgbaOf(image), channels: 4, depth: 8 });
 }
 
+/**
+ * `createAppComicLoader` 的返回形状。
+ *
+ * `ComicPageLoaderPort`（core，本轮不改）只声明阅读页需要的成员；三个面板预览方法
+ * 是 Kotlin `ComicPageLoader` 上的独立管线，UI 侧按**结构判定**优先使用
+ * （`ComicReaderPage.makeSheetLoaders` 的 `NativeSheetLoader`）。这里显式声明它们，
+ * 既让适配器自身可被断言，又保持与 `ComicPageLoaderPort` 的赋值兼容。
+ */
+export interface AppComicLoaderPort extends ComicPageLoaderPort {
+  /** 设置面板小图预览（≤540px + `previewCache`）；返回 `<img src>` URL。 */
+  loadPreview(ref: ComicPageRef, config: ComicReaderConfig): Promise<string | null>;
+  /** 进度缩略图（≤220px + `thumbCache`）。 */
+  loadThumb(ref: ComicPageRef): Promise<string | null>;
+  /** 裁边面板预览（默认几何/色调 + 小图预览缓存）。 */
+  loadCropPreview(ref: ComicPageRef): Promise<string | null>;
+}
+
 /** Production adapter for the complete geometry/filter/cache pipeline. */
 export function createAppComicLoader(platform: PlatformBundle, options: {
   fetchRemote?: (url: string, headers: Record<string, string>) => Promise<Uint8Array>;
   /** 覆盖原生增强缝（测试/宿主装配）；默认用 `platform.fs` + `ReaderMangaModels`。 */
   enhanceFor?: () => MobileMangaJaNaiEnhancer | null;
-} = {}): ComicPageLoaderPort {
+} = {}): AppComicLoaderPort {
   const ops = referencePixOps();
   const fs = platform.fs;
   /**
@@ -164,6 +197,7 @@ export function createAppComicLoader(platform: PlatformBundle, options: {
     }
     return bitmap;
   };
+  const renderOrNull = (image: PixImage | null): ComicBitmap | null => image === null ? null : render(image);
   const clear = (): void => { for (const bitmap of bitmaps.values()) URL.revokeObjectURL(bitmap.src); bitmaps.clear(); urlBytes = 0; };
   let sizes: Readonly<Record<string, ComicSizeInfo>> = {};
   const listeners = new Set<(value: Readonly<Record<string, ComicSizeInfo>>) => void>();
@@ -171,7 +205,49 @@ export function createAppComicLoader(platform: PlatformBundle, options: {
     sizes = Object.fromEntries([...values].map(([id, size]) => [id, { ...size, gutter: size.gutter ?? null, gutterPos: size.gutterPos ?? null }]));
     for (const listener of listeners) listener(sizes);
   });
+  /**
+   * 面板预览的色调：原生两档在预览里降级为 `OFF`。
+   *
+   * `ComicPageLoader.loadPreview` 走的是 `loader.processor`（这里 = `RasterProcessor`），
+   * 而后者对 `MANGAJANAI` / `MANGAJANAI_FULL` 会真的去调原生桥 —— 540px 的实时滑杆
+   * 预览不该为一次拖动写作业目录、跑推理。预览只保留**其余允许档位**（锐化/线条/
+   * 超分等）与全部滤镜；两档原生增强在预览里等价于未增强，正式阅读仍走原生的
+   * `loadForDisplay`，不受影响。
+   */
+  const previewToning = (tone: Toning): Toning =>
+    tone.enhanceMode === 'MANGAJANAI' || tone.enhanceMode === 'MANGAJANAI_FULL'
+      ? { ...tone, enhanceMode: 'OFF' }
+      : tone;
+  /**
+   * 设置面板小图预览（Kotlin `loader.loadPreview`，小图 ≤540px + 独立 `previewCache`）。
+   *
+   * 几何/色调从 `config` 逐字段派生，与 `ComicReaderPage.makeSheetLoaders` 的退化
+   * 分支保持同一公式（`effectiveSplitPosition` / `effectiveRotation` / `toneOf`），
+   * 但走 core 的专用预览管线：不重处理全尺寸页、不挤占主缓存、不做原生增强。
+   */
+  const loadPreview = async (ref: ComicPageRef, config: ComicReaderConfig): Promise<string | null> => {
+    const geometry: Geometry = {
+      half: 'FULL',
+      splitPosition: effectiveSplitPosition(config, sizes[ref.id]?.gutterPos ?? null),
+      rotationDeg: effectiveRotation(config.bookRotation, 0),
+      cropMode: config.cropMode,
+      manualCrop: config.manualCrop,
+    };
+    return renderOrNull(await loader.loadPreview(refOf(ref), geometry, previewToning(toneOf(config))))?.src ?? null;
+  };
+  /** 进度缩略图（Kotlin `loader.loadThumb(ref)`，`edge = 220` + 独立 `thumbCache`）。 */
+  const loadThumb = async (ref: ComicPageRef): Promise<string | null> =>
+    renderOrNull(await loader.loadThumb(refOf(ref)))?.src ?? null;
+  /**
+   * 裁边面板预览（Kotlin `loader.loadPreview(page, Geometry(), Toning())`）：
+   * **默认**几何/色调，与设置面板的实时预览不同，且同样走小图预览缓存。
+   */
+  const loadCropPreview = async (ref: ComicPageRef): Promise<string | null> =>
+    renderOrNull(await loader.loadPreview(refOf(ref), DEFAULT_GEOMETRY, DEFAULT_TONING))?.src ?? null;
   return {
+    loadPreview,
+    loadThumb,
+    loadCropPreview,
     peekProcessed: (key) => rendered(loader.peekProcessed(key)), peekReadingPreview: (key) => rendered(loader.peekReadingPreview(key)),
     async loadForDisplay(request) { const result = await loader.loadForDisplay(refOf(request.ref), request.cacheKey, request.geometry, request.tone, request.visible); return render(result.bitmap); },
     async decodeRegion(ref, rect, tag) { const result = await loader.decodeRegion(refOf(ref), new RectF(rect.left, rect.top, rect.right, rect.bottom), 2800, tag); return result ? render(result) : null; },

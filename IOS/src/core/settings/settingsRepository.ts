@@ -1,7 +1,8 @@
 import { isSafeSettingKey } from '@core/backup/safeSetting';
 import { FLOAT_ABS_MAX, floatRangeFor, intRangeFor, settingType } from '@core/backup/settingTypes';
 import { replaceFilesPath, restoreFilesPath } from '@core/backup/backupArchiveFormat';
-import type { SQLiteDatabase } from '@platform/interfaces';
+import { backupTransaction } from '@core/backup/backupTransaction';
+import type { SQLiteDatabase, SqliteExecutor } from '@platform/interfaces';
 
 export type SettingType = 'boolean' | 'float' | 'int' | 'long' | 'string';
 
@@ -135,7 +136,7 @@ export class SettingsRepository {
    *                     to / from disk (e.g. unit tests, in-app reads).
    */
   constructor(
-    private readonly db: Pick<SQLiteDatabase, 'execute' | 'query'>,
+    private readonly db: Pick<SQLiteDatabase, 'execute' | 'query' | 'transaction'>,
     private readonly filesRoot = '',
   ) {}
 
@@ -213,7 +214,11 @@ export class SettingsRepository {
 
   async getAll(): Promise<StoredSetting[]> {
     await this.ensureReady();
-    const rows = await this.db.query<SettingRow>('SELECT "key", "type", "value" FROM "app_settings"');
+    return this.readAll(this.db);
+  }
+
+  private async readAll(tx: SqliteExecutor): Promise<StoredSetting[]> {
+    const rows = await tx.query<SettingRow>('SELECT "key", "type", "value" FROM "app_settings"');
     const out: StoredSetting[] = [];
     for (const row of rows) {
       if (!isSettingType(row.type)) continue;
@@ -255,30 +260,25 @@ export class SettingsRepository {
       validated.push({ key: entry.key, type, value: this.coerce(entry.key, type, value) });
     }
 
-    await this.db.execute('BEGIN');
-    try {
+    await backupTransaction(this.db, async (tx) => {
       // 缺口 E13 (Kotlin `BackupArchive.restore` L123-125): only drop keys that are both
       // safe (no credential) AND have a known backup type; credential / unknown keys are kept
       // untouched so a restore never wipes the user's logged-in session. We rebuild the table
       // from the kept rows plus the validated backup rows — the in-memory test store does not
       // support a bound `DELETE ... WHERE key = ?` across multiple rows, so we wipe and replay.
-      const existing = await this.getAll();
+      const existing = await this.readAll(tx);
       const keep = existing.filter(
         (item) => !(isSafeSettingKey(item.key) && settingType(item.key) !== null),
       );
-      await this.db.execute('DELETE FROM "app_settings"');
+      await tx.execute('DELETE FROM "app_settings"');
       for (const item of [...keep, ...validated]) {
-        await this.db.execute('INSERT INTO "app_settings" ("key", "type", "value") VALUES (?, ?, ?)', [
+        await tx.execute('INSERT INTO "app_settings" ("key", "type", "value") VALUES (?, ?, ?)', [
           item.key,
           item.type,
           JSON.stringify(item.value),
         ]);
       }
-      await this.db.execute('COMMIT');
-    } catch (error) {
-      await this.db.execute('ROLLBACK');
-      throw error;
-    }
+    });
   }
 
   private async getRaw(key: string): Promise<StoredSetting | null> {

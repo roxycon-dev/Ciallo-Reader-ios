@@ -187,6 +187,8 @@ import {
 } from '@core/library/favoriteTypes';
 import type { ComicProgressEntity } from '@core/library/favoriteTypes';
 import { chapterNumber } from '@core/library/comicReadingLogic';
+import { naturalOrderCompare } from '@core/data/naturalOrderCompare';
+import type { ComicDownloadManager } from '@core/library/libraryComicDownload';
 
 /* ═══════════════════════════════════════════════════════════════════
    HomeScreen.kt 238 + ui/favorite/FavoritesPanel.kt 251 — 伪分类
@@ -452,20 +454,7 @@ export function filterShelfBooks(input: {
 /** 书架排序：0=默认导入顺序 1=按标题 A-Z 2=最近阅读优先 */
 export const SORT_LABELS = ['默认', 'A-Z', '最近'] as const;
 
-/**
- * ⚠️ BUG FIXED：Kotlin `sortedBy { it.title.lowercase() }` 走的是
- * `String.compareTo` —— **UTF-16 码元比较**。之前这里写的是 `localeCompare`，
- * 它是**区域敏感**的：本机 Node/浏览器 locale 是 `zh-CN` 时，中文书名按**拼音**排
- * （丙 U+4F19 → 甲 U+7532 → 乙 U+4E59），而 Kotlin 的码元序是
- * （乙 U+4E59 → 丙 U+4F19 → 甲 U+7532）。两者对中文书名的排序结果完全不同，
- * 而本 App 的书名基本全是中文 —— 也就是「A-Z 排序」排出来的顺序与安卓不一致。
- *
- * ⚠️ 与 `@core/favorite/favoriteUi` 的 `compareKotlinLowercase` 是同一套语义
- * （那里早就是这么写的），本文件之前是不一致的那一份。
- *
- * 等价性理由：JS 的 `<` / `>` 字符串比较按 UTF-16 码元逐位比较，与
- * `java.lang.String.compareTo` 的实现完全一致。
- */
+/** 收藏仍按小写后的 UTF-16 码元排序，不使用依赖设备语言的 localeCompare。 */
 export function compareKotlinLowercase(a: string, b: string): number {
   const x = a.toLowerCase();
   const y = b.toLowerCase();
@@ -476,12 +465,86 @@ export function compareKotlinLowercase(a: string, b: string): number {
 
 export function sortShelfBooks(filteredBooks: ReadonlyArray<HomeBook>, sortBy: number): HomeBook[] {
   if (sortBy === 1) {
-    return [...filteredBooks].sort((a, b) => compareKotlinLowercase(a.title, b.title));
+    // DownloadedComicShelf.kt: sortShelfBooksByTitle。只规范化排序键，保留原书名。
+    return filteredBooks
+      .map((book) => ({ book, key: book.title.trim().normalize('NFKC') }))
+      .sort((a, b) => naturalOrderCompare(a.key, b.key) || a.book.id - b.book.id)
+      .map(({ book }) => book);
   }
   if (sortBy === 2) {
     return [...filteredBooks].sort((a, b) => b.lastReadTime - a.lastReadTime);
   }
   return [...filteredBooks];
+}
+
+export interface ComicArchiveGroup {
+  title: string;
+  resumeId: number;
+  chapters: readonly { book: HomeBook; label: string }[];
+}
+
+/** Read-only 3D projection. Keep real chapter IDs for opening, never for bulk actions. */
+export async function projectComicArchive(
+  books: readonly HomeBook[],
+  downloads: Pick<ComicDownloadManager, 'tasks' | 'directory'>,
+) {
+  const groups = new Map<string, HomeBook[]>();
+  const workKey = (source: string, id: string) => JSON.stringify([source, id]);
+  const works = new Set<string>();
+  for (const book of books) {
+    if (book.contentType !== CONTENT_TYPE_COMIC || !book.sourceId?.trim() || !book.comicId?.trim()) continue;
+    const work = workKey(book.sourceId, book.comicId);
+    const key = JSON.stringify([book.category, work]);
+    const group = groups.get(key) ?? [];
+    group.push(book);
+    groups.set(key, group);
+    if (group.length === 2) works.add(work);
+  }
+  if (!works.size) return null;
+
+  const byPath = new Map<string, { work: string; order: number; title: string; label: string }>();
+  const matches = [...downloads.tasks()].filter(([, task]) =>
+    task.status === 'SUCCESS' && works.has(workKey(task.book.sourceId, task.book.id)));
+  await Promise.all(matches.map(async ([key, task]) => {
+    byPath.set(await downloads.directory(key), {
+      work: workKey(task.book.sourceId, task.book.id), order: task.chapter.order, title: task.book.title.trim(),
+      label: [task.chapter.volume?.trim(), task.chapter.title.trim()].filter(Boolean).join(' · '),
+    });
+  }));
+
+  const cards = new Map<number, HomeBook>();
+  const series = new Map<number, ComicArchiveGroup>();
+  const hidden = new Set<number>();
+  for (const group of groups.values()) {
+    const first = group[0];
+    if (group.length < 2 || !first) continue;
+    const ordered = group.flatMap((book) => {
+      const task = byPath.get(book.filePath);
+      if (!task || !book.sourceId || !book.comicId || task.work !== workKey(book.sourceId, book.comicId) ||
+          !task.title || !Number.isFinite(task.order) || task.order < 0) return [];
+      return [{ book, ...task }];
+    }).sort((a, b) => a.order - b.order);
+    const start = ordered[0];
+    if (!start || ordered.length !== group.length || new Set(ordered.map((row) => row.order)).size !== group.length) continue;
+
+    // Match Android readingTarget: out-of-order downloads aren't reading history.
+    const last = ordered.filter(({ book }) => book.isFinished || book.currentChapterIndex > 0 ||
+      book.scrollOffset > 0 || book.lastReadTime > book.addedTime)
+      .sort((a, b) => b.book.lastReadTime - a.book.lastReadTime)[0];
+    const target = last?.book.isFinished ? ordered[ordered.indexOf(last) + 1] ?? last : last ?? start;
+    const finished = group.filter((book) => book.isFinished).length;
+    cards.set(first.id, {
+      ...target.book, title: start.title, currentChapterIndex: finished, totalChapters: group.length,
+      isFinished: finished === group.length, lastReadTime: last?.book.lastReadTime ?? 0,
+    });
+    series.set(target.book.id, {
+      title: start.title, resumeId: target.book.id,
+      chapters: ordered.map(({ book, label }) => ({ book, label: label || book.title })),
+    });
+    for (const book of group.slice(1)) hidden.add(book.id);
+  }
+  if (!cards.size) return null;
+  return { source: books, items: books.filter((book) => !hidden.has(book.id)).map((book) => cards.get(book.id) ?? book), series };
 }
 
 /* ═══════════════════════════════════════════════════════════════════

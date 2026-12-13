@@ -98,6 +98,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { tr } from '@core/i18n';
+import { WenkuIcon } from '@ui/components/wenku/WenkuIcon';
 import { showToast } from '@ui/toast';
 import { useAppStore } from '@ui/state/appStore';
 import {
@@ -328,6 +329,10 @@ export function SourceManagementPage(
   const [activeSource, setActiveSource] = useState<BookSource | null>(null);
   const [enabledStates, setEnabledStates] = useState<Map<string, boolean>>(new Map());
   const [customIds, setCustomIds] = useState<ReadonlySet<string>>(new Set());
+  const [sourceFilter, setSourceFilter] = useState('');
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [refreshNote, setRefreshNote] = useState<string | null>(null);
+  const loadSequence = useRef(0);
 
   const [showPasteDialog, setShowPasteDialog] = useState(false);
   const [showNetworkDialog, setShowNetworkDialog] = useState(false);
@@ -409,18 +414,23 @@ export function SourceManagementPage(
   }, []);
 
   const loadAll = useCallback(async (): Promise<void> => {
-    const [sources, active, states] = await Promise.all([
-      io.allSources(),
-      io.activeSource(),
-      io.enabledStates(),
-    ]);
-    if (!mountedRef.current) return;
-    setAllSources(sources);
-    setActiveSource(active);
-    setEnabledStates(states);
-    const customFlags = await Promise.all(sources.map((s) => io.isCustomSource(s.id)));
-    if (!mountedRef.current) return;
-    setCustomIds(new Set(sources.filter((_, i) => customFlags[i] === true).map((s) => s.id)));
+    const sequence = ++loadSequence.current;
+    try {
+      const [sources, active, states] = await Promise.all([
+        io.allSources(), io.activeSource(), io.enabledStates(),
+      ]);
+      const customFlags = await Promise.all(sources.map((s) => io.isCustomSource(s.id)));
+      if (!mountedRef.current || sequence !== loadSequence.current) return;
+      setAllSources(sources);
+      setActiveSource(active);
+      setEnabledStates(states);
+      setCustomIds(new Set(sources.filter((_, i) => customFlags[i] === true).map((s) => s.id)));
+      setLoadError(null);
+    } catch (error) {
+      if (mountedRef.current && sequence === loadSequence.current) {
+        setLoadError(error instanceof Error ? error.message : tr('书源加载失败'));
+      }
+    }
   }, [io]);
 
   /**
@@ -635,9 +645,36 @@ export function SourceManagementPage(
     [allSources, customSources],
   );
 
+  const query = sourceFilter.trim().toLowerCase();
+  const visibleGroups = !query ? groups : groups.map((group) => ({
+    ...group, sources: group.sources.filter((source) => [source.name, source.id, group.title]
+      .some((value) => value.toLowerCase().includes(query))),
+  })).filter((group) => group.sources.length > 0);
+  const enabledCount = allSources.filter((source) => enabledStates.get(source.id) !== false).length;
+
+  const refreshSources = useCallback(async (): Promise<boolean> => {
+    setRefreshNote(tr('正在更新漫画源…'));
+    try {
+      await io.refreshJsSources();
+      const note = await io.importStatus() ?? tr('漫画源已更新');
+      await io.clearImportStatus();
+      await loadAll();
+      if (mountedRef.current) setRefreshNote(note);
+      return !/失败|错误|保留旧版/.test(note);
+    } catch (error) {
+      const note = error instanceof Error ? error.message : tr('书源更新失败，请重试');
+      await io.clearImportStatus().catch(() => {});
+      if (mountedRef.current) setRefreshNote(note);
+      return false;
+    }
+  }, [io, loadAll]);
+
   const onToggleEnable = useCallback(
     (source: BookSource, enabled: boolean): void => {
-      void (enabled ? io.enableSource(source.id) : io.disableSource(source.id)).then(loadAll);
+      void (enabled ? io.enableSource(source.id) : io.disableSource(source.id)).then(loadAll).catch((error: unknown) => {
+        if (mountedRef.current) showToast(error instanceof Error ? error.message : tr('书源状态保存失败'), { kind: 'error' });
+        void loadAll();
+      });
     },
     [io, loadAll],
   );
@@ -796,29 +833,38 @@ export function SourceManagementPage(
             setLoginMessage('');
             setShowLoginDialog(true);
           }}
-          onRefreshVenera={() => {
-            void io.refreshJsSources().then(() => {
-              return loadAll();
-            }).catch((error: unknown) => {
-              showToast(error instanceof Error ? error.message : '书源更新失败，请重试');
-            });
-          }}
+          onRefreshVenera={refreshSources}
           onOpenDebugLog={() => {
             setDebugLogText(io.sourceLog().dump());
             setShowDebugLog(true);
           }}
         />
 
-        {/* ── L475-477 书源排序入口（快捷入口卡之后、分组之前） ── */}
+        {refreshNote && <p role="status" className="source-mgmt-feedback">{refreshNote}</p>}
+        {loadError !== null && <div role="alert" className="source-mgmt-feedback">
+          <span>{loadError}</span>
+          <button type="button" onClick={() => void loadAll()}>{tr('重试')}</button>
+        </div>}
+        <div className="source-mgmt-find">
+          <WenkuIcon symbol="Search" size={18} />
+          <input type="search" enterKeyHint="search" aria-label={tr('搜索书源')} placeholder={tr('搜索书源')}
+            autoComplete="off" value={sourceFilter} onChange={(event) => setSourceFilter(event.target.value)} />
+          {query ? <button type="button" aria-label={tr('清空')} onClick={() => setSourceFilter('')}>
+            <WenkuIcon symbol="CloseCircle" size={18} />
+          </button> : <span>{tr('已启用')} {enabledCount} / {allSources.length}</span>}
+        </div>
+        {query && !visibleGroups.length && <p className="source-mgmt-feedback" role="status">{tr('没有匹配的书源')}</p>}
+
+        {/* 排序始终针对完整目录。 */}
         <SourceOrderEntry mode={ordering.mode} onClick={() => setShowSourceOrder(true)} />
 
         {/* ── B / C（+ 自定义）分组 ── */}
-        {groups.map((group) => (
+        {visibleGroups.map((group) => (
           <SourceGroupCard
             key={group.title}
             group={group}
-            expanded={!collapsedGroupKeys.has(group.title)}
-            showAll={expandedGroupKeys.has(group.title)}
+            expanded={!!query || !collapsedGroupKeys.has(group.title)}
+            showAll={!!query || expandedGroupKeys.has(group.title)}
             onToggleExpand={() => {
               setCollapsedGroupKeys((prev) =>
                 prev.has(group.title) ? without(prev, group.title) : with_(prev, group.title),

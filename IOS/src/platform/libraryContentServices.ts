@@ -46,10 +46,15 @@ export async function installLibraryContentServices(platform: PlatformBundle, ru
   const downloads: ComicDownloadManager = new ComicDownloadManager({
     fs, runner, withTaskLock: comicTaskLocks(), deleteTree,
     taskStorage: createComicDownloadTaskStorage(platform.db),
+    isSourceAvailable: (id) => {
+      const manager = runtime.sourceManager;
+      return !!manager && manager.isSourceEnabled(id) && manager.getSource(id) instanceof ComicSource;
+    },
     resolveSource: async (sourceId) => {
       const manager = runtime.sourceManager;
       if (!manager) return null;
-      await manager.initialize(); const source = manager.getSource(sourceId);
+      await manager.initialize();
+      const source = manager.availableSources.value.find((item) => item.id === sourceId);
       return source instanceof ComicSource ? source : null;
     },
     bookDao: {

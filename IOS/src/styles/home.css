@@ -930,15 +930,16 @@
 
 .app-tabbar-item--selected {
   color: var(--wenku-ink);   /* Kotlin: WenkuTokens.kt:35 InkLight / :44 InkDark */
-  /* Kotlin `AppBottomTabBar.kt:153`：
-       `.background(if (index == selectedIndex) colors.raised else Color.Transparent)`
-     —— 选中项有一层 **raised 底色**（WenkuTokens.kt:258 `#F7F5EF` / :41 暗色 `#2D2D2D`），
-     它与 L339-352 那个 ink@7% 的整高胶囊是**两个不同的层**：胶囊在 Box 覆盖层（z 0），
-     raised 是 item 自身的背景。旧实现只画了胶囊、漏了 raised，选中态少了这层纸感。
-     实测代价：Android 选中项中心 `#161613`（raised 叠 ink 图标后压暗），
-     iOS 同点 `#eae9e6`（只有胶囊 + 背景），Δ212。 */
-  background: var(--wenku-raised, var(--wenku-panel));
-  border-radius: 14px;
+  /* ⚠️ 标准 Dock **没有** item 级 raised 底色。
+     `AppBottomTabBar.kt:153` 那句 `if (index == selectedIndex) colors.raised else
+     Color.Transparent` 属于 `:143-168` 的 minimal / highContrast 降级分支（4dp 圆角、
+     22dp 图标、10sp 标签），它**整段 return**，不会走到 L339-352 的普通 Dock。
+     普通 Dock 的选中态只有 L345-353 那一个 ink@7% 整高胶囊（`app-tabbar-indicator`），
+     由独立的覆盖层绘制；item 自身在 DockTab 里是透明的。
+     旧实现把 `raised`（WenkuTokens.kt:258 `#F7F5EF` / 暗色 `#2D2D2D`）叠在 item 上，
+     等于在胶囊下面多贴一块不透明纸片 —— 选中项看起来是个实心方块，而不是胶囊。
+     这里只保留选中文字色；**不要**把 `background` 加回来（见
+     tests/unit/appTabBarSelectionPaint.test.ts）。 */
 }
 
 /* Kotlin :452 `ink` 直接给 `colors.ink`，未选中项**不是**半透明墨 ——

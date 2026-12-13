@@ -499,7 +499,8 @@
 /* ── Ciallo Easter Egg（ReaderScreen.kt:4538-4608）── */
 .rd-easter-egg {
   position: absolute;
-  inset: 0;
+  /* The overlay is a sibling of the padded content layer, not its child. */
+  inset: var(--safe-top, 0px) env(safe-area-inset-right, 0px) var(--safe-bottom, 0px) env(safe-area-inset-left, 0px);
   z-index: 60;
   pointer-events: none;
   animation: rd-fade-in 400ms var(--ease-out);
@@ -526,14 +527,12 @@
   bottom: 48px;
   width: 160px;
   height: 160px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  background: rgba(5, 150, 105, 0.18);
-  color: var(--rd-primary, #059669);
-  font-size: 20px;
-  font-weight: 700;
+  object-fit: contain;
+}
+
+.rd-easter-egg[data-static='true'],
+.rd-easter-egg[data-static='true'] .rd-easter-egg-bubble {
+  animation: none;
 }
 
 /* ── 书签吊坠挂点（AnimatedVisibility TopEnd + padding end 20dp）── */
@@ -1322,6 +1321,16 @@
   font-weight: 700;
 }
 
+/* ReaderScreen.kt:3731 —— 标题行尾的 `PullOutIconButton(Icons.Filled.Close)`:
+   40dp 触控目标（与 Kotlin 同档），比栏上的 48dp 图标按钮紧凑，右缘对齐内容区。 */
+.rd-sheet-close {
+  width: 40px;
+  height: 40px;
+  margin-right: -4px;
+  color: currentColor;
+  opacity: 0.65;
+}
+
 .rd-sheet-title--sm {
   font-size: 16px;
   line-height: 24px;
@@ -1814,10 +1823,25 @@
 }
 
 /* ── 搜索结果卡（Card surfaceVariant）── */
+.rd-sheet--search {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: 72dvh;
+}
+
+.rd-sheet--search > * {
+  flex-shrink: 0;
+}
+
+.rd-sheet--search .rd-spinner {
+  align-self: center;
+}
+
 .rd-search-results {
   display: flex;
   flex-direction: column;
-  height: 240px;
+  flex: 1 1 auto;
   overflow-y: auto;
 }
 

@@ -3,13 +3,16 @@ import UniformTypeIdentifiers
 import Capacitor
 import PDFKit
 import CryptoKit
+import Darwin
 
 // File-provider URLs never cross the JavaScript bridge. Copy once in bounded
 // chunks while hashing; the archive inspector consumes this immutable copy.
 private enum TransferDocumentIO {
     static func failure(_ text: String) -> NSError { NSError(domain: "ReaderTransferFile", code: 1, userInfo: [NSLocalizedDescriptionKey: text]) }
-    static func copy(_ source: URL, root: URL, maximum: Int64 = 4 * 1024 * 1024 * 1024, cancelled: () -> Bool) throws -> [String: Any] {
+    static func validId(_ id: String) -> Bool { UUID(uuidString: id)?.uuidString.lowercased() == id }
+    static func copy(_ source: URL, root: URL, sessionId: String? = nil, maximum: Int64 = 4 * 1024 * 1024 * 1024, cancelled: () -> Bool) throws -> [String: Any] {
         guard source.isFileURL else { throw failure("请选择本地或文件提供商中的迁移包") }
+        if let requested = sessionId, !validId(requested) { throw failure("迁移会话标识无效") }
         let scoped = source.startAccessingSecurityScopedResource()
         defer { if scoped { source.stopAccessingSecurityScopedResource() } }
         var coordinationError: NSError?, outcome: Result<[String: Any], Error>?
@@ -25,13 +28,27 @@ private enum TransferDocumentIO {
                 guard directory.standardizedFileURL.resolvingSymlinksInPath().path == directory.path else { throw failure("迁移缓存目录无效") }
                 let free = try directory.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity ?? 0
                 guard free >= expected else { throw failure("空间不足，无法暂存迁移包") }
-                let id = UUID().uuidString.lowercased(), relative = "transfer/\(id).incoming"
+                let id = sessionId ?? UUID().uuidString.lowercased()
+                guard validId(id) else { throw failure("迁移会话标识无效") }
+                let relative = "transfer/\(id).incoming"
                 let destination = canonical.appendingPathComponent(relative), partial = destination.appendingPathExtension("part")
-                var published = false
-                defer { if !published { try? FileManager.default.removeItem(at: partial); try? FileManager.default.removeItem(at: destination) } }
-                guard FileManager.default.createFile(atPath: partial.path, contents: nil, attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication]) else { throw failure("无法创建迁移缓存") }
+                // A supplied identity reserves exactly its own copy. Never adopt
+                // (or later delete) a final/partial file created by another task.
+                guard !FileManager.default.fileExists(atPath: destination.path),
+                      !FileManager.default.fileExists(atPath: partial.path) else { throw failure("迁移会话已存在，请先确认当前文件") }
+                var ownsPartial = false, published = false
+                defer {
+                    if !published {
+                        if ownsPartial { try? FileManager.default.removeItem(at: partial) }
+                    }
+                }
+                let descriptor = partial.path.withCString { Darwin.open($0, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, S_IRUSR | S_IWUSR) }
+                guard descriptor >= 0 else { throw failure("迁移会话已存在或无法创建迁移缓存") }
+                ownsPartial = true
+                let output = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+                try FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: partial.path)
                 let input = try FileHandle(forReadingFrom: coordinated); defer { try? input.close() }
-                let output = try FileHandle(forWritingTo: partial); defer { try? output.close() }
+                defer { try? output.close() }
                 var count: Int64 = 0, hash = SHA256()
                 while true {
                     if cancelled() { throw failure("已取消选择迁移文件") }
@@ -115,6 +132,161 @@ enum ReaderTransferOpenInbox {
     }
 }
 
+/// A Files URL may arrive before the WebView exists. Hold one private snapshot
+/// in this process; only the system scene can enqueue a URL. No external path
+/// or security-scoped bookmark is needed by the import bridge.
+enum ReaderBookOpenInbox {
+    static let changed = Notification.Name("ReaderBookOpenInboxChanged")
+    private static let queue = DispatchQueue(label: "ciallo.open-book", qos: .userInitiated)
+    private static let limit = 200 * 1024 * 1024
+    private struct Book {
+        let id = UUID().uuidString.lowercased()
+        let name: String
+        let size: Int
+        let handle: FileHandle
+        var claimed = false
+    }
+    private static var book: Book?
+    // Independent from the single Files-app inbox: picker IDs are already claimed.
+    // Only the system picker supplies URLs; callers never choose a native path.
+    private static var picked: [String: Book] = [:]
+    private static var pendingError: String?
+
+    private static func signal() {
+        DispatchQueue.main.async { NotificationCenter.default.post(name: changed, object: nil) }
+    }
+
+    static func accept(_ urls: [URL]) {
+        guard urls.count == 1, let url = urls.first, url.isFileURL,
+              ["txt", "epub", "pdf"].contains(url.pathExtension.lowercased()) else {
+            queue.async { pendingError = "请一次打开一本 TXT、EPUB 或 PDF 文件"; signal() }
+            return
+        }
+        // Acquire on delivery, before the scene callback returns, then release
+        // as soon as the coordinated copy has finished, including all failures.
+        let scoped = url.startAccessingSecurityScopedResource()
+        queue.async {
+            defer { if scoped { url.stopAccessingSecurityScopedResource() }; signal() }
+            guard book == nil else { pendingError = "已有图书正在导入，请稍后再试"; return }
+            pendingError = nil
+            do {
+                // Open-in-place requires permission. Legacy Open In may instead
+                // hand us a private copy inside our own Documents/Inbox.
+                let inbox = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+                    .appendingPathComponent("Inbox", isDirectory: true).resolvingSymlinksInPath()
+                guard scoped || url.resolvingSymlinksInPath().deletingLastPathComponent().path == inbox.path
+                    else { throw TransferDocumentIO.failure("文件访问授权已失效，请从文件 App 重新打开") }
+                let snapshot = try copy(url)
+                book = snapshot
+                let id = snapshot.id
+                // A WebView crash must not hold a descriptor or block future opens forever.
+                queue.asyncAfter(deadline: .now() + 600) {
+                    if book?.id == id { book = nil }
+                }
+            } catch {
+                pendingError = (error as NSError).domain == "ReaderTransferFile"
+                    ? error.localizedDescription : "无法读取图书，请检查文件是否已下载及设备剩余空间"
+            }
+        }
+    }
+
+    private static func copy(_ url: URL) throws -> Book {
+        var coordinationError: NSError?
+        var result: Result<Book, Error>?
+        NSFileCoordinator(filePresenter: nil).coordinate(readingItemAt: url, options: [], error: &coordinationError) { file in
+            result = Result {
+                let values = try file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+                guard values.isRegularFile == true, values.isSymbolicLink != true, let size = values.fileSize,
+                      size > 0, size <= limit else { throw TransferDocumentIO.failure("文件为空、超过 200 MB 或不是普通文件") }
+                let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+                let fd = path.path.withCString { Darwin.open($0, O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW, S_IRUSR | S_IWUSR) }
+                guard fd >= 0 else { throw TransferDocumentIO.failure("无法创建临时图书文件") }
+                let output = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+                // Unlink before writing any contents. Closing the last handle or
+                // killing the process reclaims the copy, even on a partial write.
+                try FileManager.default.removeItem(at: path)
+                let input = try FileHandle(forReadingFrom: file)
+                defer { try? input.close() }
+                var total = 0
+                while let bytes = try input.read(upToCount: 256 * 1024), !bytes.isEmpty {
+                    total += bytes.count
+                    guard total <= size else { throw TransferDocumentIO.failure("读取时文件大小发生变化") }
+                    try output.write(contentsOf: bytes)
+                }
+                guard total == size else { throw TransferDocumentIO.failure("文件未完整读取") }
+                return Book(name: url.lastPathComponent, size: size, handle: output)
+            }
+        }
+        if let error = coordinationError { throw error }
+        guard let result = result else { throw TransferDocumentIO.failure("文件提供商未返回图书") }
+        return try result.get()
+    }
+
+    static func stagePickedBooks(_ urls: [URL], completion: @escaping ([[String: Any]]) -> Void) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            var snapshots: [String: Book] = [:]
+            let files: [[String: Any]] = urls.map { url in
+                let name = url.lastPathComponent
+                let mime = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+                do {
+                    // pickFile uses asCopy=true. Snapshot the provider copy on a worker
+                    // without retaining its URL, a security scope or full-file Data.
+                    let scoped = url.startAccessingSecurityScopedResource()
+                    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                    let item = try copy(url)
+                    snapshots[item.id] = item
+                    return ["name": name, "mime": mime, "id": item.id, "size": item.size]
+                } catch {
+                    let reason = (error as NSError).domain == "ReaderTransferFile"
+                        ? error.localizedDescription : "无法读取图书，请检查文件是否已下载及设备剩余空间"
+                    return ["name": name, "mime": mime, "error": reason]
+                }
+            }
+            let ids = Array(snapshots.keys)
+            queue.sync { picked.merge(snapshots) { current, _ in current } }
+            // Capture only IDs. Explicit release must close the unlinked file immediately.
+            queue.asyncAfter(deadline: .now() + 600) {
+                for id in ids { picked[id] = nil }
+            }
+            DispatchQueue.main.async { completion(files) }
+        }
+    }
+
+    static func claim(completion: @escaping ([String: Any]?, String?) -> Void) {
+        queue.async {
+            if var item = book, !item.claimed {
+                item.claimed = true
+                book = item
+                completion(["id": item.id, "name": item.name, "size": item.size], nil)
+            } else if let message = pendingError {
+                pendingError = nil
+                completion(nil, message)
+            } else { completion(nil, nil) }
+        }
+    }
+
+    static func read(id: String, offset: Int, completion: @escaping (String?) -> Void) {
+        queue.async {
+            let opened = book.flatMap { $0.claimed && $0.id == id ? $0 : nil }
+            guard let item = picked[id] ?? opened, offset >= 0, offset < item.size
+                else { completion(nil); return }
+            do {
+                try item.handle.seek(toOffset: UInt64(offset))
+                let chunk = try item.handle.read(upToCount: min(512 * 1024, item.size - offset)) ?? Data()
+                completion(chunk.base64EncodedString())
+            } catch { completion(nil) }
+        }
+    }
+
+    static func release(id: String, completion: @escaping () -> Void) {
+        queue.async {
+            picked[id] = nil
+            if book?.id == id { book = nil }
+            completion()
+        }
+    }
+}
+
 @objc(ReaderDocumentsPlugin)
 public class ReaderDocumentsPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelegate {
     public let identifier = "ReaderDocumentsPlugin"
@@ -129,11 +301,16 @@ public class ReaderDocumentsPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPicke
         CAPPluginMethod(name: "cancelTransfer", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "transferFileSelfTest", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openedTransfer", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "claimOpenedBook", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "readOpenedBook", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "releaseOpenedBook", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "readRange", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "digest", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "writeAtomic", returnType: CAPPluginReturnPromise)
     ]
     private var pending: CAPPluginCall?
+    private weak var activePicker: UIDocumentPickerViewController?
+    private var pendingTransferId: String?
     private var exportDirectory: URL?
     private var transferPicker = false
     private var transferActivity: UIActivityViewController?
@@ -141,13 +318,38 @@ public class ReaderDocumentsPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPicke
     private let transferLock = NSLock()
     private var transferGeneration = 0
     private var openedObserver: NSObjectProtocol?
+    private var bookObserver: NSObjectProtocol?
     public override func load() {
+        bookObserver = NotificationCenter.default.addObserver(forName: ReaderBookOpenInbox.changed, object: nil, queue: .main) { [weak self] _ in
+            self?.notifyListeners("bookFileOpened", data: [:])
+        }
         openedObserver = NotificationCenter.default.addObserver(forName: ReaderTransferOpenInbox.changed, object: nil, queue: .main) { [weak self] event in
             var data: [String: Any] = [:]; if let error = event.userInfo?["error"] as? String { data["error"] = error }
             self?.notifyListeners("transferFileOpened", data: data, retainUntilConsumed: true)
         }
     }
-    deinit { if let observer = openedObserver { NotificationCenter.default.removeObserver(observer) } }
+    deinit {
+        if let observer = openedObserver { NotificationCenter.default.removeObserver(observer) }
+        if let observer = bookObserver { NotificationCenter.default.removeObserver(observer) }
+    }
+    @objc func claimOpenedBook(_ call: CAPPluginCall) {
+        ReaderBookOpenInbox.claim { file, error in
+            if let error = error { call.reject(error) }
+            else { call.resolve(["file": file as Any? ?? NSNull()]) }
+        }
+    }
+    @objc func readOpenedBook(_ call: CAPPluginCall) {
+        guard let id = call.getString("id"), let offset = call.getInt("offset")
+            else { call.reject("缺少图书读取参数"); return }
+        ReaderBookOpenInbox.read(id: id, offset: offset) { data in
+            guard let data = data else { call.reject("临时图书读取失败"); return }
+            call.resolve(["data": data])
+        }
+    }
+    @objc func releaseOpenedBook(_ call: CAPPluginCall) {
+        guard let id = call.getString("id") else { call.reject("缺少图书标识"); return }
+        ReaderBookOpenInbox.release(id: id) { call.resolve() }
+    }
     @objc func openedTransfer(_ call: CAPPluginCall) {
         if call.getBool("discard") == true {
             ReaderTransferOpenInbox.clear { result in switch result { case .success: call.resolve(["file": NSNull()]); case .failure(let error): call.reject(error.localizedDescription) } }; return
@@ -160,9 +362,11 @@ public class ReaderDocumentsPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPicke
     private func cancelGeneration() { transferLock.lock(); transferGeneration += 1; transferLock.unlock() }
 
     @objc func pickTransfer(_ call: CAPPluginCall) {
+        let sessionId = call.getString("sessionId")
+        if let sessionId = sessionId, !TransferDocumentIO.validId(sessionId) { call.reject("迁移会话标识无效"); return }
         DispatchQueue.main.async {
             guard self.pending == nil, self.transferShareCall == nil else { call.reject("文件操作正在使用中"); return }
-            self.pending = call; self.transferPicker = true
+            self.pending = call; self.pendingTransferId = sessionId; self.transferPicker = true
             // Some providers register .ciallo as generic data instead of ZIP.
             let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.zip, .data], asCopy: false)
             picker.allowsMultipleSelection = false; self.present(picker, call: call)
@@ -173,7 +377,9 @@ public class ReaderDocumentsPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPicke
         self.cancelGeneration()
         DispatchQueue.main.async {
             if self.transferPicker {
-                (self.bridge?.viewController?.presentedViewController as? UIDocumentPickerViewController)?.dismiss(animated: true)
+                if let picker = self.activePicker, self.takePicker(picker) {
+                    picker.dismiss(animated: true)
+                }
                 self.finish(transferFile: NSNull())
             }
             self.transferActivity?.dismiss(animated: true); self.transferActivity = nil
@@ -224,6 +430,30 @@ public class ReaderDocumentsPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPicke
         }
     }
 
+    #if DEBUG && targetEnvironment(simulator)
+    // Exercise the actual delegate callbacks on isolated objects, without opening
+    // a provider or touching the live plugin's pending operation.
+    @MainActor private static func pickerOwnershipSelfTest() -> Bool {
+        let plugin = ReaderDocumentsPlugin()
+        let old = UIDocumentPickerViewController(forOpeningContentTypes: [.data], asCopy: true)
+        let current = UIDocumentPickerViewController(forOpeningContentTypes: [.data], asCopy: true)
+        var resolved = 0, rejected = 0
+        plugin.pending = CAPPluginCall(callbackId: "picker-test", methodName: "pickTransfer", options: [:],
+                                       success: { _, _ in resolved += 1 }, error: { _ in rejected += 1 })
+        plugin.transferPicker = true
+        plugin.activePicker = current
+        current.delegate = plugin
+        plugin.documentPickerWasCancelled(old)
+        plugin.documentPicker(old, didPickDocumentsAt: [])
+        guard plugin.activePicker === current, plugin.pending != nil,
+              resolved == 0, rejected == 0 else { return false }
+        plugin.documentPickerWasCancelled(current)
+        plugin.documentPickerWasCancelled(current)
+        return resolved == 1 && rejected == 0 && plugin.pending == nil
+            && plugin.activePicker == nil && current.delegate == nil
+    }
+    #endif
+
     @objc func transferFileSelfTest(_ call: CAPPluginCall) {
         #if DEBUG && targetEnvironment(simulator)
         guard ProcessInfo.processInfo.environment["CIALLO_NATIVE_TESTS"] == "1" else { call.reject("Native tests disabled"); return }
@@ -231,6 +461,10 @@ public class ReaderDocumentsPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPicke
             let root = FileManager.default.temporaryDirectory.appendingPathComponent("transfer-copy-test-" + UUID().uuidString)
             defer { try? FileManager.default.removeItem(at: root) }
             do {
+                let ownsPicker = DispatchQueue.main.sync {
+                    MainActor.assumeIsolated { ReaderDocumentsPlugin.pickerOwnershipSelfTest() }
+                }
+                guard ownsPicker else { throw TransferDocumentIO.failure("Stale document picker callback changed the active request") }
                 try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
                 let source = root.appendingPathComponent("sample.zip"), data = Data((0..<(1024 * 1024 + 37)).map { UInt8($0 % 251) })
                 try data.write(to: source)
@@ -252,6 +486,28 @@ public class ReaderDocumentsPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPicke
                 guard rejected, try FileManager.default.contentsOfDirectory(atPath: privateDirectory.path).isEmpty else { throw TransferDocumentIO.failure("Symlink cache redirected transfer") }
                 let names = try FileManager.default.contentsOfDirectory(atPath: documents.appendingPathComponent("transfer").path)
                 guard names.count == 1, !names.contains(where: { $0.hasSuffix(".part") }) else { throw TransferDocumentIO.failure("Cancelled archive leaked temporary files") }
+                // Exact-ID reservation: a caller-supplied identity is used
+                // verbatim, a duplicate never adopts or alters the winner, and
+                // malformed IDs and foreign .part files are refused untouched.
+                let reservedId = UUID().uuidString.lowercased()
+                let reserved = try TransferDocumentIO.copy(source, root: documents, sessionId: reservedId, cancelled: { false })
+                guard reserved["sessionId"] as? String == reservedId, reserved["path"] as? String == "transfer/\(reservedId).incoming" else { throw TransferDocumentIO.failure("Supplied transfer identity was not preserved") }
+                let reservedURL = documents.appendingPathComponent("transfer/\(reservedId).incoming")
+                let original = try Data(contentsOf: reservedURL)
+                var reused = false
+                do { _ = try TransferDocumentIO.copy(source, root: documents, sessionId: reservedId, cancelled: { false }) } catch { reused = true }
+                let afterReuse = try Data(contentsOf: reservedURL)
+                guard reused, afterReuse == original else { throw TransferDocumentIO.failure("Reused transfer identity replaced the original") }
+                var malformed = false
+                do { _ = try TransferDocumentIO.copy(source, root: documents, sessionId: "not-a-uuid", cancelled: { false }) } catch { malformed = true }
+                let partialId = UUID().uuidString.lowercased()
+                let partialURL = documents.appendingPathComponent("transfer/\(partialId).incoming.part")
+                let foreign = Data("owned-by-another-operation".utf8); try foreign.write(to: partialURL)
+                var conflicted = false
+                do { _ = try TransferDocumentIO.copy(source, root: documents, sessionId: partialId, cancelled: { false }) } catch { conflicted = true }
+                let afterConflict = try Data(contentsOf: partialURL)
+                guard malformed, conflicted, afterConflict == foreign,
+                      !FileManager.default.fileExists(atPath: documents.appendingPathComponent("transfer/\(partialId).incoming").path) else { throw TransferDocumentIO.failure("Malformed or conflicting transfer identity was not rejected") }
                 func readOpened(_ take: Bool) throws -> [String: Any]? {
                     let semaphore = DispatchSemaphore(value: 0); var result: Result<[String: Any]?, Error>?
                     ReaderTransferOpenInbox.read(take: take) { result = $0; semaphore.signal() }
@@ -262,7 +518,7 @@ public class ReaderDocumentsPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPicke
                       let claimed = try readOpened(true), claimed["sessionId"] as? String == pending["sessionId"] as? String, try readOpened(false) == nil,
                       let path = claimed["path"] as? String else { throw TransferDocumentIO.failure("Persisted OS archive handoff failed") }
                 let appDocuments = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]; try FileManager.default.removeItem(at: appDocuments.appendingPathComponent(path))
-                call.resolve(["detail": "streamed copy, digest, cancellation, limits, OS inbox and symlink rejection verified"])
+                call.resolve(["detail": "streamed copy, digest, cancellation, limits, OS inbox, exact-ID reservation, malformed/reuse rejection and symlink rejection verified"])
             } catch { call.reject(error.localizedDescription) }
         }
         #else
@@ -382,6 +638,13 @@ public class ReaderDocumentsPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPicke
     }
 
     @objc func renderPdf(_ call: CAPPluginCall) {
+        enum RenderFailure: String, Error {
+            case damaged = "PDF 页面损坏"
+            case invalidSize = "PDF 页面尺寸无效"
+            case saveFailed = "PDF 页面保存失败"
+            case capacityUnknown = "无法检查存储空间，请稍后重试"
+            case lowSpace = "存储空间不足"
+        }
         guard let path = call.getString("path"), !path.hasPrefix("/"),
               !path.split(separator: "/").contains("..") else { call.reject("无效的 PDF 路径"); return }
         DispatchQueue.global(qos: .userInitiated).async {
@@ -393,14 +656,21 @@ public class ReaderDocumentsPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPicke
             guard document.pageCount > 0 else { call.reject("PDF 没有可阅读的页面"); return }
             guard document.pageCount <= 10000 else { call.reject("PDF页数超过安全上限"); return }
             let directory = url.deletingLastPathComponent().appendingPathComponent("pdf-pages", isDirectory: true)
+            func requireFreeSpace() throws {
+                // Query the file system afresh; URL resource values can be cached between pages.
+                guard let attributes = try? FileManager.default.attributesOfFileSystem(forPath: directory.path),
+                      let free = attributes[.systemFreeSize] as? NSNumber else { throw RenderFailure.capacityUnknown }
+                guard free.int64Value >= 16 * 1024 * 1024 else { throw RenderFailure.lowSpace }
+            }
             do {
                 try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                try requireFreeSpace()
                 var pages: [String] = []
                 for index in 0..<document.pageCount {
                     try autoreleasepool {
-                        guard let page = document.page(at: index) else { throw NSError(domain: "ReaderPDF", code: 1, userInfo: [NSLocalizedDescriptionKey: "PDF 页面损坏"]) }
+                        guard let page = document.page(at: index) else { throw RenderFailure.damaged }
                         let bounds = page.bounds(for: .mediaBox)
-                        guard bounds.width > 0, bounds.height > 0 else { throw NSError(domain: "ReaderPDF", code: 2, userInfo: [NSLocalizedDescriptionKey: "PDF 页面尺寸无效"]) }
+                        guard bounds.width > 0, bounds.height > 0 else { throw RenderFailure.invalidSize }
                         // Kotlin ComicParser.kt:58 `val scale = minOf(1080f / page.width, 1920f / page.height, 2f)`
                         // ——三档取最小，逐值对齐；不是 min(2, 长边归一)。
                         let scale = min(1080 / bounds.width, 1920 / bounds.height, 2)
@@ -414,16 +684,29 @@ public class ReaderDocumentsPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPicke
                             page.draw(with: .mediaBox, to: context.cgContext)
                         }
                         // Kotlin ComicParser.kt:66 `bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)`
-                        guard let data = image.jpegData(compressionQuality: 0.85) else { throw NSError(domain: "ReaderPDF", code: 3) }
+                        guard let data = image.jpegData(compressionQuality: 0.85) else { throw RenderFailure.saveFailed }
                         let output = directory.appendingPathComponent(String(format: "page_%05d.jpg", index + 1))
                         try data.write(to: output, options: .atomic)
+                        // Match ComicParser.kt: keep 16 MiB available even after the last page.
+                        try requireFreeSpace()
                         pages.append(String(output.path.dropFirst(root.path.count + 1)))
                     }
                 }
                 let attributes = document.documentAttributes ?? [:]
                 call.resolve(["pages": pages, "title": attributes[PDFDocumentAttribute.titleAttribute] as? String ?? "",
                     "author": attributes[PDFDocumentAttribute.authorAttribute] as? String ?? ""])
-            } catch { try? FileManager.default.removeItem(at: directory); call.reject(error.localizedDescription) }
+            } catch {
+                try? FileManager.default.removeItem(at: directory)
+                let failure: RenderFailure
+                if let known = error as? RenderFailure {
+                    failure = known
+                } else if (error as? CocoaError)?.code == .fileWriteOutOfSpace || (error as? POSIXError)?.code == .ENOSPC {
+                    failure = .lowSpace
+                } else {
+                    failure = .saveFailed
+                }
+                call.reject(failure.rawValue)
+            }
         }
     }
 
@@ -432,14 +715,25 @@ public class ReaderDocumentsPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPicke
             finish(error: "当前无法打开文件选择器")
             return
         }
+        activePicker = picker
         picker.delegate = self
         host.present(picker, animated: true)
+    }
+
+    // UIKit can finish dismissing an old controller after another request starts.
+    // Consume ownership once, before any file access or asynchronous provider work.
+    private func takePicker(_ controller: UIDocumentPickerViewController) -> Bool {
+        guard activePicker === controller, pending != nil else { return false }
+        activePicker = nil
+        controller.delegate = nil
+        return true
     }
 
     @objc func pickFile(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
             guard self.pending == nil else { call.reject("文件选择器正在使用中"); return }
             self.pending = call
+            self.pendingTransferId = nil
             let accept = call.getString("accept") ?? "*/*"
             var types = accept.split(separator: ",").compactMap { part -> UTType? in
                 let value = part.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -466,6 +760,7 @@ public class ReaderDocumentsPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPicke
         DispatchQueue.main.async {
             guard self.pending == nil else { call.reject("文件选择器正在使用中"); return }
             self.pending = call
+            self.pendingTransferId = nil
             do {
                 let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
                 self.exportDirectory = directory
@@ -479,14 +774,15 @@ public class ReaderDocumentsPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPicke
     }
 
     public func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        guard takePicker(controller) else { return }
         if exportDirectory != nil { finish(); return }
         if transferPicker {
             guard let source = urls.first, urls.count == 1, let call = pending else { finish(error: "请选择一个迁移文件"); return }
-            let generation = self.generation()
+            let generation = self.generation(), sessionId = self.pendingTransferId
             DispatchQueue.global(qos: .userInitiated).async {
                 do {
                     let root = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-                    let file = try TransferDocumentIO.copy(source, root: root, cancelled: { self.generation() != generation })
+                    let file = try TransferDocumentIO.copy(source, root: root, sessionId: sessionId, cancelled: { self.generation() != generation })
                     DispatchQueue.main.async {
                         guard self.pending === call, self.generation() == generation else {
                             if let path = file["path"] as? String { try? FileManager.default.removeItem(at: root.appendingPathComponent(path)) }; return
@@ -499,6 +795,18 @@ public class ReaderDocumentsPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPicke
         }
         guard let call = pending else { return }
         let allowsPartial = call.getBool("allowPartial") ?? false
+        if allowsPartial && call.getBool("bookHandles") == true {
+            ReaderBookOpenInbox.stagePickedBooks(urls) { files in
+                guard self.pending === call else {
+                    for file in files {
+                        if let id = file["id"] as? String { ReaderBookOpenInbox.release(id: id) {} }
+                    }
+                    return
+                }
+                self.finish(files: files)
+            }
+            return
+        }
         // File-provider reads may download from iCloud. Keep them off the UI thread.
         DispatchQueue.global(qos: .userInitiated).async {
             do {
@@ -527,14 +835,16 @@ public class ReaderDocumentsPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPicke
     }
 
     public func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+        guard takePicker(controller) else { return }
         if transferPicker { finish(transferFile: NSNull()) }
         else if exportDirectory != nil { finish(error: "已取消保存文件") }
         else { finish(files: []) }
     }
 
-    private func finish(files: [[String: String]]? = nil, error: String? = nil, transferFile: Any? = nil) {
+    private func finish(files: [[String: Any]]? = nil, error: String? = nil, transferFile: Any? = nil) {
         let call = pending
         pending = nil
+        pendingTransferId = nil
         transferPicker = false
         if let directory = exportDirectory { try? FileManager.default.removeItem(at: directory) }
         exportDirectory = nil

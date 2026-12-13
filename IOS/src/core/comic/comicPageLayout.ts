@@ -1,6 +1,8 @@
 /**
  * comicPageLayout.ts — 逐行移植 Android
- * `app/src/main/java/com/example/ui/comic/ComicPageLayout.kt`（251 行 / 非空 224 行）。
+ * `app/src/main/java/com/example/ui/comic/ComicPageLayout.kt`。
+ * 下方行号沿用 1.6.13；长图分屏、合页冲突处理与进度恢复遵循 1.7.1 的
+ * ComicLongPage.kt / ComicPageLayout.kt。分屏只附加视窗，不改变原图或缓存键。
  *
  * 纯逻辑模块（无 Compose 依赖）→ 放在 `src/core`，可被单测直接引用。
  *
@@ -43,6 +45,8 @@
 //    这里只声明本模块实际用到的字段子集；等对方落地后替换 import 即可，字段名保持一致。
 //
 
+import type { ComicFit } from './comicReaderConfig'
+
 /** 阅读模式：单页/双页/条漫/无缝滚动/磁吸（ComicReaderConfig.kt L243-245）。 */
 export type ComicMode = 'SINGLE' | 'DOUBLE' | 'WEBTOON' | 'CONTINUOUS' | 'MAGNETIC'
 
@@ -56,6 +60,9 @@ export type ComicBgType = 'BLACK' | 'WHITE' | 'GRAY' | 'PAPER' | 'DYNAMIC'
 export interface ComicReaderConfig {
   readonly mode: ComicMode
   readonly direction: ComicDirection
+  readonly paginateLongImages?: boolean
+  readonly fit?: ComicFit
+  readonly bookRotation?: number
   /** 宽页拆分开关（ComicPageLayout.kt L180） */
   readonly splitWide: boolean
   /** 手动纠正扫描顺序（ComicPageLayout.kt L183） */
@@ -72,10 +79,11 @@ export interface ComicReaderConfig {
   readonly showThumbPreview: boolean
 }
 
-/** 每本漫画的阅读状态（ComicReaderConfig.kt L316-324），本模块只用到 mergeAnchors。 */
+/** 每本漫画的阅读状态：合页与各页独立旋转。 */
 export interface ComicBookState {
   /** 临时合页：以该页为左页与下一页组成跨页（显示层行为） */
   readonly mergeAnchors: ReadonlySet<number>
+  readonly pageRotations?: Readonly<Record<string, number>>
 }
 
 /** ComicMode.label（ComicReaderConfig.kt L244，原样搬字符串）。 */
@@ -198,14 +206,68 @@ export type ComicSplitHalf = (typeof ComicSplitHalf)[keyof typeof ComicSplitHalf
 // ── L38-L42  一个显示槽位：完整页或拆分后的半页
 //
 
+export interface ComicPageSlice {
+  readonly index: number
+  readonly count: number
+  /** 旋转后图片中的纵向区间，归一化到 [0, 1]。 */
+  readonly top: number
+  readonly bottom: number
+  readonly progress: number
+}
+
+type Dimensions = Pick<SizeI, 'width' | 'height'>
+
+/** ComicLongPage.kt: plan。相邻屏幕均摊重叠区，极短的尾部不另起一屏。 */
+export function planComicPageSlices(
+  image: Dimensions | null | undefined,
+  viewport: Dimensions | null | undefined,
+  rotation = 0,
+): ComicPageSlice[] {
+  if (!image || !viewport || viewport.width <= 0 || viewport.height <= 0) return []
+  const rotated = rotation % 180 !== 0
+  const width = rotated ? image.height : image.width
+  const height = rotated ? image.width : image.height
+  if (width <= 0 || height < 2 * width) return []
+  const screens = height * viewport.width / width / viewport.height
+  if (!Number.isFinite(screens) || screens < 1.2) return []
+  const count = Math.max(2, Math.min(256, Math.ceil(screens - 0.015)))
+  const fraction = Math.max(1 / screens, 1 / count)
+  return Array.from({ length: count }, (_, index) => {
+    const top = (1 - fraction) * index / (count - 1)
+    return {
+      index, count,
+      top: Math.fround(top),
+      bottom: Math.fround(top + fraction),
+      progress: Math.fround(index / (count - 1)),
+    }
+  })
+}
+
+/** 在实际解码高度上求左闭右开的像素行区间；同 Kotlin Float 乘法后再取整。 */
+export function comicSliceBounds(slice: ComicPageSlice, height: number): { start: number; end: number } {
+  const h = Number.isFinite(height) ? Math.max(1, Math.round(height)) : 1
+  const start = Math.min(h - 1, Math.max(0, Math.floor(Math.fround(slice.top * h))))
+  const end = Math.min(h, Math.max(start + 1, Math.ceil(Math.fround(slice.bottom * h))))
+  return { start, end }
+}
+
+/** Kotlin round(Float) 在正好半屏时取最近的偶数，而非 JS Math.round 向上。 */
+export function comicSliceOffset(slice: ComicPageSlice | null | undefined, progress = 0): number {
+  if (!slice || !Number.isFinite(progress)) return 0
+  const scaled = Math.fround(Math.fround(Math.max(0, Math.min(1, progress))) * (slice.count - 1))
+  const lower = Math.floor(scaled)
+  return scaled - lower === 0.5 && lower % 2 === 0 ? lower : Math.round(scaled)
+}
+
 export interface ComicSlot {
   readonly ref: ComicPageRef
   readonly rawIndex: number
   readonly half: ComicSplitHalf
+  readonly slice?: ComicPageSlice
 }
 
-export function comicSlot(ref: ComicPageRef, rawIndex: number, half: ComicSplitHalf = ComicSplitHalf.FULL): ComicSlot {
-  return { ref, rawIndex, half }
+export function comicSlot(ref: ComicPageRef, rawIndex: number, half: ComicSplitHalf = ComicSplitHalf.FULL, slice?: ComicPageSlice): ComicSlot {
+  return slice ? { ref, rawIndex, half, slice } : { ref, rawIndex, half }
 }
 
 //
@@ -249,9 +311,12 @@ export function comicLayout(
   return { spreads, rawToSpread, spreadCount: spreads.length }
 }
 
-/** `fun spreadOfRawPage(raw: Int): Int = rawToSpread[raw] ?: 0`（L60） */
-export function spreadOfRawPage(layout: ComicLayout, raw: number): number {
-  return layout.rawToSpread.get(raw) ?? 0
+/** 默认返回原图的首屏；有图内进度时，定位到最近的分屏。 */
+export function spreadOfRawPage(layout: ComicLayout, raw: number, sliceProgress = 0): number {
+  const first = layout.rawToSpread.get(raw)
+  if (first === undefined) return 0
+  const slots = layout.spreads[first]?.slots
+  return slots?.length === 1 ? first + comicSliceOffset(slots[0]?.slice, sliceProgress) : first
 }
 
 /**
@@ -402,18 +467,42 @@ export function buildComicLayout(
   sizes: ReadonlyMap<string, SizeI>,
   config: ComicReaderConfig,
   bookState: ComicBookState = { mergeAnchors: new Set<number>() },
+  viewport?: Dimensions | null,
 ): ComicLayout {
   if (pages.length === 0) return comicLayout([], new Map<number, number>())
   const rtl = config.direction === 'RTL'
   const double = config.mode === 'DOUBLE'
+  const paginate = config.paginateLongImages !== false && viewport != null
+    && (config.mode === 'SINGLE' || config.mode === 'MAGNETIC')
+    && (config.fit === undefined || config.fit === 'FIT_WIDTH' || config.fit === 'FILL')
+  // 旧版四参数端口只保护锚点自身。新版去除末页、重叠、连续滚动模式下的锚点，
+  // 并保护合页双方，防止第二张被拆分而导致合页失效。
+  const legacy = viewport === undefined
+  const accepted = new Set<number>()
+  if (!legacy && config.mode !== 'WEBTOON' && config.mode !== 'CONTINUOUS') {
+    for (const anchor of [...bookState.mergeAnchors].sort((a, b) => a - b)) {
+      if (Number.isInteger(anchor) && anchor >= 0 && anchor < pages.length - 1 && !accepted.has(anchor - 1)) {
+        accepted.add(anchor)
+      }
+    }
+  }
+  const merges = legacy ? bookState.mergeAnchors : accepted
 
   // 1. 展开为显示单元：宽页按需拆分（记录原始页索引，合页锚点按原始索引判断）
   const rawGroups: RawUnitGroup[] = []
   pages.forEach((page, idx) => {
     const size = sizes.get(page.id)
     const isWide = isWidePage(size ?? null)
-    const anchorMerged = bookState.mergeAnchors.has(idx)
-    if (config.splitWide && isWide && !anchorMerged) {
+    const anchorMerged = merges.has(idx) || (!legacy && merges.has(idx - 1))
+    const slices = paginate && !anchorMerged
+      ? planComicPageSlices(size, viewport, (config.bookRotation ?? 0) + (bookState.pageRotations?.[page.id] ?? 0))
+      : []
+    if (slices.length > 0) {
+      for (const slice of slices) {
+        const slot = comicSlot(page, idx, ComicSplitHalf.FULL, slice)
+        rawGroups.push({ rawIndex: idx, units: [{ slot, fromSplit: true, wideFull: false }] })
+      }
+    } else if (config.splitWide && isWide && !anchorMerged) {
       // 拆分顺序：默认 RTL 先右半边；splitReverse 反转手动纠正扫描顺序。
       // 拆分半页各自成组，参与后续配对/合页流程。
       const rightFirst = config.splitReverse ? !rtl : rtl
@@ -444,7 +533,7 @@ export function buildComicLayout(
   let i = 0
   while (i < rawGroups.length) {
     const group = rawGroups[i] as RawUnitGroup
-    const isAnchor = bookState.mergeAnchors.has(group.rawIndex)
+    const isAnchor = merges.has(group.rawIndex)
     const groupUnits = group.units
     if (isAnchor && i + 1 < rawGroups.length && groupUnits.length === 1 && !(groupUnits[0] as Unit).fromSplit) {
       const nextUnits = (rawGroups[i + 1] as RawUnitGroup).units

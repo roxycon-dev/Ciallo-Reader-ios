@@ -64,7 +64,8 @@ import { NATIVE_SYNC_OVERRIDE } from './nativeSyncBootstrap';
 /** Public engine API; the production implementation may live wholly in a Worker. */
 export interface JsSourceEngineApi {
   setInitializationCode?(code: string): void;
-  call(code: string, signal?: CancellationSignal): Promise<string | null>;
+  /** Passive discovery and cover requests must not present a verification or input sheet. */
+  call(code: string, signal?: CancellationSignal, interactive?: boolean): Promise<string | null>;
   setLoggedIn(logged: boolean): void | Promise<void>;
   dispose?(): void;
   isLoggedIn(): boolean;

@@ -270,7 +270,17 @@ export function createLibraryAssembly(ports: LibraryAssemblyPorts): LibraryAssem
           return true;
         }
         if (!generatedNovelSource(source)) return false;
-        await writeSourceNovelEpub(source, task.downloadUrl, temp, { fs: ports.fs, http: ports.http, progress, ...(signal ? { signal } : {}) });
+        const pending = await novels.pending(task.id);
+        const id = source.getEpubBookId(task.downloadUrl);
+        if (pending && (pending.book.id !== id || pending.book.sourceId !== source.id)) throw new Error('章节下载信息已变更');
+        const local = pending?.replace ? await repository.getBookBySourceResource(source.id, id) : null;
+        if (local && !local.filePath) throw new Error('原书路径不可用，已保留原书');
+        await writeSourceNovelEpub(source, task.downloadUrl, temp, {
+          fs: ports.fs, http: ports.http, progress, keepReadable: true,
+          ...(signal ? { signal } : {}),
+          ...(pending?.chapterIds ? { chapterIds: pending.chapterIds } : {}),
+          ...(local?.filePath ? { previous: local.filePath } : {}),
+        });
         return true;
       },
     },

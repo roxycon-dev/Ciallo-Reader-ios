@@ -329,7 +329,7 @@ export class DownloadManager {
             pausedState(task.downloadedBytes, task.totalBytes),
           );
         } else if (task.status === 'COMPLETED') {
-          this.broadcaster.updateState(task.id, successState(task.filePath));
+          this.broadcaster.updateState(task.id, successState(task.filePath, task.errorMessage));
         }
       }
     });
@@ -379,6 +379,10 @@ export class DownloadManager {
     );
     // Android: scope.launch { enqueueMutex.lock(); try { … } finally { unlock } }
     await withControlLock(async () => {
+      if (request.novelChapterIds && (!isWholeBookNovelSource(request.sourceId) ||
+          request.novelSnapshot?.sourceId !== request.sourceId || request.novelSnapshot.id !== request.bookId)) {
+        throw new Error('章节下载信息无效');
+      }
       const canonicalId = taskId(request.sourceId, request.bookId);
       const id = await this.resolveTaskId(canonicalId);
       // Dedupe: don't enqueue a second task for the same book if one is already
@@ -395,7 +399,7 @@ export class DownloadManager {
           // 书架里是否还存在这本书；若已被删除，则清掉旧任务重新下载并重新入库
           const stillOnShelf = await this.bookExistsForTask(existing);
           if (stillOnShelf) {
-            this.broadcaster.updateState(id, successState(existing.filePath));
+            this.broadcaster.updateState(id, successState(existing.filePath, existing.errorMessage));
             return;
           }
           this.log(
@@ -443,7 +447,8 @@ export class DownloadManager {
       if (isWholeBookNovelSource(request.sourceId)) {
         const snapshot = request.novelSnapshot;
         if (snapshot != null && snapshot.sourceId === request.sourceId && snapshot.id === request.bookId) {
-          await this.novels.prepare(id, snapshot, replaceNovel);
+          if (request.novelChapterIds) await this.novels.prepare(id, snapshot, replaceNovel, request.novelChapterIds);
+          else await this.novels.prepare(id, snapshot, replaceNovel);
         }
       }
 

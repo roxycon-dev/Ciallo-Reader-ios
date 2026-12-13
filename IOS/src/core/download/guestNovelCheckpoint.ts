@@ -68,7 +68,7 @@ export class GuestNovelCheckpoint {
       if (!Array.isArray(rows)) return null;
       const parts = rows.map((row): NovelPart => {
         if (!row || typeof row.value !== 'string') throw new Error('断点格式无效');
-        if (row.type === 'text') return { kind: 'text', value: row.value };
+        if (row.type === 'text') return { kind: 'text', value: row.value, ...(row.heading === true && { isHeading: true }) };
         if (row.type === 'image') return { kind: 'image', url: row.value };
         throw new Error('断点格式无效');
       });
@@ -76,7 +76,9 @@ export class GuestNovelCheckpoint {
     } catch { return null; }
   }
   async saveChapter(index: number, parts: NovelPart[]): Promise<void> {
-    const payload = JSON.stringify(parts.map((part) => ({ type: part.kind, value: part.kind === 'text' ? part.value : part.url })));
+    const payload = JSON.stringify(parts.map((part) => part.kind === 'text'
+      ? { type: part.kind, value: part.value, ...(part.isHeading && { heading: true }) }
+      : { type: part.kind, value: part.url }));
     const data = encoder.encode(JSON.stringify({ payload, sha256: await digestHex(encoder.encode(payload)) }));
     if (data.length <= 16 * 1024 * 1024) await this.write('chapter' + index + '.json', data);
   }

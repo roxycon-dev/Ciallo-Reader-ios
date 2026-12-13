@@ -56,7 +56,9 @@ export async function exportNativeArchiveSettings(database: SqliteExecutor, sele
       catch { context.warnings.push(`书源 ${id} 含认证字段或定义无效，未发送`); }
     }
     output.sources = definitions; output.scripts = await context.scripts.exportPortable(context.warnings);
-    output.source_states = await context.sources.getSourceStates(context.sourceIds);
+    // A fresh iOS adapter can only read switches by ID. Include exported custom
+    // definitions even when the runtime hasn't registered them yet.
+    output.source_states = await context.sources.getSourceStates([...new Set([...context.sourceIds, ...Object.keys(definitions)])]);
     const active = await context.sources.getActiveSourceId(); if (active) output.active_source = active;
   }
   return validatePortableSettings(output);

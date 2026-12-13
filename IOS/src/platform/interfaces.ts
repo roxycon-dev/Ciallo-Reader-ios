@@ -133,6 +133,12 @@ export interface AppLifecyclePort {
   subscribe(onChange: (foreground: boolean) => void): () => void;
 }
 
+/** 系统报告的连接状态。不能据此判断外网或某个书源是否可用。 */
+export interface NetworkStatus {
+  connected: boolean;
+  connectionType: 'wifi' | 'cellular' | 'none' | 'unknown';
+}
+
 /**
  * Android `ConnectivityManager` + `NetworkCapabilities` —— `ui/comic/ComicPageLoader.kt:696-703`
  * ```kotlin
@@ -151,6 +157,8 @@ export interface AppLifecyclePort {
  * 它们决定「拿不到系统信息时到底放行还是拦截」，不能统一成一种。
  */
 export interface NetworkPort {
+  /** 只读取系统状态，不发起网络请求。平台不支持或读取失败时不推断在线状态。 */
+  getStatus?(): Promise<NetworkStatus | null>;
   /**
    * 是否处于 Wi-Fi 或**不计费**网络。
    * 无法探测时按 Kotlin 的兜底语义返回 `true`（放行，宁可多下也不卡住阅读）。
@@ -191,8 +199,17 @@ export interface AppInfoPort {
 export interface DocumentPort {
   /** Android `GetContent()` / `OpenDocument()` / `PickVisualMedia(ImageOnly)`。 */
   pickFile(options: { accept?: string; multiple?: boolean; allowPartial?: boolean }): Promise<PickedFile[]>;
+  /** Read a batch one book at a time without sending every selected file through the bridge at once. */
+  pickBookFiles?(accept: string): Promise<PendingBookFile[]>;
   /** Android `CreateDocument(mime)` —— 导出（备份 ZIP、APK…）。 */
   saveFile(file: { fileName: string; mime: string; bytes: Uint8Array }): Promise<void>;
+}
+
+export interface PendingBookFile {
+  name: string;
+  read(): Promise<PickedFile>;
+  /** Idempotent; also release any unread entries if a batch stops early. */
+  release(): Promise<void>;
 }
 
 /** `DocumentPort.pickFile` 返回的一条记录（对齐 SAF 的 uri + DISPLAY_NAME 查询）。 */
@@ -242,6 +259,8 @@ export interface HttpResponse {
 }
 
 export interface HttpClient {
+  /** Local capability check only; absent means no isolated public-only transport. */
+  supportsRestrictedSourceHttp?(): Promise<boolean>;
   request(req: HttpRequest): Promise<HttpResponse>;
   consume?<T>(req: HttpRequest, consumer: (response: HttpStreamResponse) => Promise<T>): Promise<T>;
 }
@@ -409,6 +428,8 @@ export interface FileSystemApi {
   readRange?(path: string, offset: number, length: number): Promise<Uint8Array>;
   sha256?(path: string): Promise<Uint8Array>;
   move?(from: string, to: string): Promise<void>;
+  /** Copy a regular file on the host, creating parents without bridging its contents. */
+  copyFile?(from: string, to: string): Promise<void>;
   readFile(path: string): Promise<Uint8Array>;
   writeFile(path: string, data: Uint8Array): Promise<void>;
   /** Atomic replacement for small, irreplaceable user configuration files. */
@@ -433,8 +454,19 @@ export interface TtsSpeakOptions {
   voice?: string;
 }
 
+/** 由系统引擎持有的临时音频。播放完毕、放弃或被替换时均由调用方释放。 */
+export interface TtsSynthesizedClip {
+  /** 与 SpeechClipPlayer.setDataSource 兼容的 app 私有路径。 */
+  readonly path: string;
+  release(): Promise<void> | void;
+}
+
 export interface TtsEngine {
   speak(text: string, options?: TtsSpeakOptions): Promise<void>;
+  /** 可选的离线合成，不直接发声。不支持时继续使用 speak。 */
+  synthesizeClip?(text: string, options?: TtsSpeakOptions & { volume?: number }): Promise<TtsSynthesizedClip>;
+  /** 只取消未完成的合成，不停止直接朗读，也不删除已交付的片段。 */
+  cancelSynthesis?(): Promise<void>;
   stop(): Promise<void>;
   pause(): Promise<void>;
   resume(): Promise<void>;
@@ -685,6 +717,8 @@ export interface SpeechClipPlayer {
   release(): void;
   /** Android `setOnCompletionListener`。 */
   onCompletion(listener: () => void): void;
+  /** 宿主实际暂停了当前音频；不含主动 pause/release 或自然结束，不推断中断原因。 */
+  onExternalPause?(listener: () => void): void;
   /** Android `setOnErrorListener`。 */
   onError(listener: (error: Error) => void): void;
 }

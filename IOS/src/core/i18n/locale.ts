@@ -89,6 +89,11 @@ const iosOnlyEnglish: Readonly<Record<string, string>> = {
   '正在导入书籍': 'Importing books',
   '导入进度': 'Import progress',
   '导入结果': 'Import results',
+  '查看在线目录': 'View online chapters',
+  '仅显示可免费阅读的公开章节。': 'Only public chapters available for free are shown.',
+  // WebKit may deny clipboard access; Android's AppErrorSnackbar.kt uses LocalClipboardManager.
+  '复制失败，请手动复制下方日志。': 'Copy failed. Copy the log below manually.',
+  '已复制': 'Copied',
 };
 
 /**

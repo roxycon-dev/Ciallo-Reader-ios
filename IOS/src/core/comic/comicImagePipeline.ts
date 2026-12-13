@@ -69,6 +69,7 @@
  */
 
 import { restore as anime4KCnnRestore, upscale2x as anime4KCnnUpscale2x } from './anime4KCnn'
+import { comicSliceBounds, type ComicPageSlice } from './comicPageLayout'
 import type { ComicConfigSubset, ComicCropMode, ComicEnhanceMode, ComicSplitHalf } from './comicPortTypes'
 import {
   clamp,
@@ -100,6 +101,8 @@ export interface Geometry {
   readonly cropMode: ComicCropMode
   /** [l,t,r,b] normalized */
   readonly manualCrop: ReadonlyArray<number> | null
+  /** Long-page viewport, in the final (rotated and enhanced) image. */
+  readonly slice?: ComicPageSlice
 }
 
 export const DEFAULT_GEOMETRY: Geometry = {
@@ -142,6 +145,7 @@ export function hasWork(geo: Geometry, tone: Toning): boolean {
     geo.rotationDeg % 360 !== 0 ||
     geo.cropMode !== 'OFF' ||
     geo.manualCrop !== null ||
+    geo.slice !== undefined ||
     toningHasWork(tone)
   )
 }
@@ -248,7 +252,20 @@ export function process(src: PixImage, geo: Geometry, tone: Toning, ops: PixOps)
   let bmp = applyGeometry(src, geo, ops)
   // 4. 色调 / 滤镜
   if (toningHasWork(tone)) bmp = applyToning(bmp, tone, ops)
-  return bmp
+  return sliceComicBitmap(bmp, geo.slice)
+}
+
+/** ComicLongPage.kt: take contiguous full-width rows after every image effect.
+ * Copy only these rows so eviction of the full page really frees its buffer. */
+export function sliceComicBitmap(src: PixImage, slice?: ComicPageSlice): PixImage {
+  if (!slice || !Number.isFinite(slice.top) || !Number.isFinite(slice.bottom) || src.height <= 1) return src
+  const { start, end } = comicSliceBounds(slice, src.height)
+  if (start === 0 && end === src.height) return src
+  return {
+    width: src.width,
+    height: end - start,
+    data: src.data.slice(start * src.width, end * src.width),
+  }
 }
 
 /* ─────────────── 平台任务：MangaJaNai 原生档（异步） ─────────────── */
@@ -314,7 +331,7 @@ export async function processWithMobileMangaJaNai(
   if (tone.sharpen > 0) {
     bmp = edgeUpscalerShapen(bmp, clamp(tone.sharpen, 0, 100) / 100, ops)
   }
-  return bmp
+  return sliceComicBitmap(bmp, geo.slice)
 }
 
 /* ─────────────── 几何变换 ─────────────── */

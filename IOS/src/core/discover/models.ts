@@ -101,8 +101,9 @@ export function discoverIdentity(entry: DiscoverEntry): string {
 function workGroups(entries: DiscoverEntry[]): DiscoverEntry[][] {
   const parents = entries.map((_, index) => index);
   const root = (index: number): number => { while (parents[index] !== index) index = parents[index]!; return index; };
-  const author = (index: number): string => isKnownComicAuthor(entries[index]!.book.author) ? normalizeIdentity(entries[index]!.book.author) : '';
-  const authors = entries.map((_, index) => new Set(author(index) ? [author(index)] : []));
+  const names = entries.map(({ book }) => isKnownComicAuthor(book.author) ? normalizeIdentity(book.author) : '');
+  const author = (index: number): string => names[index]!;
+  const authors = names.map((name) => new Set(name ? [name] : []));
   const canonical = entries.map((entry) => new Set(entry.canonicalId !== null ? [entry.canonicalId] : []));
   const aliases = new Map<string, number[]>();
   const ids = new Map<string, number[]>();
@@ -135,7 +136,11 @@ export function mergeDiscoverEntries(entries: DiscoverEntry[], dimension: Discov
   const distinct = entries.filter((entry) => { const key = JSON.stringify([entry.book.sourceId, entry.book.id]); if (seen.has(key)) return false; seen.add(key); return true; });
   const sources = new Map<string, DiscoverEntry[]>();
   const scores = new Map<DiscoverEntry, number>();
-  for (const row of distinct) sources.set(row.book.sourceId, [...(sources.get(row.book.sourceId) ?? []), row]);
+  for (const row of distinct) {
+    const id = row.book.sourceId;
+    if (!sources.has(id)) sources.set(id, []);
+    sources.get(id)!.push(row);
+  }
   const metric = (row: DiscoverEntry): number | null => row.native ? null : dimension === 'UPDATES' ? row.updatedAt : dimension === 'DISCUSSION' ? row.discussions : dimension === 'CLICKS' ? row.clicks : row.rank === null ? null : -row.rank;
   for (const rows of sources.values()) {
     const ordered = [...rows].sort((a, b) => {
@@ -144,9 +149,11 @@ export function mergeDiscoverEntries(entries: DiscoverEntry[], dimension: Discov
       return (bv ?? 0) - (av ?? 0) || (a.nativeOrder ?? 2147483647) - (b.nativeOrder ?? 2147483647);
     });
     const ties = new Map<number, number>();
+    // Native novel adapters may report offsets from zero, others report positions from one.
+    const base = rows.some((row) => row.nativeOrder === 0) ? 1 : 0;
     ordered.forEach((row, index) => {
       const value = metric(row);
-      let position = row.nativeOrder ?? index + 1;
+      let position = row.nativeOrder === null ? index + 1 : row.nativeOrder + base;
       if (!row.native && dimension === 'RANKING' && row.rank !== null) position = row.rank;
       else if (!row.native && value !== null) {
         if (aggregate && dimension === 'UPDATES') position = index + 1;
@@ -158,7 +165,8 @@ export function mergeDiscoverEntries(entries: DiscoverEntry[], dimension: Discov
   return (aggregate ? workGroups(distinct) : distinct.map((entry) => [entry])).map((variants) => {
     const bySource = new Map<string, DiscoverEntry>();
     for (const entry of variants) if (!bySource.has(entry.book.sourceId) || scores.get(entry)! > scores.get(bySource.get(entry.book.sourceId)!)!) bySource.set(entry.book.sourceId, entry);
-    const rows = [...bySource.values()];
+    // Keep the image paired with its source (including its request headers).
+    const rows = [...bySource.values()].sort((a, b) => Number(!!b.book.cover?.trim()) - Number(!!a.book.cover?.trim()));
     return { key: aggregate ? rows.map(discoverIdentity).sort()[0]! : `${rows[0]!.book.sourceId}::${rows[0]!.book.id}`,
       variants: rows, score: rows.reduce((sum, row) => sum + (scores.get(row) ?? 0), 0) / Math.max(1, sources.size) };
   }).sort((a, b) => b.score - a.score || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));

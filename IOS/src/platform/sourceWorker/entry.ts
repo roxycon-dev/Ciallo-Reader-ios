@@ -3,6 +3,7 @@ import iconv from 'iconv-lite';
 import { Buffer } from 'buffer';
 import { JsSourceEngine } from '@core/source/js/jsSourceEngine';
 import { JsMessageHandler, installImageBackend } from '@core/source/js/jsMessageHandler';
+import { isChallengeResponse } from '@core/source/js/cfWebViewSolver';
 import { JsHtmlStore } from '@core/source/js/jsHtmlStore';
 import { JsCookieJar } from '@core/source/js/jsCookieJar';
 import type { KeyValueStorage, HttpResponseSpec } from '@core/source/js/jsPlatform';
@@ -72,7 +73,7 @@ const receive = (event: MessageEvent<SourceWorkerRequest>): void => {
           ]);
         }
         return result.verified;
-      }, isChallengeResponse: (status) => boot.importedScope == null && (status === 403 || status === 503),
+      }, isChallengeResponse: (status, headers) => boot.importedScope == null && isChallengeResponse(status, headers),
       systemProxy: () => null, gunzipIfNeeded: (bytes) => bytes[0] === 0x1f && bytes[1] === 0x8b ? gunzipSync(bytes) : bytes,
       timeouts: { connectMs: 20_000, readMs: 30_000, callMs: 60_000 },
       decodeCharset: (label, bytes) => iconv.decode(Buffer.from(bytes), label),

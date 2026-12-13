@@ -48,8 +48,9 @@ export function DeleteSadAnimation(props: { onComplete: () => void }) {
       <MascotPrismBorder from="#FF6B81" fromAlpha={0.8} to="#E91E63" toAlpha={0.3} />
 
       <div className="mascot-popup__column">
-        <div className="mascot-popup__figure">
+        <div className="mascot-popup__figure" aria-hidden="true">
           <img
+            key={currentDrawableRes}
             src={mascotAssetUrl(currentDrawableRes)}
             alt="Sad Mascot"
             style={{

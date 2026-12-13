@@ -341,10 +341,9 @@ export function DeviceTransferPage({ controller: injected, nativeAvailable = get
         {state.phase === 'COMPLETED' && <GlassCard>
           {/* `TransferScreen.kt:290-297` 结果卡片。原版这张卡**没有标题**：`已完成` 只由 hero 的
               `WenkuMorphText(activeState.phase.label)`（`:228`）说一次，卡片正文直接从
-              `新增 N 项 · 合并 N 项 · 跳过 N 项` 起。这里不再重复一个 `<h2>已完成</h2>`。
-              （`:293` 的 `if(!state.incoming) "对方已收到 ✓   对方已导入 ✓"` 需要 peer 回执位，
-              iOS 快照里没有 `incoming`/`peerReceived`/`peerImported` —— 见交付说明的「差距」。） */}
+              `新增 N 项 · 合并 N 项 · 跳过 N 项` 起。这里不再重复一个 `<h2>已完成</h2>`。 */}
           {state.result && <p>新增 {state.result.added} 项 · 合并 {state.result.merged} 项 · 跳过 {state.result.skipped} 项</p>}
+          {state.result?.peerImported === true && <p>{tr('对方已收到 ✓   对方已导入 ✓')}</p>}
           <Warnings values={state.warnings} />
           <div className="transfer-actions">
             {/* `TransferScreen.kt:295` `WenkuTextButton(text=if(manager.needsRestart())"完成并重新打开" else tr("完成"), onClick={if(manager.needsRestart())restart()else {manager.reset();sending=false}})`

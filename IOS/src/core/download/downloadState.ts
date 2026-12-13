@@ -14,7 +14,7 @@ export type DownloadState =
       progress: number;
     }
   | { kind: 'Paused'; downloadedBytes: number; totalBytes: number }
-  | { kind: 'Success'; path: string }
+  | { kind: 'Success'; path: string; notice?: string }
   | { kind: 'Error'; message: string };
 
 export const DownloadStateIdle: DownloadState = { kind: 'Idle' };
@@ -32,8 +32,8 @@ export function pausedState(downloadedBytes: number, totalBytes: number): Downlo
   return { kind: 'Paused', downloadedBytes, totalBytes };
 }
 
-export function successState(path: string): DownloadState {
-  return { kind: 'Success', path };
+export function successState(path: string, notice?: string | null): DownloadState {
+  return notice ? { kind: 'Success', path, notice } : { kind: 'Success', path };
 }
 
 export function errorState(message: string): DownloadState {

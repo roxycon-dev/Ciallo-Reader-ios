@@ -352,22 +352,23 @@ describe('ComicReaderScreen.kt:98-107 —— 连续阅读的相邻卷', () => {
       { id: 2, title: 'B', contentType: 'COMIC', lastReadTime: 200, category: '默认' },
       { id: 3, title: 'C', contentType: 'COMIC', lastReadTime: 100, category: '默认' },
       { id: 4, title: 'N', contentType: 'NOVEL', lastReadTime: 400, category: '默认' },
-    ] as unknown as Parameters<typeof adjacentComicVolumes>[0]['books'];
+    ].map((row) => ({ ...row, sourceId: 'src', comicId: 'series', filePath: String(row.id) })) as unknown as Parameters<typeof adjacentComicVolumes>[0]['books'];
+    const orderByPath = new Map([['1', 1], ['2', 2], ['3', 3]]);
     const always = (): boolean => true;
     const categories = [] as unknown as Parameters<typeof adjacentComicVolumes>[0]['categories'];
-    expect(adjacentComicVolumes({ books, categories, bookId: 2, canAccessProtected: always })).toEqual({
+    expect(adjacentComicVolumes({ books, categories, orderByPath, bookId: 2, canAccessProtected: always })).toEqual({
       previousId: 1,
       nextId: 3,
     });
-    expect(adjacentComicVolumes({ books, categories, bookId: 1, canAccessProtected: always })).toEqual({
+    expect(adjacentComicVolumes({ books, categories, orderByPath, bookId: 1, canAccessProtected: always })).toEqual({
       previousId: null,
       nextId: 2,
     });
     // 小说被 `isComicBook` 过滤掉，不参与相邻卷
-    expect(adjacentComicVolumes({ books, categories, bookId: 4, canAccessProtected: always })).toEqual(
+    expect(adjacentComicVolumes({ books, categories, orderByPath, bookId: 4, canAccessProtected: always })).toEqual(
       NO_ADJACENT_VOLUMES,
     );
-    expect(adjacentComicVolumes({ books, categories, bookId: 99, canAccessProtected: always })).toEqual(
+    expect(adjacentComicVolumes({ books, categories, orderByPath, bookId: 99, canAccessProtected: always })).toEqual(
       NO_ADJACENT_VOLUMES,
     );
   });

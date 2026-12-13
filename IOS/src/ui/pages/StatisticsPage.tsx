@@ -1,3 +1,5 @@
+import { MascotEmptyIllustration } from '@ui/components/MascotEmptyState';
+import { MascotAssetMap, mascotAssetUrl } from '@core/mascot/mascotSpriteSheet';
 /**
  * StatisticsPage.tsx — line-by-line port of Android `com/example/ui/StatisticsScreen.kt`
  * (`novel-reader/app/src/main/java/com/example/ui/StatisticsScreen.kt`, 837 lines / 802 non-blank).
@@ -65,7 +67,7 @@
  *            sortedBy startTimeMs, recordCovers, recordBooks, recordCoverHeaders, books,
  *            onOpenRecordDetail, onOpenBook, onDeleteRecord, onDismiss) } →
  *            `<DayDetailSheet/>` (cover/header/local-book props ADDED)
- *   301-656  PeriodOverviewCard → the existing component (goal props ADDED, mascot emoji for
+ *   301-656  PeriodOverviewCard → the existing component (goal props ADDED, bundled WebP for
  *            MascotSpriteSheet.readingDrawable, share via navigator.share, GoalRing Canvas→SVG)
  *   658-663  PeriodRange data class → PeriodRange interface + computePeriodRange
  *   665-696  MiniStatCard → the existing component
@@ -147,8 +149,8 @@
  *          themselves live in the library module, owned by another agent).
  *  L133-134 `rememberLazyListState` + `rememberHeaderCollapsedSource` → a scroll listener that
  *          flips `collapsed` past a 24px threshold (the same `TabScreenHeader` contract).
- *  L166-173 `MascotEmptyState(mascotResId = MascotSpriteSheet.sadDrawable, …)` → the existing
- *          `.stats-empty-mascot` glyph; `testTagPrefix = "stats_empty_state"` →
+ *  L182-192 `MascotEmptyState(mascotResId = MascotSpriteSheet.sadDrawable, …)` → the shared
+ *          `MascotEmptyIllustration`; `testTagPrefix = "stats_empty_state"` →
  *          `data-testid="stats_empty_state"` on the block.
  *  L219-223 `adaptiveTitleColor()` → `adaptiveTitleColor(backgroundTone())` from
  *          `@ui/components/AppBackground` (the same LocalBackgroundTone contract).
@@ -165,8 +167,7 @@
  *          existing `selectedDaySessions` memo (identical).
  *  L506    `LocalContext.current.startActivity(ACTION_SEND createChooser)` → `navigator.share`
  *          with a `navigator.clipboard` fallback (same text built line by line).
- *  L632-636 `Image(painterResource(MascotSpriteSheet.readingDrawable))` → the `.stats-hint-mascot`
- *          glyph (the sprite sheet has no TS asset yet).
+ *  L606-610 `Image(painterResource(MascotSpriteSheet.readingDrawable))` → a 36 px reading sprite.
  *  L751-759 `ReadingRecordCover(cover, sourceId, headers, …)` (Coil AsyncImage with per-source
  *          loaders) → `<img>` with an `onError` fallback + a `data-source-id` attribute; the
  *          per-source image loaders (`ZLibraryCoverLoader` / `GenericCoverLoader`) are owned by
@@ -644,9 +645,15 @@ function PeriodOverviewCard(props: {
         <>
           <div className="stats-block-gap" />
           <div className="stats-hint-row">
-            <span className="stats-hint-mascot" aria-hidden>
-              📖
-            </span>
+            <img
+              className="stats-hint-mascot"
+              src={mascotAssetUrl(MascotAssetMap.reading)}
+              width={36}
+              height={36}
+              alt=""
+              style={{ objectFit: 'contain' }}
+              onError={(event) => { event.currentTarget.style.display = 'none'; }}
+            />
             <div>
               <p className="stats-hint-title">
                 {periodName}只读了 {formatShortDuration(periodTotal)}
@@ -1226,13 +1233,13 @@ export function StatisticsPage(props: StatisticsPageProps = {}) {
       {totalReadTimeSeconds === 0 ? (
         <div className="statistics-list" ref={listRef}>
           <div className="stats-empty" data-testid="stats_empty_state">
-            <span className="stats-empty-mascot" aria-hidden>
-              😢
-            </span>
+            <MascotEmptyIllustration
+              testTagPrefix="stats_empty_state"
+              mascotSrc={mascotAssetUrl(MascotAssetMap.sad)}
+            />
             <p className="stats-empty-title">{tr('「暂无阅读统计记录」')}</p>
             <p className="stats-empty-desc">
-              您最近还没有在本软件中阅读过小说哦。Roxy
-              已经乖乖为您备好了专属书签，快去读一章，开启您的阅读旅程并点亮统计图表吧！
+              {tr('读完第一章后，在这里查看阅读时长和进度。')}
             </p>
             {/* actionLabel = "立即前往书架阅读" / onActionClick = onGoToShelf */}
             <div className="stats-empty-action">

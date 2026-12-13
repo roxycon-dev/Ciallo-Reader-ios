@@ -8,6 +8,7 @@ import {
 } from '../../../core/mascot/mascotEvents';
 import { MascotSpriteSheet, mascotAssetUrl } from '../../../core/mascot/mascotSpriteSheet';
 import { tr } from '@core/i18n';
+import { useMotion } from '../feedback/Motion';
 
 /**
  * Kotlin → TS map
@@ -65,8 +66,9 @@ export function BookCompleteAnimation(props: { onComplete: () => void }) {
       <ConfettiLayer progress={progress} />
 
       <div className="mascot-popup__column">
-        <div className="mascot-popup__figure">
+        <div className="mascot-popup__figure" aria-hidden="true">
           <img
+            key={currentDrawableRes}
             src={mascotAssetUrl(currentDrawableRes)}
             alt={tr('Roxy 庆祝')}
             style={{
@@ -185,13 +187,16 @@ export function MascotPrismBorder(props: {
   toAlpha: number;
   children?: ReactNode;
 }) {
+  // All four callers pass six-digit hex colours. CSS colour stops do not accept bare alpha numbers.
+  const colour = (hex: string, alpha: number): string =>
+    hex + Math.round(alpha * 255).toString(16).padStart(2, '0');
   return (
     <>
       <span
         aria-hidden="true"
         className="mascot-popup__border"
         style={{
-          backgroundImage: `linear-gradient(${props.from} ${props.fromAlpha}, ${props.to} ${props.toAlpha})`,
+          backgroundImage: `linear-gradient(${colour(props.from, props.fromAlpha)}, ${colour(props.to, props.toAlpha)})`,
         }}
       />
     </>
@@ -203,11 +208,8 @@ export function MascotPrismBorder(props: {
  * LinearEasing → the raw `p` value (no easing curve), so the Kotlin keyframe
  * breakpoints land at exactly the same instants.
  *
- * REVIEW 2026-10-06 (F10) — the effect keys on `durationMs` only, mirroring
- * `LaunchedEffect(Unit)`. `onComplete` is read through a ref so an unrelated
- * parent re-render cannot restart the tween; the restart-on-interrupt path is
- * `MascotOverlay`'s `key={instance.id}` (Kotlin `key(currentInstance?.id)`),
- * which remounts the component and therefore re-runs this effect from t = 0.
+ * An unrelated render must not restart the tween. Switching motion preference
+ * changes the scheduler but preserves the same deadline for this keyed event.
  */
 export function useTween(durationMs: number, onComplete: () => void): number {
   const onCompleteRef = useRef(onComplete);
@@ -215,13 +217,22 @@ export function useTween(durationMs: number, onComplete: () => void): number {
     onCompleteRef.current = onComplete;
   }, [onComplete]);
 
+  const { reduceMotion } = useMotion();
+  const started = useRef<number | null>(null);
   const [p, setP] = useState(0);
   useEffect(() => {
-    const start = typeof performance !== 'undefined' ? performance.now() : 0;
+    const nowMs = (): number => typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const nowAtSetup = nowMs();
+    const start = started.current ?? nowAtSetup;
+    started.current = start;
+    if (reduceMotion) {
+      const timer = window.setTimeout(() => onCompleteRef.current(), Math.max(0, start + durationMs - nowAtSetup));
+      return () => window.clearTimeout(timer);
+    }
     let raf = 0;
     let done = false;
     const step = (): void => {
-      const now = typeof performance !== 'undefined' ? performance.now() : 0;
+      const now = nowMs();
       const t = Math.min(1, (now - start) / durationMs);
       setP(t);
       if (t < 1) raf = requestAnimationFrame(step);
@@ -232,6 +243,7 @@ export function useTween(durationMs: number, onComplete: () => void): number {
     };
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
-  }, [durationMs]);
-  return p;
+  }, [durationMs, reduceMotion]);
+  // A static, fully opaque frame displays the intended sprite rather than the idle pose.
+  return reduceMotion ? 0.5 : p;
 }

@@ -178,7 +178,12 @@ export async function sendTransferPayload(wire: TransferWire, authenticated: Aut
       await wire.send({ type: 'end' });
       progress(options, 'VERIFYING', size, size);
       wire.setTimeout(15 * 60 * 1000);
-      requireTransfer((await wire.read()).type === 'received', '对方尚未校验完整数据');
+      const verified = await wire.read();
+      // The paired receiver inspects the archive before acknowledging receipt.
+      if (verified.type === 'import_failed' && typeof verified.message === 'string' && verified.message.trim()) {
+        throw new TransferProtocolError(`对方校验失败：${verified.message.slice(0, 512)}`);
+      }
+      requireTransfer(verified.type === 'received', '对方尚未校验完整数据');
     }
     progress(options, 'RECEIVED', size, size);
     result = await awaitImported(wire);
@@ -227,8 +232,10 @@ export async function receiveTransferPayload<Preview>(wire: TransferWire, authen
     verifyTransferChunk(header, received, size, bytes);
     await options.file.appendDurable(bytes);
     received += length;
+    // Publish progress in memory only after atomic replacement succeeds.
+    // On write failure, the extra file tail is not a resumable checkpoint.
+    await options.saveCheckpoint({ ...session, offset: received });
     session.offset = received;
-    await options.saveCheckpoint({ ...session });
     await wire.send({ type: 'ack', offset: received });
     progress(options, 'TRANSFERRING', received, size);
   }
@@ -241,7 +248,13 @@ export async function receiveTransferPayload<Preview>(wire: TransferWire, authen
     await wire.send({ type: 'received' });
     progress(options, 'RECEIVED', size, size);
     progress(options, 'IMPORTING', size, size);
-    const result = importResult({ type: 'imported', ...await wire.withDeadline(() => options.importArchive(options.file, preview, session.mode ?? 'MERGE')) });
+    // Let the local transaction report its actual outcome even if the peer
+    // disconnects during commit. Otherwise a resumed REPLACE can run twice.
+    const committed = await wire.withDeadline(
+      () => options.importArchive(options.file, preview, session.mode ?? 'MERGE'),
+      'local-commit',
+    );
+    const result = importResult({ type: 'imported', ...committed });
     // Persist the receipt before notifying the peer; retries replay it without
     // importing twice, even when the final socket write is lost.
     await options.saveCheckpoint({ ...session, result });

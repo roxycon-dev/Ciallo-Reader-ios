@@ -91,6 +91,7 @@ import {
   DEFAULT_GEOMETRY,
   type Geometry,
   hasWork,
+  sliceComicBitmap,
   type Toning,
   toningHasWork,
   edgeUpscalerTargetSize,
@@ -624,7 +625,8 @@ export function previewCacheKey(ref: ComicPageRef, geo: Geometry, tone: Toning):
     `pv|${ref.id}|${geo.half}|${kotlinFloatToString(geo.splitPosition)}|` +
     `${geo.rotationDeg}|${geo.cropMode}|${crop}` +
     `|${tone.brightness},${tone.contrast},${tone.saturation},${tone.hue},${kotlinFloatToString(tone.gamma)},` +
-    `${tone.sharpen},${tone.shadow},${tone.bw},${tone.enhanceMode},${tone.enhanceStrength}`
+    `${tone.sharpen},${tone.shadow},${tone.bw},${tone.enhanceMode},${tone.enhanceStrength}` +
+    (geo.slice ? `|s${geo.slice.top}:${geo.slice.bottom}` : '')
   )
 }
 
@@ -928,6 +930,22 @@ export class ComicPageLoader {
       const bitmap = await mutex.withLock(async () => {
         const again = this.cachedOrPinned(cacheKey)
         if (again !== null) return again
+        // comicCacheKey adds the viewport suffix. Reuse the whole-page lock and
+        // disk entry across screens; never mistake a slice's size for the source.
+        if (geo.slice) {
+          const { slice, ...whole } = geo
+          const suffix = `|s${slice.top}:${slice.bottom}`
+          if (cacheKey.endsWith(suffix)) {
+            const pageKey = cacheKey.slice(0, -suffix.length)
+            const page = await this.load(ref, pageKey, whole, tone)
+            const view = sliceComicBitmap(page.bitmap, slice)
+            // A failed enhancement returns an uncached fallback. Do not promote
+            // that fallback to a successful, pinned slice either.
+            failedFallback = this.peekProcessed(pageKey) !== page.bitmap
+            if (!failedFallback) this.cache.put(cacheKey, view)
+            return view
+          }
+        }
         // 磁盘持久化命中（仅重管线档）：免解码+免推理直接用，并回填内存 LRU
         if (this.diskEligible(tone.enhanceMode)) {
           const fromDisk = await this.deps.io.run(() => this.diskCache.read(cacheKey))
@@ -1038,7 +1056,7 @@ export class ComicPageLoader {
         }
         // 处理失败（真异常）：显示原图、不缓存、不驻留（下次进入自动重试管线）
         failedFallback = true
-        return raw
+        return sliceComicBitmap(raw, geo.slice)
       })
       this.recordPageBytes(ref, bitmap)
       this.cacheDbg(
@@ -1177,8 +1195,10 @@ export class ComicPageLoader {
       try {
         out = await this.processor(small, geo, tone)
       } catch {
-        out = small
+        out = sliceComicBitmap(small, geo.slice)
       }
+    } else {
+      out = sliceComicBitmap(small, geo.slice)
     }
     this.previewCache.put(key, out)
     return out

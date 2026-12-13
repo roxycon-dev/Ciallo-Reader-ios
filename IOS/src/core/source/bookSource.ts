@@ -22,6 +22,10 @@ import { discoverCatalog as emptyCatalog, discoverPage as emptyPage, type Discov
 
 export abstract class BookSource {
   async getCoverHeaders(_url: string): Promise<Record<string, string>> { return {}; }
+  /** Image adapters can choose a different CDN as well as supplying request headers. */
+  async resolveCover(url: string, _signal?: AbortSignal): Promise<{ url: string; headers: Record<string, string> }> {
+    return { url, headers: await this.getCoverHeaders(url) };
+  }
   async getShareUrl(bookId: string): Promise<string | null> { return validDetailLink(bookId); }
   get supportsDiscoverMetadata(): boolean { return false; }
   async getDiscoverMetadata(_bookId: string, _signal?: AbortSignal): Promise<SourceResultType<SearchBook>> { return SourceResult.Error(new ParseError('书源没有轻量元数据接口')); }

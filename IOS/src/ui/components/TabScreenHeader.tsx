@@ -28,7 +28,7 @@ export function TabScreenHeader(props: {
     fontSize: titleSize,
     fontFamily: DESIGN_TOKENS.font.family.serif,
     fontWeight: 700,
-    color: `var(--app-wallpaper-title, ${props.titleColor ?? DESIGN_TOKENS.color.darkCharcoal})`,
+    color: `var(--app-wallpaper-title, ${props.titleColor ?? 'var(--color-on-light)'})`,
     transition: `font-size ${MOTION.headerCollapse}ms ${MOTION.easeOut}`,
   };
 
@@ -36,7 +36,7 @@ export function TabScreenHeader(props: {
   const subtitleColor =
     props.titleColor !== undefined
       ? withAlpha(props.titleColor, 0.75)
-      : DESIGN_TOKENS.color.mediumGray;
+      : 'var(--color-medium-gray)';
 
   const subtitleStyle: CSSProperties = {
     fontSize: 12,

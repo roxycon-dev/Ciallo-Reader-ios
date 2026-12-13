@@ -10,7 +10,7 @@ import { ComicSource } from '@core/source/comicSource';
 import type { ComicChapter } from '@core/source/comicChapter';
 import { getPlatform } from '@platform/index';
 import { useAppStore } from '@ui/state/appStore';
-import { OnlineComicReaderPage } from './ComicReaderOnlinePage';
+import { COMIC_MAX_IMAGE_BYTES, OnlineComicReaderPage } from './ComicReaderOnlinePage';
 import { requestSourceMedia } from '@platform/sourceMediaHttp';
 import { NovelReaderScreen } from './NovelReaderOnlinePage';
 import { JsImageProcessor } from '@core/source/js/jsImageProcessor';
@@ -44,10 +44,19 @@ interface LoadedBody {
 
 const EMPTY_BODY: LoadedBody = { chapterId: null, text: '' };
 
+function enabledReaderSource(request: OnlineReaderTarget | null): ComicSource | null {
+  const manager = getLibraryRuntime()?.sourceManager;
+  if (!request || !manager?.isSourceEnabled(request.target.sourceId)) return null;
+  const source = manager.getSource(request.target.sourceId);
+  return source instanceof ComicSource ? source : null;
+}
+
 /** Production route: source methods supply actual chapters; no demo data. */
 export function OnlineReaderRoute({ textMode = false }: { textMode?: boolean }) {
   const [request] = useState(getOnlineReaderTarget);
-  const [index, setIndex] = useState(() =>
+  // A null target means the reader dismissed a failed request and is
+  // staying on the already loaded body. No source call should be issued.
+  const [requestedIndex, setRequestedIndex] = useState<number | null>(() =>
     Math.max(0, request?.chapters.findIndex((chapter) => chapter.id === request.chapterId) ?? 0),
   );
   const [retry, setRetry] = useState(0);
@@ -71,11 +80,8 @@ export function OnlineReaderRoute({ textMode = false }: { textMode?: boolean }) 
   const loadToken = useRef(0);
   const goBack = useAppStore((state) => state.goBack);
   /** **请求目标**（Kotlin `state.requested`）：换章 / 失败后它都会变，正文不一定变。 */
-  const chapter = request?.chapters[index] ?? null;
-  const source =
-    request === null
-      ? null
-      : (getLibraryRuntime()?.sourceManager?.getSource(request.target.sourceId) ?? null);
+  const chapter = requestedIndex === null ? null : request?.chapters[requestedIndex] ?? null;
+  const source = enabledReaderSource(request);
   const title = request?.target.book?.title ?? '在线阅读';
   /**
    * **已显示**正文所属的章节 —— 与 `chapter`（正在请求的章节）是两个身份。
@@ -139,6 +145,7 @@ export function OnlineReaderRoute({ textMode = false }: { textMode?: boolean }) 
   useReadingStatistics({
     bookId: null,
     title: statisticsTitle,
+    onlineBook: request?.target.book ?? null,
     /**
      * Kotlin `ReadingTimerEffect`（`ui/ReadingTimerEffect.kt:36-127`）在阅读器**整个
      * 生命周期**里计时：只受「App 前台（ON_START~ON_STOP）+ 屏幕亮着」门控，
@@ -153,6 +160,7 @@ export function OnlineReaderRoute({ textMode = false }: { textMode?: boolean }) 
   });
 
   useEffect(() => {
+    if (requestedIndex === null) return;
     const token = ++loadToken.current;
     let cancelled = false;
     void (async () => {
@@ -161,7 +169,7 @@ export function OnlineReaderRoute({ textMode = false }: { textMode?: boolean }) 
       // 在发请求前就写好 `error = if (source == null) tr("当前书源不可用") else null`：
       // 目录选择还在，只是这本书的源被停用/删掉了。两者都只写 `error`，
       // 不动已装载正文（见下方 catch 的注释）。
-      if (!(source instanceof ComicSource)) throw new Error(tr('当前书源不可用'));
+      if (!source || enabledReaderSource(request) !== source) throw new Error(tr('当前书源不可用'));
       if (chapter.external) throw new Error('该章节为站外链接，请从目录打开原站。');
       if (textMode) {
         const result = await source.getChapterText(chapter.id);
@@ -181,6 +189,8 @@ export function OnlineReaderRoute({ textMode = false }: { textMode?: boolean }) 
         const result = await source.getChapterImages(chapter.id);
         if (result.kind === 'error') throw result.exception;
         if (result.data.length === 0) throw new Error('该章节返回了空图片列表，请重试或更换书源。');
+        if (cancelled || token !== loadToken.current) return;
+        if (enabledReaderSource(request) !== source) throw new Error(tr('当前书源不可用'));
         const headers = await source.getChapterImageHeaders(chapter.id, result.data);
         if (!cancelled && token === loadToken.current)
           setContent({ text: '', urls: result.data, headers });
@@ -206,7 +216,7 @@ export function OnlineReaderRoute({ textMode = false }: { textMode?: boolean }) 
     return () => {
       cancelled = true;
     };
-  }, [chapter, source, textMode, retry]);
+  }, [chapter, source, textMode, retry, requestedIndex, request]);
 
   const pipelineDeps = useMemo(
     () => ({
@@ -233,10 +243,16 @@ export function OnlineReaderRoute({ textMode = false }: { textMode?: boolean }) 
         const url =
           typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
         if (init?.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+        const headers = new Headers(init?.headers);
+        if (init?.referrer && /^https?:\/\//i.test(init.referrer) && !headers.has('referer')) {
+          headers.set('Referer', init.referrer);
+        }
         const response = await requestSourceMedia(getPlatform().http, {
           url,
           method: 'GET',
-          headers: Object.fromEntries(new Headers(init?.headers).entries()),
+          headers: Object.fromEntries(headers.entries()),
+          timeoutMs: 30_000,
+          maxResponseBytes: COMIC_MAX_IMAGE_BYTES,
           ...(init?.signal ? { signal: init.signal } : {}),
         });
         if (init?.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
@@ -263,7 +279,19 @@ export function OnlineReaderRoute({ textMode = false }: { textMode?: boolean }) 
     setError(null);
     // 漫画分支保持原样（清图 + `key` 重挂载）；小说分支保留旧正文，见上方注释。
     if (!textMode) setContent({ text: '', urls: [], headers: {} });
-    setIndex(next);
+    // After a failure the navigation controls still refer to the displayed
+    // chapter. Pressing next/previous again may target the same failed id.
+    if (textMode && next === requestedIndex) setRetry((value) => value + 1);
+    setRequestedIndex(next);
+  };
+  const returnToLoaded = (): void => {
+    if (displayedChapter === null) {
+      back();
+      return;
+    }
+    setRequestedIndex(null);
+    setError(null);
+    setLoading(false);
   };
   /**
    * Kotlin `MainActivity.kt:2017 onRetry = { chapterState.requested?.let(::loadChapterText) }`
@@ -293,11 +321,13 @@ export function OnlineReaderRoute({ textMode = false }: { textMode?: boolean }) 
         requestGeneration={retry}
         error={error}
         retryLoad={retryLoad}
+        returnToLoaded={returnToLoaded}
         jump={jump}
         back={back}
       />
     );
 
+  const index = requestedIndex ?? 0;
   return (
     <OnlineComicReaderPage
       key={chapter?.id ?? 'missing'}
@@ -322,7 +352,7 @@ export function OnlineReaderRoute({ textMode = false }: { textMode?: boolean }) 
         source instanceof ComicSource ? (url) => source.getResolvedHeaders(url) : null
       }
       pipelineDeps={pipelineDeps}
-      onPageChanged={(page, count) => {
+      onPageChanged={(page, count, finished) => {
         if (request === null || chapter === null || loadingCurrent || error !== null) return;
         void getLibraryRuntime()
           ?.favorites?.saveProgress(
@@ -332,6 +362,7 @@ export function OnlineReaderRoute({ textMode = false }: { textMode?: boolean }) 
             index,
             page,
             count,
+            finished,
           )
           .catch((reason: unknown) => console.warn('[reader] 阅读进度保存失败', reason));
       }}
@@ -392,6 +423,7 @@ function NovelOnlineListeningRoute(props: {
   readonly requestGeneration: number;
   readonly error: string | null;
   readonly retryLoad: () => void;
+  readonly returnToLoaded: () => void;
   readonly jump: (next: number) => void;
   readonly back: () => void;
 }) {
@@ -450,6 +482,8 @@ function NovelOnlineListeningRoute(props: {
       bookKey: listeningBookKey,
       chapters: request.chapters.map((it) => ({ id: it.id, title: it.title })),
       load: async (target) => {
+        // The player can retain this loader after the source was disabled or replaced.
+        if (enabledReaderSource(request) !== source) throw new Error(tr('当前书源不可用'));
         const result = await source.getChapterText(target.id);
         // Kotlin `is SourceResult.Error -> throw text.exception`：交给 `TtsManager`
         // 的 catch 分支转成「下一章加载失败」。
@@ -491,12 +525,17 @@ function NovelOnlineListeningRoute(props: {
       requestedChapter={requestedChapter}
       text={text}
       bodyLoaded={bodyLoaded}
+      allowPositionHistory={request !== null && prefs.allowPositionHistory}
       loading={loadingCurrent}
       error={error}
       hasPrevChapter={navIndex > 0}
       hasNextChapter={navIndex >= 0 && navIndex + 1 < (request?.chapters.length ?? 0)}
       onBack={props.back}
       onRetry={props.retryLoad}
+      onReturnToLoaded={props.returnToLoaded}
+      {...(request === null ? {} : {
+        catalog: { chapters: request.chapters, currentIndex: navIndex, onSelect: props.jump },
+      })}
       onLoadPrev={() => {
         if (navIndex > 0) props.jump(navIndex - 1);
       }}
@@ -524,10 +563,15 @@ interface ListeningPrefs {
   readonly ttsSpeed: number;
   readonly ttsPitch: number;
   readonly firstLineIndent: boolean;
+  readonly allowPositionHistory: boolean;
 }
 
 /** `PreferencesManager` 默认值（`settingsRepository.ts:24` / `:51-52`）。 */
-const FALLBACK_PREFS: ListeningPrefs = { ttsSpeed: 1, ttsPitch: 1, firstLineIndent: true };
+const FALLBACK_PREFS: ListeningPrefs = {
+  ttsSpeed: 1, ttsPitch: 1, firstLineIndent: true,
+  // Do not read or write any history while the privacy preference is unknown.
+  allowPositionHistory: false,
+};
 
 /** 与 `ReaderPage.getPrefsRepo` 同款：首次读取时才建，失败即回落默认值。 */
 let routePrefs: SettingsRepository | null = null;
@@ -549,12 +593,13 @@ async function readListeningPrefs(): Promise<ListeningPrefs> {
   const prefs = prefsRepository();
   if (prefs === null) return FALLBACK_PREFS;
   try {
-    const [ttsSpeed, ttsPitch, firstLineIndent] = await Promise.all([
+    const [ttsSpeed, ttsPitch, firstLineIndent, incognito] = await Promise.all([
       prefs.getFloat('tts_speed', FALLBACK_PREFS.ttsSpeed),
       prefs.getFloat('tts_pitch', FALLBACK_PREFS.ttsPitch),
       prefs.getBoolean('first_line_indent', FALLBACK_PREFS.firstLineIndent),
+      prefs.getBoolean('incognito_browsing_enabled', false),
     ]);
-    return { ttsSpeed, ttsPitch, firstLineIndent };
+    return { ttsSpeed, ttsPitch, firstLineIndent, allowPositionHistory: incognito === false };
   } catch {
     return FALLBACK_PREFS;
   }

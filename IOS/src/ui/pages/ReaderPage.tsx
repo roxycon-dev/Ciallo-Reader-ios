@@ -112,7 +112,7 @@ import { useReadingStatistics } from '@ui/hooks/useReadingStatistics';
  *   ReaderScreen.kt 4167-4310 全文搜索对话框                             → `SearchDialog`
  *   ReaderScreen.kt 4314-4402 书签记录面板                              → `AnnotationsSheet`
  *   ReaderScreen.kt 4406-4534 定时休息提醒                               → `RestDialog`
- *   ReaderScreen.kt 4538-4608 Ciallo～(∠・ω< )⌒★                        → `EasterEggOverlay`（`MascotAnimationController` 的 DOM 替身）
+ *   ReaderScreen.kt 4538-4608 Ciallo～(∠・ω< )⌒★                        → `ReaderCelebration`（右下角独立彩蛋）
  *   ReaderScreen.kt 4614-4696 BookmarkHangingRibbon Canvas             → `BookmarkRibbon` SVG
  *   ReaderScreen.kt 4702-4720 formatForReader                         → readerScreenLogic.ts
  *   ReaderScreen.kt 4724-4762 chunkForScroll                          → readerScreenLogic.ts
@@ -170,6 +170,7 @@ import {
 import { tr } from '@core/i18n';
 import { splitIntoBlocks, stripTokens, type InlineBlock } from '@core/reader/novelInlineImages';
 import { WenkuIcon } from '@ui/components/wenku/WenkuIcon';
+import { SegmentedPillSelector } from '@ui/components/SegmentedPillSelector';
 import {
   cachedChapterPages,
   loadChapterPages,
@@ -292,6 +293,7 @@ import { createCanvasMeasureLines } from '@platform/web/webTextLayout';
 import { showToast } from '@ui/toast';
 // E97：加书签 / 读完一本书 → 吉祥物（Kotlin `MainActivity.kt:1453` / `ReaderScreen.kt:1642`）。
 import { playMascotEvent } from '@ui/components/mascot/MascotAnimationController';
+import { ReaderCelebration } from '@ui/components/mascot/ReaderCelebration';
 import { scrollElementIntoView, scrollElementTo } from '@ui/lib/scroll';
 import { getBookRepository, useAppStore } from '@ui/state/appStore';
 import { PageTurnContainer } from '@ui/components/pageturn/PageTurnContainer';
@@ -799,7 +801,7 @@ function useViewport(): Viewport {
 }
 
 /** ReaderPagination.kt:97-170 `rememberChapterPages` 的 Hook 形态. */
-function useChapterPages(request: ChapterPaginationRequest): string[] {
+export function useChapterPages(request: ChapterPaginationRequest): string[] {
   const key = paginationCacheKeyFor(request);
   const [state, setState] = useState<{ key: string; pages: string[] }>(() => ({
     key,
@@ -1531,16 +1533,6 @@ function EmptyChapterState(): ReactNode {
   );
 }
 
-/** ReaderScreen.kt:4540-4608 — Ciallo～(∠・ω< )⌒★（MascotAnimationController 的 DOM 替身）. */
-function EasterEggOverlay(): ReactNode {
-  return (
-    <div className="rd-easter-egg" aria-hidden="true">
-      <div className="rd-easter-egg-bubble">Ciallo～(∠・ω&lt; )⌒★</div>
-      <div className="rd-easter-egg-mascot">Ciallo</div>
-    </div>
-  );
-}
-
 /** ReaderScreen.kt:1142-1216 — 共享封面转场层（封面淡成水印，正文从右侧滑入）. */
 function ReaderCoverLayer(props: { coverUri: string | null; started: boolean }): ReactNode {
   if (props.coverUri === null || props.coverUri.length === 0) return null;
@@ -2120,7 +2112,7 @@ interface PageTurnHostProps {
  * 手势数学（touchSlop / 0.15w 阈值 / 0.35·0.65 点击区 / 80·160px 下拉书签 / 静置 1s）
  * 由这两个已移植组件承载，与 Kotlin 单一来源一致。
  */
-function PageTurnHost(props: PageTurnHostProps): ReactNode {
+export function PageTurnHost(props: PageTurnHostProps): ReactNode {
   if (props.mode === PAGE_TURN_SIMULATE) {
     return (
       <PageCurlReaderContainer
@@ -2675,18 +2667,72 @@ function TypographySheet(props: {
 }): ReactNode {
   const [fontPanelOpen, setFontPanelOpen] = useState(false);
   const fontName = readingFontName(props.prefs.fontFamilyIndex, props.customFontLoaded);
+  const titleId = useId();
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const onCloseRef = useRef(props.onClose);
+  useEffect(() => {
+    onCloseRef.current = props.onClose;
+  }, [props.onClose]);
+
+  /**
+   * `BackHandler` / iOS 键盘 Escape → 关闭**最近**的一层覆盖层。
+   *
+   * 这个面板不 portal，挂在 `.rd-stage` 里，因此不能用全局「Escape 就关」：
+   *   · 面板内再弹出的 `role="dialog"`（确认框等）先消费 Escape —— 焦点在其中时
+   *     直接放行，等它关掉后下一次 Escape 才轮到本面板；
+   *   · 若 DOM 里还有比本面板更晚挂载的 dialog（更近的一层），同样放行。
+   * 都不满足时才关面板：只动 `showSettingsSheet`，阅读位置与「重置」按钮的既有语义不变。
+   */
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      const panel = panelRef.current;
+      if (panel === null) return;
+      const target = event.target;
+      const nested =
+        target instanceof Element
+          ? target.closest<HTMLElement>('[role="dialog"]')
+          : target instanceof Node
+            ? (target.parentElement?.closest<HTMLElement>('[role="dialog"]') ?? null)
+            : null;
+      if (nested !== null && nested !== panel) return;
+      // 只关最近的一层：后面还有别的 dialog 时留给它。
+      const dialogs = [...document.querySelectorAll<HTMLElement>('[role="dialog"]')];
+      if (dialogs.length > 0 && dialogs[dialogs.length - 1] !== panel) return;
+      event.preventDefault();
+      event.stopPropagation();
+      onCloseRef.current();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   return (
     <div className="rd-sheet-backdrop" onClick={props.onClose}>
       <div
+        ref={panelRef}
         className="rd-sheet rd-sheet--settings"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
         onClick={(event) => event.stopPropagation()}
       >
         <div className="rd-sheet-head">
           <Glyph name="⚙" size={22} />
-          <h2 className="rd-sheet-title">{tr('阅读排版')}</h2>
+          <h2 className="rd-sheet-title" id={titleId}>{tr('阅读排版')}</h2>
           <span className="rd-grow" />
           <button type="button" className="rd-text-btn" onClick={props.onReset}>
             {tr('重置')}
+          </button>
+          {/* ReaderScreen.kt:3731 —— `PullOutIconButton(Icons.Filled.Close, tr("关闭阅读排版"))` */}
+          <button
+            type="button"
+            className="rd-icon-btn rd-sheet-close"
+            aria-label={tr('关闭阅读排版')}
+            onClick={props.onClose}
+          >
+            <WenkuIcon symbol="Close" size={20} />
           </button>
         </div>
 
@@ -2934,41 +2980,79 @@ function TypographySheet(props: {
   );
 }
 
-/** ReaderScreen.kt:4170-4308 — 全文搜索对话框. */
+/** ReaderScreen.kt:4137-4238 — 本地书默认整书查找，章内查询仅在当前面板保留。 */
 function SearchDialog(props: {
+  chapter: ChapterRow | null;
+  chapterIndex: number;
   keyword: string;
   searching: boolean;
   results: ReadonlyArray<SearchResultItem>;
   onKeywordChange: (keyword: string) => void;
-  onSelectResult: (item: SearchResultItem) => void;
+  onSelectResult: (item: SearchResultItem, query: string) => void;
   onClose: () => void;
 }): ReactNode {
+  const { chapter, chapterIndex } = props;
+  const field = useRef<HTMLInputElement>(null);
+  const [scope, setScope] = useState<'chapter' | 'book'>('book');
+  const [chapterQuery, setChapterQuery] = useState('');
+  const [chapterMatches, setChapterMatches] = useState<{
+    chapter: ChapterRow; chapterIndex: number; query: string; results: SearchResultItem[];
+  } | null>(null);
+  useEffect(() => {
+    if (chapter === null || !chapterQuery.trim()) return;
+    const timer = window.setTimeout(() => {
+      const results = SearchLocator.buildResults([chapter], chapterQuery, () => chapterIndex, () => chapter.title);
+      setChapterMatches({ chapter, chapterIndex, query: chapterQuery, results });
+    }, 150);
+    return () => window.clearTimeout(timer);
+  }, [chapter, chapterIndex, chapterQuery]);
+
+  const local = scope === 'chapter';
+  const keyword = local ? chapterQuery : props.keyword;
+  const query = local ? chapterQuery : keyword.trim();
+  const currentMatches = chapterMatches?.chapter === chapter && chapterMatches.chapterIndex === chapterIndex &&
+    chapterMatches.query === query ? chapterMatches.results : null;
+  const searching = local ? chapter !== null && currentMatches === null : props.searching;
+  const results = local ? currentMatches ?? [] : props.results;
   return (
-    <div className="rd-dialog-backdrop" onClick={props.onClose}>
-      <div className="rd-dialog" onClick={(event) => event.stopPropagation()}>
-        <h2 className="rd-dialog-title">{tr('全文搜索')}</h2>
+    <div className="rd-sheet-backdrop" onClick={props.onClose}>
+      <div className="rd-sheet rd-sheet--search" role="dialog" aria-modal="true" aria-label={tr('查找')}
+        onClick={(event) => event.stopPropagation()}>
+        <div className="rd-sheet-head">
+          <h2 className="rd-sheet-title">{tr('查找')}</h2>
+          <span className="rd-grow" />
+          <button type="button" className="rd-icon-btn rd-sheet-close" aria-label={tr('关闭查找')} onClick={props.onClose}>
+            <WenkuIcon symbol="Close" size={20} />
+          </button>
+        </div>
+        <SegmentedPillSelector<'chapter' | 'book'>
+          options={[{ value: 'chapter', label: tr('章内查找') }, { value: 'book', label: tr('整书查找') }]}
+          value={scope}
+          onChange={(next) => { field.current?.blur(); setScope(next); }}
+        />
         <input
+          ref={field}
           className="rd-field"
           type="search"
-          value={props.keyword}
+          value={keyword}
+          aria-label={local ? tr('章内查找') : tr('整书查找')}
           placeholder={tr('输入关键词...')}
-          onChange={(event) => props.onKeywordChange(event.target.value)}
+          onChange={(event) => (local ? setChapterQuery : props.onKeywordChange)(event.target.value)}
         />
-        <div className="rd-spacer-12" />
-        {props.searching ? (
-          <div className="rd-spinner" role="progressbar" aria-label="搜索中" />
-        ) : props.results.length === 0 && props.keyword.trim().length > 0 ? (
+        {!query.trim() ? null : searching ? (
+          <div className="rd-spinner" role="progressbar" aria-label={tr('加载中')} />
+        ) : results.length === 0 ? (
           <p className="rd-empty">{tr('未找到匹配')}</p>
         ) : (
-          <div className="rd-search-results">
-            {props.results.map((item, index) => {
-              const pieces = splitByHighlights(item.snippet, props.keyword);
+          <div className="rd-search-results" key={scope}>
+            {results.map((item, index) => {
+              const pieces = splitByHighlights(item.snippet, query);
               return (
                 <button
                   type="button"
                   className="rd-search-card"
                   key={`r${String(index)}`}
-                  onClick={() => props.onSelectResult(item)}
+                  onClick={() => props.onSelectResult(item, query)}
                 >
                   <p className="rd-search-card-title">{item.chapterTitle}</p>
                   <p className="rd-search-card-snippet">
@@ -2987,11 +3071,6 @@ function SearchDialog(props: {
             })}
           </div>
         )}
-        <div className="rd-dialog-actions">
-          <button type="button" className="rd-text-btn" onClick={props.onClose}>
-            {tr('关闭')}
-          </button>
-        </div>
       </div>
     </div>
   );
@@ -3341,6 +3420,7 @@ export function ReaderPage() {
   const [previousPosition, setPreviousPosition] = useState<{
     chapterIndex: number;
     scrollOffset: number;
+    charOffset: number;
   } | null>(null);
   const [showReturnChip, setShowReturnChip] = useState(false);
   const [scrubberVisible, setScrubberVisible] = useState(false);
@@ -4897,17 +4977,53 @@ export function ReaderPage() {
   );
 
   // ── 目录 / 书签 / 搜索跳转 ────────────────────────────────────────────
+  const rememberPosition = useCallback((): void => {
+    setPreviousPosition({ chapterIndex: currentChapterIndex, scrollOffset: scrollValue, charOffset: currentCharOffset });
+    setShowReturnChip(true);
+  }, [currentChapterIndex, scrollValue, currentCharOffset]);
+
+  // Bookmark.scrollOffset stores pixels in scroll mode, but a character offset
+  // in paged/vertical modes. ReturnChip keeps both values separately.
+  const restorePosition = useCallback(
+    (chapterIndex: number, scrollOffset: number, charOffset = scrollOffset): void => {
+      const target = chapters[chapterIndex];
+      if (!target || target.bookId !== bookId) return;
+      setIsAutoScrolling(false);
+      setCurrentChapterIndex(chapterIndex);
+      const writing = writingPreference === 'auto' ? target.writingMode : writingPreference;
+      const vertical = writing === 'vertical-rl' || writing === 'vertical-lr';
+      if (!vertical && isScrollMode(prefs.pageTurnMode)) {
+        window.setTimeout(() => {
+          const el = scrollRef.current;
+          if (el !== null) scrollElementTo(el, { top: scrollOffset });
+        }, 0);
+        return;
+      }
+      const offset = Number.isFinite(charOffset) ? Math.max(0, Math.trunc(charOffset)) : 0;
+      setCurrentCharOffset(offset);
+      // The same chapter reuses the same pages array, so the pagination effect
+      // won't run again. For a different chapter, wait for its own pages.
+      if (chapterIndex === currentChapterIndex && !vertical) {
+        setCurrentSubPageIndex(pageIndexForOffset(pages, offset));
+      } else {
+        reanchorKey.current = null;
+      }
+    },
+    [bookId, chapters, currentChapterIndex, pages, prefs.pageTurnMode, writingPreference],
+  );
+
   const jumpToChapter = useCallback(
     (index: number): void => {
-      setPreviousPosition({ chapterIndex: currentChapterIndex, scrollOffset: scrollValue });
-      setShowReturnChip(true);
+      rememberPosition();
       setCurrentChapterIndex(index);
       scrollToTop();
     },
-    [currentChapterIndex, scrollValue, scrollToTop],
+    [rememberPosition, scrollToTop],
   );
 
+  const bookSearchRequest = useRef(0);
   const runSearch = useCallback((keyword: string): void => {
+    const request = ++bookSearchRequest.current;
     setSearchKeyword(keyword);
     const query = keyword.trim();
     if (query.length === 0) {
@@ -4926,6 +5042,7 @@ export function ReaderPage() {
     void repo
       .searchChapters(id, query)
       .then((rows) => {
+        if (request !== bookSearchRequest.current) return;
         const all = useAppStore.getState().chapters;
         const results = SearchLocator.buildResults(
           rows,
@@ -4937,35 +5054,31 @@ export function ReaderPage() {
         setIsSearching(false);
       })
       .catch(() => {
+        if (request !== bookSearchRequest.current) return;
         setSearchResults([]);
         setIsSearching(false);
       });
   }, []);
 
   const onSelectSearchResult = useCallback(
-    (item: SearchResultItem): void => {
-      setPreviousPosition({ chapterIndex: currentChapterIndex, scrollOffset: scrollValue });
-      setShowReturnChip(true);
+    (item: SearchResultItem, query: string): void => {
+      rememberPosition();
       setCurrentChapterIndex(item.chapterIndex);
-      setSearchHighlightQuery(searchKeyword);
+      setSearchHighlightQuery(query);
       setPendingSearchJump(item);
       setShowSearchDialog(false);
     },
-    [currentChapterIndex, scrollValue, searchKeyword],
+    [rememberPosition],
   );
 
   const onSelectBookmark = useCallback(
     (bookmark: Bookmark): void => {
-      setPreviousPosition({ chapterIndex: currentChapterIndex, scrollOffset: scrollValue });
-      setShowReturnChip(true);
-      setCurrentChapterIndex(bookmark.chapterIndex);
+      if (bookmark.bookId !== bookId && bookmark.bookId !== 0) return;
+      rememberPosition();
+      restorePosition(bookmark.chapterIndex, bookmark.scrollOffset);
       setShowAnnotationsSheet(false);
-      window.setTimeout(() => {
-        const el = scrollRef.current;
-        if (el !== null && scrollMode) scrollElementTo(el, { top: bookmark.scrollOffset });
-      }, 0);
     },
-    [currentChapterIndex, scrollValue, scrollMode],
+    [bookId, rememberPosition, restorePosition],
   );
 
   const onSelectHighlight = useCallback((mark: HighlightRow): void => {
@@ -5565,11 +5678,7 @@ export function ReaderPage() {
               onClick={() => {
                 const pos = previousPosition;
                 if (pos !== null) {
-                  setCurrentChapterIndex(pos.chapterIndex);
-                  window.setTimeout(() => {
-                    const el = scrollRef.current;
-                    if (el !== null && scrollMode) scrollElementTo(el, { top: pos.scrollOffset });
-                  }, 0);
+                  restorePosition(pos.chapterIndex, pos.scrollOffset, pos.charOffset);
                 }
                 setShowReturnChip(false);
               }}
@@ -5742,7 +5851,7 @@ export function ReaderPage() {
         />
       ) : null}
 
-      {showEasterEgg ? <EasterEggOverlay /> : null}
+      {showEasterEgg ? <ReaderCelebration /> : null}
 
       {showTocSheet ? (
         <TocSheet
@@ -5784,6 +5893,8 @@ export function ReaderPage() {
 
       {showSearchDialog ? (
         <SearchDialog
+          chapter={currentChapter}
+          chapterIndex={currentChapterIndex}
           keyword={searchKeyword}
           searching={isSearching}
           results={searchResults}

@@ -68,7 +68,7 @@
  *      `styles/privacyWindows.css` 覆盖。
  */
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { GlassCard } from '../GlassCard';
 import { DialogEntrance, ScrimEntrance } from '../OverlayAnimations';
 import { AppSwitch } from '../AppSwitch';
@@ -194,7 +194,7 @@ function PinDots(props: { filled: number; error: boolean }) {
   }, [props.error]);
 
   return (
-    <div className="privacy-windows-pin-dots" style={{ transform: `translateX(${offsetX}px)` }}>
+    <div className="privacy-windows-pin-dots" aria-hidden="true" style={{ transform: `translateX(${offsetX}px)` }}>
       {Array.from({ length: PIN_DOTS_COUNT }, (_, i) => {
         // Kotlin L94 `val active = i < filled`
         const active = i < props.filled;
@@ -391,6 +391,7 @@ function useEscapeToDismiss(onDismiss: () => void, enabled = true): void {
 export interface PrivacyPinOverlayProps {
   /** Kotlin L192。 */
   mode: PinEntryMode;
+  verifyTitle?: string;
   /** Kotlin L193 `suspend (String) -> Unit`（SETUP/CONFIRM 全流程完成，新 PIN 生效）。 */
   onPinSet: (pin: string) => Promise<boolean | void> | boolean | void;
   /** Kotlin L194 `suspend (String) -> Boolean`（VERIFY / CHANGE_OLD 返回校验结果）。 */
@@ -420,6 +421,28 @@ export interface PrivacyPinOverlayProps {
  * 输满 6 位自动提交，错误时圆点抖动 + 清空重试。
  */
 export function PrivacyPinOverlay(props: PrivacyPinOverlayProps) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const subtitleId = useId();
+  const statusId = useId();
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    const previous = document.activeElement;
+    const keepFocus = (): void => {
+      if (dialog.contains(document.activeElement)) return;
+      // 仅最上层 PIN 窗口能取回焦点，避免多个弹层互相抢焦点。
+      const panels = document.querySelectorAll('.privacy-windows-pin-inner');
+      if (panels[panels.length - 1] === dialog) dialog.focus({ preventScroll: true });
+    };
+    keepFocus();
+    document.addEventListener('focusin', keepFocus);
+    return () => {
+      document.removeEventListener('focusin', keepFocus);
+      if (previous instanceof HTMLElement && previous.isConnected && dialog.contains(document.activeElement)) {
+        previous.focus({ preventScroll: true });
+      }
+    };
+  }, []);
   // Kotlin L197-204 五个 `remember { mutableStateOf(…) }` 合并为一个 record。
   const [state, setState] = useState<PinFlowState>(() => initialPinFlow(props.mode));
   /**
@@ -446,6 +469,14 @@ export function PrivacyPinOverlay(props: PrivacyPinOverlayProps) {
   // 「derive-during-render」形状，等价于 Kotlin 里 effect 重启后连跑两次 when。
   const flow = settlePinFlow(state);
   if (flow !== state) setState(flow);
+
+  // 清空输入后退格键会被禁用；提交中连关闭键也禁用。焦点不能落回背景。
+  useLayoutEffect(() => {
+    const active = document.activeElement;
+    if (active === document.body || (active instanceof HTMLButtonElement && active.disabled && dialogRef.current?.contains(active))) {
+      dialogRef.current?.focus({ preventScroll: true });
+    }
+  }, [busy, locked, flow.entered.length]);
 
   // Kotlin L77 `WenkuSheetDialog(…, dismissGesturesEnabled = !busy)`：忙态下
   // 遮罩点击与返回键都关不掉面板（`WenkuMenuHost.kt:L1046` 用的是同一个闸门）。
@@ -563,6 +594,37 @@ export function PrivacyPinOverlay(props: PrivacyPinOverlayProps) {
   // Kotlin L280-283 `BoxWithConstraints { val compact = maxHeight < 560.dp … }`
   const metrics = pinOverlayMetrics(useViewportHeightPx());
 
+  // 触屏与外接键盘共用同一入口，提交和校验仍由上面的状态机独占。
+  function editPin(digit: string | null): void {
+    if (busy || locked || submitting.current) return;
+    setState((s) => {
+      if (digit === null) {
+        return canBackspacePinDigit(s.entered) ? { ...s, entered: backspacePinDigit(s.entered), error: null } : s;
+      }
+      return canAppendPinDigit(s.entered) ? { ...s, entered: appendPinDigit(s.entered, digit), error: null } : s;
+    });
+  }
+
+  function onPinKeyDown(event: ReactKeyboardEvent<HTMLDivElement>): void {
+    if (event.defaultPrevented || event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+    const { key } = event;
+    if (key === 'Tab') {
+      event.preventDefault();
+      event.stopPropagation();
+      const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('button:enabled')];
+      const index = buttons.findIndex((button) => button === document.activeElement);
+      const next = event.shiftKey ? (buttons[index - 1] ?? buttons.at(-1)) : (buttons[index + 1] ?? buttons[0]);
+      (next ?? event.currentTarget).focus();
+      return;
+    }
+    if (key !== 'Escape' && key !== 'Backspace' && !/^[0-9]$/.test(key)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.repeat || submitting.current || busy) return;
+    if (key === 'Escape') props.onDismiss();
+    else editPin(key === 'Backspace' ? null : key);
+  }
+
   const keypad = (
     <div
       className="privacy-windows-pin-keys"
@@ -589,11 +651,7 @@ export function PrivacyPinOverlay(props: PrivacyPinOverlayProps) {
                   iconSize={metrics.iconSize}
                   // Kotlin L201 `PinKey(null, keyModifier, !busy && entered.isNotEmpty())`
                   enabled={!busy && !locked && canBackspacePinDigit(flow.entered)}
-                  onClick={() => {
-                    // Kotlin L356-361
-                    //   if (entered.isNotEmpty()) { entered = entered.dropLast(1); error = null }
-                    setState((s) => ({ ...s, entered: backspacePinDigit(s.entered), error: null }));
-                  }}
+                  onClick={() => editPin(null)}
                 />
               );
             }
@@ -605,10 +663,7 @@ export function PrivacyPinOverlay(props: PrivacyPinOverlayProps) {
                 labelFontSize={metrics.labelFontSize}
                 // Kotlin L207 `PinKey(digit, keyModifier, !busy && entered.length < 6)`
                 enabled={!locked && !busy && canAppendPinDigit(flow.entered)}
-                onClick={() => {
-                  // Kotlin L366-371
-                  setState((s) => ({ ...s, entered: appendPinDigit(s.entered, key), error: null }));
-                }}
+                onClick={() => editPin(key)}
               />
             );
           })}
@@ -638,6 +693,13 @@ export function PrivacyPinOverlay(props: PrivacyPinOverlayProps) {
           >
             <div
               className="privacy-windows-pin-inner"
+              ref={dialogRef}
+              tabIndex={-1}
+              onKeyDown={onPinKeyDown}
+              role="dialog"
+              aria-modal="true"
+              aria-describedby={`${subtitleId} ${statusId}`}
+              aria-label={flow.currentMode === 'VERIFY' && props.verifyTitle ? props.verifyTitle : PIN_ENTRY_TITLE[flow.currentMode]}
               style={{
                 paddingLeft: metrics.cardPaddingX,
                 paddingRight: metrics.cardPaddingX,
@@ -685,13 +747,15 @@ export function PrivacyPinOverlay(props: PrivacyPinOverlayProps) {
                 <div style={{ display: 'flex', flexDirection: 'column', flex: '1 1 auto', minWidth: 0 }}>
                   <p
                     className="privacy-windows-pin-title"
+                    aria-live="polite"
                     style={{ textAlign: 'left' }}
                   >
-                    {PIN_ENTRY_TITLE[flow.currentMode]}
+                    {flow.currentMode === 'VERIFY' && props.verifyTitle ? props.verifyTitle : PIN_ENTRY_TITLE[flow.currentMode]}
                   </p>
                   {/* Kotlin L174：副标题对**所有**模式都是同一句（没有 `when`）。 */}
                   <p
                     className="privacy-windows-pin-subtitle"
+                    id={subtitleId}
                     style={{ textAlign: 'left' }}
                   >
                     {PIN_SUBTITLE}
@@ -736,6 +800,10 @@ export function PrivacyPinOverlay(props: PrivacyPinOverlayProps) {
               <div style={{ height: metrics.gapAfterDots }} />
               <div
                 className="privacy-windows-pin-error-slot"
+                id={statusId}
+                role="status"
+                aria-live="polite"
+                aria-atomic="true"
                 style={{ minHeight: PIN_STATUS_SLOT_MIN_HEIGHT }}
               >
                 {pinStatusText(flow.error, busy, flow.currentMode) || (locked ? (props.lockedHint ?? '') : '')}

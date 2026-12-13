@@ -6,21 +6,23 @@
  * `getNetworkCapabilities(...).hasTransport(TRANSPORT_WIFI) ||
  *  hasCapability(NET_CAPABILITY_NOT_METERED)`。
  *
- * `@capacitor/network` 的 `getStatus()` 返回 `{ connected, connectionType }`，
- * 其中 `connectionType` 就是 `'wifi' | 'cellular' | 'none' | 'unknown'`——
- * iOS 侧的等价物是 `NWPathMonitor` 的 `.wifi` / `.cellular`。
- *
- * ⚠️ 逐条映射 Kotlin 的兜底默认值：
- *  - `cm == null → return true`：插件抛错 → **放行**（宁多下不卡阅读）；
- *  - `activeNetwork == null → return false`：`connected === false` → **拦截**；
- *  - `getNetworkCapabilities() == null → return true`：`connectionType === 'unknown'`
- *    → **放行**（iOS 无「计费/不计费」公开标志，cellular 视为计费）。
+ * 当前 iOS 插件通过 SCNetworkReachability 返回连接类型，不能验证服务可用性。
+ * 仅 Wi-Fi 预加载沿用原有策略：未知类型不放行，插件异常时放行。
  */
 import { Network } from '@capacitor/network';
 import type { NetworkPort } from '@platform/interfaces';
 
 export function createNativeNetworkPort(): NetworkPort {
   return {
+    async getStatus() {
+      try {
+        const { connected, connectionType } = await Network.getStatus();
+        return { connected, connectionType };
+      } catch {
+        // 诊断页面不能把预加载的容错策略误报为在线。
+        return null;
+      }
+    },
     async wifiConnectedOrUnmetered(): Promise<boolean> {
       try {
         const status = await Network.getStatus();

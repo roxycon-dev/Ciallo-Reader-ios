@@ -372,6 +372,20 @@ export class AutoBackupStore {
     try {
       const folder = await this.tree();
       if (folder === null) return false;
+      if (this.fs.copyFile && this.fs.move) {
+        // Publish only complete archives. A copy error must not remove a previous
+        // backup with the same timestamp or leave a truncated .zip in latest().
+        const destination = joinPath(folder, name);
+        const partial = destination + '.part';
+        if (await this.fs.exists(partial)) return false;
+        try {
+          await this.fs.copyFile(source, partial);
+          await this.fs.move(partial, destination);
+          return true;
+        } finally {
+          await this.fs.delete(partial).catch(() => {});
+        }
+      }
       const bytes = await this.fs.readFile(source);
       await this.deleteChild(folder, name);
       await this.fs.writeFile(joinPath(folder, name), bytes);
@@ -381,6 +395,14 @@ export class AutoBackupStore {
     }
   }
 
+  /** Only an existing direct child can be opened in place by a read-only native import. */
+  async snapshotPath(name: string): Promise<string | null> {
+    if (!AutoBackupStore.isSnapshotName(name) || /[\\/\0]/.test(name)) return null;
+    const folder = await this.tree();
+    if (folder === null || !(await this.listChildren(folder)).includes(name)) return null;
+    return joinPath(folder, name);
+  }
+
   /** Kotlin L93-100 —— 读不出来或读到空文件都返回 `false`（`target.length() > 0L`）。 */
   async readInto(name: string, target: string): Promise<boolean> {
     try {
@@ -388,6 +410,10 @@ export class AutoBackupStore {
       if (folder === null) return false;
       const children = await this.listChildren(folder);
       if (!children.includes(name)) return false;
+      if (this.fs.copyFile && this.fs.size) {
+        await this.fs.copyFile(joinPath(folder, name), target);
+        return (await this.fs.size(target)) > 0;
+      }
       const bytes = await this.fs.readFile(joinPath(folder, name));
       await this.fs.writeFile(target, bytes);
       return bytes.length > 0;

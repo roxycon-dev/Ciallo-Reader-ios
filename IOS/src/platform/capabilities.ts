@@ -477,6 +477,21 @@ export function createUnwiredAppInfoPort(): AppInfoPort {
   };
 }
 
+/**
+ * Browser-preview counterpart of Kotlin's
+ * `catch (_: Exception) { BuildConfig.VERSION_NAME }` (SettingsTabScreen.kt:990–993):
+ * the preview has no PackageManager, so it reports the **pinned baseline versionName**
+ * (`tests/reference/android/manifest.json`, the same field `scripts/sync-ios-version.mjs`
+ * derives iOS `MARKETING_VERSION` from) instead of rejecting.
+ */
+export function createBaselineAppInfoPort(versionName: string): AppInfoPort {
+  return {
+    versionName(): Promise<string> {
+      return Promise.resolve(versionName);
+    },
+  };
+}
+
 /* ══════════════ 文档收发（Android SAF CreateDocument / OpenDocument / GetContent） ══════════════ */
 
 export function createDocumentPort(): DocumentPort {

@@ -49,6 +49,7 @@
  */
 
 import { useState } from 'react';
+import { FavoriteCover } from './FavoriteCover';
 import { compact } from '@core/data/titleNormalizer';
 import { favoriteKey, type FavoriteEntity, type FavoriteAddRequest } from '@core/library/favoriteTypes';
 import { tr } from '@core/i18n';
@@ -74,7 +75,6 @@ function DuplicateCandidateRow(props: {
   onPick: (favorite: FavoriteEntity) => void;
 }) {
   const fav = props.favorite;
-  const cover = fav.localThumbPath ?? fav.coverUrl;
   return (
     <button
       type="button"
@@ -83,19 +83,7 @@ function DuplicateCandidateRow(props: {
       aria-pressed={props.chosen}
       onClick={() => props.onPick(fav)}
     >
-      {cover != null && cover.trim() !== '' ? (
-        <img
-          className="fav-list-row__thumb"
-          src={cover}
-          alt=""
-          loading="lazy"
-          onError={(event) => {
-            event.currentTarget.style.visibility = 'hidden';
-          }}
-        />
-      ) : (
-        <span className="fav-list-row__thumb" aria-hidden="true" />
-      )}
+      <FavoriteCover favorite={fav} className="fav-list-row__thumb" alt="" />
       <span className="fav-list-row__body">
         <span className="fav-list-row__title">{fav.title}</span>
         {fav.author.trim() !== '' ? (

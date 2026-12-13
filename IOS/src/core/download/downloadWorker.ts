@@ -5,6 +5,7 @@ import { DEFAULT_ACCEPT, DEFAULT_ACCEPT_LANG, DEFAULT_USER_AGENT } from '@core/s
 import type { DownloadInfo } from '@core/source/downloadInfo';
 import type { SourceResult } from '@core/source/sourceResult';
 import { clearGuestNovelCheckpoint } from './guestNovelCheckpoint';
+import { openNovelArchive } from './novelArchive';
 /**
  * Download worker — port of Android `DownloadWorker.kt`.
  *
@@ -691,6 +692,7 @@ interface ResumeMetadata {
   validator?: string;
   total?: number;
   complete?: boolean;
+  generated?: boolean;
 }
 
 async function readResume(fs: FileSystemApi, path: string): Promise<ResumeMetadata | null> {
@@ -951,9 +953,11 @@ export async function performDownloadTask(
       const completedLocal =
         finalExists && metadata != null && metadata.url === task.downloadUrl && metadata.complete === true;
 
+      // Retrying a failed import reuses the file; remember whether it carries our chapter manifest.
+      let generated = completedLocal && metadata?.generated === true;
       if (!completedLocal) {
         validatingRemote = true;
-        const generated = await deps.generateBook?.(task, temp, async (done, count) => {
+        generated = await deps.generateBook?.(task, temp, async (done, count) => {
           ensureActive(deps.signal);
           generatedDone = done; total = count;
           broadcaster.updateState(taskId, downloadingState(done, count, count > 0 ? clamp01(done / count) : 0));
@@ -1249,7 +1253,7 @@ export async function performDownloadTask(
           progress: 1,
         });
         const completeMetadata = { ...((await readResume(fs, resume)) ?? {}), url: task.downloadUrl };
-        await writeResume(fs, resume, { ...completeMetadata, complete: true });
+        await writeResume(fs, resume, { ...completeMetadata, complete: true, generated });
       }
 
       const latestRow = await dao.getTask(taskId);
@@ -1275,6 +1279,17 @@ export async function performDownloadTask(
 
       const importer = deps.importer;
       const books = deps.books;
+      // A successful transfer is not necessarily a complete book. Count only
+      // chapters actually written, not progress events (which include skips).
+      let notice: string | null = null;
+      if (novel != null && generated) {
+        const archive = await openNovelArchive(fs, file, task.sourceId, novel.book.id);
+        if (archive.missingCount > 0) {
+          notice = `已保存 ${archive.ids.size} 章，缺 ${archive.missingCount} 章，可在目录补下`;
+        } else if (novel.chapterIds || !archive.complete) {
+          notice = `已保存 ${archive.ids.size} 章`;
+        }
+      }
       if (novel != null) {
         const baseline = await novels.baseline(novel.book.sourceId, novel.book.id);
         const old = await books?.getBookBySourceResource(novel.book.sourceId, novel.book.id);
@@ -1339,14 +1354,14 @@ export async function performDownloadTask(
       await dao.insertOrUpdate({
         ...latest,
         status: 'COMPLETED',
-        errorMessage: null,
+        errorMessage: notice,
         downloadedBytes: doneLen,
         totalBytes: doneLen,
         progress: 1,
       } as DownloadTaskRecord);
       await secrets.remove(`download:${taskId}`);
       if (generatedDone !== undefined) await clearGuestNovelCheckpoint(fs, temp).catch(() => {});
-      broadcaster.updateState(taskId, successState(file));
+      broadcaster.updateState(taskId, successState(file, notice));
       return 'success';
     }, deps.signal);
   } catch (e) {

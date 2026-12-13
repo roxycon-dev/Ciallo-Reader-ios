@@ -109,6 +109,8 @@ export function friendlyJsSourceError(raw: string): string {
 
 /** Everything the comic source needs from the platform. */
 export interface JsComicSourceDeps {
+  /** The installed script has no thumbnail callback, so its cookie jar alone is enough. */
+  readonly skipThumbnailHook?: boolean;
   readonly restrictedSourceHttp?: boolean;
   readonly readLoggedIn?: () => Promise<boolean>;
   /** Kotlin `context.getSharedPreferences("js_source_website_verification")`. */
@@ -180,7 +182,7 @@ export class JsComicSource extends ComicSource {
   override get supportsDiscoverMetadata(): boolean { return this.sourceKey !== 'hitomi'; }
   override async getDiscoverMetadata(bookId: string, signal?: AbortSignal): Promise<SourceResultType<SearchBook>> {
     try {
-      const result = await this.callJsWithRetry(`typeof src.discoverMetadata === 'function' ? src.discoverMetadata(${jsonQuote(bookId)}) : src.comic?.loadInfo(${jsonQuote(bookId)})`, signal ?? null);
+      const result = await this.callJsWithRetry(`typeof src.discoverMetadata === 'function' ? src.discoverMetadata(${jsonQuote(bookId)}) : src.comic?.loadInfo(${jsonQuote(bookId)})`, signal ?? null, false);
       if (!result?.optBoolean('ok')) return SourceResult.Error(new ParseError('轻量元数据暂时不可用'));
       const book = JsComicMetadata.book(result.optJSONObject('data') ?? new JSONObject(), this.id, bookId, this.deps.dom);
       return SourceResult.Success(this.isUserImported ? { ...book, cover: this.coverUrl(book.cover ?? '') } : book);
@@ -189,7 +191,7 @@ export class JsComicSource extends ComicSource {
   private discoverCall(request: Record<string, unknown>, signal?: AbortSignal): Promise<JSONObject | null> {
     const bridge = this.deps.files.readAsset('venera/discover_bridge.js');
     if (!bridge) throw new Error('发现接口资源缺失');
-    return this.callJsWithRetry(`(() => { ${bridge}; return __cialloDiscover(src, ${JSON.stringify(request)}); })()`, signal ?? null);
+    return this.callJsWithRetry(`(() => { ${bridge}; return __cialloDiscover(src, ${JSON.stringify(request)}); })()`, signal ?? null, false);
   }
   override async discoverCatalog(resolveDynamic = false, signal?: AbortSignal): Promise<SourceResultType<DiscoverCatalog>> {
     try {
@@ -245,6 +247,12 @@ export class JsComicSource extends ComicSource {
   /** Kotlin `val isUserImported: Boolean get() = importedClassName != null`。 */
   get isUserImported(): boolean {
     return this.importedClassName !== null;
+  }
+
+  sameDefinition(other: JsComicSource): boolean {
+    return !this.isUserImported && !other.isUserImported && this.sourceKey === other.sourceKey &&
+      this.name === other.name && this.version === other.version && this.script === other.script &&
+      this.insecureTls === other.insecureTls && this.loginRequired === other.loginRequired;
   }
 
   /** Kotlin `val supportsImportedLogin: Boolean get() = isUserImported && importedAccount`。 */
@@ -377,8 +385,9 @@ export class JsComicSource extends ComicSource {
   }
 
   /** Kotlin `private suspend fun getEngine(): JsSourceEngine`. */
-  private async getEngine(): Promise<JsSourceEngine> {
+  private async getEngine(signal: CancellationSignal = null, interactive = true): Promise<JsSourceEngine> {
     return this.createMutex.withLock(async () => {
+      if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
       if (this.retired) throw new Error('本地漫画源已更新或删除');
       let runtime = this.engine;
       if (runtime === null) {
@@ -397,7 +406,9 @@ export class JsComicSource extends ComicSource {
         this.engine = runtime;
       }
       if (!this.engineInitialized) {
-        await runtime.call('null');
+        if (!interactive) await runtime.call('null', signal, false);
+        else if (signal) await runtime.call('null', signal);
+        else await runtime.call('null');
         // Preserve the source's original headers for ordinary reading.
         // Only a completed WebView verification establishes a new UA-bound session.
         const userAgent = this.deps.verificationPrefs.getString(`${this.sourceKey}_user_agent`);
@@ -409,8 +420,9 @@ export class JsComicSource extends ComicSource {
   }
 
   /** Kotlin `private suspend fun callJs(jsCall: String): JSONObject?`. */
-  private async callJs(jsCall: string, signal: CancellationSignal = null): Promise<JSONObject | null> {
-    const raw = await (await this.getEngine()).call(jsCall, signal);
+  private async callJs(jsCall: string, signal: CancellationSignal = null, interactive = true): Promise<JSONObject | null> {
+    const engine = await this.getEngine(signal, interactive);
+    const raw = interactive ? await engine.call(jsCall, signal) : await engine.call(jsCall, signal, false);
     if (raw === null) return null;
     try {
       return new JSONObject(raw);
@@ -424,8 +436,9 @@ export class JsComicSource extends ComicSource {
   private async callJsWithRetry(
     jsCall: string,
     signal: CancellationSignal = null,
+    interactive = true,
   ): Promise<JSONObject | null> {
-    let result = await this.callJs(jsCall, signal);
+    let result = await this.callJs(jsCall, signal, interactive);
     // These adapters already retry a complete GET through the other transport.
     if (new Set(['pufei', 'bilimanga']).has(this.sourceKey)) return result;
     const err = result?.optString('error', '') ?? '';
@@ -444,9 +457,9 @@ export class JsComicSource extends ComicSource {
       await this.deps.delay(900);
       if (this.sourceKey === 'copy_manga') {
         // Kotlin `runCatching { callJs("src.refreshAppApi ? … : null") }`
-        await this.callJs('src.refreshAppApi ? src.refreshAppApi() : null', signal).catch(() => null);
+        await this.callJs('src.refreshAppApi ? src.refreshAppApi() : null', signal, interactive).catch(() => null);
       }
-      result = await this.callJs(jsCall, signal);
+      result = await this.callJs(jsCall, signal, interactive);
     }
     return result;
   }
@@ -813,8 +826,10 @@ export class JsComicSource extends ComicSource {
         // Kotlin `runCatching { cacheFile.writeBytes(bytes) }`
         try {
           this.deps.files.writeBytes(cacheFile, bytes);
+          await this.deps.files.flush?.();
         } catch {
-          // write failures are non-fatal
+          // The URL must not be published before the native file exists.
+          return realUrl;
         }
       }
       if (
@@ -1086,27 +1101,39 @@ export class JsComicSource extends ComicSource {
   }
 
   override async getCoverHeaders(url: string): Promise<Record<string, string>> {
+    return (await this.thumbnail(url, false)).headers;
+  }
+
+  override resolveCover(url: string, signal?: AbortSignal): Promise<{ url: string; headers: Record<string, string> }> {
+    return this.thumbnail(url, true, signal);
+  }
+
+  private async thumbnail(url: string, allowRewrite: boolean, signal?: AbortSignal) {
     const original = parseImportedMediaReference(url)?.url ?? url;
+    const plain = () => ({ url, headers: this.mediaHeaders(original, {}) });
+    if (this.deps.skipThumbnailHook && !this.isUserImported) return plain();
     try {
       const obj = await this.callJs(
         `src.comic && typeof src.comic.onThumbnailLoad === 'function' ? src.comic.onThumbnailLoad.call(src, ${jsonQuote(original)}) : null`,
+        signal ?? null, false,
       );
-      if (obj?.optBoolean('ok') === true) {
-        const data = obj.optJSONObject('data');
-        if (data === null) return this.mediaHeaders(original, {});
-        const merged: Record<string, string> = {};
-        const headers = data.optJSONObject('headers');
-        if (headers !== null) {
-          for (const k of headers.keys()) merged[k] = headers.optString(k);
-        }
-        const referer = blankToNull(data.optString('referer'));
-        if (referer !== null && !('Referer' in merged)) merged['Referer'] = referer;
-        return this.mediaHeaders(original, merged);
-      }
-      return this.mediaHeaders(original, {});
+      const data = obj?.optBoolean('ok') ? obj.optJSONObject('data') : null;
+      if (!data) return plain();
+      const headers = data.optJSONObject('headers');
+      const merged: Record<string, string> = {};
+      if (headers) for (const k of headers.keys()) merged[k] = headers.optString(k);
+      const referer = blankToNull(data.optString('referer', ''));
+      if (referer && !Object.keys(merged).some((key) => key.toLowerCase() === 'referer')) merged.Referer = referer;
+
+      // A header-only caller still sends the original URL. Never use another host's jar for it.
+      const replacement = allowRewrite && !this.isUserImported && !parseImportedMediaReference(url)
+        ? blankToNull(data.optString('url', '')) : null;
+      const target = replacement ? new URL(replacement, original).href : original;
+      if (replacement) checkSourceUrl(target);
+      return { url: replacement ? target : url, headers: this.mediaHeaders(target, merged) };
     } catch (e) {
       if (isCancellation(e)) throw e;
-      return this.mediaHeaders(original, {});
+      return plain();
     }
   }
 }

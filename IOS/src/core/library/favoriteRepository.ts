@@ -299,8 +299,8 @@ export class FavoriteRepository {
     chapterIndex: number,
     pageIndex: number,
     pageCount: number,
+    finished = importFinished(pageIndex, pageCount),
   ): Promise<void> {
-    const finished = importFinished(pageIndex, pageCount)
     await this.dao.upsertProgress({
       sourceId,
       comicId,

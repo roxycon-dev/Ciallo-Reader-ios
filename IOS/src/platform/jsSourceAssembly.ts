@@ -15,7 +15,7 @@ import {
 } from '@platform/importedComicSourceRuntime';
 import type { PlatformBundle } from '@platform/index';
 import { EnginePreferences, SourceWorkerEngine, decodeImage } from './sourceWorker/engine';
-import { preferencePort, sourceFileStorage } from './sourceWorker/storage';
+import { preferencePort, sourceFileStorage, sourceImageStorage } from './sourceWorker/storage';
 import { createWorkerDomParser } from './sourceWorker/dom';
 import { createWorkerImageBackend } from './sourceWorker/bitmap';
 import { verifySourceWebsite } from './ios-native/websiteVerification';
@@ -48,8 +48,9 @@ const BUNDLED_REPO_FILES = [
   'mycomic.js',
 ] as const;
 
-const ASSETS = ['js_safety/acorn.js', 'js_safety/instrument.js', 'venera/_venera_.js',
-  'venera/comic_metadata.js', 'venera/discover_bridge.js',
+const RUNTIME_ASSETS = ['js_safety/acorn.js', 'js_safety/instrument.js', 'venera/_venera_.js',
+  'venera/comic_metadata.js', 'venera/discover_bridge.js'];
+const ASSETS = [...RUNTIME_ASSETS,
   ...[
     'bilimanga', 'vomic', 'pufei', 'aimanhua', 'nineteen', 'xipi',
   ].map((key) => `js_extra/${key}.js`),
@@ -73,19 +74,49 @@ export interface JsDefinitionLease {
   importPortable(scripts: unknown, replace: boolean): Promise<void>;
 }
 const services = new WeakMap<SourceManager, AppJsSources>();
+const installations = new WeakMap<SourceManager, Promise<AppJsSources>>();
+const installationHosts = new WeakMap<SourceManager, PlatformBundle>();
 export function getAppJsSources(manager: SourceManager): AppJsSources | undefined { return services.get(manager); }
 
 /** Load bundled/cache sources without network; engines start only when a source is used. */
-export async function installAppJsSources(manager: SourceManager, platform: PlatformBundle): Promise<AppJsSources> {
+export async function installAppJsSources(
+  manager: SourceManager, platform = installationHosts.get(manager),
+): Promise<AppJsSources> {
   const existing = services.get(manager);
   if (existing) return existing;
+  const pending = installations.get(manager);
+  if (pending) return pending;
+  if (!platform) throw new Error('漫画源尚未初始化，请稍后重试');
+  // A failed boot can be retried, but never bind an arbitrary manager to
+  // another platform's private storage or imported-source host.
+  installationHosts.set(manager, platform);
+  const installation = assembleJsSources(manager, platform);
+  installations.set(manager, installation);
+  try { return await installation; } finally { installations.delete(manager); }
+}
+
+async function assembleJsSources(manager: SourceManager, platform: PlatformBundle): Promise<AppJsSources> {
   const restrictedSourceHttp = await supportsRestrictedSourceHttp();
-  const assets = Object.fromEntries(await Promise.all(ASSETS.map(async (path) => {
-    const response = await platform.http.request({ url: `/${path}`, method: 'GET' });
-    if (response.status !== 200) throw new Error(`书源资源加载失败：${path}`);
-    return [path, new TextDecoder().decode(response.body)] as const;
-  })));
+  // WKWebView serves these through the local scheme handler. Limit outstanding
+  // reads and isolate missing optional scripts from the runtime and other sources.
+  const assets: Record<string, string> = {};
+  await mapWithConcurrency(6, ASSETS, async (path) => {
+    try {
+      const response = await platform.http.request({ url: `/${path}`, method: 'GET', timeoutMs: 8000 });
+      const text = new TextDecoder().decode(response.body);
+      if (response.status !== 200 || !text.trim() || /^\s*</.test(text)) throw new Error(`HTTP ${response.status}`);
+      assets[path] = text;
+    } catch {
+      if (RUNTIME_ASSETS.includes(path)) throw new Error(`书源运行资源加载失败：${path}`);
+      console.warn('[sources] 跳过缺失的书源文件', path);
+    }
+  });
+  // Only the bootstrap files cross the worker boundary. Each worker already
+  // receives its own script and Venera runtime separately.
+  const workerAssets = Object.fromEntries(['js_safety/acorn.js', 'js_safety/instrument.js', 'venera/comic_metadata.js']
+    .map((path) => [path, assets[path]!]));
   let files = await sourceFileStorage(platform.fs, assets);
+  const imageFiles = sourceImageStorage(platform.fs, assets);
   const meta = new EnginePreferences(platform.secure, 'js_source_meta');
   const verification = new EnginePreferences(platform.secure, 'js_source_website_verification');
   await Promise.all([meta.load(), verification.load()]);
@@ -96,7 +127,9 @@ export async function installAppJsSources(manager: SourceManager, platform: Plat
     const response = await platform.http.request({ url: request.url,
       method: request.method as 'GET' | 'POST', headers: request.headers,
       ...(request.body == null ? {} : { body: request.body }), timeoutMs: request.timeouts?.callMs ?? 30_000,
-      maxResponseBytes: 32 * 1024 * 1024, ...(request.signal ? { signal: request.signal } : {}) });
+      maxResponseBytes: request.url.endsWith('/index.json') ? 1024 * 1024 :
+        request.url.endsWith('.js') ? 512 * 1024 : 32 * 1024 * 1024,
+      ...(request.signal ? { signal: request.signal } : {}) });
     if (request.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
     const setCookie = Object.entries(response.headers).find(([key]) => key.toLowerCase() === 'set-cookie')?.[1];
     return { status: response.status, finalUrl: response.url, headers: response.headers, body: response.body,
@@ -140,7 +173,8 @@ export async function installAppJsSources(manager: SourceManager, platform: Plat
         await sourcePrefs.flush();
         return result.verified;
       };
-      return new JsComicSource({ files, dialogs, restrictedSourceHttp, verificationPrefs: preferencePort(verification),
+      return new JsComicSource({ files: imageFiles, dialogs, restrictedSourceHttp,
+        skipThumbnailHook: !params.script.includes('onThumbnailLoad'), verificationPrefs: preferencePort(verification),
         dom: createWorkerDomParser(), elapsedRealtime: () => performance.now(),
         delay: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
         veneraRuntime: () => assets['venera/_venera_.js']!, verifyWebsite: verify,
@@ -157,7 +191,7 @@ export async function installAppJsSources(manager: SourceManager, platform: Plat
           return backend.decode(response.body);
         } },
         createEngine: (runtimeJs, script, engineKey, insecureTls, imported) => new SourceWorkerEngine(platform,
-          { sourceKey: engineKey, runtimeJs, script, insecureTls, assets,
+          { sourceKey: engineKey, runtimeJs, script, insecureTls, assets: workerAssets,
             ...(imported ? { className: imported.className, importedScope: imported.scope, restrictedSourceHttp } : {}) }, sourcePrefs, showSourceInput),
       }, params.sourceKey, params.name, params.version, params.script, params.insecureTls, params.loginRequired,
       params.importedClassName ?? null, params.importedAccount ?? false, params.importedSearch ?? true);
@@ -178,13 +212,32 @@ export async function installAppJsSources(manager: SourceManager, platform: Plat
       importedSearch: binding.search,
     });
   };
-  const register = async (sources: JsComicSource[]): Promise<void> => {
+  let reloadDefinitions = false;
+  const register = async (sources: JsComicSource[], boot = false): Promise<void> => {
     const loaded = await mapWithConcurrency(4, sources, async (source) => {
       try { await stores.get(source.sourceKey)?.load(); return source; }
       catch { console.warn('[sources] 单个书源的私有状态无法读取，已保留其他书源', source.sourceKey); return null; }
     });
-    for (const source of loaded) if (source) await manager.registerSource(source);
-    await Promise.all([files.flush(), meta.flush(), verification.flush()]);
+    const flush = Promise.all([files.flush(), meta.flush(), verification.flush()]);
+    if (boot) {
+      await flush.catch(() => {
+        reloadDefinitions = true;
+        console.warn('[sources] 本地缓存暂不可写，本次仍可使用包内书源');
+      });
+    } else await flush;
+    let failed = 0;
+    for (const source of loaded) {
+      if (!source) { failed++; continue; }
+      try {
+        const existing = manager.getSource(source.id);
+        if (existing instanceof JsComicSource && existing.sameDefinition(source)) continue;
+        await manager.registerSource(source);
+      } catch {
+        failed++;
+        console.warn('[sources] 单个书源无法注册，已保留其他书源', source.sourceKey);
+      }
+    }
+    if (!boot && failed) throw new Error(`${failed} 个漫画源注册失败，请稍后重试`);
   };
   /**
    * 包内固化的源仓库：**必须在 loadCached 之前**装进缓存。
@@ -193,13 +246,15 @@ export async function installAppJsSources(manager: SourceManager, platform: Plat
    * `loadCached` 只拿到 6 个 js_extra，包内那 16 个虽然写进了磁盘却没被注册 ——
    * 表面「装好了」，实际源列表里没有。
    */
+  const neededRepairBeforeSeed = JsSourceRepo.needsRepair(deps, true);
   try {
     const bundled = await JsSourceRepo.installBundledRepo(deps);
     if (bundled > 0) console.warn(`[sources] 已从包内安装 ${String(bundled)} 个漫画源`);
   } catch (error) {
     console.warn('[sources] 包内源安装失败，回退到联网安装', error instanceof Error ? error.message : error);
   }
-  await register(await JsSourceRepo.loadCached(deps, true));
+  const cachedSources = await JsSourceRepo.loadCached(deps, true);
+  await register(cachedSources, true);
   // 本地导入源：先装宿主（安装/卸载/冷启动都靠它拿活的 manager + 工厂），
   // 再在仓库源注册完成之后做一次冷启动重载 —— Android `LibraryViewModel.kt:294`
   // 也是「所有书源装好后」才 `ImportedComicSources.load(application)`。
@@ -212,23 +267,65 @@ export async function installAppJsSources(manager: SourceManager, platform: Plat
   }
   let refreshing: Promise<void> | null = null;
   let sourceWrites: Promise<unknown> = Promise.resolve();
-  let reloadDefinitions = false;
   const serial = <T>(operation: () => Promise<T>): Promise<T> => {
-    const task = sourceWrites.catch(() => {}).then(async () => {
-      if (reloadDefinitions) { files = await sourceFileStorage(platform.fs, assets); deps = { ...deps, files }; reloadDefinitions = false; }
+    const task = sourceWrites.then(async () => {
+      if (reloadDefinitions) {
+        files = await sourceFileStorage(platform.fs, assets);
+        deps = { ...deps, files };
+        reloadDefinitions = false;
+      }
       return operation();
-    }); sourceWrites = task.catch(() => {}); return task;
+    });
+    // A failed flush leaves a staged index in the synchronous view. Never
+    // reuse it for the next refresh, export or device transfer.
+    sourceWrites = task.catch(() => { reloadDefinitions = true; });
+    return task;
   };
-  const service: AppJsSources = { refresh(onStatus) {
+  let startupTimer: ReturnType<typeof setTimeout> | undefined;
+  let status: string | null = null;
+  const listeners = new Set<(message: string) => void>();
+  const notify = (listener: (message: string) => void, message: string): void => {
+    try { listener(message); } catch { /* A closed screen cannot cancel an installation. */ }
+  };
+  const publish = (message: string) => {
+    status = message;
+    for (const listener of listeners) notify(listener, message);
+  };
+  const refresh = (onStatus?: (message: string) => void, background = false): Promise<void> => {
+    clearTimeout(startupTimer);
+    if (onStatus) {
+      listeners.add(onStatus);
+      if (status) notify(onStatus, status);
+    }
     if (refreshing) return refreshing;
     refreshing = serial(async () => {
-      const sources = await JsSourceRepo.install(deps, REPOSITORY, true, onStatus);
-      if (!sources.some((source) => !['bilimanga', 'vomic', 'pufei', 'aimanhua', 'nineteen', 'xipi'].includes(source.sourceKey)))
+      let complete = '';
+      const sources = await JsSourceRepo.install(deps, REPOSITORY, true, (message) => {
+        // Report completion only after persistence and manager registration.
+        if (status === null) publish(message);
+        else complete = message;
+      }, background);
+      const bundledExtraKeys = new Set(JsSourceRepo.LOCAL_EXTRA_SOURCES.map(([key]) => key));
+      if (!sources.some((source) => !bundledExtraKeys.has(source.sourceKey))) {
         throw new Error('源仓库更新失败，已保留现有书源，请检查网络后重试。');
+      }
       await register(sources);
-    }).finally(() => { refreshing = null; });
+      if (deps.metaPrefs.getInt('patch_version', 0) === JsSourceRepo.IOS_PATCH_BASELINE) {
+        const freshIds = new Set(sources.map((source) => source.id));
+        const stale = manager.allSources.value.filter((source) =>
+          source instanceof JsComicSource && !source.isUserImported &&
+          !freshIds.has(source.id) && !bundledExtraKeys.has(source.sourceKey));
+        for (const source of stale) await manager.unregisterSource(source.id);
+      }
+      if (complete) publish(complete);
+    }).finally(() => {
+      refreshing = null;
+      listeners.clear();
+      status = null;
+    });
     return refreshing;
-  },
+  };
+  const service: AppJsSources = { refresh,
   exportPortable: (warnings) => serial(async () => { await files.flush(); return JsSourceRepo.exportPortable(deps, warnings); }),
   importPortable: (scripts, replace) => serial(async () => { await JsSourceRepo.importPortable(deps, scripts, replace); await register(await JsSourceRepo.loadCached(deps, true)); }),
   createImportedSource,
@@ -244,28 +341,19 @@ export async function installAppJsSources(manager: SourceManager, platform: Plat
   }),
   };
   services.set(manager, service);
-  // Android `LibraryViewModel.kt:297-307` 的等价接线（联网增量）：
-  //
-  //   val cachedJsSources = JsSourceRepo.loadCached(application, prefs.showAdultSources)
-  //   val refreshedJsSources = if (cachedJsSources.isEmpty() ||
-  //       JsSourceRepo.needsRepair(application, prefs.showAdultSources)) {
-  //       JsSourceRepo.install(application, prefs.jsSourceRepoUrl, prefs.showAdultSources)
-  //   } else emptyList()
-  //
-  // 这里原来把条件收窄成 `getPlatformKind() === 'ios-native'`，后果是 **web 预览永远不装远端仓库**；
-  // 现在按 Android 的条件在所有平台修一次。25s 上限：网络被墙时不能把整页启动卡死。
-  //
-  // 包内安装已经在上面 `loadCached` **之前**做过（见那处注释），所以正常首启这里
-  // `needsRepair` 为 false、根本不会等网络；只有「用户点更新 / 上游有新版本」才走远端。
-  if (JsSourceRepo.needsRepair(deps, true)) {
-    const boot = service.refresh().then(async () => {
-      // `refresh()` 内部已经 `register(sources)`；这里再读一次缓存补齐内存实例，
-      // 保证「远端更新 → 内存 manager」这条链没有窗口期。（reloadDefinitions 之后同理。）
-      await register(await JsSourceRepo.loadCached(deps, true));
-    }).catch((error: unknown) => {
+  // 首启按 Android 的顺序校验远端目录。包内源可用时后台更新。
+  if (neededRepairBeforeSeed) {
+    const refreshOnBoot = () => refresh(undefined, true).catch((error: unknown) => {
       console.warn('[sources] 漫画源仓库更新失败，已保留包内源', error instanceof Error ? error.message : error);
     });
-    await Promise.race([boot, new Promise<void>((resolve) => setTimeout(resolve, 25_000))]);
+    if (!cachedSources.length) {
+      // Even a damaged install must not hold the unrelated novel library hostage.
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try { await Promise.race([refreshOnBoot(), new Promise<void>((resolve) => { timer = setTimeout(resolve, 2500); })]); }
+      finally { clearTimeout(timer); }
+    } else {
+      startupTimer = setTimeout(() => { void refreshOnBoot(); }, 0);
+    }
   }
   return service;
 }

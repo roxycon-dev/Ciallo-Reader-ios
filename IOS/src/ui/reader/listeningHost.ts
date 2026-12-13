@@ -37,7 +37,7 @@ import type {
 } from '@core/data/ttsManager';
 import type { TtsMediaHost } from '@platform/web/ttsMediaSession';
 import type { FileSystemApi, SpeechClipPlayerPort } from '@platform/interfaces';
-import { getPlatform } from '@platform/index';
+import { getPlatform, getPlatformKind } from '@platform/index';
 import type { PlatformBundle } from '@platform/index';
 import { createWebSpeechSocketPort } from '@platform/web/speechWebSocket';
 import { createWebSpeechClipPlayerPort } from '@platform/web/speechClipPlayer';
@@ -254,10 +254,10 @@ export function createListeningManagerDeps(
   binding: ListeningServiceBinding = serviceBinding,
 ): TtsManagerDeps {
   const fs = ports.fs ?? platform.fs;
-  const media = createTtsMediaHost(() => {
-    // `AUDIOFOCUS_LOSS_TRANSIENT → handler.post { pause() }` 的等价物
-    void binding.current?.pause();
-  });
+  const media = createTtsMediaHost(
+    () => binding.current?.pause(),
+    getPlatformKind() === 'ios-native' ? 'native-audio-session' : 'pause-on-hide',
+  );
   return {
     prefs: createListeningPreferences(),
     network: new NetworkSpeech({

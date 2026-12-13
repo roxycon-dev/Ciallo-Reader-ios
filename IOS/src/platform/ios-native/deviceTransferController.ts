@@ -17,7 +17,7 @@ export interface DeviceTransferState {
   phase: Phase; peers: readonly TransferPeer[]; progress: TransferProgress | null; error: string;
   prepared: { size: number; counts: Record<string, number>; warnings: readonly string[]; resumed: boolean; requiresPin: boolean } | null;
   pairing: { code: string; peer: TransferPeer; incoming: boolean } | null;
-  preview: PortableArchivePreview | null; result: TransferImportResult | null; warnings: readonly string[]; requiresReload: boolean;
+  preview: PortableArchivePreview | null; result: (TransferImportResult & { peerImported?: true }) | null; warnings: readonly string[]; requiresReload: boolean;
 }
 export interface DeviceTransferDependencies {
   local: TransferPeer;
@@ -218,7 +218,14 @@ export class DeviceTransferController {
           return imported.result;
         },
       });
-      this.update({ phase: 'COMPLETED', result, pairing: null });
+      // A fresh receive inspected this session's private copy and persisted
+      // the receipt. Replays skip inspection and must not touch the old path.
+      if (incoming && inspected !== null && authenticated.checkpoint.result) {
+        await file.remove().catch(() => this.update({ warnings: [...this.state.warnings, '导入已完成，接收暂存文件未能清理'] }));
+      }
+      // Only sendTransferPayload returning a validated "imported" receipt
+      // (including a replay) proves that the other device imported the data.
+      this.update({ phase: 'COMPLETED', result: incoming ? result : { ...result, peerImported: true }, pairing: null });
       if (!incoming) {
         await Promise.all([port.removeCheckpoint(false), file.remove()]).catch(() => this.update({ warnings: [...this.state.warnings, '发送已完成，暂存清理将在下次整理时重试'] }));
         this.outgoing = null; this.update({ prepared: null });

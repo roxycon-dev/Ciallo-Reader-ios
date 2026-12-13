@@ -53,9 +53,9 @@ export class DiscoverStatusScope {
 /** L30 的负向标签正则（**先判负向**）。 */
 const NOT_COMPLETED = /未完[结結]|未[结結]束|不完[结結]|未完成|not\s+(?:yet\s+)?(?:completed|finished)|uncompleted|incomplete|unfinished|ongoing|连载|連載/i;
 /** L31 的完结标签正则。 */
-const COMPLETED = /完[结結]|已完成|(?<![a-z])(?:completed|finished|ended)(?![a-z])/i;
+const COMPLETED = /完[结結]|已完成|(?:^|[^a-z])(?:completed|finished|ended)(?![a-z])/i;
 /** L32 的新作标签正则。 */
-const NEW_WORKS = /新作|新[书書]|上架|(?<![a-z])new(?:\s+(?:releases|works))?(?![a-z])|recently\s+added/i;
+const NEW_WORKS = /新作|新[书書]|上架|(?:^|[^a-z])new(?:\s+(?:releases|works))?(?![a-z])|recently\s+added/i;
 
 /** 目录的最小投影（`DiscoverCatalog`）。 */
 export interface DiscoverCatalogLike {

@@ -300,6 +300,9 @@ export interface ReadingRecordMetadataPrefs {
   putString(key: string, value: string): Promise<void>;
 }
 
+/** Fields shared by the online reader's comic/novel targets and library search results. */
+export type ReadingDestination = Pick<SearchBook, 'id' | 'sourceId' | 'title' | 'author' | 'cover' | 'comicId'>;
+
 /** Save the original reading destination before a statistics lookup needs the network. */
 export class ReadingRecordMetadata {
   private readonly prefs: ReadingRecordMetadataPrefs;
@@ -315,7 +318,7 @@ export class ReadingRecordMetadata {
 
   /** Kotlin `fun remember(context, book: SearchBook, bookId, recordId)`. */
   async remember(
-    book: SearchBook,
+    book: ReadingDestination,
     bookId: number | null = null,
     recordId: number | null = null,
   ): Promise<void> {

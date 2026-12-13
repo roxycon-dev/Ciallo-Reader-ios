@@ -127,7 +127,7 @@
 .hp-drag-dock {
   position: fixed;
   left: 50%;
-  bottom: calc(var(--tab-bar-height, 68px) + 24px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(var(--app-bottom-inset-no-tab-bar, 8px) + env(safe-area-inset-bottom, 0px));
   z-index: 45;
   display: flex;
   gap: 12px;
@@ -332,6 +332,12 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .hp-empty {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+
   .hp-book-card__body--breathing {
     animation: none;
   }
@@ -896,15 +902,18 @@
 
 /* ── 1994–2089 多选态底部悬浮操作栏（26.dp 玻璃胶囊，4 项恒定） ── */
 .hp-actionbar {
-  position: sticky;
+  position: fixed;
+  left: 0;
+  right: 0;
   bottom: 0;
   z-index: 15;
   display: flex;
   justify-content: center;
   width: 100%;
-  padding: 12px;
-  padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
-  pointer-events: none;
+  padding: 0 calc(12px + env(safe-area-inset-right, 0px))
+    calc(var(--app-bottom-inset-no-tab-bar, 8px) + env(safe-area-inset-bottom, 0px))
+    calc(12px + env(safe-area-inset-left, 0px));
+  pointer-events: auto;
 }
 
 .hp-actionbar__inner {
@@ -938,6 +947,11 @@
     opacity: 1;
     transform: translateY(0);
   }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hp-multiselect-topbar,
+  .hp-actionbar__inner { animation: none; }
 }
 
 .hp-actionbar__item {
@@ -1836,3 +1850,8 @@
 
 /* 两个板块头都由 `ShelfRegionHeading` 渲染（`HomeScreen.kt:2320-2343`），
    「撑满左侧」的职责已移进 `styles/shelf.css` 的 `.shelf-region-heading`。 */
+
+
+.hp-empty-mark,.lib-welcome__mascot,.stats-empty-mascot { display:grid; place-items:center; width:76px; height:76px; margin-inline:auto; border-radius:24px; color:var(--color-primary); background:color-mix(in srgb,var(--color-primary) 10%,transparent); }
+.hp-empty .empty-state { padding-block:20px 6px; }
+.hp-empty .hp-btn-continue,.hp-empty .hp-empty__import { min-height:44px; font-size:14px; }

@@ -31,6 +31,7 @@ import { setOnlineReaderTarget } from '@core/reader/onlineReaderSession';
 import { ComicSource } from '@core/source/comicSource';
 import { createComicChapter } from '@core/source/comicChapter';
 import { SourceResult } from '@core/source/sourceResult';
+import { useAppStore } from '@ui/state/appStore';
 import { OnlineReaderRoute } from '@ui/pages/OnlineReaderRoute';
 import { NovelReaderScreen } from '@ui/pages/NovelReaderOnlinePage';
 import { ONLINE_NOVEL_MARKS_STORE, onlineNovelMarksKey } from '@ui/reader/onlineNovelMarks';
@@ -54,7 +55,7 @@ const state = vi.hoisted(() => ({
 }));
 
 vi.mock('@core/library/libraryRuntime', () => ({
-  getLibraryRuntime: () => ({ sourceManager: { getSource: () => state.source } }),
+  getLibraryRuntime: () => ({ sourceManager: { getSource: () => state.source, isSourceEnabled: () => true } }),
 }));
 vi.mock('@ui/reader/listeningHost', () => ({
   getListeningManager: () => state.manager,
@@ -272,6 +273,65 @@ describe('在线小说换章：旧正文、胶囊提示、批注桶、书头书�
     });
     expect(getChapterText.mock.calls.length).toBe(callsAtEnd);
     expect(bodyText()).toContain('乙章独有段落');
+  });
+
+  it('换章失败后返回阅读不重取旧章、不丢滚动和焦点；之后仍能正常换章', async () => {
+    let secondAttempts = 0;
+    const fetchText = vi.fn(async (id: string) => {
+      if (id === CHAPTER_A.id) return SourceResult.Success(TEXT_A);
+      if (++secondAttempts === 1) throw new Error('取文超时');
+      return SourceResult.Success(TEXT_B);
+    });
+    Object.assign(state.source as ComicSource, { getChapterText: fetchText });
+    select(CHAPTER_A.id);
+    await act(async () => { root.render(<OnlineReaderRoute textMode />); });
+    const article = host.querySelector<HTMLElement>('.reader-content')!;
+    article.scrollTop = 327;
+    await act(async () => { navButton('next').click(); });
+    expect(notice()?.textContent).toContain('取文超时');
+    const resume = notice()?.querySelector<HTMLButtonElement>('[data-testid="reader-online-return"]');
+    expect(resume?.textContent).toBe('返回阅读');
+    await act(async () => { resume!.focus(); resume!.click(); });
+    expect(notice()).toBeNull();
+    expect(document.activeElement).toBe(article);
+    expect(article.scrollTop).toBe(327);
+    expect(bodyText()).toContain('甲章独有段落');
+    expect(fetchText.mock.calls.map(([id]) => id)).toEqual(['a', 'b']);
+    await act(async () => { navButton('next').click(); });
+    expect(fetchText.mock.calls.map(([id]) => id)).toEqual(['a', 'b', 'b']);
+    expect(bodyText()).toContain('乙章独有段落');
+  });
+
+  it('失败后再按同方向翻章也会重发请求，不会因请求下标相同永久显示加载中', async () => {
+    const fetchText = vi.fn()
+      .mockResolvedValueOnce(SourceResult.Success(TEXT_A))
+      .mockRejectedValueOnce(new Error('取文超时'))
+      .mockResolvedValueOnce(SourceResult.Success(TEXT_B));
+    Object.assign(state.source as ComicSource, { getChapterText: fetchText });
+    select(CHAPTER_A.id);
+    await act(async () => { root.render(<OnlineReaderRoute textMode />); });
+    await act(async () => { navButton('next').click(); });
+    expect(notice()?.textContent).toContain('取文超时');
+    await act(async () => { navButton('next').click(); });
+    expect(fetchText.mock.calls).toEqual([['a'], ['b'], ['b']]);
+    expect(bodyText()).toContain('乙章独有段落');
+    expect(notice()).toBeNull();
+    expect(navButton('prev').disabled).toBe(false);
+  });
+
+  it('首次打开就失败时没有旧章可以返回，直接回目录', async () => {
+    const goBack = vi.spyOn(useAppStore.getState(), 'goBack').mockImplementation(() => undefined);
+    try {
+      state.source = null;
+      select(CHAPTER_A.id);
+      await act(async () => { root.render(<OnlineReaderRoute textMode />); });
+      const leave = host.querySelector<HTMLButtonElement>('[data-testid="reader-online-initial-error"] [data-testid="reader-online-return"]');
+      expect(leave?.textContent).toBe('返回目录');
+      await act(async () => { leave!.click(); });
+      expect(goBack).toHaveBeenCalledWith('comicChapters');
+    } finally {
+      goBack.mockRestore();
+    }
   });
 
   it('书源缺失时用 Kotlin 自己的文案，而不是「返回目录重新选择」', async () => {

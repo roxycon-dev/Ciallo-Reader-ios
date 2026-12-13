@@ -177,11 +177,7 @@ export function OnboardingPage() {
         />
       </div>
 
-      <div
-        className="onboarding-content"
-        data-testid="onboarding_content_container"
-        style={{ paddingLeft: PAGE_HORIZONTAL_PADDING, paddingRight: PAGE_HORIZONTAL_PADDING }}
-      >
+      <div className="onboarding-content" data-testid="onboarding_content_container">
         <div key={currentPage} className="onboarding-slide onboarding-slide--enter">
           {/* Kotlin L227 / L234 `WenkuSectionHeader("0${index + 1}", page.code, page.label)` */}
           <WenkuSectionHeader

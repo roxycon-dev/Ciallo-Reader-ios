@@ -1,5 +1,5 @@
 /**
- * `KOTLIN_ENUMS` —— 478 个 Kotlin 文件里**全部** `enum class` 的项名、序数、文案集中表。
+ * `KOTLIN_ENUMS` —— 固定 Android 参考快照里**全部** `enum class` 的项名、序数、文案集中表。
  *
  * **机器生成**：`node scripts/genKotlinEnums.mjs`。不要手改。
  * 键是 `文件路径（相对 app/src/main/java）::枚举名`，因此零重名、零冲突；
@@ -270,7 +270,7 @@ export const KOTLIN_ENUMS: Readonly<Record<string, KotlinEnum>> = {
     ],
   },
   "com/example/ui/comic/ComicHarismCurl.kt::CurlSyncPlan": {
-    line: 1191,
+    line: 1433,
     items: [
       { name: "IMMEDIATE_PRELOAD", label: null, desc: null },
       { name: "DEBOUNCE_MERGE", label: null, desc: null },
@@ -389,7 +389,7 @@ export const KOTLIN_ENUMS: Readonly<Record<string, KotlinEnum>> = {
     ],
   },
   "com/example/ui/comic/ComicReaderCore.kt::ComicPanel": {
-    line: 132,
+    line: 133,
     items: [
       { name: "NONE", label: null, desc: null },
       { name: "SETTINGS", label: null, desc: null },

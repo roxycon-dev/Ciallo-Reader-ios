@@ -812,6 +812,11 @@ function parseWhere(whereSql: string): WhereCond[] {
     if (inList?.[1] && inList[2]) {
       return { column: unquoteIdent(inList[1].trim()), op: 'IN', value: { count: inList[2].split(',').length } };
     }
+    // BookRepository.searchChapters: the bound text sits between two SQL wildcards.
+    const contains = /^(.+?)\s+LIKE\s+'%'\s*\|\|\s*\?\s*\|\|\s*'%'$/i.exec(clause);
+    if (contains?.[1]) {
+      return { column: unquoteIdent(contains[1].trim()), op: 'LIKE_CONTAINS', value: { param: true } };
+    }
     const cmp = /^(.+?)\s*(=|!=|<>|<=|>=|<|>)\s*([\s\S]+)$/s.exec(clause);
     if (!cmp) {
       throw new Error(`cannot parse WHERE clause: ${clause}`);
@@ -868,6 +873,10 @@ function matchesWhere(row: Row, conds: WhereCond[], params: SqlValue[] | undefin
     if (rowVal === null || rowVal === undefined || cmpVal === null) {
       return false;
     }
+    if (cond.op === 'LIKE_CONTAINS') {
+      if (typeof rowVal !== 'string' || typeof cmpVal !== 'string' || !likeContains(rowVal, cmpVal)) return false;
+      continue;
+    }
     if (cond.op === '=') {
       if (!valueEquals(rowVal, cmpVal)) {
         return false;
@@ -882,6 +891,27 @@ function matchesWhere(row: Row, conds: WhereCond[], params: SqlValue[] | undefin
     }
     if (!compareOrdered(rowVal, cmpVal, cond.op)) {
       return false;
+    }
+  }
+  return true;
+}
+
+/** SQLite LIKE folds ASCII only. Match each %-separated piece in order without a chain of .* patterns. */
+function likeContains(value: string, pattern: string): boolean {
+  const fold = (s: string): string => s.replace(/[A-Z]/g, (c) => c.toLowerCase());
+  const text = fold(value);
+  let start = 0;
+  for (const part of fold(pattern).split('%')) {
+    if (!part) continue;
+    if (!part.includes('_')) {
+      const at = text.indexOf(part, start);
+      if (at < 0) return false;
+      start = at + part.length;
+    } else {
+      const re = new RegExp(part.replace(/[.*+?^$(){}|[\]\\]/g, '\\$&').replaceAll('_', '.'), 'gsu');
+      re.lastIndex = start;
+      if (!re.test(text)) return false;
+      start = re.lastIndex;
     }
   }
   return true;

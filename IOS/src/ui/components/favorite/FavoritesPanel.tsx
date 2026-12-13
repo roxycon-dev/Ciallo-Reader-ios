@@ -84,6 +84,7 @@
  */
 
 import { useMemo, type CSSProperties } from 'react';
+import { FavoriteCover } from './FavoriteCover';
 import { EmptyState } from '@ui/components/EmptyState';
 import { CategoryPill, AddCategoryPill, ShelfSelectBadge } from '@ui/components/shelf/CategoryPill';
 import {
@@ -127,23 +128,6 @@ function IconWarning() {
     <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
       <path d="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z" />
     </svg>
-  );
-}
-
-/** Cover image with Coil→`<img>` `onError` fallback (documented adaptation). */
-function CoverImage(props: { src: string; alt: string; className: string }) {
-  return (
-    <img
-      className={props.className}
-      src={props.src}
-      alt={props.alt}
-      loading="lazy"
-      onError={(event) => {
-        // AsyncImage leaves the placeholder visible on failure; the CSS background
-        // of .fav-card__cover already is the placeholder, so just drop the node.
-        event.currentTarget.style.display = 'none';
-      }}
-    />
   );
 }
 
@@ -338,9 +322,7 @@ export function FavoriteCard(props: {
   const body = (
     <>
       <div className="fav-card__cover" id={props.coverElementId}>
-        {meta.cover != null && meta.cover.trim() !== '' ? (
-          <CoverImage src={meta.cover} alt={fav.title} className="fav-card__cover-img" />
-        ) : null}
+        <FavoriteCover favorite={fav} alt={fav.title} className="fav-card__cover-img" />
 
         {/* 更新角标 */}
         {meta.hasUpdate ? (

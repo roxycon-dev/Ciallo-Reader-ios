@@ -13,7 +13,7 @@ final class ReaderMangaModelsPlugin: CAPPlugin, CAPBridgedPlugin {
     // Built in a closure so the DEBUG+simulator method is added by a statement rather
     // than by `#if` inside a collection literal.
     let pluginMethods: [CAPPluginMethod] = {
-        var methods = [
+        var methods: [CAPPluginMethod] = [
             CAPPluginMethod(name: "status", returnType: CAPPluginReturnPromise),
             CAPPluginMethod(name: "commit", returnType: CAPPluginReturnPromise),
             CAPPluginMethod(name: "remove", returnType: CAPPluginReturnPromise),

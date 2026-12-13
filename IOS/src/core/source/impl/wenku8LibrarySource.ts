@@ -72,6 +72,8 @@ import {
 } from './sourceHttp';
 import type { FailoverClientFactory, HttpClient } from './sourceHttp';
 import { Wenku8Discovery } from './wenku8Discovery';
+import { throwIfAborted } from '@core/download/abortable';
+import { novelCoverUrl } from './htmlNovelDiscovery';
 import type { DiscoverQuery } from '@core/discover/models';
 import type { FileSystemApi } from '@platform/interfaces';
 
@@ -106,7 +108,7 @@ export class Wenku8LibrarySource extends BookSource {
     this.baseUrl = options.baseUrl ?? 'https://wenku8.ywy.moe/';
     this.http = resolveHttpClient(options.client ?? null, options.failover);
     this.cache = new LruCache<string, Wenku8Cached>(16);
-    this.discovery = new Wenku8Discovery(this.baseUrl, (url) => this.json(url), (row) => this.book(row), options.fs);
+    this.discovery = new Wenku8Discovery(this.baseUrl, (url, signal) => this.json(url, signal), (row) => this.book(row), options.fs);
   }
 
   private bookUrl(bookId: string): string {
@@ -139,10 +141,10 @@ export class Wenku8LibrarySource extends BookSource {
   }
 
   private book(data: JsonObject): SearchBook {
-    const bookId = String(optLong(data, 'id'));
+    const bookId = String(data['id']);
     // Kotlin line 53: `bookUrl(bookId)` — result unused, kept as an id validation.
     this.bookUrl(bookId);
-    const title = optString(data, 'title', '') ?? '';
+    const title = typeof data['title'] === 'string' ? data['title'] : '';
     if (title.trim() === '') {
       throw new Error('文库书名为空');
     }
@@ -155,11 +157,7 @@ export class Wenku8LibrarySource extends BookSource {
       sourceId: this.id,
       title,
       author: optString(data, 'author', '') ?? '',
-      cover: (() => {
-        const coverUrl = optString(data, 'coverUrl', null);
-        if (coverUrl == null || coverUrl.trim() === '') return null;
-        return resolveCoverUrl(this.baseUrl, coverUrl);
-      })(),
+      cover: novelCoverUrl(typeof data['coverUrl'] === 'string' ? data['coverUrl'] : null, this.baseUrl),
       format: 'epub',
       language: '中文',
       size: (() => {
@@ -224,10 +222,15 @@ export class Wenku8LibrarySource extends BookSource {
     });
   }
 
-  private async result<T>(action: () => Promise<T>): Promise<SourceResultType<T>> {
+  private async result<T>(action: () => Promise<T>, signal?: AbortSignal): Promise<SourceResultType<T>> {
     try {
-      return SourceResult.Success(await action());
+      throwIfAborted(signal);
+      const result = await action();
+      throwIfAborted(signal);
+      return SourceResult.Success(result);
     } catch (e) {
+      throwIfAborted(signal);
+      if (e && typeof e === 'object' && 'name' in e && e.name === 'AbortError') throw e;
       if (e instanceof SourceException) return SourceResult.Error(e);
       if (e instanceof SourceNetworkError) {
         return SourceResult.Error(new NetworkError('中文文库连接失败，请稍后重试', e));
@@ -256,26 +259,27 @@ export class Wenku8LibrarySource extends BookSource {
       const books: SearchBook[] = [];
       for (let i = 0; i < items.length; i += 1) {
         const data = items[i];
-        if (!isJsonObject(data)) continue;
+        if (!isJsonObject(data) || !/^[1-9]\d{0,8}$/.test(String(data['id'])) || typeof data['title'] !== 'string' || !data['title'].trim()) continue;
         const book = this.book(data);
         this.cache.put(book.id, { at: elapsedRealtime(), json: data });
         books.push(book);
       }
+      if (items.length && !books.length) throw new ParseError('文库未返回有效作品');
       const seen = new Set<string>();
       return books.filter((b) => {
         if (seen.has(b.id)) return false;
         seen.add(b.id);
         return true;
       });
-    });
+    }, signal);
   }
 
   async getDetail(bookId: string): Promise<SourceResultType<SearchBook>> {
     return this.result(async () => this.book(await this.detail(bookId)));
   }
 
-  override async discoverCatalog() { return this.result(() => this.discovery.catalog()); }
-  override async discover(query: DiscoverQuery) { return this.result(() => this.discovery.discover(query)); }
+  override async discoverCatalog(_dynamic = false, signal?: AbortSignal) { return this.result(() => this.discovery.catalog(signal), signal); }
+  override async discover(query: DiscoverQuery, signal?: AbortSignal) { return this.result(() => this.discovery.discover(query, signal), signal); }
   override async getShareUrl(bookId: string) { this.bookUrl(bookId); return new URL(`books/${bookId}`, this.baseUrl).toString(); }
   override async getCoverHeaders() { return { Referer: this.baseUrl }; }
 
@@ -320,15 +324,6 @@ function optLong(data: JsonObject, key: string): number {
 function optInt(data: JsonObject, key: string): number {
   const parsed = optLong(data, key);
   return Number.isFinite(parsed) ? parsed : 0;
-}
-
-/** Kotlin `baseUrl.resolve(it)?.toString()`. */
-function resolveCoverUrl(baseUrl: string, href: string): string | null {
-  try {
-    return new URL(href, baseUrl).toString();
-  } catch {
-    return null;
-  }
 }
 
 /** Kotlin `"%,d".format(value)` — Locale-independent grouping on 3 digits. */

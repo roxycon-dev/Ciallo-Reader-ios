@@ -4,6 +4,7 @@
  * adapters; production native responses carry bytes directly. */
 import type { HttpClient, HttpHeader, HttpRequest, HttpResponse, HttpStreamResponse } from '@platform/interfaces';
 import { httpResponseLimit, readHttpResponseBytes } from '@platform/httpResponseBytes';
+import { requestHeaders } from '@platform/httpHeaders';
 import { MEDIA_SCOPE_HEADER, importedMediaScope } from '@core/source/js/importedComicSources';
 
 /** Android `SharedHttpTransport` 的默认 `Accept`。 */
@@ -242,6 +243,15 @@ export class CapacitorHttpClient implements HttpClient {
     this.options = options;
   }
 
+  async supportsRestrictedSourceHttp(): Promise<boolean> {
+    try {
+      await this.resolveRestrictedTransport();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   async request(req: HttpRequest): Promise<HttpResponse> {
     httpResponseLimit(req.maxResponseBytes);
     const { request, restricted } = restrictedSourceRequest(req);
@@ -315,9 +325,11 @@ export class CapacitorHttpClient implements HttpClient {
       ? req.redirect === 'error' ? 'error' : 'follow'
       : req.redirect;
     const options: NativeHttpRequestOptions = {
-      url: req.url,
+      // Pre-iOS 17 URL(string:) rejects spaces and non-ASCII characters in paths.
+      // Preserve already encoded URLs, including their original signed query.
+      url: /[^\x21-\x7e]/.test(req.url) ? new URL(req.url).href : req.url,
       method: req.method ?? 'GET',
-      headers: { ...DEFAULT_HEADERS, ...req.headers },
+      headers: requestHeaders(DEFAULT_HEADERS, req.headers),
       responseType: 'arraybuffer',
       ...(req.signal ? { signal: req.signal } : {}),
       ...(redirect ? { redirect } : {}),
@@ -359,7 +371,7 @@ export class CapacitorHttpClient implements HttpClient {
 
   /** 浏览器分支（非原生运行时）：与 `web-mock/FetchHttpClient` 行为一致。 */
   private async fetchRequest(req: HttpRequest): Promise<HttpResponse> {
-    const headers: HttpHeader = { ...DEFAULT_HEADERS, ...req.headers };
+    const headers: HttpHeader = requestHeaders(DEFAULT_HEADERS, req.headers);
     const init: RequestInit = {
       method: req.method ?? 'GET',
       headers,

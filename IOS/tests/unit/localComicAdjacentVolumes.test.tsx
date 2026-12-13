@@ -3,15 +3,14 @@
  * （Android `ComicReaderScreen.kt` L100-107 / L118-125、`MainActivity.kt` L1502-1510）。
  *
  * 权威源逐行：
- *   KT L101-107  `libraryBooks.filter { it.isComic }.sortedByDescending { it.lastReadTime }`
- *                → `indexOfFirst { it.id == book.id }` → `comicOrNull(idx-1)` / `comicOrNull(idx+1)`
+ *   DownloadedComicShelf.kt: localComicNeighbours 只在同分类、同源、同作品中续读。
  *   KT L123-124  `onPrevChapter = prevBook?.let { pb -> { onOpenBook?.invoke(pb) } }`（下一本同理）
  *   KT L125      `chapterNavLabel = "本"`
  *   KT L1508-10  `onOpenBook = { nextBook -> viewModel.selectBook(nextBook) }` —— **不**换路由
  *   KT VM L889   `updateProgress` 先比对 `_selectedBook.value?.id != bookId` 才落库
  *
  * 覆盖：
- *   ① 排序/相邻判定逐值（只收 COMIC、lastReadTime 降序、找不到自己 → 两端 null）
+ *   ① 排序/相邻判定逐值（只收 COMIC、目录序、无可靠顺序 → 两端 null）
  *   ② 受保护分类：锁定 → 整本从候选里剔除（不暴露「私有书架里还有一本」）；
  *      解锁 → 回到序列里
  *   ③ 路由接线：`chapterNavLabel === "本"`、神回上下文保持 `local_<id>`、
@@ -107,6 +106,17 @@ vi.mock('@platform/privacyRuntime', () => ({
   }),
 }));
 vi.mock('@ui/hooks/useReadingStatistics', () => ({ useReadingStatistics: () => undefined }));
+vi.mock('@core/library/libraryRuntime', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@core/library/libraryRuntime')>(),
+  getLibraryRuntime: () => ({
+    comicDownloads: {
+      tasks: () => new Map([...orders].map(([path, order]) => [
+        path, { status: 'SUCCESS', book: { sourceId: 'src', id: 'series' }, chapter: { order } },
+      ])),
+      directory: async (key: string) => key,
+    },
+  }),
+}));
 vi.mock('@platform/index', () => ({ getPlatform: () => ({}) }));
 vi.mock('@platform/raster/comicLoader', () => ({
   createAppComicLoader: () => ({
@@ -158,7 +168,7 @@ function book(id: number, title: string, lastReadTime: number, category = '默�
     id,
     title,
     author: null,
-    filePath: null,
+    filePath: 'dir' + String(id),
     coverUri: null,
     category,
     currentChapterIndex: 0,
@@ -168,16 +178,19 @@ function book(id: number, title: string, lastReadTime: number, category = '默�
     contentType: 'COMIC',
     addedTime: 1,
     lastReadTime,
-    sourceId: null,
-    comicId: null,
+    sourceId: 'src',
+    comicId: 'series',
   };
 }
 
+const orders = new Map([['dir1', 10], ['dir2', 20], ['dir3', 30], ['dir4', 15]]);
 const BOOKS: BookRow[] = [
   book(1, '甲卷', 300),
   book(2, '乙卷', 200),
-  book(3, '丙卷', 100),
+  book(3, '丙卷', 500),
   book(4, '夜之卷', 250, '私密'),
+  { ...book(5, '乙卷', 240), comicId: 'different' },
+  { ...book(6, '乙卷', 230), sourceId: 'other' },
 ];
 
 const CHAPTERS: Record<number, ChapterRow[]> = Object.fromEntries(
@@ -269,35 +282,38 @@ afterEach(() => {
  * ① 纯判定（KT L101-107 / L144-145）
  * ══════════════════════════════════════════════════════════════════════ */
 
-describe('adjacentComicVolumes — 连续阅读候选（KT L101-107）', () => {
-  const always = (): boolean => true;
+describe('adjacentComicVolumes — 连续阅读候选', () => {
+  const input = { books: BOOKS, categories: CATEGORIES, orderByPath: orders, bookId: 2, canAccessProtected: () => true };
 
-  it('只收漫画，按 lastReadTime 降序定位前后各一本', () => {
-    // 排序：甲300 · 夜250 · 乙200 · 丙100
-    expect(adjacentComicVolumes({ books: BOOKS, categories: CATEGORIES, bookId: 2, canAccessProtected: always }))
-      .toEqual({ previousId: 4, nextId: 3 });
-    expect(adjacentComicVolumes({ books: BOOKS, categories: CATEGORIES, bookId: 1, canAccessProtected: always }))
-      .toEqual({ previousId: null, nextId: 4 });
-    expect(adjacentComicVolumes({ books: BOOKS, categories: CATEGORIES, bookId: 3, canAccessProtected: always }))
+  it('只按同分类、同源、同作品的目录序定位前后各一本，阅读时间不影响顺序', () => {
+    expect(adjacentComicVolumes(input)).toEqual({ previousId: 1, nextId: 3 });
+    expect(adjacentComicVolumes({ ...input, bookId: 1 })).toEqual({ previousId: null, nextId: 2 });
+    expect(adjacentComicVolumes({ ...input, bookId: 3 }))
       .toEqual({ previousId: 2, nextId: null });
+  });
+
+  it('目录序缺失或有歧义时不跳卷', () => {
+    const missing = new Map(orders);
+    missing.delete('dir1');
+    expect(adjacentComicVolumes({ ...input, orderByPath: missing })).toEqual(NO_ADJACENT_VOLUMES);
+    expect(adjacentComicVolumes({ ...input, orderByPath: new Map(orders).set('dir3', 20) }))
+      .toEqual(NO_ADJACENT_VOLUMES);
   });
 
   it('小说 / 非漫画行不进候选（filter isComic，KT L102）', () => {
     const novels = [...BOOKS, { ...book(9, '小说', 999), contentType: 'NOVEL' }];
-    expect(adjacentComicVolumes({ books: novels, categories: CATEGORIES, bookId: 1, canAccessProtected: always }).previousId)
-      .toBeNull();
+    expect(adjacentComicVolumes({ ...input, books: novels })).toEqual({ previousId: 1, nextId: 3 });
   });
 
   it('找不到自己时两端都为 null（不是回退到首/末本）', () => {
-    expect(adjacentComicVolumes({ books: BOOKS, categories: CATEGORIES, bookId: 99, canAccessProtected: always }))
+    expect(adjacentComicVolumes({ ...input, bookId: 99 }))
       .toEqual(NO_ADJACENT_VOLUMES);
   });
 
   it('锁定的受保护分类整本剔除；解锁后回到序列', () => {
-    const locked = adjacentComicVolumes({ books: BOOKS, categories: CATEGORIES, bookId: 2, canAccessProtected: () => false });
-    expect(locked).toEqual({ previousId: 1, nextId: 3 });
-    const unlocked = adjacentComicVolumes({ books: BOOKS, categories: CATEGORIES, bookId: 2, canAccessProtected: () => true });
-    expect(unlocked).toEqual({ previousId: 4, nextId: 3 });
+    const books = BOOKS.map((row) => ({ ...row, category: '私密' }));
+    expect(adjacentComicVolumes({ ...input, books, canAccessProtected: () => false })).toEqual(NO_ADJACENT_VOLUMES);
+    expect(adjacentComicVolumes({ ...input, books })).toEqual({ previousId: 4, nextId: 3 });
   });
 });
 
@@ -306,6 +322,13 @@ describe('adjacentComicVolumes — 连续阅读候选（KT L101-107）', () => {
  * ══════════════════════════════════════════════════════════════════════ */
 
 describe('LocalComicReaderRoute — 相邻卷接线', () => {
+  it('无作品标识时不传相邻回调，即使标题与目录路径看似匹配', async () => {
+    stored.set(2, { ...book(2, '乙卷', 200), comicId: null });
+    await mountAt(2);
+    expect(h.props.at(-1)?.onPrevChapter).toBeNull();
+    expect(h.props.at(-1)?.onNextChapter).toBeNull();
+  });
+
   it('chapterNavLabel="本"、神回键保持 local_<id>，点「下一本」在同一路由内切书', async () => {
     await mountAt(2);
     expect(text('title')).toBe('乙卷');
@@ -313,7 +336,7 @@ describe('LocalComicReaderRoute — 相邻卷接线', () => {
     expect(text('god')).toBe('local_2');
     const props = h.props.at(-1);
     expect(props?.loadGodPage).toBeTypeOf('function');
-    // 甲300 · 夜250(锁定剔除) · 乙200 · 丙100 → 下一本 = 丙
+    // 丙卷最近读过，仍是乙卷的下一卷。
     expect(typeof props?.onNextChapter).toBe('function');
 
     await act(async () => { click('next'); });

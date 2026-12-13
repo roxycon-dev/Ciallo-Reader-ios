@@ -12,18 +12,44 @@ ones, so CI keeps the intermediate diagnostic artifact.
 """
 import argparse
 import json
+import math
 import sys
 import time
 from pathlib import Path
 from typing import NoReturn
 
-# Anchor names that prove the report belongs to the full simulator suite, not a
-# truncated or foreign run. The total count is declared by the app (`expected`).
+from ios_launch import launch_identity, mismatch
+
+# Independent list, not the count self-reported by the app. A duplicate, skipped
+# operation replaced by a placeholder, or missing source Worker is a failed gate.
+# Optional staged models can extend the suite, never stand in for a baseline check.
 ESSENTIAL = (
+    'Keychain and persisted PIN verification',
+    'Binary filesystem append and cleanup',
+    'Original Android ONNX models detect and recognize a comic panel, then render translated text',
+    'Background URLSession publishes and releases the original binary download',
+    'Native HTTP preserves bytes, bounds chunks and cancels real sockets',
+    'PDFKit renders actual PDF bytes to a readable JPEG',
     'Native God Moment keeps an editable cover in Documents and SQLite',
+    'Native reading decodes privately synthesized audio clips from app-private bytes',
+    'Native speech voices, speak, pause, resume and stop settle',
+    'Native storage and screen-awake bridge',
+    'Native reader imports TXT and reopens its chapter and reading position',
+    'Native 3D shelf cover snapshot survives the private blob being revoked',
+    'Native comic source persists, reloads, and runs in the restricted worker',
     'Native mutual TLS device-transfer identities and streamed loopback',
+    'Native file-provider archive copy is bounded, cancellable and isolated',
+    'Native streamed ZIP imports Android and preserves archive bytes',
+    'Native import journal snapshots and isolated SQLite rollback',
+    'Native keyword dictionary loads bundled aliases independently of the bookshelf',
+    'Native custom poster and wallpaper persist as private files and settings',
     'Native whole archive import remaps ids and rolls back SQLite and reader preferences',
     'Native Worker original source: bilimanga',
+    'Native Worker original source: vomic',
+    'Native Worker original source: pufei',
+    'Native Worker original source: aimanhua',
+    'Native Worker original source: nineteen',
+    'Native Worker original source: xipi',
 )
 
 
@@ -61,7 +87,7 @@ def inspect(state: object) -> tuple[list[dict], list[str], bool]:
         if not isinstance(detail, str):
             raise ValueError(f'checks[{index}] ({name}) has a non-string detail')
         records.append(check)
-    failures = [f'{record["name"]}: {record["detail"]}' for record in records if record['passed'] is False]
+    failures = [f'{record["name"]}: {record.get("detail", "")}' for record in records if record['passed'] is False]
     complete = state.get('complete')
     if not isinstance(complete, bool):
         # Native writes are atomic, so a parseable report always carries the flag:
@@ -92,9 +118,11 @@ def main() -> int:
     parser.add_argument('--poll', type=float, default=2.0, help='poll interval in seconds')
     parser.add_argument('--not-before', type=float, default=None,
                         help='ignore reports older than this epoch (default: accept the first report)')
-    options = parser.parse_args()
-    if options.timeout <= 0 or options.poll <= 0:
-        error('timeout and poll must be positive')
+    options, expected = launch_identity(parser)
+    if not all(math.isfinite(v) and v > 0 for v in (options.timeout, options.poll)):
+        error('timeout and poll must be positive and finite')
+    if options.not_before is not None and not math.isfinite(options.not_before):
+        error('not-before must be finite')
 
     deadline = time.monotonic() + options.timeout
     malformed = 'report has not appeared yet'
@@ -117,6 +145,11 @@ def main() -> int:
             continue
         malformed = ''
         observed = [record['name'] for record in records]
+        snapshot(options.target, raw)
+        pending = mismatch(state, expected)
+        if pending:
+            time.sleep(options.poll)
+            continue
         timestamp = state.get('timestamp')
         if options.not_before is not None:
             # Fail closed: a report whose timestamp cannot be read cannot be proven to
@@ -124,8 +157,8 @@ def main() -> int:
             # run must never satisfy the wait. Silently accepting it would turn the
             # terminal condition into "some report exists".
             numeric = isinstance(timestamp, (int, float)) and not isinstance(timestamp, bool)
+            numeric = numeric and (isinstance(timestamp, int) or math.isfinite(timestamp))
             if not numeric:
-                snapshot(options.target, raw)
                 pending = 'ignoring report with no numeric timestamp (cannot prove it is from this launch)'
                 time.sleep(options.poll)
                 continue
@@ -133,7 +166,6 @@ def main() -> int:
                 pending = f'ignoring report from before this launch ({timestamp} < {options.not_before})'
                 time.sleep(options.poll)
                 continue
-        snapshot(options.target, raw)
         if failures:
             error('failed checks: ' + ' / '.join(failures))
         if complete:

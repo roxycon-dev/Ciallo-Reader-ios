@@ -1996,3 +1996,11 @@
   color: #F4F4F4;
   border-color: color-mix(in srgb, var(--wenku-outline) 24%, transparent);   /* Kotlin: WenkuTokens.kt:260 outline */
 }
+
+
+.source-mgmt-find { display:flex; align-items:center; gap:8px; padding:0 12px; margin:12px 0; background:var(--color-surface); border:1px solid #8883; border-radius:16px; min-height:48px; }
+.source-mgmt-find input { min-width:0; flex:1; background:none; border:0; color:inherit; font-size:16px; }
+.source-mgmt-find input::-webkit-search-cancel-button { display:none; }
+.source-mgmt-find span { font-size:12px; opacity:.75; }
+.source-mgmt-find button { width:44px; height:44px; border:0; color:inherit; background:none; }
+.source-mgmt-feedback { font-size:13px; line-height:1.6; overflow-wrap:anywhere; margin:10px 0; }

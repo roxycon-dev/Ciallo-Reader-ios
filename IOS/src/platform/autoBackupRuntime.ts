@@ -17,7 +17,7 @@
  * | `MainViewModel.kt` L552 `autoBackup by lazy { AutoBackup(application, backupManager) }` | `getAutoBackupRuntime()` 单例 |
  * | `MainViewModel.kt` L479-481 `launchStartupTask("auto-backup") { offerRestoreIfNeeded() }` —— **唯一的自动触发点** | `App.tsx` 启动水合完成后的 `runAutoBackupIfDue()` |
  * | `MainViewModel.kt` L828-837 `offerRestoreIfNeeded()`：`runCatching { runIfDue() }` → `shouldOfferRestore()` → `latest()` → `markRestoreOffered()` | `runIfDue()` / `shouldOfferRestore()` / `latest()` / `markRestoreOffered()`（调用点在 `App.tsx`） |
- * | `MainViewModel.kt` L845-861 `acceptRestore()`：`autoBackup.restore(snapshot.name)` | `restoreLatest()` |
+ * | `MainViewModel.kt` L845-861 `acceptRestore()`：`autoBackup.restore(snapshot.name)` | `restoreSnapshot(snapshot)` |
  * | `TransferScreen.kt` L186-193 `AutoBackupStore(context)` + `AutoBackup(context, backup)`；`pickAutoFolder` 成功即 `autoStore.enabled = true` | `attachFolder()` / `attachDefaultFolder()` |
  * | `TransferScreen.kt` L404-431 开关写 `autoStore.enabled`、`立即备份` 走 `autoBackup.backupNow()` | `setEnabled()` / `backupNow()` |
  * | `BackupManager.exportArchive(target, ExportSelection())`（`BackupManager.kt` L29-34） | `createNativeAutoBackupArchivePort().exportArchive` = 全部分类 + `protectedAuthorized=false` |
@@ -83,7 +83,9 @@ import { AutoBackupStore, type AutoBackupSnapshot } from '@core/backup/autoBacku
 import { SettingsRepository } from '@core/settings/settingsRepository';
 import type { ArchiveImportResult } from '@core/transfer/archiveImporter';
 import { TRANSFER_CATEGORIES } from '@core/transfer/portableFormat';
-import { requireTransfer, transferHash } from '@core/transfer/transferWire';
+import { requireTransfer, transferHash, TRANSFER_MAX_BYTES } from '@core/transfer/transferWire';
+import { bytesToHex } from '@noble/hashes/utils.js';
+import { acquireSettingsStageReceipt, releaseSettingsStageReceipt } from './ios-native/settingsStageReceipt';
 import type { FileSystemApi, SQLiteDatabase } from '@platform/interfaces';
 import { getPlatform, getPlatformKind, type PlatformBundle } from '@platform/index';
 
@@ -97,8 +99,8 @@ export const AUTO_BACKUP_FOLDER_LABEL = '应用备份目录';
 export const AUTO_BACKUP_NATIVE_UNAVAILABLE = '当前平台没有原生归档端口，无法自动备份';
 
 /**
- * `AutoBackupArchivePort` 的加宽版：`AutoBackup` 只按两个位置参数调用，多出来的
- * `signal` / `progress` 是给调用方（恢复对话框）用的，不改变 `AutoBackup` 的语义。
+ * `AutoBackupArchivePort` 的加宽版：`AutoBackup` 传递取消信号，额外的
+ * `progress` 是给调用方（恢复对话框）用的，不改变 `AutoBackup` 的语义。
  */
 export interface AutoBackupArchivePortEx extends AutoBackupArchivePort {
   exportArchive(target: string, signal?: AbortSignal): Promise<void>;
@@ -130,6 +132,16 @@ export interface AutoBackupCardState {
   readonly restorable: boolean;
 }
 
+/** 已经提醒过 ≠ 不能手动恢复。只在能明确确认空书架时允许覆盖。 */
+async function shelfIsEmpty(db: AutoBackupRuntimeOptions['db']): Promise<boolean> {
+  const rows = await db.query<{ count: number }>('SELECT COUNT(*) FROM "books"');
+  return rows[0]?.count === 0;
+}
+
+async function requireEmptyShelf(db: AutoBackupRuntimeOptions['db']): Promise<void> {
+  requireTransfer(await shelfIsEmpty(db), '书架不为空或状态已变化，已取消自动恢复');
+}
+
 /** Kotlin `e.message ?: "备份失败"`。 */
 function messageOf(error: unknown, fallback = '备份失败'): string {
   if (error instanceof Error && error.message !== '') return error.message;
@@ -150,9 +162,21 @@ export class AutoBackupRuntime {
    */
   private pendingAutoRun: Promise<AutoBackupOutcome | null> | null = null;
 
+  private readonly db: AutoBackupRuntimeOptions['db'];
+
   constructor(options: AutoBackupRuntimeOptions) {
+    this.db = options.db;
     this.store = new AutoBackupStore(options.fs, options.settings);
-    this.auto = new AutoBackup(options.db, options.fs, options.archive, this.store, {
+    // 在拿到备份锁、核对快照之后重查；用户等待确认时可能已有其他导入完成。
+    const archive: AutoBackupArchivePort = {
+      readsSnapshotInPlace: options.archive.readsSnapshotInPlace === true,
+      exportArchive: (target, signal) => options.archive.exportArchive(target, signal),
+      importArchive: async (target, mode, signal) => {
+        await requireEmptyShelf(this.db);
+        return options.archive.importArchive(target, mode, signal);
+      },
+    };
+    this.auto = new AutoBackup(options.db, options.fs, archive, this.store, {
       ...(options.now ? { now: options.now } : {}),
       ...(options.nanoTime ? { nanoTime: options.nanoTime } : {}),
       tempDir: options.tempDir ?? AUTO_BACKUP_TEMP_DIR,
@@ -261,11 +285,16 @@ export class AutoBackupRuntime {
     }
   }
 
-  /** Kotlin `MainViewModel.acceptRestore()` L821 —— 用最新一份覆盖恢复。 */
+  /** 仅用于未预先指定目标的调用。交互确认必须传入提示时展示的快照。 */
   async restoreLatest(signal?: AbortSignal): Promise<ArchiveImportResult | null> {
     const snapshot = await this.auto.latest();
     if (snapshot === null) return null;
-    const result = await this.auto.restore(snapshot.name, signal);
+    return this.restoreSnapshot(snapshot, signal);
+  }
+
+  /** Kotlin `MainViewModel.acceptRestore()`：不把用户确认的备份替换成后来的新文件。 */
+  async restoreSnapshot(snapshot: AutoBackupSnapshot, signal?: AbortSignal): Promise<ArchiveImportResult> {
+    const result = await this.auto.restore(snapshot.name, signal, snapshot.modifiedAt);
     await this.auto.markRestoreOffered();
     return result;
   }
@@ -314,15 +343,15 @@ export class AutoBackupRuntime {
       }
     };
     // 六个读互不依赖，仍然并发（`Promise.all` 现在只会看到已 resolve 的值）。
-    const [enabled, label, lastResult, lastSuccessAt, latest, restorable] = await Promise.all([
+    const [enabled, label, lastResult, lastSuccessAt, latest, empty] = await Promise.all([
       orElse(() => this.enabled(), false),
       orElse(() => this.treeLabel(), null),
       orElse(() => this.lastResult(), null),
       orElse(() => this.lastSuccessAt(), 0),
       orElse(() => this.latest(), null),
-      orElse(() => this.shouldOfferRestore(), false),
+      orElse(() => shelfIsEmpty(this.db), false),
     ]);
-    return { enabled, label, lastResult, lastSuccessAt, latest, restorable };
+    return { enabled, label, lastResult, lastSuccessAt, latest, restorable: empty && latest !== null };
   }
 }
 
@@ -356,6 +385,9 @@ async function moveOrCopy(fs: FileSystemApi, from: string, to: string): Promise<
       // 目标目录不存在 / rename 跨卷失败 —— 退回复制，不改变语义。
     }
   }
+  // First run may not have an auto-tmp directory yet. Never fall back to
+  // loading a multi-GB archive into WKWebView if a native copy fails.
+  if (fs.copyFile) return fs.copyFile(from, to);
   const bytes = await fs.readFile(from);
   // 空产物**不**在这里抛：Kotlin `AutoBackup.kt:60` 的 `if (temp.length() <= 0L)` 是唯一
   // 的空备份闸门，它返回 `Outcome(false, "备份内容为空，已保留上一份")` 且**不动**
@@ -378,14 +410,15 @@ export function createNativeAutoBackupArchivePort(
   platform: PlatformBundle = getPlatform(),
 ): AutoBackupArchivePortEx {
   return {
-    async exportArchive(target: string): Promise<void> {
+    readsSnapshotInPlace: true,
+    async exportArchive(target: string, signal?: AbortSignal): Promise<void> {
       requireNativeArchive();
       requireTransfer(typeof target === 'string' && target.length > 0, '自动备份目标路径无效');
       const { exportNativeArchive } = await import('./ios-native/archiveExportRuntime');
       const prepared = await exportNativeArchive(platform, {
         categories: [...TRANSFER_CATEGORIES],
         protectedAuthorized: false,
-      });
+      }, signal ? { signal } : {});
       try {
         await moveOrCopy(platform.fs, prepared.path, target);
       } finally {
@@ -405,20 +438,41 @@ export function createNativeAutoBackupArchivePort(
         import('./ios-native/archiveImportRuntime'),
         import('./ios-native/portableArchivePort'),
       ]);
-      const bytes = await platform.fs.readFile(target);
-      requireTransfer(bytes.length > 0, '备份内容为空');
+      const fs = platform.fs;
       const archive = new NativePortableArchivePort();
-      const staged = `transfer/${randomSessionId()}.incoming`;
-      await platform.fs.writeFile(staged, bytes);
-      let stageId: string | null = null;
+      const sessionId = randomSessionId(), stageId = randomSessionId();
+      const staged = `transfer/${sessionId}.incoming`;
+      // Reserve the exact incoming and extraction paths before either can
+      // exist. The same cold-start recovery handles Settings and auto restore.
+      await acquireSettingsStageReceipt(fs, stageId, sessionId);
       try {
-        const inspected = await archive.inspect(staged, transferHash(bytes));
-        stageId = inspected.stageId;
+        let hash: string;
+        if (fs.copyFile && fs.size && fs.sha256) {
+          const size = await fs.size(target);
+          requireTransfer(size > 0, '备份内容为空');
+          requireTransfer(Number.isSafeInteger(size) && size <= TRANSFER_MAX_BYTES, '备份文件过大');
+          await fs.copyFile(target, staged);
+          hash = bytesToHex(await fs.sha256(staged));
+        } else {
+          const bytes = await fs.readFile(target);
+          requireTransfer(bytes.length > 0, '备份内容为空');
+          await fs.writeFile(staged, bytes);
+          hash = transferHash(bytes);
+        }
+        const inspected = await archive.inspect(staged, hash, stageId);
+        // 大归档复制、校验耗时较长，进入原生导入（含 PIN 检查）之前再确认。
+        await requireEmptyShelf(platform.db);
         const imported = await importNativeArchive(platform, inspected, mode, signal, progress);
         return imported.result;
       } finally {
-        await platform.fs.delete(staged).catch(() => {});
-        if (stageId !== null) await archive.discard(stageId).catch(() => {});
+        // A cleanup failure must not turn a committed import into a reported
+        // failure. Keep the receipt for a retry after journal recovery instead.
+        try {
+          await archive.discard(stageId);
+          await releaseSettingsStageReceipt(fs, stageId);
+        } catch (error) {
+          console.warn('[auto-backup] 暂存清理失败，将在下次启动重试', error);
+        }
       }
     },
   };

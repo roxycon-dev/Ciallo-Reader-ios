@@ -14,7 +14,7 @@
  * 2. `Voice.locale.displayName` / `toLanguageTag()` 用 `Intl.DisplayNames` 与
  *    `TtsVoice.language` 计算（浏览器没有 `android.speech.tts.Voice`）。
  * 3. `customService` / `edgeVoice` / `voiceName` / `gapMillis` 是 Kotlin 的
- *    属性访问器；适配器用 getter 转发，保证「面板改了立刻落盘」。
+ *    属性访问器；间隔可直接读写，其余设置经各自的选择方法保存。
  */
 import type { TtsManager } from '@core/data/ttsManager';
 import type { EdgeVoice, SpeechSource } from '@core/data/networkSpeech';
@@ -64,6 +64,9 @@ export function createListeningManager(
   return {
     get gapMillis() {
       return manager.gapMillis;
+    },
+    set gapMillis(value: number) {
+      manager.gapMillis = value;
     },
     get voiceName() {
       return manager.voiceName;

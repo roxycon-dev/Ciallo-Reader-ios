@@ -95,6 +95,7 @@ const CONFIG: ComicSheetsConfig = {
   mode: 'SINGLE',
   direction: 'RTL',
   webtoonSnap: true,
+  paginateLongImages: true,
   fit: 'FIT_WIDTH',
   customFitBase: 'FIT_PAGE',
   customFitScale: 1,

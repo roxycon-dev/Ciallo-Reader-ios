@@ -39,7 +39,10 @@ export class PrivacyService {
     const task = this.tail.catch(() => {}).then(operation); this.tail = task.catch(() => {}); return task;
   }
   ready(): Promise<PrivacyState> { return this.serial(async () => { await this.load(); return this.state; }); }
-  private run<T>(operation: (store: PinStore) => Promise<T>): Promise<T> {
+  private run<T>(
+    operation: (store: PinStore) => Promise<T>,
+    afterCommit?: (result: T) => Promise<T>,
+  ): Promise<T> {
     return this.serial(async () => {
       const old = await this.load(), next = { ...old };
       const store: PinStore = {
@@ -51,7 +54,7 @@ export class PrivacyService {
       };
       const result = await operation(store);
       if (JSON.stringify(next) !== JSON.stringify(old)) { await this.secure.set(RECORD_KEY, JSON.stringify(next)); this.publish(next); }
-      return result;
+      return afterCommit ? afterCommit(result) : result;
     });
   }
   async verify(pin: string): Promise<boolean> { const epoch = this.lockEpoch; const ok = await this.run((store) => verifyPin(pin, { store, now: this.now })); return ok && epoch === this.lockEpoch; }
@@ -118,6 +121,30 @@ export class PrivacyService {
       await persist();
       this.dropCategoryGrant(categoryId);
     });
+  }
+  /**
+   * Android 1.6.15 MainViewModel.removeCategoryProtection：阅读授权不等于解除保护。
+   * 在同一串行任务内验证、持久化失败计数，再仅对指定分类执行写入。切后台使
+   * 尚未通过验证的请求作废。persist 不得再次调用本服务。
+   */
+  removeCategoryProtection(
+    categoryId: number,
+    pin: string,
+    persist: (categoryId: number) => Promise<void>,
+  ): Promise<boolean> {
+    if (!Number.isSafeInteger(categoryId)) return Promise.resolve(false);
+    const epoch = this.lockEpoch;
+    return this.run(
+      (store) => store.isEnabled() && epoch === this.lockEpoch
+        ? verifyPin(pin, { store, now: this.now })
+        : Promise.resolve(false),
+      async (verified) => {
+        if (!verified || !this.record?.enabled || epoch !== this.lockEpoch) return false;
+        await persist(categoryId);
+        this.dropCategoryGrant(categoryId);
+        return true;
+      },
+    );
   }
   /** 分类已被删除：删掉它那一条一次性授权（其余分类、收藏授权不动）。 */
   async revokeCategoryAccess(categoryId: number): Promise<void> {

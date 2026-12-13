@@ -51,7 +51,7 @@
  * 不改任何 Swift / 生产策略；不碰 localhost 网络；只用应用私有缓存目录里带 nonce 的
  * 两个临时片段，`finally` 删干净并复核目录。
  */
-import type { FileSystemApi, SpeechClipPlayerPort } from '@platform/interfaces';
+import type { FileSystemApi, SpeechClipPlayerPort, TtsEngine } from '@platform/interfaces';
 import type { TtsClipFileSystem } from '@core/data/ttsManager';
 
 /* ══════════════════════ 确定性的短 PCM WAVE ══════════════════════ */
@@ -210,6 +210,48 @@ export interface NativeSpeechClipReport {
   readonly playback: 'decode-only' | 'playback verified';
   /** 写进原生验收报告的一行摘要。 */
   readonly detail: string;
+}
+
+/** The fixture below checks Blob ownership. This separate step must use the
+ * installed system voice, with no fallback to direct speech or fixture audio. */
+export async function probeSystemSpeechClip(fs: FileSystemApi, tts: TtsEngine): Promise<string> {
+  assert(tts.synthesizeClip && tts.cancelSynthesis, 'Native system speech renderer is not registered');
+  const { createWebSpeechClipPlayerPort } = await import('@platform/web/speechClipPlayer');
+  const clip = await tts.synthesizeClip('A short system speech test for seeking.', { lang: 'en-US' });
+  let detail: string;
+  try {
+    assert(await fs.exists(clip.path), 'System speech file is missing before decode');
+    const audio = new Audio();
+    const player = createWebSpeechClipPlayerPort({
+      createAudio: () => audio,
+      readClipFile: async (path) => {
+        assert(path === clip.path, 'Player did not request the rendered speech file');
+        const bytes = await fs.readFile(path);
+        // AVAudioFile may insert additional RIFF chunks before the PCM payload.
+        assert(bytes.length > WAVE_HEADER_BYTES && String.fromCharCode(...bytes.subarray(0, 4)) === 'RIFF'
+          && String.fromCharCode(...bytes.subarray(8, 12)) === 'WAVE', 'Expected a nonempty system WAV');
+        return bytes;
+      },
+    }).create();
+    try {
+      const duration = await withTimeout(player.setDataSource(clip.path), 8_000, 'System WAV decode timed out');
+      assert(audio.src.startsWith('blob:') && duration > 300, 'System speech has no usable private audio timeline');
+      const target = Math.floor(duration / 2);
+      let seeked = false;
+      audio.addEventListener('seeked', () => { seeked = true; }, { once: true });
+      player.seekTo(target, 'closest');
+      // A currentTime assignment alone can report the target before any data is decoded.
+      assert(await waitUntil(() => seeked && !audio.seeking && audio.readyState >= audio.HAVE_CURRENT_DATA
+        && Math.abs(player.currentPosition() - target) <= 80, 5_000), 'WKWebView did not finish seeking system speech');
+      detail = `System WAV: ${String(duration)}ms, seeked to ${String(player.currentPosition())}ms`;
+    } finally {
+      player.release();
+    }
+  } finally {
+    await clip.release();
+  }
+  assert(!(await fs.exists(clip.path)), 'System speech file survived release');
+  return `${detail}, released`;
 }
 
 /**

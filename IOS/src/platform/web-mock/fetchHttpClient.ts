@@ -1,5 +1,6 @@
 import type { HttpClient, HttpHeader, HttpRequest, HttpResponse } from '@platform/interfaces';
 import { httpResponseLimit, readHttpResponseBytes } from '@platform/httpResponseBytes';
+import { requestHeaders } from '@platform/httpHeaders';
 import { MEDIA_SCOPE_HEADER } from '@core/source/js/importedComicSources';
 import { IMPORTED_SOURCE_NETWORK_UNAVAILABLE } from '@core/source/js/importedComicSourceNetwork';
 
@@ -50,7 +51,7 @@ export class FetchHttpClient implements HttpClient {
       throw new Error(IMPORTED_SOURCE_NETWORK_UNAVAILABLE);
     }
     const maximum = httpResponseLimit(req.maxResponseBytes);
-    const headers: HttpHeader = { ...DEFAULT_HEADERS, ...req.headers };
+    const headers: HttpHeader = requestHeaders(DEFAULT_HEADERS, req.headers);
     const init: RequestInit = {
       method: req.method ?? 'GET',
       headers,

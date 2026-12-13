@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { ComicReaderPage } from './ComicReaderPage';
 import { getBookRepository, useAppStore } from '@ui/state/appStore';
+import { getLibraryRuntime } from '@core/library/libraryRuntime';
 import { getPlatform } from '@platform/index';
 import { getPrivacyService } from '@platform/privacyRuntime';
 import type { PrivacyService, PrivacyState } from '@core/privacy/privacyService';
@@ -84,25 +85,51 @@ export interface AdjacentComicVolumes {
 
 export const NO_ADJACENT_VOLUMES: AdjacentComicVolumes = { previousId: null, nextId: null };
 
-// Follow Android’s recent-reading order within the accessible shelf.
+// The importer stores the work identity on each book and the chapter order
+// on its download task. Join by the exact import directory, never by title.
+async function downloadedChapterOrders(current: BookRow | undefined): Promise<Map<string, number>> {
+  const orders = new Map<string, number>();
+  if (!current || !isComicBook(current) || !current.sourceId?.trim() || !current.comicId?.trim()) return orders;
+  const downloads = getLibraryRuntime()?.comicDownloads;
+  if (!downloads) return orders;
+  const matches = [...downloads.tasks()].filter(([, task]) =>
+    task.status === 'SUCCESS' && task.book.sourceId === current.sourceId && task.book.id === current.comicId);
+  await Promise.all(matches.map(async ([key, task]) => {
+    orders.set(await downloads.directory(key), task.chapter.order);
+  }));
+  return orders;
+}
+
 export function adjacentComicVolumes(input: {
   readonly books: readonly BookRow[];
   readonly categories: readonly CategoryRow[];
+  readonly orderByPath: ReadonlyMap<string, number>;
   readonly bookId: number;
   readonly canAccessProtected: (category: CategoryRow) => boolean;
 }): AdjacentComicVolumes {
-  const categoryOf = (book: BookRow): CategoryRow | null => {
-    const name = book.category ?? DEFAULT_CATEGORY;
-    return input.categories.find((row) => row.name === name) ?? null;
-  };
-  const comics = input.books
-    .filter((book) => isComicBook(book))
-    .filter((book) => {
-      const category = categoryOf(book);
-      // 分类行不存在（历史脏数据）时无法证明它受保护 → 与书架一致，放行。
-      return category === null || category.isProtected !== 1 || input.canAccessProtected(category);
-    })
-    .sort((left, right) => right.lastReadTime - left.lastReadTime);
+  const current = input.books.find((book) => book.id === input.bookId);
+  if (!current || !isComicBook(current) || !current.sourceId?.trim() || !current.comicId?.trim()) {
+    return NO_ADJACENT_VOLUMES;
+  }
+  const name = current.category ?? DEFAULT_CATEGORY;
+  const category = input.categories.find((row) => row.name === name);
+  if (category?.isProtected === 1 && !input.canAccessProtected(category)) return NO_ADJACENT_VOLUMES;
+
+  const comics: { id: number; order: number }[] = [];
+  const seen = new Set<number>();
+  for (const book of input.books) {
+    if (!isComicBook(book) || book.sourceId !== current.sourceId || book.comicId !== current.comicId ||
+        (book.category ?? DEFAULT_CATEGORY) !== name) continue;
+    const order = book.filePath ? input.orderByPath.get(book.filePath) : undefined;
+    // Missing task history or duplicate source order (e.g. each volume restarts
+    // at 1) cannot establish the next chapter. Do not guess or skip over it.
+    if (book.id === undefined || order === undefined || !Number.isFinite(order) || order < 0 || seen.has(order)) {
+      return NO_ADJACENT_VOLUMES;
+    }
+    seen.add(order);
+    comics.push({ id: book.id, order });
+  }
+  comics.sort((a, b) => a.order - b.order);
   const index = comics.findIndex((book) => book.id === input.bookId);
   if (index < 0) return NO_ADJACENT_VOLUMES;
   return {
@@ -130,6 +157,7 @@ interface ShelfSnapshot {
   readonly bookId: number;
   readonly books: readonly BookRow[];
   readonly categories: readonly CategoryRow[];
+  readonly orderByPath: ReadonlyMap<string, number>;
 }
 
 export function LocalComicReaderRoute() {
@@ -207,7 +235,8 @@ export function LocalComicReaderRoute() {
       }
       const [books, categories] = await Promise.all([repo.getBookshelf(), repo.listCategories()]);
       if (cancelled) return;
-      setShelf({ bookId, books, categories });
+      const orderByPath = await downloadedChapterOrders(books.find((book) => book.id === bookId));
+      if (!cancelled) setShelf({ bookId, books, categories, orderByPath });
     })().catch(() => {
       // 书架读不到只影响「上一本/下一本」按钮，阅读本身照常
       if (!cancelled) setShelf(null);
@@ -220,6 +249,7 @@ export function LocalComicReaderRoute() {
     return adjacentComicVolumes({
       books: shelf.books,
       categories: shelf.categories,
+      orderByPath: shelf.orderByPath,
       bookId,
       canAccessProtected: (category) => canAccessProtectedCategory(privacy, privacyState, category),
     });

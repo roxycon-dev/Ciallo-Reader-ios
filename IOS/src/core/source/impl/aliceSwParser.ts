@@ -31,6 +31,7 @@ import { createNovelInfo } from '../novelInfo';
 import { createSearchBook, type SearchBook } from '../searchBook';
 import { BookNotFound, ParseError } from '../sourceException';
 import { parseHtmlDocument, type HtmlDocument, type HtmlElement } from './jsoup';
+import { validateNovelParts } from './novelParts';
 
 const NOVEL_HREF = /\/novel\/(\d{1,9})\.html/;
 const CHAPTER_HREF = /\/book\/(\d{1,9})\/([0-9a-f]{8,16})\.html/;
@@ -215,7 +216,11 @@ export const AliceSwParser = {
       .map((paragraph) => paragraph.text().trim())
       .filter((paragraph) => paragraph !== '');
     if (paragraphs.length === 0) throw new ParseError('本章正文为空，可能已下架或需要登录');
-    return paragraphs.join('\n\n');
+    // A preview can contain several real paragraphs before the access prompt.
+    const text = paragraphs.join('\n\n');
+    if (/^(?:请登录后阅读|請登入後閱讀)/m.test(text)) throw new ParseError('此章含非公开正文，未保存试读片段');
+    validateNovelParts([{ kind: 'text', value: text }]);
+    return text;
   },
 
   /** 站点列表页/详情页里作品 id 的合法性（纯数字作品号）。 */

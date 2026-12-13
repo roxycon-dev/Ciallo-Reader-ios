@@ -1,5 +1,8 @@
 import UIKit
 import Capacitor
+#if DEBUG && targetEnvironment(simulator)
+import WebKit
+#endif
 
 @objc(ReaderDevicePlugin)
 public class ReaderDevicePlugin: CAPPlugin, CAPBridgedPlugin {
@@ -23,6 +26,25 @@ public class ReaderDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         #endif
     }
 
+    #if DEBUG
+    // Bind both diagnostics to the actual application process. Never accept this
+    // identity from JS: a previous process may have left a valid-looking report.
+    private func diagnosticSnapshot(_ fields: [String: Any]) -> [String: Any] {
+        var result = fields
+        result["timestamp"] = Date().timeIntervalSince1970
+        #if targetEnvironment(simulator)
+        if let launchID = ProcessInfo.processInfo.environment["CIALLO_LAUNCH_ID"] {
+            result["launchID"] = launchID
+            result["pid"] = ProcessInfo.processInfo.processIdentifier
+            result["bundleID"] = Bundle.main.bundleIdentifier
+            result["version"] = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString")
+            result["build"] = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion")
+        }
+        #endif
+        return result
+    }
+    #endif
+
     @objc func reportCapabilities(_ call: CAPPluginCall) {
         #if DEBUG && targetEnvironment(simulator)
         guard ProcessInfo.processInfo.environment["CIALLO_NATIVE_TESTS"] == "1" else { call.reject("Simulator tests are disabled"); return }
@@ -30,8 +52,8 @@ public class ReaderDevicePlugin: CAPPlugin, CAPBridgedPlugin {
             let root = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
             // `complete` 由 JS 在全部探针产出记录后才置真；CI 只认这一份终态快照。
-            let result: [String: Any] = ["checks": call.getArray("checks") ?? [], "complete": call.getBool("complete") ?? false,
-                "expected": call.getInt("expected") ?? 0, "timestamp": Date().timeIntervalSince1970]
+            let result = diagnosticSnapshot(["checks": call.getArray("checks") ?? [], "complete": call.getBool("complete") ?? false,
+                "expected": call.getInt("expected") ?? 0])
             try JSONSerialization.data(withJSONObject: result).write(to: root.appendingPathComponent("reader-capabilities.json"), options: .atomic)
             call.resolve()
         } catch { call.reject(error.localizedDescription) }
@@ -40,14 +62,100 @@ public class ReaderDevicePlugin: CAPPlugin, CAPBridgedPlugin {
         #endif
     }
 
+    #if DEBUG && targetEnvironment(simulator)
+    // The simulator can retain Documents across installs. Check the model locations
+    // before the bridge starts and again at readiness, not just the order of CI steps.
+    private static func smokeModelsAbsent() -> Bool {
+        let fm = FileManager.default
+        guard let docs = fm.urls(for: .documentDirectory, in: .userDomainMask).first,
+              let resources = Bundle.main.resourceURL else { return false }
+        let folders = [
+            docs.appendingPathComponent("manga_translate_models"),
+            docs.appendingPathComponent("mangajanai"),
+            docs.appendingPathComponent("mangajanai/full"),
+            resources.appendingPathComponent("public/comic_enhancement")
+        ]
+        for folder in folders {
+            do {
+                let files = try fm.contentsOfDirectory(atPath: folder.path)
+                if files.contains(where: { $0.lowercased().hasSuffix(".onnx") }) { return false }
+            } catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {
+                continue
+            } catch { return false }
+        }
+        return true
+    }
+
+    private let modelsAbsentAtLaunch: Bool? = {
+        guard ProcessInfo.processInfo.environment["CIALLO_LAUNCH_ID"]?.hasSuffix("-smoke") == true else { return nil }
+        return ReaderDevicePlugin.smokeModelsAbsent()
+    }()
+
+    // StartupGate awaits reportStartup before it can mount the router. Poll only
+    // after resolving the JS call, otherwise waiting for a screen would deadlock.
+    // Only a fixed screen name crosses the bridge, never text from the library.
+    private func waitForEntryScreen(at target: URL, until deadline: DispatchTime) {
+        let probe = """
+        (() => {
+          if (document.visibilityState !== 'visible') return '';
+          const page = document.querySelector('#root .onboarding-page, #root .home-page');
+          if (!page || !page.innerText.trim()) return '';
+          const rect = page.getBoundingClientRect();
+          if (rect.width < 1 || rect.height < 1) return '';
+          const hit = document.elementFromPoint(innerWidth / 2, innerHeight / 2);
+          if (!hit || !page.contains(hit)) return '';
+          return page.classList.contains('onboarding-page') ? 'onboarding' : 'bookshelf';
+        })()
+        """
+        guard let webView = bridge?.webView else { return }
+        webView.evaluateJavaScript(probe) { [weak self] value, error in
+            guard let self = self else { return }
+            let screen = value as? String ?? ""
+            if screen.isEmpty && error == nil && DispatchTime.now() < deadline {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+                    self?.waitForEntryScreen(at: target, until: deadline)
+                }
+                return
+            }
+            var fields: [String: Any] = screen.isEmpty
+                ? ["phase": "error", "detail": error?.localizedDescription ?? "No visible entry screen"]
+                : ["phase": "ready", "detail": "", "screen": screen]
+            if let absent = self.modelsAbsentAtLaunch {
+                let origin = self.bridge?.webView?.url
+                fields["localWebView"] = origin?.scheme == "capacitor" && origin?.host == "localhost"
+                fields["nativeTestsEnabled"] = ProcessInfo.processInfo.environment["CIALLO_NATIVE_TESTS"] == "1"
+                fields["modelsAbsentAtLaunch"] = absent
+                fields["modelsAbsentAtReady"] = ReaderDevicePlugin.smokeModelsAbsent()
+            }
+            do {
+                try JSONSerialization.data(withJSONObject: self.diagnosticSnapshot(fields)).write(to: target, options: .atomic)
+            } catch {
+                NSLog("Unable to publish native entry screen: %@", error.localizedDescription)
+            }
+        }
+    }
+    #endif
+
     @objc func reportStartup(_ call: CAPPluginCall) {
         #if DEBUG
         do {
-            let result: [String: Any] = ["phase": call.getString("phase") ?? "unknown",
-                "detail": call.getString("detail") ?? "", "timestamp": Date().timeIntervalSince1970]
+            var result = diagnosticSnapshot(["phase": call.getString("phase") ?? "unknown",
+                "detail": call.getString("detail") ?? ""])
             let root = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-            try JSONSerialization.data(withJSONObject: result).write(to: root.appendingPathComponent("reader-startup.json"), options: .atomic)
+            let target = root.appendingPathComponent("reader-startup.json")
+            #if targetEnvironment(simulator)
+            if result["launchID"] != nil && result["phase"] as? String == "ready" {
+                result["phase"] = "rendering"
+                try JSONSerialization.data(withJSONObject: result).write(to: target, options: .atomic)
+                call.resolve()
+                DispatchQueue.main.async { [weak self] in
+                    self?.waitForEntryScreen(at: target, until: .now() + 30)
+                }
+                return
+            }
+            #endif
+            try JSONSerialization.data(withJSONObject: result).write(to: target, options: .atomic)
             call.resolve()
         } catch { call.reject(error.localizedDescription) }
         #else

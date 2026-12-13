@@ -143,6 +143,8 @@ export interface ComicDownloadManagerDeps {
   importer: Omit<ComicChapterImportDeps, 'fs' | 'bookDao'>;
   /** Android `SourceManager` + MangaDex / cached JS repo registration. */
   resolveSource: (sourceId: string) => Promise<ComicSource | null>;
+  /** Live registry check for hosts where users can disable a previously resolved source. */
+  isSourceAvailable?: (sourceId: string) => boolean;
   /** Android `File.deleteRecursively()`. */
   deleteTree: (path: string) => Promise<void>;
   /** Android `CoroutineExceptionHandler { _, e -> _message.value = e.message ?: "下载任务操作失败" }`. */
@@ -246,6 +248,7 @@ export class ComicDownloadManager {
   private readonly taskLock: WithTaskLock;
   private readonly importerDeps: ComicDownloadManagerDeps['importer'];
   private readonly resolveSource: ComicDownloadManagerDeps['resolveSource'];
+  private readonly isSourceAvailable: (sourceId: string) => boolean;
   private readonly deleteTree: ComicDownloadManagerDeps['deleteTree'];
   private readonly onFatalError: (message: string) => void;
   private readonly workerSlots = new AsyncSemaphore(WORKER_SLOTS);
@@ -269,6 +272,7 @@ export class ComicDownloadManager {
     this.taskLock = deps.withTaskLock;
     this.importerDeps = deps.importer;
     this.resolveSource = deps.resolveSource;
+    this.isSourceAvailable = deps.isSourceAvailable ?? (() => true);
     this.deleteTree = deps.deleteTree;
     this.onFatalError =
       deps.onFatalError ??
@@ -607,6 +611,10 @@ export class ComicDownloadManager {
   ): void {
     void this.launch(async () => {
       await this.load();
+      if (!this.isSourceAvailable(book.sourceId)) {
+        this.setMessage('当前书源不可用');
+        return;
+      }
       this.sources.set(book.sourceId, source);
       await operations.withLock(async () => {
         const id = comicDownloadTaskId(book, chapter.id);
@@ -671,23 +679,36 @@ export class ComicDownloadManager {
           const dir = await this.directory(key);
           if ((await this.bookDao.getBookByFilePath(dir)) === null) {
             const source = await this.source(task.book.sourceId);
-            if (source === null) throw new Error('书源未安装，请重新启用该书源后重试');
-            const images = await abortable(source.getChapterImages(task.chapter.id), signal);
+            // The queue may have waited offline or the user may disable a source
+            // between calls. Never let a cached handle authorize a new request.
+            const activeSource = (): ComicSource => {
+              throwIfAborted(signal);
+              if (!this.isSourceAvailable(task.book.sourceId)) {
+                throw Object.assign(new Error('书源已停用，下载已暂停'), { name: 'AbortError' });
+              }
+              if (!source) throw new Error('书源未安装，请重新启用该书源后重试');
+              return source;
+            };
+            const images = await abortable(activeSource().getChapterImages(task.chapter.id), signal);
             if (images.kind === 'error') throw images.exception;
             const inserted = await importComicChapter({
               ...this.importerDeps,
+              http: { request: async (request) => {
+                activeSource();
+                return this.importerDeps.http.request(request);
+              } },
               ...(signal ? { signal } : {}),
               fs: this.fs,
               bookDao: this.bookDao,
               book: task.book,
               chapter: task.chapter,
               imageUrls: images.data,
-              headers: await abortable(source.getChapterImageHeaders(task.chapter.id, images.data), signal),
+              headers: await abortable(activeSource().getChapterImageHeaders(task.chapter.id, images.data), signal),
               targetDir: dir,
-              resolveImage: (url: string) => source.resolveChapterImage(url),
-              resolveHeaders: (url: string) => source.getResolvedHeaders(url),
+              resolveImage: (url: string) => activeSource().resolveChapterImage(url),
+              resolveHeaders: (url: string) => activeSource().getResolvedHeaders(url),
               // Android 1.6.9 `ComicDownloadWorker.kt:47` `coverHeaders = { source.getCoverHeaders(it) }`
-              coverHeaders: (url: string) => source.getCoverHeaders(url),
+              coverHeaders: (url: string) => activeSource().getCoverHeaders(url),
               concurrency: 3,
               onProgress: (progress: number) => {
                 this.update(key, false, (it) => ({ ...it, progress }));
@@ -822,10 +843,14 @@ export class ComicDownloadManager {
 
   /** Android `internal suspend fun source(context, id)`. */
   async source(id: string): Promise<ComicSource | null> {
+    if (!this.isSourceAvailable(id)) {
+      this.sources.delete(id);
+      return null;
+    }
     const cached = this.sources.get(id);
     if (cached !== undefined) return cached;
     const found = await this.resolveSource(id);
-    if (found === null) return null;
+    if (found === null || !this.isSourceAvailable(id)) return null;
     this.sources.set(id, found);
     return found;
   }

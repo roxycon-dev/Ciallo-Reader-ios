@@ -72,7 +72,7 @@ import { getPlatform, getPlatformKind } from '@platform/index';
 import { useRenderQuality } from '@ui/components/GlassQuality';
 import { reloadVisualAssets, useVisualAssets } from '@ui/lib/appVisualAssets';
 import { createIosSettingsUpdateIo } from '@platform/ios-native/settingsUpdateRuntime';
-import { SettingsPage } from '@ui/pages/SettingsPage';
+import { AutoBackupRestoreDialog, SettingsPage } from '@ui/pages/SettingsPage';
 import { ThemePalettePage } from '@ui/pages/ThemePalettePage';
 import { CardAppearancePage } from '@ui/pages/CardAppearancePage';
 import { useCardTweaks } from '@ui/components/CardTweaks';
@@ -80,11 +80,12 @@ import { setRuntimeCardTweaks } from '@ui/components/glassAppearanceRuntime';
 import { writeCardTweaks } from '@ui/lib/cardTweaksPersistence';
 import { SettingsRepository } from '@core/settings/settingsRepository';
 import { DeviceTransferPage } from '@ui/pages/DeviceTransferPage';
+import { NetworkToolboxPage } from '@ui/pages/NetworkToolboxPage';
 import { SourceManagementPage } from '@ui/pages/SourceManagementPage';
 import { WenkuCardSurface } from '@ui/components/GlassCard';
 import { SplashPage } from '@ui/pages/SplashPage';
 import { StatisticsTab } from '@ui/pages/StatisticsTab';
-import { TabContent } from '@ui/shell/TabShell';
+import { TabContent, useSettingsDock } from '@ui/shell/TabShell';
 import {
   DEFAULT_ROUTE_TRANSITION,
   ROUTES,
@@ -103,7 +104,7 @@ import {
   isLibrarySearchRoute,
   librarySessionIdFromRoute,
 } from '@ui/state/appStore';
-import { Toast, TOAST_DURATION_LONG, showToast } from '@ui/toast';
+import { Toast, showToast } from '@ui/toast';
 import { MascotOverlay } from '@ui/components/mascot/MascotAnimationController';
 import { MotionProvider, useLiveSystemReduceMotion } from '@ui/components/feedback/Motion';
 import { HapticsGate } from '@core/glass/motion';
@@ -115,6 +116,7 @@ import { DuplicateFavoriteHost } from '@ui/components/favorite/DuplicateFavorite
 import { RenderRecoveryBoundary } from '@ui/shell/RenderRecoveryBoundary';
 import { getAutoBackupRuntime } from '@platform/autoBackupRuntime';
 import type { AutoBackupOutcome } from '@core/backup/autoBackup';
+import type { AutoBackupSnapshot } from '@core/backup/autoBackupStore';
 import './styles/theme.css';
 import './styles/home.css';
 import './styles/shell.css';
@@ -155,6 +157,7 @@ const ROUTE_NAME_BY_KEY: Readonly<Partial<Record<AppRoute, RouteName | null>>> =
   themePalette: ROUTES.themePalette,
   cardAppearance: ROUTES.cardAppearance,
   deviceTransfer: ROUTES.deviceTransfer,
+  networkToolbox: ROUTES.networkToolbox,
   credentialVault: ROUTES.credentialVault,
 };
 
@@ -214,9 +217,10 @@ function MainShell() {
   const setTab = useAppStore((s) => s.setTab);
   const [discoverRefresh, setDiscoverRefresh] = useState(0);
   const lastTap = useRef({ tab: activeTab, time: 0 });
+  const { shellRef, dockRef } = useSettingsDock(activeTab);
 
   return (
-    <div className="main-shell">
+    <div className="main-shell" ref={shellRef} data-active-tab={activeTab}>
       {/* Android 用 AnimatedContent 做 fade-through（出 90ms / 入 210ms 延迟 90ms），
           两页永不同时可见。TabContent 复刻同一时序。 */}
       <TabContent tab={activeTab}>
@@ -240,7 +244,7 @@ function MainShell() {
           }
         }}
       </TabContent>
-      <AppBottomTabBar active={activeTab} onChange={(tab) => {
+      <AppBottomTabBar active={activeTab} shellRef={dockRef} onChange={(tab) => {
         const now = performance.now();
         if (tab === 'discover' && activeTab === tab && lastTap.current.tab === tab && now - lastTap.current.time < 400) { setDiscoverRefresh((value) => value + 1); lastTap.current = { tab, time: 0 }; }
         else lastTap.current = { tab, time: now };
@@ -344,7 +348,7 @@ function CardAppearanceRoute() {
  *     }
  * }
  * ```
- * 三个 helper **不抛**（Kotlin `runCatching` 的等价物），失败只 `console.warn`：
+ * 备份和恢复提示各自独立处理失败（Kotlin `runCatching` 的等价物）：
  * 自动备份是锦上添花，任何一步坏掉都不该拦住启动。
  * ═══════════════════════════════════════════════════════════════════════════ */
 
@@ -359,44 +363,27 @@ export async function runAutoBackupIfDue(): Promise<AutoBackupOutcome | null> {
   }
 }
 
-/** Kotlin L821 `autoBackup.restore(snapshot.name)` + L822 `restoreCompleted++`（重载书库）。 */
-export async function acceptAutoBackupRestore(): Promise<void> {
-  try {
-    const result = await getAutoBackupRuntime().restoreLatest();
-    if (result === null) {
-      showToast('没有可恢复的自动备份');
-      return;
-    }
-    await useAppStore.getState().loadLibrary();
-    showToast('已从备份恢复');
-  } catch (error) {
-    showToast(error instanceof Error ? `恢复失败：${error.message}` : '恢复失败', { kind: 'error' });
-  }
-}
-
-/**
- * Kotlin L798-807 `offerRestoreIfNeeded()` 的后半段。恢复入口用 `showToast` 的动作按钮
- * （`actionLabel`）承担「确认」，不弹原生 `confirm` —— 与 Android 的
- * `_restoreOffer` + `acceptRestore()` 同语义：提示一次、用户点了才覆盖。
- */
-export async function offerAutoBackupRestore(): Promise<void> {
-  try {
-    const runtime = getAutoBackupRuntime();
-    if (!(await runtime.shouldOfferRestore())) return;
-    const latest = await runtime.latest();
-    if (latest === null) return;
-    await runtime.markRestoreOffered();
-    showToast(`发现自动备份（${latest.name}），可立即恢复`, {
-      actionLabel: '恢复',
-      durationMs: TOAST_DURATION_LONG,
-      onAction: () => {
-        void acceptAutoBackupRestore();
-      },
+/** Android MainActivity 的常驻恢复确认。普通通知不应覆盖用户尚未处理的决定。 */
+export function StartupAutoBackupRestore() {
+  const [snapshot, setSnapshot] = useState<AutoBackupSnapshot | null>(null);
+  useEffect(() => {
+    let disposed = false;
+    void (async () => {
+      const runtime = getAutoBackupRuntime();
+      if (!(await runtime.shouldOfferRestore())) return;
+      const latest = await runtime.latest();
+      if (disposed || latest === null) return;
+      setSnapshot(latest);
+      await runtime.markRestoreOffered();
+    })().catch((error: unknown) => {
+      console.warn('[auto-backup] 恢复提示不可用', error);
     });
-  } catch (error) {
-    // Kotlin 第二个 `runCatching { … }` —— 提示失败不影响启动。
-    console.warn('[auto-backup] 恢复提示不可用', error);
-  }
+    return () => { disposed = true; };
+  }, []);
+
+  return snapshot === null ? null : (
+    <AutoBackupRestoreDialog snapshot={snapshot} startup onClose={() => setSnapshot(null)} />
+  );
 }
 
 export function App() {
@@ -462,7 +449,9 @@ export function App() {
     return () => decoder.dispose();
   }, []);
 
+  const [restoreCheckReady, setRestoreCheckReady] = useState(false);
   useEffect(() => {
+    let disposed = false;
     // 启动水合单一入口（appStore 不再在 import 时自动开库）
     // 水合完成后才碰自动备份：`AutoBackup.countBooksOr` 要读 `books` 表，
     // `restore()` 走 `importNativeArchive` 还要书源服务就绪。
@@ -470,10 +459,11 @@ export function App() {
     void bootstrapLibrary()
       .then(() => useAppStore.getState().ensureAniListSeeded())
       .then(() => runAutoBackupIfDue())
-      .then(() => offerAutoBackupRestore())
+      .then(() => { if (!disposed) setRestoreCheckReady(true); })
       .catch((error: unknown) => {
         console.warn('[auto-backup] 启动自动备份未执行', error);
       });
+    return () => { disposed = true; };
   }, []);
 
   useEffect(() => {
@@ -503,6 +493,26 @@ export function App() {
     // Kotlin L798 `runCatching { autoBackup.runIfDue() }` —— 回前台同样补跑一次。
     void runAutoBackupIfDue();
   }), []);
+
+  useEffect(() => {
+    let disposed = false;
+    let remove: (() => void) | undefined;
+    void (async () => {
+      const { getPlatformKind } = await import('@platform/index');
+      if (disposed || getPlatformKind() !== 'ios-native') return;
+      // The native inbox retains cold-start files until the book DB is ready.
+      await bootstrapLibrary();
+      if (disposed) return;
+      const { listenForOpenedBook } = await import('@platform/ios-native/openedBook');
+      if (disposed) return;
+      const cleanup = await listenForOpenedBook(async (file) => {
+        const { importOpenedBook } = await import('@ui/lib/pickAndImportBooks');
+        await importOpenedBook(file);
+      }, (message) => { if (!disposed) showToast(message); });
+      if (disposed) cleanup(); else remove = cleanup;
+    })().catch(() => { if (!disposed) showToast('无法接收系统打开的图书'); });
+    return () => { disposed = true; remove?.(); };
+  }, []);
 
   useEffect(() => {
     let disposed = false, remove: (() => void) | undefined;
@@ -774,6 +784,7 @@ export function App() {
         {route === 'themePalette' ? <ThemePaletteRoute /> : null}
         {route === 'cardAppearance' ? <CardAppearanceRoute /> : null}
         {route === 'deviceTransfer' ? <DeviceTransferPage /> : null}
+        {route === 'networkToolbox' ? <NetworkToolboxPage /> : null}
         {/*
           1.6.11 `MainActivity.kt:2050` 的 `paperComposable("credential_vault", revealContent = true)`：
             com.example.ui.CredentialVaultScreen(
@@ -787,6 +798,7 @@ export function App() {
         </WenkuPageEntrance>
       </div>
       <Toast />
+      {restoreCheckReady ? <StartupAutoBackupRestore /> : null}
       <SourceDialogs />
       <GlobalDownloadCenter />
       <BookImportDialogs />

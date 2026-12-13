@@ -16,6 +16,8 @@
  * 不在组件里重算。
  */
 import type { CSSProperties, ReactNode } from 'react';
+import { getLibraryRuntime } from '@core/library/libraryRuntime';
+import { useSourceCover } from '@ui/hooks/useSourceCover';
 
 import { DISCOVER_GRID_COVER, DISCOVER_LARGE_COVER, DISCOVER_SKELETON, cardCompact, cardDataLine, dateLabel, discoverCardRadiusDp, type DiscoverDimension, type DiscoverWorkLike } from '@core/discover/cards';
 import { DISCOVER_FALL, DISCOVER_RISE, DISCOVER_STOPPED, DISCOVER_WARNING, discoverHex } from '@core/discover/design';
@@ -25,6 +27,7 @@ export interface DiscoverCardWork extends DiscoverWorkLike {
   readonly id: string;
   readonly title: string;
   readonly coverUrl?: string | null;
+  readonly sourceId?: string;
   readonly tags?: readonly string[];
   readonly status?: string | null;
   readonly followed?: boolean;
@@ -105,11 +108,11 @@ export function Cover(props: {
     aspectRatio: props.layout === 'large' ? '4 / 3' : '3 / 4',
     background: 'var(--color-divider-gray)',
   };
+  const source = props.work.sourceId ? getLibraryRuntime()?.sourceManager?.getSource(props.work.sourceId) ?? null : null;
+  const { attach, image, onError } = useSourceCover(props.work.coverUrl ?? null, source);
   return (
-    <div className="discover-card__cover" style={style}>
-      {props.work.coverUrl === null || props.work.coverUrl === undefined ? null : (
-        <img className="discover-card__cover-img" src={props.work.coverUrl} alt="" loading="lazy" />
-      )}
+    <div className="discover-card__cover" style={style} ref={attach}>
+      {image && <img className="discover-card__cover-img" src={image} alt="" decoding="async" referrerPolicy="no-referrer" onError={onError} />}
       {props.rank === null ? null : (
         <span className="discover-card__rank">
           <span className="discover-card__rank-num">{String(props.rank)}</span>

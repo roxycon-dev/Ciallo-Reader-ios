@@ -677,20 +677,8 @@ export function ReaderListeningPanel(props: ReaderListeningPanelProps): ReactNod
                   active={local.gap === millis}
                   onClick={() => {
                     patch({ gap: millis });
-                    // Kotlin L224-227 只做 `gap = ms; manager.gapMillis = ms` ——
-                    // gap setter 自己不重启朗读（它只重新排程 gap Runnable 并 linkNextPlayer）。
-                    // 这里**不能**顺手 `setSpeech(speed, pitch)`：那会 `restartSpeech()`
-                    // 把当前这一片重新合成/起播，用户只是选了个间隔却听到一段重复。
-                    //
-                    // 缺口（端口面，本文件无权修）：Kotlin 面板写的是 `manager.gapMillis = ms`，
-                    // 而 TS 的 `ListeningPanelManager` 只声明了 `readonly gapMillis: number`
-                    // （`src/ui/reader/listeningPanelTypes.ts:27`），适配器也只实现了 getter
-                    // （`src/ui/reader/listeningManagerAdapter.ts:65-67`）。
-                    // 补法（一行）：把接口里那一行改成可写 `gapMillis: number`，适配器加
-                    // `set gapMillis(value) { manager.gapMillis = value; }`；`TtsManager.gapMillis`
-                    // 的 setter 本身已经是 `coerceIn(0, 2000)`（`ttsManager.ts:502-504`）。
-                    // 未补之前，本选项只改面板本地高亮、**不**影响朗读间隔 ——
-                    // 这比原先「点了间隔反而重播当前片段」要诚实。
+                    // 单独保存间隔，不经 setSpeech 重播当前片段。
+                    manager.gapMillis = millis;
                   }}
                 />
               ))}

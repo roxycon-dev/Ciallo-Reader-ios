@@ -30,6 +30,8 @@ import type { JsSourceProxyDeps } from './jsSourceProxy';
 import { dns, type DnsResolver } from './sourceDns';
 import type { FileStoragePort, HttpClient, KeyValueStorage } from './jsPlatform';
 import { sha256 } from '@noble/hashes/sha2.js';
+import { inspectImportedScriptAst } from './importedComicSourceAst';
+import { importedMediaScope } from './importedComicSources';
 
 /** 本地补丁版本：升级后尝试更新源脚本，失败时仍可使用旧缓存。 */
 /**
@@ -139,6 +141,8 @@ export interface SourceMeta {
 export interface PortableJsSource { key: string; name: string; fileName: string; version: string; script: string }
 const PORTABLE_SCRIPT_BYTES = 512 * 1024;
 const PORTABLE_TOTAL_BYTES = 6 * 1024 * 1024;
+const INDEX_BYTES = 1024 * 1024;
+const LOCAL_KEYS = new Set(LOCAL_EXTRA_SOURCES.map(([key]) => key));
 // Include quoted property names and cookie/session constants, which the older
 // Android heuristic misses. A skipped source can be reinstalled on the receiver.
 const AUTH_CONSTANT = /(?:password|authorization|api[_-]?key|(?:access|refresh)[_-]?token|token|cookie|session(?:id)?)["']?\s*[:=]\s*['"][^'"]+['"]/i;
@@ -268,23 +272,84 @@ export async function mapWithConcurrency<T, R>(
 
 /** Kotlin `private fun validScript(body: String): Boolean`. */
 export function validScript(body: string): boolean {
-  return body.length >= 1024 && !body.trimStart().startsWith('<');
+  const script = body.startsWith(RAW_CACHE_PREFIX) ? body.slice(RAW_CACHE_PREFIX.length) : body;
+  return script.length >= 1024 && !script.trimStart().startsWith('<');
 }
 
-/** Kotlin `runCatching { JSONArray(body) }.isSuccess`. */
-function isJsonArray(body: string): boolean {
+// A mirror can answer 200 with a challenge, a truncated file or another source.
+// Inspect the class without ever evaluating it in the application window.
+function validDefinition(script: string, key: string): boolean {
+  if (!validScript(script)) return false;
   try {
-    return Array.isArray(JSON.parse(body));
-  } catch {
-    return false;
-  }
+    const fields = inspectImportedScriptAst(script);
+    return fields.count === 1 && (fields.key === undefined || fields.key === key);
+  } catch { return false; }
 }
 
-/** Kotlin `obj.optString("key")` on the parsed index array. */
-function strOpt(value: unknown): string {
-  if (typeof value === 'string') return value;
-  if (value === null || value === undefined) return 'null';
-  return String(value);
+// The repair check, bundled seed and registration all inspect the same files.
+// Reuse the prepared definition only while its exact bytes are unchanged.
+const prepared = new WeakMap<FileStoragePort, Map<string, { body: string; script: string | null }>>();
+function prepareScript(files: FileStoragePort, key: string, body: string): string | null {
+  const existing = prepared.get(files)?.get(key);
+  if (existing?.body === body) return existing.script;
+  if (!validScript(body) || new TextEncoder().encode(body).length > PORTABLE_SCRIPT_BYTES) return null;
+  let script: string | null = null;
+  try {
+    const candidate = body.startsWith(RAW_CACHE_PREFIX)
+      ? patchScript(key, body.slice(RAW_CACHE_PREFIX.length))
+      : patchCachedScript(key, body);
+    if (validDefinition(candidate, key)) script = candidate;
+  } catch { /* A bad patch cannot take down unrelated sources. */ }
+  let entries = prepared.get(files);
+  if (!entries) { entries = new Map(); prepared.set(files, entries); }
+  if (entries.size >= 32 && !entries.has(key)) entries.delete(entries.keys().next().value!);
+  entries.set(key, { body, script });
+  return script;
+}
+
+function readCatalog(json: string): { metas: SourceMeta[]; malformed: boolean } {
+  validateJson(json);
+  const parsed: unknown = JSON.parse(json);
+  if (!Array.isArray(parsed)) throw new Error('书源仓库索引格式无效');
+  if (parsed.length > 500) throw new Error('书源仓库条目过多');
+  const keys = new Set<string>(), names = new Set<string>();
+  const metas: SourceMeta[] = [];
+  let malformed = false;
+  for (const row of parsed as unknown[]) {
+    if (!row || typeof row !== 'object' || Array.isArray(row)) { malformed = true; continue; }
+    const { key, name, fileName, version } = row as Record<string, unknown>;
+    if (typeof key === 'string' && (EXCLUDED_KEYS.has(key) || LOCAL_KEYS.has(key))) continue;
+    if (typeof key !== 'string' || !key.trim() || key.length > 256 || importedMediaScope(key) !== null ||
+        typeof fileName !== 'string' || fileName.length > 255 || !/^[\w.-]+\.js$/.test(fileName) ||
+        fileName.includes('..') || keys.has(key) || names.has(fileName.toLowerCase())) {
+      malformed = true;
+      continue;
+    }
+    keys.add(key);
+    names.add(fileName.toLowerCase()); // iOS can be case insensitive.
+    metas.push({ key, name: strOptDefault(name, key), fileName, version: strOptDefault(version, '0'),
+      adult: ADULT_KEYS.has(key), insecure: INSECURE_KEYS.has(key) });
+  }
+  return { metas, malformed };
+}
+
+function bundledCatalog(files: FileStoragePort): SourceMeta[] {
+  try {
+    const json = files.readAsset(`${BUNDLED_REPO_DIR}/index.json`);
+    return json ? readCatalog(json).metas : [];
+  } catch { return []; }
+}
+
+function loadScript(deps: JsSourceRepoDeps, meta: SourceMeta): string | null {
+  const path = `${JsSourceRepo.dir(deps)}/${meta.fileName}`;
+  if (!deps.files.exists(path) || deps.files.length(path) > PORTABLE_SCRIPT_BYTES) return null;
+  const body = deps.files.readText(path);
+  return body === null ? null : prepareScript(deps.files, meta.key, body);
+}
+
+function createSource(deps: JsSourceRepoDeps, meta: SourceMeta, script: string): JsComicSource {
+  return deps.createSource({ sourceKey: meta.key, name: meta.name, version: meta.version, script,
+    insecureTls: meta.insecure, loginRequired: LOGIN_KEYS.has(meta.key) });
 }
 
 /** Kotlin `obj.optString("name", key)`. */
@@ -389,86 +454,85 @@ export const JsSourceRepo = {
   async installBundledRepo(deps: JsSourceRepoDeps): Promise<number> {
     const indexText = deps.files.readAsset(`${BUNDLED_REPO_DIR}/index.json`);
     if (indexText === null) return 0;
-    let metas: SourceMeta[];
-    try {
-      metas = JsSourceRepo.parseIndex(indexText);
-    } catch {
-      logWarn('JsRepo', 'bundled index 解析失败，跳过包内安装');
-      return 0;
-    }
-    if (metas.length === 0) return 0;
+    const metas = bundledCatalog(deps.files);
+    if (!metas.length) return 0;
 
-    // 先判断是否需要安装：索引与每个脚本都要在缓存里、且是打了 RAW 前缀的脚本。
     const dir = JsSourceRepo.dir(deps);
-    let pending = 0;
-    for (const meta of metas) {
-      const path = `${dir}/${meta.fileName}`;
-      if (!deps.files.exists(path)) { pending += 1; continue; }
-      const body = deps.files.readText(path);
-      if (body === null || !validScript(body) || !body.startsWith(RAW_CACHE_PREFIX)) pending += 1;
+    const indexPath = JsSourceRepo.indexFile(deps);
+    const cachedText = deps.files.readText(indexPath);
+    let cachedMetas: SourceMeta[] = [];
+    if (cachedText !== null) {
+      try {
+        cachedMetas = JsSourceRepo.parseIndex(cachedText);
+      } catch {
+        cachedMetas = [];
+      }
     }
-    const cachedIndex = deps.files.readText(JsSourceRepo.indexFile(deps));
-    if (cachedIndex !== indexText) pending += 1;
-    if (pending === 0 && deps.metaPrefs.getInt('patch_version', 0) === IOS_PATCH_BASELINE) return 0;
 
+    // 有有效缓存：索引原样保留（含远端独有 key / patch_version），只补齐
+    // 「同 key + fileName + version 且脚本缺失/损坏」的包内条目，不新增 key。
+    if (cachedMetas.length > 0) {
+      let repaired = 0;
+      for (const meta of metas) {
+        if (!cachedMetas.some((cached) => cached.key === meta.key && cached.fileName === meta.fileName && cached.version === meta.version)) continue;
+        const path = `${dir}/${meta.fileName}`;
+        if (loadScript(deps, meta) !== null) continue;
+        const body = deps.files.readAsset(`${BUNDLED_REPO_DIR}/${meta.fileName}`);
+        if (body === null || !prepareScript(deps.files, meta.key, RAW_CACHE_PREFIX + body)) { logWarn('JsRepo', `bundled 脚本无效：${meta.fileName}`); continue; }
+        deps.files.writeText(path, RAW_CACHE_PREFIX + body);
+        repaired += 1;
+      }
+      return repaired;
+    }
+
+    // 无有效缓存：包内索引即离线底座，整份落盘并标记当前补丁版本。
     let written = 0;
     for (const meta of metas) {
       const body = deps.files.readAsset(`${BUNDLED_REPO_DIR}/${meta.fileName}`);
-      if (body === null) { logWarn('JsRepo', `bundled 缺脚本：${meta.fileName}`); continue; }
-      if (!validScript(body)) { logWarn('JsRepo', `bundled 脚本无效：${meta.fileName}`); continue; }
+      if (body === null || !prepareScript(deps.files, meta.key, RAW_CACHE_PREFIX + body)) { logWarn('JsRepo', `bundled 脚本无效：${meta.fileName}`); continue; }
       deps.files.writeText(`${dir}/${meta.fileName}`, RAW_CACHE_PREFIX + body);
       written += 1;
     }
-    if (written === 0) return 0;
-    deps.files.writeText(JsSourceRepo.indexFile(deps), indexText);
-    deps.metaPrefs.putInt('patch_version', IOS_PATCH_BASELINE);
+    deps.files.writeText(indexPath, indexText);
+    deps.metaPrefs.putInt('patch_version', written === metas.length ? IOS_PATCH_BASELINE : 0);
     logInfo('JsRepo', `bundled install: ${String(written)} sources`);
     return written;
   },
 
   /** 从本地缓存加载已安装的 JS 源（尊重成人源开关）。 */
   async loadCached(deps: JsSourceRepoDeps, includeAdult: boolean): Promise<JsComicSource[]> {
-    const index = JsSourceRepo.indexFile(deps);
-    if (!deps.files.exists(index)) return JsSourceRepo.loadLocalExtras(deps);
+    const bundled = bundledCatalog(deps.files).filter((meta) => includeAdult || !meta.adult);
+    const fallback = new Map(bundled.map((meta) => [meta.key, meta]));
+    let cached: SourceMeta[] = [];
     try {
-      const raw = deps.files.readText(index);
-      if (raw === null) return JsSourceRepo.loadLocalExtras(deps);
-      const metas = JsSourceRepo.parseIndex(raw).filter((it) => includeAdult || !it.adult);
-      const loaded: JsComicSource[] = [];
-      for (const meta of metas) {
-        try {
-        const file = `${JsSourceRepo.dir(deps)}/${meta.fileName}`;
-        if (!deps.files.exists(file) || deps.files.length(file) > 512 * 1024) continue;
-        const body = deps.files.readText(file);
-        if (body === null) continue;
-        if (!validScript(body)) {
-          logWarn('JsRepo', `invalid cached script: ${meta.fileName}`);
-          continue;
+      const raw = deps.files.readText(JsSourceRepo.indexFile(deps));
+      if (raw) cached = readCatalog(raw).metas.filter((meta) => includeAdult || !meta.adult);
+    } catch { /* Use trusted bundled definitions without requiring a writable cache. */ }
+    const loaded: JsComicSource[] = [];
+    const fromBundle = (meta: SourceMeta): void => {
+      const body = deps.files.readAsset(`${BUNDLED_REPO_DIR}/${meta.fileName}`);
+      const script = body && prepareScript(deps.files, meta.key, RAW_CACHE_PREFIX + body);
+      if (script) loaded.push(createSource(deps, meta, script));
+    };
+    for (const meta of cached) {
+      try {
+        const script = loadScript(deps, meta);
+        if (script) loaded.push(createSource(deps, meta, script));
+        else {
+          // A newer catalog can name a missing or corrupt file. Use the actual
+          // bundled version for this session, without downgrading the index.
+          const local = fallback.get(meta.key);
+          if (local) fromBundle(local);
         }
-        // 旧版缓存已存放补丁后的脚本；新版有标记，才在内存里补丁。
-        let script: string;
-        if (body.startsWith(RAW_CACHE_PREFIX)) {
-          script = patchScript(meta.key, body.slice(RAW_CACHE_PREFIX.length));
-        } else {
-          script = patchCachedScript(meta.key, body);
-        }
-        loaded.push(
-          deps.createSource({
-            sourceKey: meta.key,
-            name: meta.name,
-            version: meta.version,
-            script,
-            insecureTls: meta.insecure,
-            loginRequired: LOGIN_KEYS.has(meta.key),
-          }),
-        );
-        } catch (error) { logWarn('JsRepo', `failed to load cached source: ${meta.key}`, error); }
-      }
-      // 本地内置源不受成人开关影响；即便远端缓存为空也始终可用
-      return loaded.concat(JsSourceRepo.loadLocalExtras(deps));
-    } catch {
-      return JsSourceRepo.loadLocalExtras(deps);
+      } catch (error) { logWarn('JsRepo', `failed to load cached source: ${meta.key}`, error); }
     }
+    if (loaded.length === 0) {
+      for (const meta of bundled) {
+        try { fromBundle(meta); }
+        catch (error) { logWarn('JsRepo', `failed to load bundled source: ${meta.key}`, error); }
+      }
+    }
+    return loaded.concat(JsSourceRepo.loadLocalExtras(deps));
   },
 
   /** 缓存中有脚本缺失或无效时，下次启动补拉，同时继续提供已加载的源。 */
@@ -479,14 +543,13 @@ export const JsSourceRepo = {
       if (!deps.files.exists(index)) return true;
       const raw = deps.files.readText(index);
       if (raw === null) return true;
-      return JsSourceRepo.parseIndex(raw)
-        .filter((it) => includeAdult || !it.adult)
-        .some((meta) => {
-          const file = `${JsSourceRepo.dir(deps)}/${meta.fileName}`;
-          if (!deps.files.exists(file)) return true;
-          const body = deps.files.readText(file);
-          return body === null || !validScript(body) || !body.startsWith(RAW_CACHE_PREFIX);
-        });
+      const { metas, malformed } = readCatalog(raw);
+      return malformed || metas.length === 0 || metas.some((meta) => {
+        if (!includeAdult && meta.adult) return false;
+        const file = `${JsSourceRepo.dir(deps)}/${meta.fileName}`;
+        const body = deps.files.readText(file);
+        return body === null || !body.startsWith(RAW_CACHE_PREFIX) || !prepareScript(deps.files, meta.key, body);
+      });
     } catch {
       // Kotlin `runCatching { … }.getOrDefault(true)`
       return true;
@@ -500,7 +563,8 @@ export const JsSourceRepo = {
       try {
         const body = deps.files.readAsset(`js_extra/${fileName}`);
         if (body === null) continue;
-        if (!validScript(body)) {
+        const script = prepareScript(deps.files, key, RAW_CACHE_PREFIX + body);
+        if (!script) {
           logWarn('JsRepo', `invalid local extra script: ${fileName}`);
           continue;
         }
@@ -509,7 +573,7 @@ export const JsSourceRepo = {
             sourceKey: key,
             name,
             version: /\bversion\s*=\s*["']([^"']+)["']/.exec(body)?.[1] ?? '1.0.0',
-            script: patchScript(key, body),
+            script,
             insecureTls: INSECURE_KEYS.has(key),
             loginRequired: LOGIN_KEYS.has(key),
           }),
@@ -563,69 +627,97 @@ export const JsSourceRepo = {
     repoUrl: string,
     includeAdult: boolean,
     onStatus: (message: string) => void = () => undefined,
+    reuseCurrent = false,
   ): Promise<JsComicSource[]> {
-    try {
-      onStatus('正在获取源仓库列表…');
-      const indexEntry = await JsSourceRepo.fetchIndex(deps, repoUrl);
-      if (indexEntry === null) {
-        logWarn('JsRepo', `fetch index failed: ${repoUrl}`);
-        return [];
-      }
-      const [indexUrl, indexJson] = indexEntry;
-      const metas = JsSourceRepo.parseIndex(indexJson).filter((it) => includeAdult || !it.adult);
-      logInfo('JsRepo', `index ok, metas=${String(metas.length)}`);
-      // Kotlin `indexUrl.substringBeforeLast('/', indexUrl)` — the default is the
-      // whole string when there is no '/', so the slice is guarded.
-      const lastSlash = indexUrl.lastIndexOf('/');
-      const baseUrl = lastSlash >= 0 ? indexUrl.slice(0, lastSlash) : indexUrl;
-      const results = await mapWithConcurrency(4, metas, async (meta) => {
-        try {
-          const script = await JsSourceRepo.fetchScript(deps, baseUrl, meta.fileName);
-          if (script === null || script.length > 512 * 1024) return null;
-          const patched = patchScript(meta.key, script);
-          // 缓存原始脚本；loadCached 会在内存中补丁一次，避免重启后二次改写。
-          deps.files.writeText(
-            `${JsSourceRepo.dir(deps)}/${meta.fileName}`,
-            RAW_CACHE_PREFIX + script,
-          );
-          return { meta, script: patched };
-        } catch (e) {
-          logWarn('JsRepo', `install failed: ${meta.fileName}`, e);
-          return null;
+    onStatus('正在获取源仓库列表…');
+    const indexEntry = await JsSourceRepo.fetchIndex(deps, repoUrl);
+    if (!indexEntry) return [];
+    const [indexUrl, indexJson] = indexEntry;
+    const catalog = readCatalog(indexJson);
+    const metas = catalog.metas.filter((meta) => includeAdult || !meta.adult);
+    const baseUrl = indexUrl.slice(0, indexUrl.lastIndexOf('/'));
+    const dir = JsSourceRepo.dir(deps);
+    const indexPath = JsSourceRepo.indexFile(deps);
+    let previous: SourceMeta[] = [];
+    try { previous = readCatalog(deps.files.readText(indexPath) ?? '[]').metas; }
+    catch { /* A corrupt index can be replaced with a verified download. */ }
+    const old = new Map(previous.map((meta) => [meta.key, meta]));
+    const activeFiles = new Set(previous.map((meta) => meta.fileName.toLowerCase()));
+    const reserved = new Set([...activeFiles, ...metas.map((meta) => meta.fileName.toLowerCase())]);
+
+    // Do not overwrite any file named by the last committed index. A failed
+    // native write (or an app exit between two writes) must leave a usable set.
+    // Alternate between the normal filename and one stable spare per key.
+    const stageName = (meta: SourceMeta): string => {
+      if (!activeFiles.has(meta.fileName.toLowerCase())) return meta.fileName;
+      const digest = sha256(new TextEncoder().encode(meta.key));
+      const stem = 'repo_' + Array.from(digest.slice(0, 16), (byte) => byte.toString(16).padStart(2, '0')).join('');
+      let name = stem + '.js', suffix = 0;
+      while (reserved.has(name)) name = `${stem}_${++suffix}.js`;
+      reserved.add(name);
+      return name;
+    };
+    const results = await mapWithConcurrency(4, metas, async (meta) => {
+      try {
+        const current = old.get(meta.key);
+        const existing = current ? deps.files.readText(`${dir}/${current.fileName}`) : null;
+        // Startup only needs the delta. An explicit refresh still rechecks every
+        // script, including upstream fixes published without a version bump.
+        if (reuseCurrent && current && current.version === meta.version && meta.version !== '0' &&
+            existing?.startsWith(RAW_CACHE_PREFIX)) {
+          const ready = prepareScript(deps.files, meta.key, existing);
+          if (ready) return { meta: { ...meta, fileName: current.fileName }, source: createSource(deps, meta, ready) };
         }
-      });
-      const installed = results.filter((it) => it !== null);
-      if (installed.length === 0) return [];
-      deps.files.writeText(JsSourceRepo.indexFile(deps), indexJson);
-      deps.metaPrefs.putInt('patch_version', IOS_PATCH_BASELINE);
-      logInfo('JsRepo', `installed ${String(installed.length)} sources`);
-      onStatus(`已安装 ${String(installed.length)} 个漫画源`);
-      return installed
-        .map((it) =>
-          deps.createSource({
-            sourceKey: it.meta.key,
-            name: it.meta.name,
-            version: it.meta.version,
-            script: it.script,
-            insecureTls: it.meta.insecure,
-            loginRequired: LOGIN_KEYS.has(it.meta.key),
-          }),
-        )
-        .concat(JsSourceRepo.loadLocalExtras(deps));
-    } catch (e) {
-      logWarn('JsRepo', 'install failed', e);
-      return JsSourceRepo.loadLocalExtras(deps);
+        const script = await JsSourceRepo.fetchScript(deps, baseUrl, meta.fileName, meta.key);
+        if (script === null) return null;
+        const body = RAW_CACHE_PREFIX + script;
+        const ready = prepareScript(deps.files, meta.key, body);
+        if (!ready) return null;
+        const source = createSource(deps, meta, ready);
+        if (current && existing === body) return { meta: { ...meta, fileName: current.fileName }, source };
+        const fileName = stageName(meta);
+        deps.files.writeText(`${dir}/${fileName}`, body);
+        return { meta: { ...meta, fileName }, source };
+      } catch (error) {
+        logWarn('JsRepo', `install failed: ${meta.fileName}`, error);
+        return null;
+      }
+    });
+    const installed = results.filter((item) => item !== null);
+    if (installed.length === 0) return [];
+    const partial = catalog.malformed || installed.length !== metas.length;
+    const saved = new Map(installed.map(({ meta }) => [meta.key, meta]));
+    // An incomplete refresh cannot authorize removing a previous definition.
+    if (partial || !includeAdult) {
+      for (const meta of previous) {
+        if (!saved.has(meta.key) && (partial || meta.adult)) saved.set(meta.key, meta);
+      }
     }
+    if (saved.size > 500) throw new Error('书源目录不完整，已保留原有书源');
+    const order = [...new Set([...metas, ...previous].map(({ key }) => key))];
+    const snapshot = order.flatMap((key) => {
+      const meta = saved.get(key);
+      return meta ? [{ key, name: meta.name, fileName: meta.fileName, version: meta.version }] : [];
+    });
+    deps.files.writeText(indexPath, JSON.stringify(snapshot));
+    await deps.files.flush?.();
+    deps.metaPrefs.putInt('patch_version', partial ? 0 : IOS_PATCH_BASELINE);
+    onStatus(catalog.malformed ? `已更新 ${installed.length} 个漫画源，部分目录格式错误，已保留原有书源` : partial
+      ? `已更新 ${installed.length} 个漫画源，${metas.length - installed.length} 个更新失败，已保留可用旧版`
+      : `已安装 ${installed.length} 个漫画源`);
+    if (partial) return JsSourceRepo.loadCached(deps, includeAdult);
+    return installed.map(({ source }) => source).concat(JsSourceRepo.loadLocalExtras(deps));
   },
 
   /** 依次尝试配置仓库与镜像，返回（成功 URL，index 内容）。 */
   async fetchIndex(deps: JsSourceRepoDeps, repoUrl: string): Promise<[string, string] | null> {
-    const candidates = [repoUrl, ...INDEX_MIRRORS];
+    const candidates = new Set([repoUrl, ...INDEX_MIRRORS]);
     for (const url of candidates) {
       const body = await JsSourceRepo.fetch(deps, url);
-      if (body !== null && isJsonArray(body)) {
-        logInfo('JsRepo', `index fetched from: ${url}`);
-        return [url, body];
+      if (body !== null) {
+        try {
+          if (readCatalog(body).metas.length > 0) return [url, body];
+        } catch { /* Empty, over-budget and malformed indexes are not authoritative. */ }
       }
       logWarn('JsRepo', `index mirror failed: ${url}`);
     }
@@ -633,7 +725,7 @@ export const JsSourceRepo = {
   },
 
   /** 脚本优先从 index 成功的那条链路下载，失败时再试其它镜像的对应路径。 */
-  async fetchScript(deps: JsSourceRepoDeps, baseUrl: string, fileName: string): Promise<string | null> {
+  async fetchScript(deps: JsSourceRepoDeps, baseUrl: string, fileName: string, key?: string): Promise<string | null> {
     const candidates = [
       `${baseUrl}/${fileName}`,
       ...INDEX_MIRRORS.map((it) => {
@@ -641,51 +733,18 @@ export const JsSourceRepo = {
         return `${slash >= 0 ? it.slice(0, slash) : it}/${fileName}`;
       }),
     ];
-    for (const url of candidates) {
+    for (const url of new Set(candidates)) {
       const body = await JsSourceRepo.fetch(deps, url);
-      if (body !== null && validScript(body)) return body;
+      if (body === null || !validScript(body)) continue;
+      if (key === undefined) return body;
+      if (validDefinition(body, key) && prepareScript(deps.files, key, RAW_CACHE_PREFIX + body)) return body;
     }
     return null;
   },
 
   /** Kotlin `private fun parseIndex(json: String): List<SourceMeta>`. */
   parseIndex(json: string): SourceMeta[] {
-    // com.example.source.parser.RuleBudget.json(json)
-    validateJson(json);
-    const parsed: unknown = JSON.parse(json);
-    if (!Array.isArray(parsed)) throw new Error('Value of type java.lang.String cannot be converted to JSONArray');
-    // Kotlin `require(arr.length() <= 500) { "书源仓库条目过多" }`
-    if (!(parsed.length <= 500)) throw new Error('书源仓库条目过多');
-    const seen = new Set<string>();
-    const out: SourceMeta[] = [];
-    for (let i = 0; i < parsed.length; i += 1) {
-      const raw = parsed[i];
-      // Kotlin `arr.optJSONObject(i) ?: return@mapNotNull null`
-      if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) continue;
-      const obj = raw as Record<string, unknown>;
-      const key = strOpt(obj['key']);
-      const fileName = strOpt(obj['fileName']);
-      if (key.trim() === '' || fileName.trim() === '' || EXCLUDED_KEYS.has(key)) continue;
-      if (
-        fileName.includes('/') ||
-        fileName.includes('\\') ||
-        fileName.includes('..') ||
-        !fileName.endsWith('.js')
-      ) {
-        continue;
-      }
-      if (seen.has(key)) continue;
-      seen.add(key);
-      out.push({
-        key,
-        name: strOptDefault(obj['name'], key),
-        fileName,
-        version: strOptDefault(obj['version'], '0'),
-        adult: ADULT_KEYS.has(key),
-        insecure: INSECURE_KEYS.has(key),
-      });
-    }
-    return out;
+    return readCatalog(json).metas;
   },
 
   /** Kotlin `private fun fetch(context: Context, url: String): String?`. */
@@ -695,12 +754,13 @@ export const JsSourceRepo = {
         method: 'GET',
         url,
         headers: { 'User-Agent': REPO_USER_AGENT },
-        // Kotlin `SharedHttpTransport.builder().connectTimeout(15s).readTimeout(25s)`
-        timeouts: { connectMs: 15_000, readMs: 25_000, callMs: 25_000 },
+        // Bound each mirror independently. A blocked host should not keep a
+        // foreground refresh waiting through three 25-second attempts.
+        timeouts: { connectMs: 5_000, readMs: 8_000, callMs: 8_000 },
       });
       if (response.status < 200 || response.status > 299) return null;
-      if (response.body === null) return null;
-      return new TextDecoder().decode(response.body);
+      if (response.body === null || response.body.length > INDEX_BYTES) return null;
+      return new TextDecoder('utf-8', { fatal: true }).decode(response.body);
     } catch {
       // Kotlin `catch (e: Exception) { null }`
       return null;

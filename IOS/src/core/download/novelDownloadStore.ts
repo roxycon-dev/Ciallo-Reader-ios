@@ -22,6 +22,16 @@ export interface NovelDownloadPrefs {
 export interface PendingNovel {
   book: SearchBook;
   replace: boolean;
+  chapterIds?: string[];
+}
+
+function chapterIds(raw: unknown): { chapterIds?: string[] } {
+  if (raw === undefined) return {};
+  if (!Array.isArray(raw) || !raw.length || raw.length > 30_000 ||
+      raw.some((item) => typeof item !== 'string' || !item.trim())) {
+    throw new Error('请选择有效章节后重试');
+  }
+  return { chapterIds: [...new Set<string>(raw)] };
 }
 
 function bookKey(source: string, id: string): string {
@@ -126,11 +136,11 @@ function decode(json: Record<string, unknown>): SearchBook {
 export class NovelDownloadStore {
   constructor(private readonly prefs: NovelDownloadPrefs) {}
 
-  async prepare(taskId: string, book: SearchBook, replace: boolean): Promise<void> {
+  async prepare(taskId: string, book: SearchBook, replace: boolean, selected?: readonly string[]): Promise<void> {
     if (!isWholeBookNovelSource(book.sourceId)) {
       throw new Error('该书源不使用小说更新流程');
     }
-    const payload = { ...encode(book), replace };
+    const payload = { ...encode(book), replace, ...chapterIds(selected) };
     const ok = await this.prefs.putString(pendingKey(taskId), JSON.stringify(payload));
     if (!ok) {
       throw new Error('novel download snapshot save failed');
@@ -142,7 +152,7 @@ export class NovelDownloadStore {
     if (raw == null) return null;
     try {
       const json = JSON.parse(raw) as Record<string, unknown>;
-      return { book: decode(json), replace: json['replace'] === true };
+      return { book: decode(json), replace: json['replace'] === true, ...chapterIds(json['chapterIds']) };
     } catch {
       return null;
     }

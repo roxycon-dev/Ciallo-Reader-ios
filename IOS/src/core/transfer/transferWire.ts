@@ -79,14 +79,17 @@ export class TransferWire {
     for (const reject of this.pending) reject(new TransferProtocolError('传输已取消'));
     this.stream.close();
   }
-  async withDeadline<T>(operation: () => Promise<T>): Promise<T> {
+  async withDeadline<T>(operation: () => Promise<T>, scope: 'connection' | 'local-commit' = 'connection'): Promise<T> {
     requireTransfer(!this.closed && !this.signal?.aborted, '传输已取消');
     let timer: ReturnType<typeof setTimeout> | undefined;
     let rejectAborted: ((reason: Error) => void) | undefined;
     try {
       const expired = new Promise<never>((_, reject) => {
         rejectAborted = reject;
-        this.pending.add(reject);
+        // A socket closing cannot roll back an already committed SQLite write.
+        // The importer's own abort signal still cancels consent/pre-commit work,
+        // and the deadline still bounds both kinds of operation.
+        if (scope === 'connection') this.pending.add(reject);
         timer = setTimeout(() => { reject(new TransferProtocolError('传输连接超时')); this.close(); }, this.timeoutMs);
       });
       return await Promise.race([operation(), expired]);

@@ -132,6 +132,20 @@ class FilesystemApiAdapter implements FileSystemApi {
     return result.mtime;
   }
   async move(from: string, to: string): Promise<void> { await Filesystem.rename({ from: normalizeFsPath(from), to: normalizeFsPath(to), directory: Directory.Data, toDirectory: Directory.Data }); }
+  async copyFile(from: string, to: string): Promise<void> {
+    const source = normalizeFsPath(from), destination = normalizeFsPath(to);
+    if (!source || !destination || source === destination) throw new Error('文件复制路径无效');
+    const size = await this.size(source); // Reject directories before invoking Filesystem.copy.
+    const slash = destination.lastIndexOf('/');
+    if (slash > 0) {
+      const parent = destination.slice(0, slash);
+      if (!(await this.exists(parent))) {
+        await Filesystem.mkdir({ path: parent, directory: Directory.Data, recursive: true });
+      }
+    }
+    await Filesystem.copy({ from: source, to: destination, directory: Directory.Data, toDirectory: Directory.Data });
+    if (await this.size(destination) !== size) throw new Error('文件复制不完整');
+  }
   async writeFileAtomic(path: string, data: Uint8Array): Promise<void> { await writeNativeFileAtomic(normalizeFsPath(path), data); }
   async readFile(path: string): Promise<Uint8Array> {
     const normalized = normalizeFsPath(path);

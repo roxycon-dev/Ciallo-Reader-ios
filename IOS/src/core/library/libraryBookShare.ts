@@ -125,16 +125,19 @@ export interface BookShareTarget {
   tempFiles: string[];
 }
 
+/** Boolean hosts only report presentation. iOS can also report an explicit cancellation. */
+export type BookShareResult = boolean | { presented: boolean; completed?: boolean };
+
 /** Web Share API / clipboard port for the Android `Intent.ACTION_SEND` chooser. */
 export interface BookSharePort {
-  shareMany?(targets: Array<{ objectUrl: string; fileName: string; mime: string }>, title: string): Promise<boolean>;
-  /** Returns true when the share sheet was raised; false ⇒ 没有找到可分享的应用. */
+  shareMany?(targets: Array<{ objectUrl: string; fileName: string; mime: string }>, title: string): Promise<BookShareResult>;
+  /** Presentation does not establish delivery to a recipient. */
   share(target: {
     title: string;
     objectUrl: string;
     fileName: string;
     mime: string;
-  }): Promise<boolean>;
+  }): Promise<BookShareResult>;
   /** Android `FileProvider.getUriForFile(context, authority, file)`. */
   fileObjectUrl(path: string, mime: string): Promise<string>;
 }
@@ -249,20 +252,13 @@ export class BookShareHelper {
 
       const target = await this.resolveShareTarget(book);
 
-      const raised = await this.deps.share.share({
+      const result = await this.deps.share.share({
         title: `分享「${book.title}」`,
         objectUrl: target.objectUrl,
         fileName: target.fileName,
         mime: target.mime,
       });
-      if (!raised) return '没有找到可分享的应用';
-
-      // 用完即焚：分享拉起来后延时删除本次临时文件。
-      // 不立即删——分享面板关闭不代表目标应用已经读完文件。
-      if (target.tempFiles.length > 0) {
-        this.scheduleTempDeletion(target.tempFiles);
-      }
-      return null;
+      return this.finishShare(result, target.tempFiles);
     } catch (e) {
       (this.deps.logWarn ?? (() => {}))(BOOK_SHARE_TAG, `shareBook failed: ${book.title}`, e);
       return e instanceof Error ? (e.message ?? '分享失败') : '分享失败';
@@ -276,11 +272,24 @@ export class BookShareHelper {
       await this.cleanupTempShareDir();
       const targets: BookShareTarget[] = [];
       for (const book of books) targets.push(await this.resolveShareTarget(book));
-      if (!this.deps.share.shareMany || !(await this.deps.share.shareMany(targets, `分享 ${books.length} 本图书`)))
-        return '没有找到可分享的应用';
-      this.scheduleTempDeletion(targets.flatMap((target) => target.tempFiles));
-      return null;
+      const result = await this.deps.share.shareMany?.(targets, `分享 ${books.length} 本图书`) ?? false;
+      return this.finishShare(result, targets.flatMap((target) => target.tempFiles));
     } catch (error) { return error instanceof Error ? error.message : '分享失败'; }
+  }
+
+  private async finishShare(result: BookShareResult, tempFiles: string[]): Promise<string | null> {
+    const presented = typeof result === 'boolean' ? result : result.presented;
+    const cancelled = typeof result !== 'boolean' && result.completed === false;
+    if (!presented || cancelled) {
+      // Only our own generated scratch files. Never remove a book's original file.
+      for (const path of tempFiles) {
+        try { await this.fs.delete(path); } catch { /* retry in the next retention sweep */ }
+      }
+    } else if (tempFiles.length) {
+      // Older bridges only report presentation. Recipients may still need these bytes.
+      this.scheduleTempDeletion(tempFiles);
+    }
+    return presented ? null : '没有找到可分享的应用';
   }
 
   /** Android `scope.launch { delay(SHARE_TEMP_RETENTION_MS); tempFiles.forEach { delete } }`. */
@@ -334,6 +343,19 @@ export class BookShareHelper {
       };
     }
 
+    // The native importer stores the render directory in the book row, while the
+    // original PDF remains beside it in the same per-import directory.
+    const originalPdf = await this.findImportedPdf(book, path);
+    if (originalPdf !== null) {
+      const mime = 'application/pdf';
+      return {
+        objectUrl: await this.deps.share.fileObjectUrl(originalPdf, mime),
+        fileName: baseNameOf(originalPdf),
+        mime,
+        tempFiles: [],
+      };
+    }
+
     // 3) 漫画：filePath 是解压目录（comics_xxx），原归档要么在下载任务里，要么重新打包
     // Kotlin gate is `File(path).isDirectory`, NOT a `comics_` name pattern.
     if ((await this.deps.dirExists?.(path)) === true) {
@@ -356,6 +378,19 @@ export class BookShareHelper {
     }
 
     throw new Error('源文件已不存在，无法分享（原文件可能已被移动或删除）');
+  }
+
+  private async findImportedPdf(book: LibraryLocalBook, path: string): Promise<string | null> {
+    if (!bookIsComic(book) || book.sourceId != null) return null;
+    const folder = /^(imports\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})\/pdf-pages$/i.exec(path)?.[1];
+    if (folder === undefined) return null;
+    const names = await this.fs.list(folder).catch(() => []);
+    const pdfs = names.filter((name) => !/[/\\]/.test(name) && !name.includes(String.fromCharCode(0)) && /\.pdf$/i.test(name));
+    // A fresh import has precisely one sibling PDF. If restored data is
+    // incomplete or ambiguous, preserve the existing page archive fallback.
+    if (pdfs.length !== 1) return null;
+    const original = folder + '/' + pdfs[0];
+    return await this.deps.fileExists(original) ? original : null;
   }
 
   /** 漫画：优先用下载任务里保留的原始归档；找不到则把解压页重新打包成 CBZ。 */

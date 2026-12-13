@@ -127,6 +127,9 @@ const BASE = 'https://mangadex.live';
 const REFERER = 'https://mangadex.live/';
 /** 第九轮：官方 API（title 搜索覆盖 altTitles 中文别名；镜像站搜索只匹配主标题） */
 const OFFICIAL_API = 'https://api.mangadex.org';
+// Identify this API client. The mirror's Android browser UA returns a web
+// challenge on the official API and image endpoints.
+const API_USER_AGENT = 'CialloReader/1.0 (iOS)';
 const UA =
   'Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 ' +
   '(KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36';
@@ -146,9 +149,9 @@ export class MangaDexSource extends ComicSource {
     return uuid ? `https://mangadex.org/title/${encodeURIComponent(uuid)}` : `${BASE}/manga/${encodeURIComponent(bookId)}`;
   }
   private discoverTags: DiscoverNativeCategory[] | null = null;
-  override async discoverCatalog(_resolveDynamic = false): Promise<SourceResultType<DiscoverCatalog>> {
-    if (this.discoverTags === null) {
-      const response = await this.apiGet(`${OFFICIAL_API}/manga/tag`);
+  override async discoverCatalog(resolveDynamic = false, signal?: AbortSignal): Promise<SourceResultType<DiscoverCatalog>> {
+    if (resolveDynamic && this.discoverTags === null) {
+      const response = await this.apiGet(`${OFFICIAL_API}/manga/tag`, signal);
       const rows = optJsonArray(response, 'data');
       if (rows) this.discoverTags = rows.flatMap((row) => {
         if (!isJsonObject(row)) return [];
@@ -164,14 +167,14 @@ export class MangaDexSource extends ComicSource {
       capabilities: { updates: [...DISCOVER_DIMENSIONS.UPDATES.ranges], ranking: ['热门', '新作', '完结'] },
     }));
   }
-  override async discover(query: DiscoverQuery): Promise<SourceResultType<DiscoverPage>> {
+  override async discover(query: DiscoverQuery, signal?: AbortSignal): Promise<SourceResultType<DiscoverPage>> {
     const tags = [...new Set([...query.categoryIds, ...(query.categoryId ? [query.categoryId] : [])]
       .filter((id) => id.startsWith('md:tag:')).map((id) => id.slice(7)).filter((id) => /^[a-f0-9-]{36}$/.test(id)))];
     const tagBrowse = tags.length > 0;
     if (query.feedId !== null && !tagBrowse) {
       const ranking = { 'md:popular': '热门', 'md:new': '新作', 'md:completed': '完结' }[query.feedId];
       const nativeQuery: DiscoverQuery = { ...query, dimension: ranking ? 'RANKING' : 'UPDATES', range: ranking ?? '最新', feedId: null };
-      const result = await this.discover(nativeQuery);
+      const result = await this.discover(nativeQuery, signal);
       return result.kind === 'error' ? result : SourceResult.Success({ ...result.data, native: true,
         entries: result.data.entries.map((entry) => ({ ...entry, native: true, origin: `MangaDex ${nativeQuery.range}` })) });
     }
@@ -187,7 +190,8 @@ export class MangaDexSource extends ComicSource {
       if (query.dimension === 'UPDATES' && !tagBrowse) {
         const start = rangeStart(query.range, Date.now()) ?? 0;
         const since = new Date(start).toISOString().slice(0, 19);
-        response = await this.apiGet(`${OFFICIAL_API}/chapter?limit=${limit}&offset=${offset}&order%5BpublishAt%5D=desc&translatedLanguage%5B%5D=zh&translatedLanguage%5B%5D=zh-hk&translatedLanguage%5B%5D=en&publishAtSince=${formUrlEncode(since)}${ratings}`);
+        // Scheduled chapters can fill entire pages years into the future. Exclude them before paging.
+        response = await this.apiGet(`${OFFICIAL_API}/chapter?limit=${limit}&offset=${offset}&includeFutureUpdates=0&order%5BpublishAt%5D=desc&translatedLanguage%5B%5D=zh&translatedLanguage%5B%5D=zh-hk&translatedLanguage%5B%5D=en&publishAtSince=${formUrlEncode(since)}${ratings}`, signal);
         if (!response) return SourceResult.Error(new NetworkError('MangaDex 更新接口不可达'));
         for (const row of optJsonArray(response, 'data') ?? []) {
           if (!isJsonObject(row)) continue;
@@ -199,7 +203,7 @@ export class MangaDexSource extends ComicSource {
           if (!updates.has(uuid)) updates.set(uuid, { time, chapter: blankToNull(optString(attrs, 'title', '')) ?? `第${optString(attrs, 'chapter', '?')}话` });
         }
         if (updates.size) {
-          const metadata = await this.apiGet(`${OFFICIAL_API}/manga?limit=${limit}${includes}${ratings}&${[...updates.keys()].map((id) => `ids%5B%5D=${id}`).join('&')}`);
+          const metadata = await this.apiGet(`${OFFICIAL_API}/manga?limit=${limit}${includes}${ratings}&${[...updates.keys()].map((id) => `ids%5B%5D=${id}`).join('&')}`, signal);
           const rows = optJsonArray(metadata, 'data');
           if (!rows) return SourceResult.Error(new NetworkError('MangaDex 作品信息加载失败'));
           collection = rows;
@@ -208,7 +212,7 @@ export class MangaDexSource extends ComicSource {
         const order = query.range === '新作' ? 'createdAt' : 'followedCount';
         const status = query.range === '完结' ? '&status%5B%5D=completed' : '';
         const filters = tagBrowse ? '&includedTagsMode=OR' + tags.map((tag) => `&includedTags%5B%5D=${tag}`).join('') : '';
-        response = await this.apiGet(`${OFFICIAL_API}/manga?limit=${limit}&offset=${offset}&order%5B${order}%5D=desc${includes}${ratings}${status}${filters}`);
+        response = await this.apiGet(`${OFFICIAL_API}/manga?limit=${limit}&offset=${offset}&order%5B${order}%5D=desc${includes}${ratings}${status}${filters}`, signal);
         if (!response) return SourceResult.Error(new NetworkError('MangaDex 榜单接口不可达'));
         collection = optJsonArray(response, 'data') ?? [];
       }
@@ -233,7 +237,7 @@ export class MangaDexSource extends ComicSource {
       return SourceResult.Success(discoverPage({ entries, hasMore: offset + Number(response['limit'] ?? limit) < Number(response['total'] ?? 0), native: tagBrowse,
         notice: query.dimension === 'RANKING' ? `MangaDex 原生${query.range}排行` : null }));
     } catch (error) {
-      if (error instanceof Error && error.name === 'AbortError') throw error;
+      if (signal?.aborted || error instanceof Error && error.name === 'AbortError') throw error;
       return SourceResult.Error(new Unknown(`MangaDex 发现加载失败：${error instanceof Error ? error.message : String(error)}`));
     }
   }
@@ -343,10 +347,7 @@ export class MangaDexSource extends ComicSource {
       const titleAttr = link.attr('title');
       const title = (titleAttr.trim() === '' ? link.text() : titleAttr).trim();
       const img = unit.selectFirst('img[src]') ?? unit.selectFirst('img[data-src]');
-      const cover =
-        img == null
-          ? ''
-          : (img.attr('src').trim() === '' ? img.attr('data-src') : img.attr('src')).trim();
+      const cover = img ? mirrorCover(firstNonEmpty(img.attr('data-src').trim(), img.attr('src').trim())) : null;
       const readHref = unit.selectFirst('.content li a[href^=/read/]')?.attr('href') ?? '';
       const langCode = (() => {
         if (readHref === '') return null;
@@ -359,7 +360,7 @@ export class MangaDexSource extends ComicSource {
           sourceId: this.id,
           title: title.trim() === '' ? '未知书名' : title,
           author: '',
-          cover: cover.trim() === '' ? null : cover.replace('.256.jpg', '.512.jpg'),
+          cover,
           format: '漫画',
           language: langCode == null ? null : languageLabel(langCode),
         }),
@@ -390,9 +391,10 @@ export class MangaDexSource extends ComicSource {
         `${OFFICIAL_API}/manga?title=${encoded}&limit=12` +
         '&contentRating%5B%5D=safe&contentRating%5B%5D=suggestive' +
         '&includes%5B%5D=cover_art&includes%5B%5D=author&includes%5B%5D=artist&order%5Brelevance%5D=desc';
-      const headers: HttpHeader = { 'User-Agent': UA, Accept: 'application/json' };
+      const headers: HttpHeader = { 'User-Agent': API_USER_AGENT, Accept: 'application/json' };
       const response = await executeSourceRequest(this.http, url, {
         headers,
+        timeoutMs: 15_000,
         maxBytes: MANGA_DEX_BODY_BYTES,
         ...(signal ? { signal } : {}),
       });
@@ -577,16 +579,21 @@ export class MangaDexSource extends ComicSource {
     return slug;
   }
 
-  private async apiGet(url: string): Promise<JsonObject | null> {
-    return runCatchingAsync(async () => {
-      const headers: HttpHeader = { 'User-Agent': UA, Accept: 'application/json' };
+  private async apiGet(url: string, signal?: AbortSignal): Promise<JsonObject | null> {
+    try {
+      const headers: HttpHeader = { 'User-Agent': API_USER_AGENT, Accept: 'application/json' };
       const response = await executeSourceRequest(this.http, url, {
         headers,
+        timeoutMs: 15_000,
+        ...(signal ? { signal } : {}),
         maxBytes: MANGA_DEX_BODY_BYTES,
       });
       if (!isSuccessful(response)) return null;
       return response.body.byteLength === 0 ? null : parseJsonObjectOrThrow(decodeUtf8(response.body));
-    }).then((box) => box.value);
+    } catch (error) {
+      if (signal?.aborted || error instanceof Error && error.name === 'AbortError') throw error;
+      return null;
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -618,7 +625,7 @@ export class MangaDexSource extends ComicSource {
     // The at-home API can list files that the image server already returns 404
     // for. Read only a small range before accepting those URLs as a chapter.
     const box = await runCatchingAsync(async () => {
-      const headers: HttpHeader = { 'User-Agent': UA, Range: 'bytes=0-63' };
+      const headers: HttpHeader = { 'User-Agent': API_USER_AGENT, Range: 'bytes=0-63' };
       // peekBody reads a prefix even when a CDN ignores Range and returns 200.
       // Our buffered transport must accept that valid image, while retaining the
       // same 32 MiB ceiling used by chapter page downloads.
@@ -768,7 +775,7 @@ export class MangaDexSource extends ComicSource {
           title,
           author,
           description: description != null && description.trim() !== '' ? description : null,
-          cover: cover == null || cover.trim() === '' ? null : cover.replace('.256.jpg', '.512.jpg'),
+          cover: mirrorCover(cover),
           format: '漫画',
         }),
       );
@@ -894,7 +901,7 @@ export class MangaDexSource extends ComicSource {
         `${OFFICIAL_API}/manga/${officialId}/feed?translatedLanguage%5B%5D=zh` +
           '&translatedLanguage%5B%5D=zh-hk' +
           '&translatedLanguage%5B%5D=en' +
-          `&order%5Bchapter%5D=asc&limit=${pageSize}&offset=${offset}` +
+          `&order%5Bchapter%5D=asc&limit=${pageSize}&offset=${offset}&includeFutureUpdates=0` +
           '&contentRating%5B%5D=safe&contentRating%5B%5D=suggestive' +
           '&contentRating%5B%5D=erotica',
       );
@@ -1055,6 +1062,12 @@ export class MangaDexSource extends ComicSource {
     return SourceResult.Error(new ParseError('漫画源按章节在线阅读/下载，不支持单文件下载'));
   }
 
+  override async getCoverHeaders(url: string): Promise<Record<string, string>> {
+    const host = hostOf(url) ?? '';
+    if (host === 'mangadex.org' || host.endsWith('.mangadex.org')) return { 'User-Agent': API_USER_AGENT };
+    return { 'User-Agent': UA, Referer: REFERER };
+  }
+
   override async getChapterImageHeaders(
     chapterId: string,
     urls: string[],
@@ -1077,7 +1090,7 @@ export class MangaDexSource extends ComicSource {
         host.endsWith('.mangadex.network') ||
         (chapterId.startsWith('mdapich:') && !path.startsWith('/chapter/'));
       out[url] = official
-        ? { 'User-Agent': UA }
+        ? { 'User-Agent': API_USER_AGENT }
         : { 'User-Agent': UA, Referer: REFERER };
     }
     return out;
@@ -1110,6 +1123,7 @@ export class MangaDexSource extends ComicSource {
     if (xhr) headers['X-Requested-With'] = 'XMLHttpRequest';
     const response = await executeSourceRequest(this.http, url, {
       headers,
+      timeoutMs: 10_000,
       maxBytes: MANGA_DEX_BODY_BYTES,
       ...(signal ? { signal } : {}),
     });
@@ -1124,6 +1138,15 @@ export class MangaDexSource extends ComicSource {
 // ---------------------------------------------------------------------------
 // Kotlin 755-776 collectItems (module-level: no instance state is used)
 // ---------------------------------------------------------------------------
+
+function mirrorCover(raw: string | null | undefined): string | null {
+  if (!raw?.trim()) return null;
+  try {
+    const parsed = new URL(raw.trim(), REFERER);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+    return parsed.href.replace('.256.jpg', '.512.jpg');
+  } catch { return null; }
+}
 
 function collectItems(doc: HtmlElement, out: Map<number, ComicChapter>): void {
   for (const li of doc.select('li.item[data-number]')) {

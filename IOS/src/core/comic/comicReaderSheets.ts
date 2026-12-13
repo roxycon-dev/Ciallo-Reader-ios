@@ -100,6 +100,7 @@ export interface ComicSheetsConfig {
   mode: ComicMode;
   direction: ComicDirection;
   webtoonSnap: boolean;
+  paginateLongImages: boolean;
   fit: ComicFit;
   customFitBase: ComicFit;
   customFitScale: number;

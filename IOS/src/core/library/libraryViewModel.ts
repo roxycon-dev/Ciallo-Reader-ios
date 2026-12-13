@@ -128,6 +128,7 @@ import {
 } from '@core/download/downloadState';
 import { taskId as downloadTaskId, originalBookId } from '@core/download/downloadManager';
 import type { DownloadRequest } from '@core/download/downloadRequest';
+import { generatedNovelSource } from '@core/download/sourceNovelEpub';
 import { isWholeBookNovelSource } from '@core/download/downloadRequest';
 import type { DownloadTaskRecord } from '@core/download/downloadTaskRepository';
 
@@ -420,7 +421,7 @@ function isComicShelfRow(book: { contentType?: string }): boolean {
   return book.contentType === CONTENT_TYPE_COMIC;
 }
 
-export interface DownloadPreparation { book: SearchBook; state: DownloadState }
+export interface DownloadPreparation { book: SearchBook; state: DownloadState; chapterIds?: readonly string[] }
 
 export class LibraryViewModel {
   readonly preparingDownloadsState = new MutableValue<ReadonlyMap<string, DownloadPreparation>>(new Map());
@@ -1414,7 +1415,7 @@ export class LibraryViewModel {
   private downloadStateOfTask(task: DownloadTaskRecord): DownloadState {
     switch (task.status) {
       case 'COMPLETED':
-        return successState(task.filePath);
+        return successState(task.filePath, task.errorMessage);
       case 'DOWNLOADING':
         return downloadingState(
           task.downloadedBytes,
@@ -1623,16 +1624,41 @@ export class LibraryViewModel {
 
   /** 用户选定格式后下载（格式为空表示用默认格式）。 */
   /** LibraryViewModel.kt:1128-1137 `fun startDownload(book, format)`. */
-  startDownloadWithFormat(book: SearchBook, format: string | null): void {
+  startDownloadWithFormat(book: SearchBook, format: string | null, retryTaskId?: string): void {
     this.formatPickerBookState.value = null;
     this.pendingFormatsState.value = [];
     const source =
       this.deps.sources.availableSources().find((it) => it.id === book.sourceId);
     if (!source) { this.errorMessageState.value = '此作品的书源已停用，请启用相同书源后重试'; return; }
+    // Before enqueue the selection only lives in preparation. Once enqueued,
+    // resume the stored plan instead of replacing it with a whole-book request.
+    if (retryTaskId && isWholeBookNovelSource(book.sourceId) && generatedNovelSource(source)) {
+      const preparation = this.preparingDownloadsState.value.get(this.novelTaskKey(book));
+      if (preparation?.chapterIds) {
+        this.startNovelChapters(book, preparation.chapterIds);
+        return;
+      }
+      if (!preparation) {
+        this.resumeDownload(retryTaskId);
+        return;
+      }
+    }
     // 默认格式走软件自研 /dl/ + Cookie 方案，非默认格式走 eapi 多格式；
     // 具体路由由 getDownloadInfo 内部按 preferredFormat 决定，这里统一交给下载器。
     this.launch(async () => {
       await this.downloadBook(book, source, format);
+    });
+  }
+
+  /** One task per book. A directory selection always builds a fresh EPUB and merges on import. */
+  startNovelChapters(book: SearchBook, chapterIds: readonly string[]): void {
+    const source = this.deps.sources.availableSources().find((it) => it.id === book.sourceId);
+    if (!isWholeBookNovelSource(book.sourceId) || !source || !generatedNovelSource(source) || !chapterIds.length) {
+      this.errorMessageState.value = '此书源暂不支持选章下载';
+      return;
+    }
+    this.launch(async () => {
+      await this.downloadBook(book, source, 'epub', true, [...new Set(chapterIds)]);
     });
   }
 
@@ -1648,6 +1674,7 @@ export class LibraryViewModel {
     source: BookSource,
     format: string | null,
     replaceNovel = false,
+    chapterIds?: readonly string[],
   ): Promise<void> {
     const key = downloadTaskId(book.sourceId, book.id);
     if (this.preparingDownloadJobs.has(key)) return;
@@ -1657,7 +1684,7 @@ export class LibraryViewModel {
     const current = () => this.preparingDownloadJobs.get(key) === job;
     try {
       let snapshot = book;
-      if (WholeBookNovelSources.contains(book.sourceId) && !replaceNovel) {
+      if (WholeBookNovelSources.contains(book.sourceId) && (!replaceNovel || chapterIds)) {
         try { const detail = await source.getDetail(book.id); if (detail.kind === 'success') snapshot = detail.data; }
         catch { /* A source can supply the download even if detail is unavailable. */ }
       }
@@ -1674,6 +1701,7 @@ export class LibraryViewModel {
         downloadUrl: result.data.url, format: finalFormat, coverUrl: snapshot.cover,
         novelSnapshot: WholeBookNovelSources.contains(snapshot.sourceId) ? snapshot : null,
         replaceExistingNovel: replaceNovel,
+        ...(chapterIds ? { novelChapterIds: chapterIds } : {}),
       };
       await this.deps.downloads.enqueueDownload(request, result.data.referer, result.data.headers);
       if (current()) this.updatePreparation(key, null);
@@ -1681,7 +1709,7 @@ export class LibraryViewModel {
       if (!current()) return;
       const message = error instanceof Error && error.message ? error.message : '获取下载信息失败';
       this.errorMessageState.value = message;
-      this.updatePreparation(key, { book, state: errorState(message) });
+      this.updatePreparation(key, { book, state: errorState(message), ...(chapterIds && { chapterIds }) });
       this.applyDownloadErrorToNovelUpdate(book, replaceNovel);
     } finally {
       if (current()) this.preparingDownloadJobs.delete(key);

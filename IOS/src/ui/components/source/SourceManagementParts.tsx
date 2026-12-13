@@ -335,18 +335,14 @@ function SourceQuickTile(props: {
  * 转圈是本页唯一允许的「进行中」循环动画（它是有明确语义的进度反馈，不是装饰）。
  * — L973–1039
  */
-function SourceVeneraTile(props: { onRefresh: () => void }) {
+type RefreshSources = () => void | Promise<boolean | void>;
+
+function SourceVeneraTile(props: { onRefresh: RefreshSources }) {
   const [phase, setPhase] = useState(VENERA_IDLE);
   useEffect(() => {
-    if (phase !== VENERA_BUSY) return;
-    // 至少转 900ms，避免「闪一下就停」让人怀疑到底有没有点中；
-    // 之后收 ✓ 停 1200ms 再回到常态。
-    const a = window.setTimeout(() => setPhase(VENERA_DONE), 900);
-    const b = window.setTimeout(() => setPhase(VENERA_IDLE), 900 + 1200);
-    return () => {
-      window.clearTimeout(a);
-      window.clearTimeout(b);
-    };
+    if (phase !== VENERA_DONE) return;
+    const timer = window.setTimeout(() => setPhase(VENERA_IDLE), 1800);
+    return () => window.clearTimeout(timer);
   }, [phase]);
 
   return (
@@ -370,12 +366,14 @@ function SourceVeneraTile(props: { onRefresh: () => void }) {
           }
         />
       }
+      enabled={phase !== VENERA_BUSY}
       onClick={() => {
-        // 更新中重复点击无效，避免连开两个「完成」计时器互相打架
-        if (phase !== VENERA_BUSY) {
-          setPhase(VENERA_BUSY);
-          props.onRefresh();
-        }
+        if (phase === VENERA_BUSY) return;
+        setPhase(VENERA_BUSY);
+        void Promise.resolve().then(props.onRefresh).then(
+          (ok) => setPhase(ok === false ? VENERA_IDLE : VENERA_DONE),
+          () => setPhase(VENERA_IDLE),
+        );
       }}
     />
   );
@@ -393,7 +391,7 @@ export function SourceQuickTilesRow(props: {
   hasZLibrary: boolean;
   loggedIn: boolean;
   onLoginClick: () => void;
-  onRefreshVenera: () => void;
+  onRefreshVenera: RefreshSources;
   onOpenDebugLog: () => void;
 }) {
   return (

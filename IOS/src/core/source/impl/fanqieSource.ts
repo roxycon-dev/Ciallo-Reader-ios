@@ -6,10 +6,12 @@ import { createSourceCapabilities } from '../sourceCapabilities';
 import { createSearchBook, type SearchBook } from '../searchBook';
 import { createNovelInfo } from '../novelInfo';
 import { createDownloadInfo } from '../downloadInfo';
-import { ParseError, SourceException } from '../sourceException';
+import { NetworkError, ParseError, SourceException } from '../sourceException';
 import { SourceResult, type SourceResult as Result } from '../sourceResult';
 import { parseHtmlDocument } from './jsoup';
-import { GuestNovelTransport } from './guestNovelTransport';
+import { GuestNovelTransport, isGuestRetryableError } from './guestNovelTransport';
+import { novelCoverUrl } from './htmlNovelDiscovery';
+import { LruCache } from './sourceHttp';
 import { extractNovelParts, hasMissingNovelContent, type NovelPart } from './novelParts';
 import { catalogRanges, discoverCatalog, discoverEntry, discoverPage, normalizeIdentity, type DiscoverCatalog, type DiscoverQuery } from '@core/discover/models';
 import { PUBLIC_EPUB_MARKER } from './publicNovelSource';
@@ -18,6 +20,11 @@ type ObjectData = Record<string, unknown>;
 const object = (value: unknown): ObjectData => value && typeof value === 'object' && !Array.isArray(value) ? value as ObjectData : {};
 const objects = (value: unknown): ObjectData[] => Array.isArray(value) ? value.filter((v) => v && typeof v === 'object' && !Array.isArray(v)) as ObjectData[] : [];
 const text = (data: ObjectData, ...keys: string[]): string => keys.map((key) => data[key]).find((value): value is string => typeof value === 'string' && !!value.trim()) ?? '';
+const statusLabel = (data: ObjectData): string | null => {
+  const code = String(data['creationStatus'] ?? data['creation_status'] ?? '');
+  return code === '0' ? '已完结' : code === '1' ? '连载中' : null;
+};
+const aborted = (error: unknown): boolean => !!error && typeof error === 'object' && 'name' in error && error.name === 'AbortError';
 function validId(id: string): string { if (!/^[0-9]{18,20}$/.test(id)) throw new ParseError('番茄小说标识无效'); return id; }
 const notice = '搜索与目录来自番茄公开接口，书荒殿补充检索；正文由张老师API提供。接口可能缺章或停止服务，更新与覆盖以实际返回为准。';
 
@@ -38,10 +45,18 @@ export class FanqieSource extends ComicSource {
   readonly id = 'fanqie'; readonly name = '番茄小说（公开聚合）'; readonly home = 'https://fanqienovel.com/';
   readonly capabilities = createSourceCapabilities({ supportEbook: true, supportOnlineText: true });
   private readonly transport: GuestNovelTransport;
+  private readonly covers = new LruCache<string, { url: string; at: number }>(256);
   private catalogCache: { at: number; value: DiscoverCatalog } | null = null;
-  private readonly pageCache = new Map<string, { at: number; value: Promise<ObjectData> }>();
+  private readonly pageCache = new Map<string, { at: number; value: Promise<ObjectData>; signal: AbortSignal | undefined }>();
   constructor(options: { client: HttpClient }) { super(); this.transport = new GuestNovelTransport(options.client, this.home, this.name); }
-  private async result<T>(block: () => Promise<T>): Promise<Result<T>> { try { return SourceResult.Success(await block()); } catch (error) { if (error instanceof Error && error.name === 'AbortError') throw error; return SourceResult.Error(error instanceof SourceException ? error : new ParseError(error instanceof Error ? error.message : '番茄数据读取失败')); } }
+  private async result<T>(block: () => Promise<T>): Promise<Result<T>> { try { return SourceResult.Success(await block()); } catch (error) { if (aborted(error)) throw error; return SourceResult.Error(error instanceof SourceException ? error : new ParseError(error instanceof Error ? error.message : '番茄数据读取失败')); } }
+  private cover(id: string, data: ObjectData): string | null {
+    const url = novelCoverUrl(text(data, 'thumbUri', 'thumb_url', 'coverImgUrl'), this.home);
+    if (url) { this.covers.put(id, { url, at: Date.now() }); return url; }
+    // The updates feed often has only a book id. Reuse a known mapping, never generate a CDN URL.
+    const previous = this.covers.get(id);
+    return previous && Date.now() - previous.at < 300_000 ? previous.url : null;
+  }
   private url(path: string, parameters: Record<string, string> = {}, home = this.home): string { const url = new URL(path, home); for (const [key, value] of Object.entries(parameters)) url.searchParams.set(key, value); return url.toString(); }
   private api(action: string, parameter: string, id: string): string { return this.url('https://biek.top/api/fq.php', { action, [parameter]: validId(id) }); }
   private async json(url: string, gateway = true, signal?: AbortSignal): Promise<ObjectData> {
@@ -51,7 +66,11 @@ export class FanqieSource extends ComicSource {
         const data = await this.transport.json(url, undefined, signal);
         if (gateway && ![0, 200].includes(Number(data['code'] ?? -1))) { const error = new Error('番茄接口暂时无法提供此内容，请稍后重试或换源'); if (Number(data['code'] ?? -1) !== -1) throw new ParseError(error.message); throw error; }
         return data;
-      } catch (error) { if (attempt === 2 || signal?.aborted || error instanceof ParseError || error instanceof Error && error.name === 'AbortError') throw error; await abortable(new Promise<void>((resolve) => setTimeout(resolve, 750 * (attempt + 1))), signal); }
+      } catch (error) {
+        throwIfAborted(signal);
+        if (attempt === 2 || aborted(error) || error instanceof ParseError || error instanceof NetworkError && !isGuestRetryableError(error)) throw error;
+        await abortable(new Promise<void>((resolve) => setTimeout(resolve, 750 * (attempt + 1))), signal);
+      }
     }
     throw new ParseError('番茄接口暂时不可用');
   }
@@ -60,8 +79,8 @@ export class FanqieSource extends ComicSource {
     const title = parseHtmlDocument(text(data, index ? 'bookTitle' : 'title', 'book_name')).text();
     if (!title.trim() || title.includes('***')) throw new ParseError('番茄未返回可用书名，作品可能已下架');
     const synopsis = text(data, index ? 'bookIntro' : 'abstract');
-    const status = index ? text(data, 'bookStatus') : text(data, 'creation_status') === '0' ? '已完结' : text(data, 'creation_status') === '1' ? '连载中' : '状态未知';
-    return createSearchBook({ id, sourceId: this.id, title, author: text(data, index ? 'authorName' : 'author'), cover: text(data, index ? 'coverImgUrl' : 'thumb_url') || null,
+    const status = index ? text(data, 'bookStatus') : statusLabel(data) ?? '状态未知';
+    return createSearchBook({ id, sourceId: this.id, title, author: text(data, index ? 'authorName' : 'author'), cover: this.cover(id, data),
       format: 'epub', language: '中文', description: synopsis, novelInfo: createNovelInfo({ synopsis, status, category: text(data, index ? 'bookType' : 'category') || null, translation: '中文网文', notice }) });
   }
   async search(keyword: string, signal?: AbortSignal) { return this.result(async () => {
@@ -92,7 +111,8 @@ export class FanqieSource extends ComicSource {
     const rows = Array.isArray(data['chapterListWithVolume']) ? data['chapterListWithVolume'].flatMap(objects) : [];
     if (!expected.length || expected.length > 30_000 || new Set(expected).size !== expected.length || JSON.stringify(rows.map((row) => text(row, 'itemId'))) !== JSON.stringify(expected)) throw new ParseError('番茄目录为空、重复或不完整');
     return rows.map((row, order) => {
-      if (!('needPay' in row) || Number(row['needPay']) !== 0 || row['isPaidPublication'] === true || row['isPaidStory'] === true) throw new ParseError('此书含付费章节，不能免登录完整下载');
+      if (![0, '0', false].includes(row['needPay'] as string | number | boolean) ||
+        [row['isPaidPublication'], row['isPaidStory']].some((value) => value === true || value === 1 || value === '1' || value === 'true')) throw new ParseError('此书含付费章节，不能免登录完整下载');
       const title = text(row, 'title').trim(); if (!title) throw new ParseError('番茄章节标题缺失');
       return createComicChapter({ id: `${this.home}reader/${validId(text(row, 'itemId'))}`, title, volume: text(row, 'volume_name') || null, order });
     });
@@ -117,43 +137,95 @@ export class FanqieSource extends ComicSource {
   override async getCoverHeaders() { return { Referer: this.home }; }
   getEpubBookId(raw: string): string { const url = new URL(raw); if (url.origin !== new URL(this.home).origin || url.username || url.password || url.search || url.hash !== `#${PUBLIC_EPUB_MARKER}` || !/^\/page\/[0-9]{18,20}$/.test(url.pathname)) throw new ParseError('番茄下载地址或标识无效'); return validId(url.pathname.split('/').at(-1)!); }
   async getDownloadInfo(id: string) { return this.result(async () => createDownloadInfo({ url: `${await this.getShareUrl(id)}#${PUBLIC_EPUB_MARKER}`, fileName: `${validId(id)}.epub`, format: 'epub' })); }
-  private webJson(path: string, params: Record<string, string> = {}): Promise<ObjectData> {
-    const url = this.url(path, params), old = this.pageCache.get(url); if (old && Date.now() - old.at < 60_000) return old.value;
+  private webJson(path: string, params: Record<string, string> = {}, signal?: AbortSignal): Promise<ObjectData> {
+    throwIfAborted(signal);
+    const url = this.url(path, params), old = this.pageCache.get(url);
+    if (old && (!old.signal || old.signal === signal) && Date.now() - old.at < 60_000) return old.value;
     if (this.pageCache.size >= 12) this.pageCache.delete(this.pageCache.keys().next().value!);
-    const value = this.json(url, false).then((data) => { if (Number(data['code'] ?? 0) !== 0) throw new ParseError('番茄未返回当前栏目'); return data; }).catch((error: unknown) => { this.pageCache.delete(url); throw error; });
-    this.pageCache.set(url, { at: Date.now(), value }); return value;
+    const value = this.json(url, false, signal).then((data) => {
+      throwIfAborted(signal);
+      if (Number(data['code'] ?? 0) !== 0) throw new ParseError('番茄未返回当前栏目');
+      const current = this.pageCache.get(url);
+      if (current?.value === value) current.signal = undefined;
+      return data;
+    }).catch((error: unknown) => { if (this.pageCache.get(url)?.value === value) this.pageCache.delete(url); throw error; });
+    this.pageCache.set(url, { at: Date.now(), value, signal }); return value;
   }
-  private async catalog(): Promise<DiscoverCatalog> {
+  private feeds(categories: DiscoverCatalog['categories'] = []): DiscoverCatalog {
+    return discoverCatalog({
+      feeds: [{ id: 'native', label: '番茄推荐', kind: null }, { id: 'updates', label: '最近更新', kind: 'updates' }, { id: 'top', label: '番茄作品榜', kind: 'ranking' }],
+      categories, dynamicCategories: categories.length === 0, declared: true, explicit: true, dated: true,
+      capabilities: { updates: ['最新'], ranking: ['热门'] },
+    });
+  }
+  private async catalog(signal?: AbortSignal): Promise<DiscoverCatalog> {
+    throwIfAborted(signal);
     if (this.catalogCache && Date.now() - this.catalogCache.at < 300_000) return this.catalogCache.value;
-    const doc = parseHtmlDocument(await this.transport.html(this.url('/rank/1_1'))), script = doc.select('script').find((script) => script.html().includes('window.__INITIAL_STATE__='));
-    if (!script) throw new ParseError('番茄未返回分类目录');
-    const types = object(object(initialState(script.html())['rank'])['rankCategoryTypeList']);
-    const categories = [['male', '1'], ['female', '0']].flatMap(([key, gender]) => objects(types[key!]).map((row) => ({ id: `${gender}:${String(row['id'])}`, label: text(row, 'name'), group: gender === '1' ? '男频' : '女频' })));
-    const value = discoverCatalog({ feeds: [{ id: 'native', label: '番茄推荐', kind: null }, { id: 'updates', label: '最近更新', kind: 'updates' }, { id: 'top', label: '番茄作品榜', kind: 'ranking' }], categories, declared: true, explicit: true, dated: true, capabilities: { updates: ['最新'], ranking: ['热门'] } });
-    this.catalogCache = { at: Date.now(), value }; return value;
+    let categories: DiscoverCatalog['categories'] = [];
+    // The old rank route may be a 404, or contain an empty hydration shell.
+    // It is never a prerequisite for the independent public feeds.
+    try {
+      const doc = parseHtmlDocument(await this.transport.html(this.url('/rank/1_1'), false, signal));
+      const script = doc.select('script').find((item) => item.html().includes('window.__INITIAL_STATE__='));
+      if (script) {
+        const types = object(object(initialState(script.html())['rank'])['rankCategoryTypeList']);
+        categories = [['male', '1'], ['female', '0']].flatMap(([key, gender]) =>
+          objects(types[key!]).filter((row) => row['id'] != null && text(row, 'name')).map((row) => ({
+            id: `${gender}:${String(row['id'])}`, label: text(row, 'name'), group: gender === '1' ? '男频' : '女频',
+          })));
+      }
+    } catch { throwIfAborted(signal); }
+    if (!categories.length) {
+      try {
+        const data = await this.webJson('/api/author/misc/top_book_list/v1/', { offset: '0', limit: '200' }, signal);
+        const labels = new Set(objects(data['book_list']).map((row) => text(row, 'category').trim()).filter(Boolean));
+        categories = [...labels].map((label) => ({ id: `category:${label}`, label, group: '作品榜分类' }));
+      } catch { throwIfAborted(signal); }
+    }
+    throwIfAborted(signal);
+    const value = this.feeds(categories);
+    if (categories.length) this.catalogCache = { at: Date.now(), value };
+    return value;
   }
-  override async discoverCatalog() { return this.result(() => this.catalog()); }
-  override async discover(q: DiscoverQuery) { return this.result(async () => {
-    const catalog = await this.catalog(), kind = q.feedId ?? (q.dimension === 'UPDATES' ? 'updates' : 'top');
-    if (q.feedId === null && !catalogRanges(catalog, q.dimension).includes(q.range)) return discoverPage({ supported: false, catalog });
+  override async discoverCatalog(_dynamic = false, signal?: AbortSignal) { return this.result(() => this.catalog(signal)); }
+  override async discover(q: DiscoverQuery, signal?: AbortSignal) { return this.result(async () => {
+    throwIfAborted(signal);
     const selected = [...new Set([...(q.categoryId ? [q.categoryId] : []), ...q.categoryIds])];
+    const catalog = selected.length || this.catalogCache && Date.now() - this.catalogCache.at < 300_000 ? await this.catalog(signal) : this.feeds();
+    const kind = q.feedId === 'native' && selected.some((id) => id.startsWith('category:'))
+      ? 'top' : q.feedId ?? (q.dimension === 'UPDATES' ? 'updates' : 'top');
+    if (q.feedId === null && !catalogRanges(catalog, q.dimension).includes(q.range)) return discoverPage({ supported: false, catalog });
     if (selected.some((id) => !catalog.categories.some((c) => c.id === id))) throw new ParseError('番茄分类已变化，请重新选择');
     const labels = new Set(catalog.categories.filter((c) => selected.includes(c.id)).map((c) => c.label));
     let batches: Array<{ rows: ObjectData[]; origin: string }> = [], more = false;
-    if (kind === 'native') for (const gender of ['0', '1']) { const data = object((await this.webJson('/api/rank/recommend/list', { type: gender, offset: String((q.page - 1) * 20), limit: '20' }))['data']); batches.push({ rows: objects(data['list']), origin: '番茄推荐' }); more ||= q.page * 20 < Number(data['total'] ?? q.page * 20); }
-    else if (kind === 'updates') { const data = object((await this.webJson('/api/rank/recent/update/list', { offset: String((q.page - 1) * 24), limit: '24' }))['data']); const rows = objects(data['data']); more = q.page * 24 < Number(data['total'] ?? (rows.length === 24 ? q.page * 24 + 1 : 0)); batches = [{ rows, origin: '番茄章节更新' }]; }
-    else if (kind === 'top') { const data = await this.webJson('/api/author/misc/top_book_list/v1/', { offset: '0', limit: '200' }); const rows = objects(data['book_list']).filter((row) => !labels.size || labels.has(text(row, 'category'))); more = q.page * 24 < rows.length; batches = [{ rows: rows.slice((q.page - 1) * 24, q.page * 24), origin: '番茄作品榜' }]; }
+    if (kind === 'native') {
+      const pages = await Promise.allSettled(['0', '1'].map(async (gender) => this.webJson('/api/rank/recommend/list', {
+        type: gender, offset: String((q.page - 1) * 20), limit: '20',
+      }, signal)));
+      throwIfAborted(signal);
+      for (const page of pages) {
+        if (page.status === 'rejected') continue;
+        const data = object(page.value['data']);
+        if (!Array.isArray(data['list'])) continue;
+        batches.push({ rows: objects(data['list']), origin: '番茄推荐' });
+        more ||= q.page * 20 < Number(data['total'] ?? q.page * 20);
+      }
+      if (!batches.length) throw new ParseError('番茄推荐列表暂时不可用，请稍后重试');
+    }
+    else if (kind === 'updates') { const data = object((await this.webJson('/api/rank/recent/update/list', { offset: String((q.page - 1) * 24), limit: '24' }, signal))['data']); const rows = objects(data['data']); more = q.page * 24 < Number(data['total'] ?? (rows.length === 24 ? q.page * 24 + 1 : 0)); batches = [{ rows, origin: '番茄章节更新' }]; }
+    else if (kind === 'top') { const data = await this.webJson('/api/author/misc/top_book_list/v1/', { offset: '0', limit: '200' }, signal); const rows = objects(data['book_list']).filter((row) => !labels.size || labels.has(text(row, 'category'))); more = q.page * 24 < rows.length; batches = [{ rows: rows.slice((q.page - 1) * 24, q.page * 24), origin: '番茄作品榜' }]; }
     else return discoverPage({ supported: false, notice: '番茄未提供此栏目', catalog });
+    throwIfAborted(signal);
     const found = new Set<string>();
     const entries = batches.flatMap(({ rows, origin }) => rows.flatMap((row) => {
       const id = text(row, 'bookId', 'book_id'), title = text(row, 'bookName', 'book_name'); if (!/^[0-9]{18,20}$/.test(id) || !title.trim() || found.has(id)) return [];
-      if (/[\uE000-\uF8FF]/u.test(title)) throw new ParseError('番茄当前返回字形编码，未展示乱码作品');
+      if (/[\uE000-\uF8FF]/u.test(title)) return [];
       const category = text(row, 'category'); if (labels.size && !labels.has(category)) return []; found.add(id);
-      const latestChapter = text(row, 'title', 'lastChapterTitle') || null, synopsis = text(row, 'abstract') || null, updated = Number(text(row, 'updateTime', 'lastChapterUpdateTime'));
-      const status = text(row, 'creationStatus', 'creation_status');
-      const book = createSearchBook({ id, sourceId: this.id, title, author: text(row, 'author'), cover: text(row, 'thumbUri', 'thumb_url') || null, format: 'epub', language: '中文', description: synopsis, novelInfo: createNovelInfo({ category: category || null, synopsis, latestChapter, status: status === '0' ? '已完结' : status === '1' ? '连载中' : null }) });
-      return [discoverEntry(book, { updatedAt: Number.isFinite(updated) && updated > 0 ? updated * 1000 : null, latestChapter, native: true, origin, statistic: kind === 'top' ? text(row, 'rank_score') || null : null })];
+      const latestChapter = text(row, 'title', 'lastChapterTitle') || null, synopsis = text(row, 'abstract') || null, updated = Number(row['updateTime'] ?? row['lastChapterUpdateTime']);
+      const book = createSearchBook({ id, sourceId: this.id, title, author: text(row, 'author'), cover: this.cover(id, row), format: 'epub', language: '中文', description: synopsis, novelInfo: createNovelInfo({ category: category || null, synopsis, latestChapter, status: statusLabel(row) }) });
+      return [discoverEntry(book, { updatedAt: Number.isFinite(updated) && updated > 0 ? (updated < 1e12 ? updated * 1000 : updated) : null, latestChapter, native: true, origin, statistic: kind === 'top' ? text(row, 'rank_score') || null : null })];
     })).map((entry, i) => ({ ...entry, nativeOrder: q.offset + i, rank: kind === 'top' ? q.offset + i + 1 : null }));
+    if (!entries.length && !labels.size && batches.some((batch) => batch.rows.length)) throw new ParseError('番茄返回的书名或标识无法识别，请稍后重试');
     return discoverPage({ entries, hasMore: more, catalog, native: true });
   }); }
   async login() { return SourceResult.Success(true); }

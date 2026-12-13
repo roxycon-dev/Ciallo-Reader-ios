@@ -7,7 +7,7 @@ import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import type { FileSystemApi } from '@platform/interfaces';
 import { ArchiveBudget, zipSlipSafeDestination } from '@core/data/archiveBudget';
 import { compatibleReaderColumns } from '@core/data/formattedBookText';
-import { replaceFilesPath } from './backupArchiveFormat';
+import { replaceFilesPath, filesRootFsPath, isOwnedFilesDir } from './backupArchiveFormat';
 import {
   BACKUP_HEADER,
   BACKUP_TABLES_ORDER,
@@ -16,39 +16,10 @@ import {
 } from './backupArchiveFormat';
 import { isSafeSettingKey } from './safeSetting';
 
-/**
- * Kotlin `BackupArchive.kt` L22-24 — the directories under `context.filesDir` that belong
- * to the user's own library and must travel with a backup. Mirrored verbatim so an iOS
- * export is byte-compatible with an Android one (same `files/<relative>` entry names).
- */
-const OWNED_NAMES = new Set([
-  'imports',
-  'epub_images',
-  'docx_images',
-  'fb2_images',
-  'mobi_images',
-  'epub_covers',
-  'fb2_covers',
-  'mobi_covers',
-  'comic_covers',
-  'download_covers',
-  'god_covers',
-  'sample_comic',
-  'chapter_catalogs',
-]);
-
-/** Kotlin `BackupArchive.kt` L24 `owned(name)`. */
-export function isOwnedFilesDir(name: string): boolean {
-  return (
-    OWNED_NAMES.has(name) ||
-    name.startsWith('comics_') ||
-    name.startsWith('restored_') ||
-    name.startsWith('custom_poster_') ||
-    name.startsWith('custom_background_') ||
-    name.startsWith('custom_app_bg_') ||
-    name.startsWith('custom_font_')
-  );
-}
+// The Kotlin-owned directory allowlist lives in `backupArchiveFormat` (the
+// platform-relative `@FILES@` substitution needs it); re-exported here because this is
+// the module every existing consumer/tests import it from.
+export { isOwnedFilesDir } from './backupArchiveFormat';
 
 /** Kotlin `BackupArchive.kt` L69 — per-entry 512 MB cap. */
 export const BACKUP_ENTRY_MAX_BYTES = 512 * 1024 * 1024;
@@ -202,13 +173,17 @@ async function collectOwnedFiles(
   filesRoot: string,
 ): Promise<Map<string, Uint8Array>> {
   const out = new Map<string, Uint8Array>();
+  // `''` is the unconfigured sentinel: never treat "no root" as "scan the whole FS".
+  // The iOS platform Data root is explicitly `PLATFORM_DATA_FILES_ROOT` (`.`), which
+  // resolves to the rooted FS path `''`.
   if (filesRoot === '') return out;
-  const rootNorm = normalizePath(filesRoot);
+  const fsRoot = filesRootFsPath(filesRoot);
+  const rootNorm = normalizePath(fsRoot);
   const budget: ExportBudget = { expanded: 0 };
-  const top = await fs.list(filesRoot);
+  const top = await fs.list(fsRoot);
   for (const name of top) {
     if (!isOwnedFilesDir(name)) continue;
-    await walkOwnedFile(fs, joinPath(filesRoot, name), rootNorm, budget, out);
+    await walkOwnedFile(fs, joinPath(fsRoot, name), rootNorm, budget, out);
   }
   return out;
 }
@@ -248,12 +223,23 @@ function addOwnedFileEntry(
   // Kotlin L85: skip temp downloads.
   if (base.endsWith('.part') || base.endsWith('.tmp')) return;
   const norm = normalizePath(absPath);
-  // Kotlin L84: require the file stays under filesDir.
-  if (!norm.startsWith(`${rootNorm}/`)) {
-    throw new Error('备份文件路径越界');
+  let rel: string;
+  if (rootNorm === '') {
+    // Platform-relative root: paths are already relative to the rooted `FileSystemApi`.
+    // Reject anything that still points above/outside it (defence in depth; the walk
+    // only ever descends from `fs.list`, which returns plain child names).
+    if (norm === '' || norm === '..' || norm.startsWith('../') || norm.startsWith('/')) {
+      throw new Error('备份文件路径越界');
+    }
+    rel = norm;
+  } else {
+    // Kotlin L84: require the file stays under filesDir.
+    if (!norm.startsWith(`${rootNorm}/`)) {
+      throw new Error('备份文件路径越界');
+    }
+    rel = norm.slice(rootNorm.length + 1);
   }
   assertWithinBackupBudget(budget, data.length);
-  const rel = norm.slice(rootNorm.length + 1);
   out.set(`files/${rel}`, data);
 }
 

@@ -3,7 +3,7 @@ import { ArchiveBookImporter, type ArchiveBookImportOptions } from './archiveBoo
 import { ArchiveDatabaseRows, RelatedArchiveRows, type ImportRowOutcome } from './archiveDatabaseRows';
 import { TransferChapterIndex } from './chapterIndex';
 import { BACKUP_TABLES, PORTABLE_TABLE_CATEGORY, type PortableArchivePreview } from './portableFormat';
-import type { PortableSettings } from './portableSettings';
+import { relocateLocalComicSettings, type PortableSettings } from './portableSettings';
 import { ReadingHistoryMerge } from './readingHistoryMerge';
 import { isTransferSessionId, requireTransfer } from './transferWire';
 
@@ -63,7 +63,10 @@ export async function importPortableArchive(database: SqliteExecutor, preview: P
     }
     requireTransfer(!options.signal?.aborted, '导入已取消');
     await options.promoteResources();
-    await options.applySettings(database, settings, books.books, result.recordedSeconds);
+    const relocated = categories.includes('SETTINGS')
+      ? relocateLocalComicSettings(settings, books.books, books.chapters)
+      : settings;
+    await options.applySettings(database, relocated, books.books, result.recordedSeconds);
     await database.execute('INSERT OR REPLACE INTO transfer_receipts (packageId,importedAt) VALUES (?,?)', [preview.packageId, Date.now()]);
     result.warnings.push(...books.warnings); options.progress?.(total, total); return result;
   } finally { await index.dispose(); }

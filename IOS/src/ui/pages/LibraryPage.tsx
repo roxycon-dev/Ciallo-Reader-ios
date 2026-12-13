@@ -64,7 +64,7 @@ import { useSourceCover } from '@ui/hooks/useSourceCover';
  *   `ZLibraryNodeConfig` / `LibraryLoginDialog`'s `ZLibraryNodeConfig.domain` — owned by
  *   the Z-Library module (another agent); those call sites are declared as props
  *   (`loginPort`, `registerUrl`) so no ZLibrary file is touched here.
- * - `MascotSpriteSheet` drawables → inline SVG glyphs (no bitmap assets in the web port).
+ * - Android mascot drawables resolve to the bundled WebP assets; the welcome icon is a fallback.
  *
  * Line-by-line audit fixes (2026-10-06):
  * - `CoverImage` set `crossorigin="anonymous"` whenever the `headers` prop was *present*.
@@ -150,6 +150,10 @@ import type { LibraryRuntime } from '@core/library/libraryRuntime';
 import { getLibraryRuntime } from '@core/library/libraryRuntime';
 import { nodeDomain } from '@core/library/zLibraryNodeConfig';
 import { LibraryLoginDialog } from '@ui/library/LibraryLoginDialog';
+import { LibrarySearchNotice } from '@ui/components/library/LibrarySearchNotice';
+import { MascotEmptyState } from '@ui/components/MascotEmptyState';
+import { MascotAssetMap, mascotAssetUrl } from '@core/mascot/mascotSpriteSheet';
+import { WenkuIcon, type WenkuSymbol } from '@ui/components/wenku/WenkuIcon';
 import { requestFavoriteAdd, subscribeFavoriteCommitted } from '@core/library/favoriteAddController';
 import type { LibrarySearchRequest } from '@ui/state/appStore';
 import {
@@ -177,6 +181,7 @@ import { showToast } from '@ui/toast';
 import { openOnlineBook } from '@ui/lib/openOnlineBook';
 import { scrollElementIntoView } from '@ui/lib/scroll';
 import '../../styles/library.css';
+import '../../styles/librarySearchStatus.css';
 
 /**
  * NovelBookUi.kt:284
@@ -483,8 +488,7 @@ function CoverImage(props: {
   snapshotKey?: string | null;
 }) {
   const source = getLibraryRuntime()?.sourceManager?.getSource(props.sourceId) ?? null;
-  const { image, attach } = useSourceCover(props.src, source);
-  const [failed, setFailed] = useState<string | null>(null);
+  const { image, attach, onError } = useSourceCover(props.src, source);
   const snapshotKey = props.snapshotKey ?? null;
   /**
    * 已解码的 `<img>` 元素 = Kotlin 的 `AsyncImagePainter.State.Success` + `result.drawable`。
@@ -507,16 +511,16 @@ function CoverImage(props: {
   );
   return (
     <span className="lib-cover-source" ref={attach}>
-      {image && image !== failed ? (
+      {image ? (
         <img key={image} ref={attachDecoded} className={props.className} src={image} alt={props.alt}
           referrerPolicy="no-referrer" loading="lazy"
           onLoad={(event) => {
             const element = event.currentTarget;
             if (image && element.naturalWidth > 0) setDecoded({ url: image, element });
           }}
-          onError={() => { setDecoded(null); setFailed(image); }} />
+          onError={() => { setDecoded(null); onError(); }} />
       ) : <BookCoverPlaceholder title={props.title} format={props.format} />}
-      {snapshotKey !== null && image && image !== failed ? (
+      {snapshotKey !== null && image ? (
         <WenkuCoverSnapshot coverKey={snapshotKey} source={snapshotSource} />
       ) : null}
     </span>
@@ -1262,6 +1266,7 @@ function NovelSearchCard(props: {
   sourceName: string;
   state: DownloadState;
   downloaded: boolean;
+  catalogOnly: boolean;
   onClick: () => void;
 }) {
   const info = props.book.novelInfo;
@@ -1286,7 +1291,7 @@ function NovelSearchCard(props: {
         ) : null}
         {synopsis !== null ? <p className="lib-novel-card__line">{synopsis}</p> : null}
         {facts.length > 0 ? <p className="lib-novel-card__facts">{facts.join(' · ')}</p> : null}
-        <p className="lib-novel-card__dl">{novelDownloadLabel(props.state, props.downloaded)}</p>
+        <p className="lib-novel-card__dl">{props.catalogOnly ? tr('在线阅读') : novelDownloadLabel(props.state, props.downloaded)}</p>
       </div>
     </button>
   );
@@ -1387,7 +1392,7 @@ function NovelDetailContent(props: {
       {notice !== null ? (
         <div className="lib-detail__notice" style={{ marginTop: 18 }}>
           <IconInfo />
-          <span>{notice}</span>
+          <span>{tr(notice)}</span>
         </div>
       ) : null}
     </div>
@@ -1464,11 +1469,14 @@ export function NovelDetailSheet(props: {
   onPause: () => void;
   onResume: () => void;
   onCancel: () => void;
+  onOpenCatalog?: (() => void) | null;
+  catalogOnly?: boolean;
   /** NovelBookUi.kt:304 `flightKey: String? = null`。 */
   flightKey?: string | null;
 }) {
   const flightKey = props.flightKey ?? null;
   const { onRead: onReadProp } = props;
+  const catalogOnly = props.onOpenCatalog != null && (props.catalogOnly ?? true);
   /**
    * 详情 `NovelCover` 的**当前**矩形：起飞那一刻从本面板子树里实测一次。
    *
@@ -1596,16 +1604,28 @@ export function NovelDetailSheet(props: {
           />
         </div>
         <div className="lib-sheet__actions">
-          <NovelDownloadActions
-            state={props.state}
-            hasLocal={props.hasLocal}
-            loading={props.loading}
-            onDownload={props.onDownload}
-            onPause={props.onPause}
-            onResume={props.onResume}
-            onCancel={props.onCancel}
-            onRead={read}
-          />
+          {!catalogOnly ? (
+            <NovelDownloadActions
+              state={props.state}
+              hasLocal={props.hasLocal}
+              loading={props.loading}
+              onDownload={props.onDownload}
+              onPause={props.onPause}
+              onResume={props.onResume}
+              onCancel={props.onCancel}
+              onRead={read}
+            />
+          ) : null}
+          {props.onOpenCatalog ? (
+            <button type="button" disabled={props.loading} onClick={props.onOpenCatalog}
+              className={catalogOnly ? 'lib-sheet__full-button' : 'lib-sheet__outline-button'}>
+              <IconMenuBook />
+              {tr('查看在线目录')}
+            </button>
+          ) : null}
+          {catalogOnly && props.hasLocal ? (
+            <button type="button" className="lib-sheet__outline-button" onClick={read}>{tr('阅读已下载版本')}</button>
+          ) : null}
         </div>
       </div>
     </div>,
@@ -1868,7 +1888,8 @@ function AggregateSourceHeader(props: {
 }) {
   return (
     <div className="lib-grid__full" data-agg-group={props.anchorId}>
-      <button type="button" className="lib-source-header" onClick={props.onClick}>
+      <button type="button" className="lib-source-header" onClick={props.onClick}
+        aria-label={props.loading ? `${props.name} · ${tr('加载中')}` : undefined}>
         <SourceAvatar sourceId={`agg_${props.name}`} sourceName={props.name} size={24} />
         <span style={{ width: 8 }} />
         {props.loading ? (
@@ -1950,6 +1971,7 @@ function AggregateJumpSheet(props: {
                 key={group.sourceId}
                 type="button"
                 className="lib-jump-row"
+                aria-label={group.loading ? `${group.sourceName} · ${tr('加载中')}` : undefined}
                 onClick={() => { props.onJump(idx); }}
               >
                 <SourceAvatar sourceId={`agg_${group.sourceName}`} sourceName={group.sourceName} size={28} />
@@ -2182,28 +2204,6 @@ function FormatPickerDialog(props: {
   );
 }
 
-/* ─────────────── MascotEmptyState call sites ─────────────── */
-
-function MascotEmptyState(props: {
-  title: string;
-  description: string;
-  actionLabel?: string;
-  onAction?: () => void;
-  testTagPrefix?: string;
-}) {
-  return (
-    <div className="lib-state" data-testid={props.testTagPrefix}>
-      <p className="lib-state__title">{props.title}</p>
-      <p className="lib-state__desc">{props.description}</p>
-      {props.actionLabel !== undefined && props.onAction !== undefined ? (
-        <button type="button" className="lib-search__go lib-state__action" onClick={props.onAction}>
-          {props.actionLabel}
-        </button>
-      ) : null}
-    </div>
-  );
-}
-
 /** LibraryWelcomeScreen.kt (LibraryScreen.kt:2483-2628). */
 function LibraryWelcomeScreen(props: {
   onImportLocal: () => void;
@@ -2211,11 +2211,24 @@ function LibraryWelcomeScreen(props: {
   onSourceManage: () => void;
   hasOnlineSource: boolean;
 }) {
+  const [imageFailed, setImageFailed] = useState(false);
   return (
     <div className="lib-welcome">
-      <span className="lib-welcome__mascot" aria-label="Roxy">
-        ☕
-      </span>
+      {imageFailed ? (
+        <span className="lib-welcome__mascot" aria-hidden>
+          <WenkuIcon symbol="Book" size={42} />
+        </span>
+      ) : (
+        <img
+          data-testid="welcome_mascot_image"
+          src={mascotAssetUrl(MascotAssetMap.idle)}
+          width={120}
+          height={120}
+          style={{ objectFit: 'contain', flexShrink: 0 }}
+          alt="Roxy"
+          onError={() => setImageFailed(true)}
+        />
+      )}
       <p className="lib-welcome__title">{tr('欢迎使用书库')}</p>
       <p className="lib-welcome__desc">
         {tr('在这里，您可以轻松导入本地电子书，或开启云端在线书源自由搜索。')}
@@ -2259,6 +2272,7 @@ function AggregateGroupSection(props: {
   group: LibraryAggregateGroup;
   expanded: boolean;
   expandedNovel: Record<string, boolean>;
+  catalogOnly: boolean;
   downloadStateOf: (book: SearchBook) => DownloadState;
   isDownloadedNovel: (book: SearchBook) => boolean;
   isFavorite: (book: SearchBook) => boolean;
@@ -2292,6 +2306,7 @@ function AggregateGroupSection(props: {
                 sourceName={group.sourceName}
                 state={props.downloadStateOf(book)}
                 downloaded={props.isDownloadedNovel(book)}
+                catalogOnly={props.catalogOnly}
                 onClick={() => { props.onOpenNovelDetail(book); }}
               />
             </div>
@@ -2828,6 +2843,7 @@ export function LibraryPage(props: LibraryPageProps = {}) {
   // both sections.
   const comicSources = useMemo(() => visibleSources.filter((it) => isComicSource(it)), [visibleSources]);
   const novelSources = useMemo(() => visibleSources.filter((it) => isNovelSource(it)), [visibleSources]);
+  const detailSource = availableSources.find((it) => it.id === detailSourceId);
   const expandedNovelSources = useMemo(() => {
     const out: Record<string, boolean> = {};
     for (const source of availableSources) {
@@ -2948,8 +2964,38 @@ export function LibraryPage(props: LibraryPageProps = {}) {
     if (target !== undefined && !target.loading) pendingJumpSourceId.current = null;
   }, [aggResults, keywordPreviewCount, scrollToGroup]);
 
-  const isSearching = uiState.kind === 'Searching';
+  /**
+   * LibraryScreen.kt:232-233
+   * `val isSearching = uiState is Searching ||
+   *  (uiState as? SearchResults)?.let { it.loading && it.results.isEmpty() } == true`
+   *
+   * The `loading && results.isEmpty()` arm matters: a first page that is still loading is
+   * a spinner, not the "未找到结果" body. A refresh that already has rows keeps those rows
+   * on screen (the result-list branch below), which is Android's old-result preservation.
+   */
+  const isSearching =
+    uiState.kind === 'Searching' ||
+    (uiState.kind === 'SearchResults' && uiState.loading && uiState.results.length === 0);
   const errorCopy = uiState.kind === 'Error' ? libraryErrorCopy(uiState.error) : null;
+  // Keep one stable announcement outside the busy results. In particular, partial
+  // aggregate hits should not make VoiceOver re-read every source as it settles.
+  const searchBusy = aggregateMode
+    ? aggResults?.running === true
+    : isSearching || (uiState.kind === 'SearchResults' && uiState.loading);
+  const searchAnnouncement = (() => {
+    if (searchBusy) return `${tr('检索图书')} · ${tr('加载中')}`;
+    if (errorCopy !== null) return tr(errorCopy.title);
+    if (aggregateMode ? aggResults === null : uiState.kind !== 'SearchResults') return '';
+    const count = aggregateMode && aggResults !== null
+      ? aggResults.groups.reduce((sum, group) => sum + group.books.length, 0)
+      : searchResults.length;
+    if (count > 0) return `${tr('搜索列表')} · ${String(count)}`;
+    return aggregateMode || searchQuery.trim() !== '' ? tr('未找到结果') : '';
+  })();
+  const searchErrorSymbol: WenkuSymbol =
+    uiState.kind === 'Error' && uiState.error.kind === 'AuthenticationRequired'
+      ? 'Shield'
+      : 'Refresh';
   const currentSourceId = currentSource?.id ?? null;
   const sourceLabel = aggregateMode
     ? aggregateKind === 'novel'
@@ -2993,7 +3039,8 @@ export function LibraryPage(props: LibraryPageProps = {}) {
           description={tr('在上方输入书名、作者或关键词')}
           actionLabel={tr('管理与导入书源')}
           testTagPrefix="search_empty_state"
-          onAction={() => {
+          mascotSrc={mascotAssetUrl(MascotAssetMap.reading)}
+          onActionClick={() => {
             setRoute('sourceManagement');
           }}
         />
@@ -3099,6 +3146,10 @@ export function LibraryPage(props: LibraryPageProps = {}) {
           searchFocused={searchFieldFocused}
         />
 
+        <span className="lib-search-live" role="status" aria-live="polite" aria-atomic="true">
+          {searchAnnouncement}
+        </span>
+
         {/* L649-673 the errorContainer banner */}
         {errorMessage !== null ? (
           <div className="lib-error-banner">
@@ -3148,6 +3199,7 @@ export function LibraryPage(props: LibraryPageProps = {}) {
             />
             <div
               className="lib-grid"
+              aria-busy={searchBusy}
               ref={gridRef}
               onScroll={(event) => {
                 const el = event.currentTarget;
@@ -3161,6 +3213,8 @@ export function LibraryPage(props: LibraryPageProps = {}) {
                   group={group}
                   expanded={expandedGroups[group.sourceId] === true}
                   expandedNovel={expandedNovelSources}
+                  catalogOnly={availableSources.some((source) => source.id === group.sourceId &&
+                    source.capabilities.supportOnlineText && !source.capabilities.supportDownload)}
                   downloadStateOf={downloadStateOf}
                   isDownloadedNovel={isDownloadedNovel}
                   isFavorite={isFavorite}
@@ -3188,7 +3242,8 @@ export function LibraryPage(props: LibraryPageProps = {}) {
                     description={`所有${aggregateKind === 'novel' ? '小说源' : '漫画源'}都没有匹配“${searchQuery}”的内容`}
                     actionLabel={tr('管理与导入书源')}
                     testTagPrefix="aggregate_empty_state"
-                    onAction={() => {
+                    mascotSrc={mascotAssetUrl(MascotAssetMap.sad)}
+                    onActionClick={() => {
                       setRoute('sourceManagement');
                     }}
                   />
@@ -3237,7 +3292,7 @@ export function LibraryPage(props: LibraryPageProps = {}) {
 
         {/* L913-990 searching / error / empty state */}
         {!aggregateMode && (isSearching || uiState.kind === 'Error' || searchResults.length === 0) ? (
-          <div className="lib-results" ref={resultsRef} onScroll={(event) => updateLibraryPageMemory(pageKey, { resultsScrollTop: event.currentTarget.scrollTop })}>
+          <div className="lib-results" aria-busy={searchBusy} ref={resultsRef} onScroll={(event) => updateLibraryPageMemory(pageKey, { resultsScrollTop: event.currentTarget.scrollTop })}>
             <KeywordSearchPreview
               key={keywordPreviewWords[0] ?? '__none__'}
               words={keywordPreviewWords}
@@ -3252,13 +3307,19 @@ export function LibraryPage(props: LibraryPageProps = {}) {
               // `ChasingDots(size = 52.dp, color = secondary)`, no title/description.
               <div className="lib-state" data-testid="search_status">
                 <ChasingDots size={52} />
+                <span className="lib-search-still" aria-hidden="true">{tr('加载中')}</span>
               </div>
             ) : errorCopy !== null ? (
-              <MascotEmptyState
+              // LibraryScreen.kt:946-965 — the six `LibraryError` branches all land in the
+              // same notice; `libraryErrorCopy` owns the title/description/action split.
+              // Only AuthenticationRequired routes to login management, every other
+              // failure retries the pinned query. Symbol: Shield for login, Refresh else.
+              <LibrarySearchNotice
                 title={errorCopy.title}
                 description={errorCopy.description}
-                actionLabel={errorCopy.action}
-                testTagPrefix="search_error_state"
+                action={errorCopy.action}
+                tag="search_error_state"
+                symbol={searchErrorSymbol}
                 onAction={() => {
                   if (uiState.kind === 'Error' && uiState.error.kind === 'AuthenticationRequired') {
                     setRoute('sourceManagement');
@@ -3268,15 +3329,18 @@ export function LibraryPage(props: LibraryPageProps = {}) {
                 }}
               />
             ) : (
-              <MascotEmptyState
+              // LibraryScreen.kt:966-979 — a blank query is the "检索图书" invitation;
+              // a non-blank query with no rows is "未找到结果" for that exact query.
+              <LibrarySearchNotice
                 title={searchQuery.trim() === '' ? tr('检索图书') : tr('未找到结果')}
                 description={
                   searchQuery.trim() === ''
                     ? tr('在上方输入书名、作者或关键词')
                     : `未找到与“${searchQuery}”匹配的内容，请尝试更换关键词或书源`
                 }
-                actionLabel={tr('管理与导入书源')}
-                testTagPrefix="search_empty_state"
+                action={tr('管理与导入书源')}
+                tag="search_empty_state"
+                symbol="Folder"
                 onAction={() => {
                   setRoute('sourceManagement');
                 }}
@@ -3287,7 +3351,7 @@ export function LibraryPage(props: LibraryPageProps = {}) {
 
         {/* L992-1042 the single-source result list */}
         {!aggregateMode && !isSearching && uiState.kind !== 'Error' && searchResults.length > 0 ? (
-          <div className="lib-results" ref={resultsRef} onScroll={(event) => updateLibraryPageMemory(pageKey, { resultsScrollTop: event.currentTarget.scrollTop })}>
+          <div className="lib-results" aria-busy={searchBusy} ref={resultsRef} onScroll={(event) => updateLibraryPageMemory(pageKey, { resultsScrollTop: event.currentTarget.scrollTop })}>
             <KeywordSearchPreview
               key={keywordPreviewWords[0] ?? '__none__'}
               words={keywordPreviewWords}
@@ -3305,6 +3369,7 @@ export function LibraryPage(props: LibraryPageProps = {}) {
                   sourceName={currentSource.name}
                   state={downloadStateOf(book)}
                   downloaded={downloadedNovelKeys.has(vm.novelTaskKey(book))}
+                  catalogOnly={currentSource.capabilities.supportOnlineText && !currentSource.capabilities.supportDownload}
                   onClick={() => {
                     openNovelDetail(book);
                   }}
@@ -3376,9 +3441,12 @@ export function LibraryPage(props: LibraryPageProps = {}) {
       {novelDetailBook !== null ? (
         <NovelDetailSheet
           book={novelDetailBook}
-          sourceName={
-            availableSources.find((it) => it.id === novelDetailBook.sourceId)?.name ?? ''
-          }
+          sourceName={detailSource?.name ?? ''}
+          catalogOnly={detailSource?.capabilities.supportDownload !== true}
+          onOpenCatalog={detailSource?.capabilities.supportOnlineText ? () => {
+            setNovelDetailBook(null);
+            openOnlineBook(novelDetailBook);
+          } : null}
           loading={novelDetailLoading}
           error={novelDetailError}
           state={downloadStateOf(novelDetailBook)}

@@ -334,6 +334,8 @@ export async function runNativeSelfTests(platform: PlatformBundle): Promise<void
     const speaking = platform.tts.speak('Ciallo native speech acceptance test.', { lang: 'en-US' });
     try { await new Promise((resolve) => setTimeout(resolve, 300)); await platform.tts.pause(); await platform.tts.resume(); } finally { await platform.tts.stop(); }
     await speaking;
+    const { probeSystemSpeechClip } = await import('./nativeSpeechClipProbe');
+    return probeSystemSpeechClip(platform.fs, platform.tts);
   }, 120_000); // A fresh simulator may need to initialize the system voice database.
   await check('Native storage and screen-awake bridge', async () => {
     const stats = await platform.storageStats.volumeStats(); assert(stats.totalBytes > 0 && stats.freeBytes >= 0, 'Invalid native volume capacity');

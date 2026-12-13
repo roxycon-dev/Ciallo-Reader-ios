@@ -10,17 +10,13 @@
  * | Android | Web / WKWebView | 说明 |
  * |---|---|---|
  * | `audio.requestAudioFocus(focus, STREAM_MUSIC, GAIN)` | `navigator.mediaSession.setActionHandler` | 语义不同：Web 无「焦点」概念，改用**可见性 + 中断事件**近似 |
- * | `MediaSession.Callback`（pause/stop/skipNext/skipPrevious/fastForward/rewind） | `setActionHandler('pause'/'stop'/'nexttrack'/'previoustrack'/'seekforward'/'seekbackward')` | 六个动作逐一对应；`onPlay` / `onSeekTo` Kotlin 没 override，这里也不绑 |
- * | `AUDIOFOCUS_LOSS / LOSS_TRANSIENT → pause()` | `visibilitychange`（切后台）+ `pagehide` | 两者都暂停，比 Android 更保守 |
+ * | `MediaSession.Callback`（pause/stop/skipNext/skipPrevious/fastForward/rewind） | `setActionHandler('pause'/'stop'/'nexttrack'/'previoustrack'/'seekforward'/'seekbackward')` | 播放中六个动作逐一对应；仅 iOS 媒体暂停后另挂 play/stop |
+ * | `AUDIOFOCUS_LOSS / LOSS_TRANSIENT → pause()` | Web 隐藏时暂停；iOS 交给原生音频会话 | 两端在 `pagehide` 时都停音 |
  * | `abandonAudioFocus` | `playbackState = 'paused'` | — |
  * | `startForeground` + `NotificationCompat` | `navigator.mediaSession.metadata / playbackState` | **WKWebView 原生支持**，会出现在 iOS 锁屏与控制中心 |
  *
- * ## 为什么「无音频焦点」不算缺口
- *
- * Android 的音频焦点是**系统级仲裁**（与其他 App 协调）。Web 侧由浏览器与
- * WKWebView 统一处理：App 退后台时 iOS 自动暂停音频，其他 App 起播时系统自动
- * duck/暂停 —— 这些**不需要 App 写代码**。本模块补的是 Android 侧**必须自己写**
- * 的那部分：锁屏控制与状态上报。
+ * iOS 锁屏、切应用也会隐藏 WKWebView，但不等于音频被抢占。系统语音中断
+ * 由 TtsPlugin.swift 的 AVAudioSession 观察者处理；此处不自行恢复播放。
  *
  * `src/core/**` 不得触碰任何 DOM 全局（E61），故本文件在 platform 层。
  */
@@ -36,6 +32,8 @@ export interface TtsMediaHost {
   setMetadata(info: TtsMediaMetadata | null): void;
   /** 注册锁屏控制回调（对应 Android 的 `MediaSession.Callback`）。 */
   setHandlers(handlers: TtsMediaHandlers): void;
+  /** 仅原生音频会话可保留暂停条目；宿主无法注册 play 时返回 false。 */
+  setPausedHandlers?(handlers: Required<Pick<TtsMediaHandlers, 'onPlay' | 'onStop'>>): boolean;
 }
 
 export interface TtsMediaMetadata {
@@ -67,7 +65,7 @@ export interface TtsMediaHandlers {
   readonly onSeekBackward?: () => void;
 }
 
-/** 无 mediaSession / 无 DOM 时的空实现（测试宿主与非浏览器环境）。 */
+/** 无 DOM 时的空实现（测试宿主与非浏览器环境）。 */
 function inertMediaHost(): TtsMediaHost {
   return {
     setPlaying: () => undefined,
@@ -76,13 +74,11 @@ function inertMediaHost(): TtsMediaHost {
   };
 }
 
-/**
- * 媒体会话 + 后台暂停的组合宿主。
- *
- * @param onBackgroundPause 被切到后台 / 页面隐藏时回调 ——
- *        对齐 Kotlin `AUDIOFOCUS_LOSS_TRANSIENT → handler.post { pause() }`
- */
-export function createTtsMediaHost(onBackgroundPause: () => void): TtsMediaHost {
+/** Web 预览默认隐藏即暂停，只有原生音频宿主可明确选择继续。 */
+export function createTtsMediaHost(
+  onBackgroundPause: () => void,
+  visibilityPolicy: 'pause-on-hide' | 'native-audio-session' = 'pause-on-hide',
+): TtsMediaHost {
   if (typeof window === 'undefined' || typeof navigator === 'undefined') {
     return inertMediaHost();
   }
@@ -90,15 +86,16 @@ export function createTtsMediaHost(onBackgroundPause: () => void): TtsMediaHost 
   const session = navigator.mediaSession;
   const MediaMetadataCtor = win.MediaMetadata;
 
-  // ── 后台暂停：等价 Android 的音频焦点丢失处理 ──
-  const onVisibilityChange = (): void => {
-    if (win.document.visibilityState === 'hidden') onBackgroundPause();
-  };
-  win.document.addEventListener('visibilitychange', onVisibilityChange);
+  if (visibilityPolicy === 'pause-on-hide') {
+    win.document.addEventListener('visibilitychange', () => {
+      if (win.document.visibilityState === 'hidden') onBackgroundPause();
+    });
+  }
+  // 页面离开后不能再管理这次播放，即使宿主不支持 MediaSession 也必须结束。
   win.addEventListener('pagehide', onBackgroundPause);
 
   /** 本宿主**当前**绑定的动作集合（`setHandlers({})` 只解绑这里面的东西）。 */
-  const bound = new Set<MediaSessionAction>();
+  const bound = new Map<MediaSessionAction, MediaSessionActionHandler>();
 
   return {
     setPlaying(playing: boolean): void {
@@ -122,6 +119,12 @@ export function createTtsMediaHost(onBackgroundPause: () => void): TtsMediaHost 
       });
     },
 
+    setPausedHandlers(handlers): boolean {
+      if (visibilityPolicy !== 'native-audio-session' || session === undefined) return false;
+      this.setHandlers(handlers);
+      return bound.has('play');
+    },
+
     setHandlers(handlers: TtsMediaHandlers): void {
       if (session === undefined) return;
       // Android `MediaSession.Callback` 的对应集合。
@@ -135,15 +138,22 @@ export function createTtsMediaHost(onBackgroundPause: () => void): TtsMediaHost 
       //   · **`setHandlers({})` 必须真的解除** —— Kotlin 服务 `onDestroy` 里
       //     `mediaSession?.release()`；Web 侧对应把之前绑过的动作逐个置 null，
       //     否则 `stop()` 之后锁屏按钮还能点进一个已停的状态机。
-      const bind = (action: MediaSessionAction, fn: (() => void) | undefined): void => {
-        if (fn === undefined) {
-          if (!bound.has(action)) return;
-          bound.delete(action);
-          session.setActionHandler(action, null);
-          return;
+      const update = (action: MediaSessionAction, fn: MediaSessionActionHandler | undefined): void => {
+        // 先断开旧回调：即使宿主拒绝解绑，残留的系统按钮也不能再驱动旧会话。
+        const wasBound = bound.delete(action);
+        if (fn === undefined && !wasBound) return;
+        try {
+          // 已排队的旧动作不能转发给下一次绑定（例如上一章的 play 恢复了新章）。
+          session.setActionHandler(action, fn === undefined ? null : (details) => {
+            if (bound.get(action) === fn) fn(details);
+          });
+          if (fn !== undefined) bound.set(action, fn);
+        } catch {
+          // WebKit 可能仅拒绝其中一个动作。其余按钮和后续元数据清理仍需继续。
         }
-        bound.add(action);
-        session.setActionHandler(action, () => fn());
+      };
+      const bind = (action: MediaSessionAction, fn: (() => void) | undefined): void => {
+        update(action, fn === undefined ? undefined : () => fn());
       };
       bind('play', handlers.onPlay);
       bind('pause', handlers.onPause);
@@ -156,8 +166,7 @@ export function createTtsMediaHost(onBackgroundPause: () => void): TtsMediaHost 
         bind('seekto', undefined);
       } else {
         const onSeek = handlers.onSeek;
-        bound.add('seekto');
-        session.setActionHandler('seekto', (details) => {
+        update('seekto', (details) => {
           onSeek(Number((details as { seekTime?: number }).seekTime ?? 0));
         });
       }

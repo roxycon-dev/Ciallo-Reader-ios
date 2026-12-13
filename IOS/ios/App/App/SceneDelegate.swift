@@ -39,12 +39,21 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         }
 
         SceneDelegateProxy.shared.scene(scene, willConnectTo: session, options: connectionOptions)
-        for context in connectionOptions.urlContexts { ReaderTransferOpenInbox.accept(context.url) }
+        acceptDocuments(connectionOptions.urlContexts)
     }
 
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
-        for context in URLContexts { ReaderTransferOpenInbox.accept(context.url) }
+        acceptDocuments(URLContexts)
         SceneDelegateProxy.shared.scene(scene, openURLContexts: URLContexts)
+    }
+
+    private func acceptDocuments(_ contexts: Set<UIOpenURLContext>) {
+        let urls = contexts.map { $0.url }.filter { $0.isFileURL }
+        for url in urls where ["zip", "ciallo"].contains(url.pathExtension.lowercased()) {
+            ReaderTransferOpenInbox.accept(url)
+        }
+        let books = urls.filter { !["zip", "ciallo"].contains($0.pathExtension.lowercased()) }
+        if !books.isEmpty { ReaderBookOpenInbox.accept(books) }
     }
 
     func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {

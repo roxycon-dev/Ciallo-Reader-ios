@@ -28,6 +28,9 @@ export async function exportPortableRows(database: SqliteExecutor, stageId: stri
   for await (const book of tableRows(database, 'books')) {
     const keys = [String(book.id), ...(typeof book.sourceId === 'string' && typeof book.comicId === 'string' ? [`${book.sourceId}::${book.comicId}`] : [])];
     if (!selection.protectedAuthorized && protectedNames.has(book.category as string)) { for (const key of keys) hiddenKeys.add(key); continue; }
+    // LocalComicReaderRoute saves per-volume settings under local_<bookId>,
+    // not the numeric key used by the original portable export.
+    if (book.contentType === 'COMIC') selectedKeys.add(`local_${book.id}`);
     selectedBooks.set(book.id as number, book); for (const key of keys) selectedKeys.add(key);
   }
   const identities = new Map((await database.query<{ localKey: string; stableId: string }>("SELECT localKey,stableId FROM transfer_identities WHERE localKey LIKE 'books:%'")).map((row) => [row.localKey, row.stableId]));

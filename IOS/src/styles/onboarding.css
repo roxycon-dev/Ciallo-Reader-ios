@@ -12,13 +12,17 @@
      `verticalGradient` 零命中），终点 #ffffff 更是把整屏刷成白底。
      现在逐值对齐：Theme.kt:82 background = PaperLight(#F4F3EF) / :102 PaperDark(#191919)。 */
   background: var(--wenku-paper);
-  padding: 0;
+  /* Kotlin: OnboardingScreen.kt:107 根 Box `.safeDrawingPadding()` —— 安全区只在根层吃一次。
+     Web 用 env() 派生变量，不写死 dp；否则 WKWebView 里「跳过」顶进状态栏、CTA 压到 Home 条。 */
+  padding: var(--safe-top, 0px) 0 var(--safe-bottom, 0px);
 }
 
-/* Skip TextButton: TopEnd padding(16.dp) */
+/* Skip TextButton: TopEnd padding(16.dp)
+   注意：safe-top 已由 `.onboarding-page` 统一消费（Kotlin `.safeDrawingPadding()` 同样只在根层），
+   这里**不能**再叠一次，否则「跳过」会被推低一整个状态栏高度。 */
 .onboarding-skip {
   position: absolute;
-  top: calc(16px + var(--safe-top, 0px));
+  top: 16px;
   right: 16px;
   z-index: 2;
   border: 0;
@@ -31,7 +35,12 @@
   cursor: pointer;
 }
 
-/* Main content: fillMaxWidth, Center, padding(horizontal 24) */
+/* Main content: fillMaxWidth, Center.
+   Kotlin 的横向内缩是**两层相加**：根 Column L112 `padding(horizontal = 22.dp)`
+   + `OnboardingStory` L216 `padding(horizontal = 2.dp)`，合计 24dp。
+   旧实现被 JSX 的 inline `paddingLeft/Right: 22` 覆盖成 22，等于漏掉 story 自己的 2dp；
+   同状态两份截图的「卡片内缩 ÷ CTA 内缩」比值正好对调（Android 24 > 22，iOS 22 < 24），
+   与密度无关，可判定为作者值写反而不是像素噪声。 */
 .onboarding-content {
   flex: 1;
   display: flex;
@@ -103,7 +112,13 @@
  * 后果是引导页插画变成一个居中方块，而 Android 是全宽面板里一张居中 190dp 立绘 ——
  * 像素 diff 里立绘周围整片红就是这一处。
  *
- * 内边距 14px：Android 卡片高约 218dp、立绘 190dp，(218-190)/2 = 14。
+ * 内边距 / 圆角 / 描边 —— 逐值对 `WenkuGlass.kt:681-712` 的 `WenkuContentPanel`：
+ *   · 形状 = `WenkuTokens.shapes.Panel` = `RoundedCornerShape(PanelRadius = 4.dp)`；
+ *   · `contentPadding = PaddingValues(16.dp)`（卡高 = 立绘 190 + 2×16 = 222dp）；
+ *   · `border(0.7.dp, outline@.42)`，并且**没有** `shadow`。
+ * 同状态 Android 截图（1080×1920）实测印证：卡角只有约 2dp 就收完（旧实现是 24px 圆角，
+ * 量到约 22dp），卡下沿直接落回纸色、没有投影晕影。旧的 14px / 24px / 0 4px 12px 三处
+ * 都是从「看起来像卡片」推出来的，Kotlin 里没有对应字面量。
  */
 .onboarding-card {
   width: 100%;
@@ -111,10 +126,10 @@
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  padding: 14px;
-  border-radius: 24px;
+  padding: 16px;
+  border: 0.7px solid color-mix(in srgb, var(--wenku-outline) 42%, transparent);
+  border-radius: 4px;
   background: var(--color-surface, var(--wenku-panel));   /* Kotlin: WenkuTokens.kt:33 PanelLight / :39 PanelDark */
-  box-shadow: 0 4px 12px color-mix(in srgb, var(--wenku-ink) 10%, transparent);   /* Kotlin: WenkuGlass.kt:143 ink@α（旧 rgba(24,25,28,α)） */
 }
 
 /* 立绘本身的尺寸由 JSX 的 `ILLUSTRATION_STYLE` 给出（clamp 96..190）；这里只兜底布局。 */
@@ -123,12 +138,14 @@
   object-fit: contain;
 }
 
-/* Title：Kotlin L197-201 `headlineSmall.copy(fontWeight = ExtraBold)` → 18sp / 800。
+/* Title：Kotlin L197-203 `Text(page.title, Modifier.fillMaxWidth().wenkuPagePart(2), headlineSmall, ExtraBold)`
+   → 18sp / 800。`wenkuPagePart` 只是入场 reveal 时钟，不附加任何 padding；
+   标题与描述都直接使用 `OnboardingStory` 的共享宽度（22dp 根 Column + 2dp story 内缩）。
    旧值 24px/700 是把 `headlineSmall` 当成了 M3 默认的 24sp，而本仓 Type.kt:62-68
-   把它重写成了 18sp；字重也漏了 `.copy(ExtraBold)`。 */
+   把它重写成了 18sp；字重也漏了 `.copy(ExtraBold)`。
+   曾经这里的 `padding: 0 8px` 是端口自加的逐文本横向内缩，Kotlin 无对应值，已移除。 */
 .onboarding-title {
   margin: 0;
-  padding: 0 8px;
   font-size: var(--type-headline-small-size);
   font-weight: 800;
   line-height: var(--type-headline-small-line);
@@ -137,10 +154,11 @@
   text-align: center;
 }
 
-/* Description：Kotlin L204-210 `bodyMedium` → 14sp / lh 21 / onSurfaceVariant。 */
+/* Description：Kotlin L204-210 `Text(page.description, Modifier.fillMaxWidth().wenkuPagePart(3), bodyMedium)`.
+   `wenkuPagePart` 同样不附加 padding，描述与标题、卡片共用同一条 24dp 内容边界。
+   旧 `padding: 0 16px`（标题 8px）把窄屏中文描述提前折行，Kotlin 侧没有这个横向内缩。 */
 .onboarding-desc {
   margin: 0;
-  padding: 0 16px;
   font-size: var(--type-body-medium-size);
   font-weight: var(--type-body-medium-weight);
   line-height: var(--type-body-medium-line);
@@ -149,10 +167,14 @@
   text-align: center;
 }
 
-/* Bottom Column: fillMaxWidth, BottomCenter, padding(24) */
+/* Bottom Column: fillMaxWidth, BottomCenter —— Kotlin L144-147 只写
+   `padding(top = 8.dp, bottom = 14.dp)`（竖直由 JSX inline 给出），**没有**横向 padding：
+   它的 22dp 来自父 Column L112，与头部行同一个值。
+   旧实现这里写 `padding: 24px`，于是底部比 Kotlin 多缩 2dp、而内容区又少了 2dp ——
+   两处正好写反（Android 截图：CTA 内缩 22dp、卡片内缩 24dp；iOS 截图恰好相反）。 */
 .onboarding-bottom {
   width: 100%;
-  padding: 24px;
+  padding: 0 22px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -203,14 +225,11 @@
    深色档 = Theme.kt:102 background = PaperDark(#191919)，由 --wenku-paper 自动给出，
    因此**不需要**覆盖块（原来的 `#181919 上叠 7% 白` 是凭空发明的提亮层）。 */
 
-/* 插画卡：Android `Card` + `shadow(4.dp)`。底色已由 --color-surface 自动翻成
-   WenkuTokens.kt:39 PanelDark(#242424)，但 0 4px 12px rgba(24,25,28,0.1) 这条
-   「浅色投影」在深色卡下完全看不见，卡片会糊进页面 —— 补一条 outline 发丝线把边界画出来。
-   Kotlin: WenkuTokens.kt:43 OutlineDark(#3C3C3C)（Theme.kt:109 outline）。 */
-[data-theme='dark'] .onboarding-card {
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
-  border: 1px solid var(--wenku-outline);
-}
+/* 插画卡：`WenkuContentPanel` 的底色/描边都来自 `wenkuColors()`，深色下同样由
+   `--color-surface`（PanelDark #242424）与 `--wenku-outline`（#3C3C3C）自动翻转。
+   曾经这里有一条深色专属的 `box-shadow + 1px border`，理由是「浅色投影在深色卡下看不见」——
+   但深色那条投影本身也是旧实现自造的，Kotlin 侧从来只有 `0.7dp outline@.42` 的发丝边。
+   现在两者都不需要覆盖：亮/暗共用同一条 `border: 0.7px outline@.42`。 */
 
 /* 分页点的亮/暗两档颜色已收进上面的 `.onboarding-dot` / `--selected` 两条规则，
    深色下不再需要特殊覆盖：`--color-outline` / `--color-primary` 本身随主题切换。

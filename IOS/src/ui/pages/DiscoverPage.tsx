@@ -24,10 +24,16 @@ import { useFavoriteVisibility } from '@ui/hooks/useFavoriteVisibility';
 import { getPrivacyService } from '@platform/privacyRuntime';
 import { GlassCard } from '@ui/components/GlassCard';
 import { WenkuSectionHeader } from '@ui/components/wenku/WenkuSectionHeader';
+import { WenkuIcon } from '@ui/components/wenku/WenkuIcon';
 import { SourceCover } from '@ui/components/discover/SourceCover';
 import { DiscoverNovelDetails } from '@ui/components/discover/DiscoverNovelDetails';
 import { DiscoverEmptyState } from '@ui/components/discover/DiscoverEmptyState';
 import { DiscoverSkeleton } from '@ui/components/discover/DiscoverCards';
+import { DiscoverSettingToggle } from '@ui/components/discover/DiscoverSettings';
+import {
+  CACHE_HOUR_OPTIONS, CACHE_SETTING, DISCOVER_LAYOUT_OPTIONS, GREEN_RISE_SETTING, PERSONALIZATION_SETTING,
+  UNBLOCK_ALL_LABEL, blockedRows, cacheHoursSelection, cacheHoursValue, shouldClearCacheOnToggle, showsCacheHours,
+} from '@core/discover/settingsModel';
 import '../../styles/discover.css';
 
 function Sheet({ title, onClose, children }: { title: string; onClose(): void; children: ReactNode }) {
@@ -52,12 +58,39 @@ function Sheet({ title, onClose, children }: { title: string; onClose(): void; c
 }
 
 /**
+ * `DiscoverScreen.kt` L227-229 / L283-299：`splitAt = 960.dp`、`landscapeOnly = true`。
+ * Android 用 `AdaptiveWorkspace` 决定是否分栏；iOS 没有分栏容器，这里按同一门槛
+ * （实宽 ≥960 且横屏）在页面内切换结构，而不是让筛选区在两种形态里都占位。
+ */
+function useDiscoverSplitLayout(): boolean {
+  const read = (): boolean => typeof window !== 'undefined' && window.innerWidth >= 960 && window.innerWidth > window.innerHeight;
+  const [split, setSplit] = useState(read);
+  useEffect(() => {
+    const update = (): void => setSplit(read());
+    window.addEventListener('resize', update);
+    window.addEventListener('orientationchange', update);
+    return () => { window.removeEventListener('resize', update); window.removeEventListener('orientationchange', update); };
+  }, []);
+  return split;
+}
+
+/**
  * `com.example.i18n.sourcesOf(active, total)`（Kotlin `Strings.kt` L3203-3204）：
  * `来源 $active / $total` / `Sources $active / $total`。TS 词表里还没有这条函数式文案。
  */
 function sourcesOfLabel(active: number, total: number): string {
   const body = `${String(active)} / ${String(total)}`;
   return getAppLanguage() === AppLanguage.EN ? `Sources ${body}` : `来源 ${body}`;
+}
+
+function discoverResultStatus(loading: boolean, count: number, sources: number, failed: number): string {
+  const en = getAppLanguage() === AppLanguage.EN;
+  if (loading) return en ? 'Loading works…' : '正在加载原站作品…';
+  if (count > 0) return en ? `${count} ${count === 1 ? 'result' : 'results'}` : `共 ${count} 部作品`;
+  if (!sources) return en ? 'No available sources' : '还没有可用书源';
+  if (failed >= sources) return en ? 'Could not connect to sources' : '暂时无法连接书源';
+  if (failed) return en ? 'No results. Some sources are unavailable.' : '暂无匹配作品，部分书源无法连接';
+  return en ? 'No matching works' : '暂无匹配作品';
 }
 
 export function DiscoverPage({ refreshRequest = 0 }: { refreshRequest?: number }) {
@@ -76,12 +109,68 @@ export function DiscoverPage({ refreshRequest = 0 }: { refreshRequest?: number }
   return <DiscoverPartitionPage key={partition} runtime={runtime} model={loaded.controller} partition={partition} onPartition={setPartition} refreshRequest={refreshRequest} />;
 }
 
+/** Keep settings scoped to the currently selected comic/novel partition. */
+function DiscoverPreferences({ store, onClose }: { store: DiscoverController['store']; onClose(): void }) {
+  const cacheEnabled = store.flag('cache', CACHE_SETTING.defaultChecked);
+  const hours = cacheHoursSelection(store.string('cache_hours', '24'));
+  const blocked = blockedRows(store.blockedWorks());
+  const en = getAppLanguage() === AppLanguage.EN;
+  const clearCache = (announce: boolean): void => {
+    void store.clearCache().then(() => {
+      if (announce) showToast(en ? 'Offline cache cleared' : '离线缓存已清除');
+    }).catch(() => showToast(en ? 'Could not clear cache' : '清除缓存失败，请重试'));
+  };
+  return (
+    <Sheet title={tr('发现设置')} onClose={onClose}>
+      <h3>{tr('浏览布局')}</h3>
+      <div className="discover-chips">
+        {DISCOVER_LAYOUT_OPTIONS.map(({ name, label }) => (
+          <button key={name} aria-pressed={store.string('layout', 'GRID') === name}
+            onClick={() => store.put('layout', name)}>{tr(label)}</button>
+        ))}
+      </div>
+      <DiscoverSettingToggle title={tr(PERSONALIZATION_SETTING.title)} description={tr(PERSONALIZATION_SETTING.description)}
+        checked={store.flag('personalization')} onChange={(next) => store.put('personalization', next)} />
+      <DiscoverSettingToggle title={tr(GREEN_RISE_SETTING.title)} description={tr(GREEN_RISE_SETTING.description)}
+        checked={store.flag('green_rise', false)} onChange={(next) => store.put('green_rise', next)} />
+      <DiscoverSettingToggle title={tr(CACHE_SETTING.title)} description={tr(CACHE_SETTING.description)}
+        checked={cacheEnabled} onChange={(next) => {
+          store.put('cache', next);
+          if (shouldClearCacheOnToggle(next)) clearCache(false);
+        }} />
+      {showsCacheHours(cacheEnabled) && (
+        <div className="discover-chips" role="group" aria-label={en ? 'Cache duration' : '缓存有效期'}>
+          {CACHE_HOUR_OPTIONS.map((option) => (
+            <button key={option.hours} aria-pressed={hours === option.hours}
+              onClick={() => store.put('cache_hours', cacheHoursValue(option.hours))}>{tr(option.label)}</button>
+          ))}
+        </div>
+      )}
+      <button className="discover-option" onClick={() => clearCache(true)}>{tr('清除离线缓存')}</button>
+      <h3>{tr('屏蔽管理')}</h3>
+      {blocked.length === 0 ? <p>{tr('还没有屏蔽作品')}</p> : (
+        <>
+          {blocked.map((row) => (
+            <button className="discover-option" key={row.key} onClick={() => store.unblock(row.key)}>
+              {en ? `Unblock · ${row.title}` : row.label}
+            </button>
+          ))}
+          <button className="discover-option" onClick={() => store.clearBlocked()}>{tr(UNBLOCK_ALL_LABEL)}</button>
+        </>
+      )}
+    </Sheet>
+  );
+}
+
 function DiscoverPartitionPage({ runtime, model, partition, onPartition, refreshRequest }: { runtime: LibraryRuntime; model: DiscoverController; partition: DiscoverPartition; onPartition(partition: DiscoverPartition): void; refreshRequest: number }) {
   const store = model.store, manager = model.manager;
   const state = useSyncExternalStore(model.subscribe, model.getSnapshot, model.getSnapshot);
   const revision = useSyncExternalStore(store.subscribe, store.getRevision, store.getRevision);
   const available = useSyncExternalStore(useCallback((listener) => manager.availableSources.subscribe(listener), [manager]), useCallback(() => manager.availableSources.value, [manager]));
-  const [sourceId, setSourceId] = useState(() => store.string('last_source', 'aggregate'));
+  const [sourceId, setSourceId] = useState(() => {
+    const last = store.string('last_source', 'aggregate');
+    return available.some((item) => item.id === last && acceptsDiscoverSource(partition, item)) ? last : 'aggregate';
+  });
   const [dimension, setDimension] = useState<DiscoverDimension>(() => store.string('last_dimension', 'UPDATES') === 'RANKING' ? 'RANKING' : 'UPDATES');
   const [range, setRange] = useState(() => {
     const saved = store.string(`range_${dimension}`, DISCOVER_DIMENSIONS[dimension].ranges[0]);
@@ -105,7 +194,9 @@ function DiscoverPartitionPage({ runtime, model, partition, onPartition, refresh
   const [pullDistance, setPullDistance] = useState(0);
   const sentinel = useRef<HTMLDivElement | null>(null), scroll = useRef<HTMLElement | null>(null);
   const sources = available.filter((source) => acceptsDiscoverSource(partition, source));
-  const signature = sources.map((source) => source.id).join('|');
+  const [coverRevision, setCoverRevision] = useState(0);
+  const [sourceSearch, setSourceSearch] = useState('');
+  const matchingSources = sources.filter(({ name, id }) => (name + ' ' + id).toLowerCase().includes(sourceSearch.trim().toLowerCase()));
   const actualSourceId = sourceId === 'aggregate' || sources.some((source) => source.id === sourceId) ? sourceId : 'aggregate';
   const catalog = state.catalogs[actualSourceId];
   const scope = discoverStatusScope(dimension, range, feed, category, catalog);
@@ -144,13 +235,21 @@ function DiscoverPartitionPage({ runtime, model, partition, onPartition, refresh
       }),
     [runtime],
   );
+  useEffect(() => () => model.pause(), [model]);
+  if (sourceId !== actualSourceId) {
+      setSourceId(actualSourceId);
+      setFeed('native');
+      setCategory(null);
+      setStatus(allStatusesLabel());
+  }
   useEffect(() => {
-    void model.configure(actualSourceId, { dimension, range, feedId: feed, categoryId: category, standardCategories: selected });
+    if (sourceId !== actualSourceId) return;
+    void model.configure(actualSourceId, { dimension, range, feedId: feed, categoryId: category, standardCategories: selected, status: effectiveStatus === allStatusesLabel() ? null : effectiveStatus });
     store.put('last_source', actualSourceId); store.put('last_dimension', dimension); store.put(`range_${dimension}`, range);
     store.put(`feed_${actualSourceId}`, feed ?? ''); store.put(`category_${actualSourceId}`, category ?? ''); store.put('categories', new Set(selected));
     /* DiscoverScreen.kt:175 `if (nativeFeed != null) store.put("native_feed_$sourceId", nativeFeed!!)` */
     if (feed !== null) store.put(`native_feed_${actualSourceId}`, feed);
-  }, [model, store, actualSourceId, dimension, range, feed, category, selected, signature]);
+  }, [model, store, actualSourceId, dimension, range, feed, category, selected, available, effectiveStatus, sourceId]);
   const rows = useMemo(() => {
     const blocked = preferences.blocked;
     const works = filterWorkStatus(mergeDiscoverEntries(state.entries, dimension, actualSourceId === 'aggregate'), effectiveStatus).filter((work) =>
@@ -168,10 +267,10 @@ function DiscoverPartitionPage({ runtime, model, partition, onPartition, refresh
     return () => model.saveViewport(queryKey, root.scrollTop);
   }, [model, queryKey]);
   useEffect(() => {
-    const element = sentinel.current; if (!element || state.loading || !state.more.length) return;
+    const element = sentinel.current; if (!element || typeof IntersectionObserver === 'undefined' || state.loading || !state.more.length || !rows.length) return;
     const observer = new IntersectionObserver((entries) => { if (entries.some((entry) => entry.isIntersecting)) void model.more(); }, { root: scroll.current, rootMargin: '350px' });
     observer.observe(element); return () => observer.disconnect();
-  }, [model, state.loading, state.more]);
+  }, [model, state.loading, state.more, rows.length]);
   useEffect(() => {
     if (rows.length >= 4 || state.loading || !state.more.length || scan >= 3 || !(selected.length || effectiveStatus !== allStatusesLabel() || !feed && dimension === 'UPDATES' && range !== '最新')) return;
     void model.more().then(() => setScan((value) => value + 1));
@@ -195,9 +294,27 @@ function DiscoverPartitionPage({ runtime, model, partition, onPartition, refresh
       setFavorites(await repository.favorites());
     })().catch((error: unknown) => showToast(error instanceof Error ? error.message : '收藏保存失败'));
   };
-  const activeCatalogs = sources.filter((source) => actualSourceId === 'aggregate' || source.id === actualSourceId).flatMap((source) => state.catalogs[source.id] ? [state.catalogs[source.id]!] : []);
+  const activeSources = sources.filter((source) => actualSourceId === 'aggregate' || source.id === actualSourceId);
+  const activeCatalogs = activeSources.flatMap((source) => state.catalogs[source.id] ? [state.catalogs[source.id]!] : []);
   const ranges = [...DISCOVER_DIMENSIONS[dimension].ranges].filter((range) => !activeCatalogs.length || activeCatalogs.some((catalog) => catalogRanges(catalog, dimension).includes(range)));
-  const refresh = useCallback((): void => { scroll.current?.scrollTo({ top: 0 }); void model.refresh(); setScan(0); }, [model]);
+  /*
+   * DiscoverScreen.kt L248-262 —— 状态行只在「已知状态」且 `showStatusChoices` 时出现，
+   * 且「停更」「状态未知」只在数据里真的存在时才追加。此前 iOS 无条件恒显五项，
+   * 于是 Android 手机上根本没有「停更」时，iOS 仍会给出一个永远筛不出东西的 chip。
+   */
+  const serializedLabels = new Set([tr('连载'), tr('完结')]);
+  const statusKnown = activeCatalogs.some((catalog) =>
+    catalog.statuses.length > 0 ||
+    catalog.categories.some((item) => serializedLabels.has(serialLabel(item.label)))) ||
+    state.entries.some((entry) =>
+      activeSources.some((source) => source.id === entry.book.sourceId) &&
+      serializedLabels.has(serialLabel(discoverStatusOf(entry.book))));
+  const hasHiatus = state.entries.some((entry) => serialLabel(discoverStatusOf(entry.book)) === tr('停更'));
+  const hasUnknownStatus = state.entries.some((entry) => serialLabel(discoverStatusOf(entry.book)) === tr('状态未知'));
+  const statusOptions = statusKnown && scope.showStatusChoices
+    ? [allStatusesLabel(), tr('连载'), tr('完结'), ...(hasHiatus ? [tr('停更')] : []), ...(hasUnknownStatus ? [tr('状态未知')] : [])]
+    : [];
+  const refresh = useCallback((): void => { scroll.current?.scrollTo({ top: 0 }); void model.refresh(); setCoverRevision((n) => n + 1); setScan(0); }, [model]);
   const consumedRefresh = useRef(refreshRequest);
   useEffect(() => { if (consumedRefresh.current !== refreshRequest) { consumedRefresh.current = refreshRequest; refresh(); } }, [refreshRequest, refresh]);
   useEffect(() => {
@@ -225,22 +342,82 @@ function DiscoverPartitionPage({ runtime, model, partition, onPartition, refresh
     .flatMap((work) => work.variants)
     .map((entry) => entry.book.sourceId)
     .filter((id, position, all) => all.indexOf(id) === position).length;
-  return <main className="discover-page" ref={scroll} data-testid="discover-page">
-    {pullDistance > 0 && <p className="discover-pull" role="status" style={{ height: pullDistance }}>{pullDistance >= 64 ? '松开刷新' : '下拉刷新'}</p>}
-    <header className="discover-header"><div><h1>{tr('发现')}</h1><p>DISCOVER YOUR NEXT STORY</p></div><button aria-label={tr('发现设置')} onClick={() => setSheet('settings')}>⚙</button></header>
-    <div className="discover-partitions" role="tablist" aria-label="发现内容"><button role="tab" aria-selected={partition === 'COMIC'} onClick={() => onPartition('COMIC')}>{tr('漫画')}</button><button role="tab" aria-selected={partition === 'NOVEL'} onClick={() => onPartition('NOVEL')}>{tr('小说')}</button></div>
-    {/* DiscoverScreen.kt L296 `WenkuSectionHeader("01", "DISCOVER / FILTERS", t("浏览筛选"))`。
-        Kotlin 只在 split 侧栏出这块头，iOS 没有分栏，所以常驻在筛选卡上方。 */}
-    <WenkuSectionHeader index="01" latin="DISCOVER / FILTERS" title={tr('浏览筛选')} />
+  /*
+   * Android `AdaptiveWorkspace` 在非分栏时把 `browseControls()` 作为 grid 的首个
+   * item 渲染（L319-321），结果头紧随其后；分栏时筛选整体搬到左栏。两条路径共用
+   * 同一份控件 JSX，不复制内容。
+   */
+  const splitLayout = useDiscoverSplitLayout();
+  const sourceProgress = (
+    <button type="button" className="discover-source-progress" onClick={() => setSheet('notices')}>
+      {state.pendingSources.length ? '加载中 ' + Math.max(0, activeSources.length - state.pendingSources.length) + ' / ' + activeSources.length :
+        actualSourceId === 'aggregate' ? <span>{sourcesOfLabel(participantCount, sources.length)}</span> : tr('书源状态')}
+      <WenkuIcon symbol="Forward" size={14} />
+    </button>
+  );
+  const browseControls = <>
+    {/* DiscoverScreen.kt L290-299：`DISCOVER / FILTERS` 只出现在 `AdaptiveWorkspace` 的
+        `split` 侧栏（实宽 ≥960dp 且横屏）。手机/竖屏 Android 只在结果区上方出
+        `01 / BROWSE / CATALOGUE`，这一块在分栏之外不渲染。 */}
+    {splitLayout ? <WenkuSectionHeader index="01" latin="DISCOVER / FILTERS" title={tr('浏览筛选')} /> : null}
+    <div className="discover-partitions" role="tablist" aria-label={getAppLanguage() === AppLanguage.EN ? 'Discover content' : '发现内容'}>
+      <button type="button" role="tab" aria-selected={partition === 'COMIC'} onClick={() => onPartition('COMIC')}>
+        <WenkuIcon symbol="Image" size={18} active={partition === 'COMIC'} />
+        <span>{tr('漫画')}</span>
+      </button>
+      <button type="button" role="tab" aria-selected={partition === 'NOVEL'} onClick={() => onPartition('NOVEL')}>
+        <WenkuIcon symbol="Book" size={18} active={partition === 'NOVEL'} />
+        <span>{tr('小说')}</span>
+      </button>
+    </div>
     <GlassCard className="discover-filters" padding={12}>
       <div className="discover-chips"><button aria-pressed={feed !== null || category !== null} onClick={() => { setFeed('native'); setCategory(null); setStatus(allStatusesLabel()); }}>{tr('原站推荐')}</button><button aria-pressed={feed === null && category === null && dimension === 'UPDATES'} onClick={() => chooseDimension('UPDATES')}>{tr('更新')}</button><button aria-pressed={feed === null && category === null && dimension === 'RANKING'} onClick={() => chooseDimension('RANKING')}>{tr('榜单')}</button></div>
-      <div className="discover-toolbar"><button onClick={() => setSheet('sources')}>{actualSourceId === 'aggregate' ? '聚合发现' : manager.getSource(actualSourceId)?.name ?? tr('选择书源')} ▾</button><button onClick={() => { setSheet('categories'); if (actualSourceId !== 'aggregate') void model.loadCategories(actualSourceId); }}>分类{selected.length ? ` · ${selected.length}` : ''}</button><button aria-label={tr('刷新发现')} disabled={state.loading} onClick={refresh}>{state.loading ? '刷新中…' : '刷新'}</button></div>
+      <div className="discover-toolbar"><button onClick={() => { setSourceSearch(''); setSheet('sources'); }}>{actualSourceId === 'aggregate' ? '聚合发现' : manager.getSource(actualSourceId)?.name ?? tr('选择书源')} ▾</button><button onClick={() => { setSheet('categories'); if (actualSourceId !== 'aggregate') void model.loadCategories(actualSourceId); }}>分类{selected.length ? ` · ${selected.length}` : ''}</button><button aria-label={tr('刷新发现')} onClick={refresh}><WenkuIcon symbol="Refresh" size={18} /></button></div>
       {!feed && !category && <div className="discover-chips" aria-label="榜单范围">{ranges.map((value) => <button key={value} aria-pressed={range === value} onClick={() => { setRange(value); setScan(0); }}>{tr(value)}</button>)}</div>}
       {feed && catalog && catalog.feeds.length > 1 && <label className="discover-select-label">原站频道<select aria-label="原站频道" value={feed} onChange={(event) => { setFeed(event.target.value); setCategory(null); setStatus(allStatusesLabel()); }}><option value="native">{tr('原站推荐')}</option>{catalog.feeds.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>}
-      {!scope.completedOnly && !scope.newWorks && <div className="discover-chips" aria-label="连载状态">{[allStatusesLabel(), tr('连载'), tr('完结'), tr('停更'), tr('状态未知')].map((value) => <button key={value} aria-pressed={status === value} onClick={() => { setStatus(value); setScan(0); }}>{value}</button>)}</div>}
+      {statusOptions.length > 0 && <div className="discover-chips" aria-label="连载状态">{statusOptions.map((value) => <button key={value} aria-pressed={status === value} onClick={() => { setStatus(value); setScan(0); }}>{value}</button>)}</div>}
       {scope.hint && <p className="discover-muted">{scope.hint}</p>}
       {selected.length > 0 && <div className="discover-chips">{selected.map((id) => <button key={id} onClick={() => { setSelected((values) => values.filter((value) => value !== id)); setScan(0); }}>{DISCOVER_ALL_CATEGORIES.find((category) => category.id === id)?.label ?? id} ×</button>)}<button onClick={() => setSelected([])}>{tr('清空')}</button></div>}
     </GlassCard>
+  </>;
+  return <main className="discover-page" ref={scroll} data-testid="discover-page" data-split={splitLayout ? 'true' : 'false'}>
+    {pullDistance > 0 && <p className="discover-pull" role="status" style={{ height: pullDistance }}>{pullDistance >= 64 ? '松开刷新' : '下拉刷新'}</p>}
+    {/*
+     * DiscoverScreen.kt L271-282 `CollapsingTabScreenHeader(title = t("发现"), subtitle = "DISCOVER",
+     * trailing = { downloadEntry(); PullOutIconButton(Icons.Outlined.Tune, t("发现设置")) })`。
+     * 上一版副标题写成 "DISCOVER YOUR NEXT STORY"、齿轮用 `⚙` 文本，并把下载中心留在右下角
+     * 悬浮球 —— Android 1.6.11 的页头是「标题 + DISCOVER 副标题」，右侧同时有
+     * 下载任务入口和 Tune（设置）两颗图标按钮。
+     */}
+    <GlassCard className="discover-header-card" padding={0}>
+      <header className="discover-header">
+        <div className="discover-header__copy"><h1>{tr('发现')}</h1><p>DISCOVER</p></div>
+        <div className="discover-header__actions">
+          <button type="button" className="discover-download-entry" aria-label={tr('下载任务')} onClick={openDownloadCenter}>
+            <WenkuIcon symbol="Download" size={22} />
+          </button>
+          {/* 保留「发现设置」这条真实用户路由：Android 的 Tune 图标 → `showSettings = true`。 */}
+          <button type="button" className="discover-icon-button" aria-label={tr('发现设置')} onClick={() => setSheet('settings')}>
+            <WenkuIcon symbol="Sliders" size={22} />
+          </button>
+        </div>
+      </header>
+    </GlassCard>
+    <div className="discover-workspace">
+      <div className="discover-controls">
+        {splitLayout ? browseControls : null}
+      </div>
+      <div className="discover-results-pane">
+        {splitLayout ? null : browseControls}
+        {/* DiscoverScreen.kt L322–340：空态只留聚合进度，有作品才显示结果标题。 */}
+        {rows.length > 0 ? (
+          <WenkuSectionHeader
+            index="01"
+            latin="BROWSE / CATALOGUE"
+            title={tr('浏览结果')}
+            trailing={sourceProgress}
+          />
+        ) : actualSourceId === 'aggregate' ? sourceProgress : null}
     {/* DiscoverScreen.kt L343-355 `discover_error_summary` 的两支文案：
         `if (rows.isEmpty()) t("连接中断，已保留上次内容") else "${state.errors.size} 个书源暂时连接不上"`，
         右侧两颗按钮 `t("重试")` → `model::retry`、`t("查看详情")` → 打开来源详情面板。
@@ -248,20 +425,19 @@ function DiscoverPartitionPage({ runtime, model, partition, onPartition, refresh
     {Object.keys(state.errors).length > 0 && (
       <GlassCard className="discover-source-status">
         {/* DiscoverScreen.kt L344-354：`Row(verticalAlignment = CenterVertically)`，
-            文案 `Modifier.weight(1f)`，右侧两颗 `PullOutIconButton(glyphSize = 18.dp)`。
-            `discover.css` 里没有这条规则（不在本轮可改范围），所以布局内联。 */}
+            文案 `Modifier.weight(1f)`，右侧两颗 `PullOutIconButton(glyphSize = 18.dp)`。 */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <p style={{ flex: 1, margin: 0 }}>{rows.length === 0 ? tr('连接中断，已保留上次内容') : `${String(Object.keys(state.errors).length)} 个书源暂时连接不上`}</p>
+          <p style={{ flex: 1, margin: 0 }}>{rows.length === 0 ? (state.loading ? '部分书源未响应，其他书源仍在加载' : '暂时无法连接书源') : `${String(Object.keys(state.errors).length)} 个书源暂时连接不上`}</p>
           <button type="button" onClick={() => { void model.retry(); }}>{tr('重试')}</button>
           <button type="button" onClick={() => setSheet('notices')}>{tr('查看详情')}</button>
         </div>
       </GlassCard>
     )}
-    {state.cached && <p className="discover-muted">正在显示离线缓存</p>}
+    {state.cached && rows.length > 0 && <p className="discover-muted">部分内容来自缓存</p>}
     {!sources.length && <GlassCard><h2>还没有可用书源</h2><p>启用书源后，发现会展示原站提供的真实作品。</p><button onClick={() => setRoute('sourceManagement')}>书源管理</button></GlassCard>}
     {/* DiscoverScreen.kt L356-364：标题与动作看「有分类 **或** 状态不是全部」，
         **说明**第二支只看「有分类」—— Kotlin 原文就是这种不对称，不要「顺手统一」。 */}
-    {rows.length === 0 && !state.loading && (
+    {rows.length === 0 && !state.loading && sources.length > 0 && (
       <DiscoverEmptyState
         mascot={selected.length > 0 ? MascotSpriteSheet.sadDrawable : MascotSpriteSheet.idleDrawable}
         title={
@@ -283,38 +459,19 @@ function DiscoverPartitionPage({ runtime, model, partition, onPartition, refresh
             ? tr('继续查找')
             : selected.length > 0 || status !== allStatusesLabel()
               ? tr('清除筛选')
-              : tr('原站推荐')
+              : feed === 'native' && !category ? tr('选择书源') : tr('原站推荐')
         }
         onAction={() => {
           if (state.more.length > 0) void model.more();
           else if (selected.length > 0 || status !== allStatusesLabel()) {
             setSelected([]);
             setStatus(allStatusesLabel());
-          } else setFeed('native');
+          } else if (feed === 'native' && !category) { setSourceSearch(''); setSheet('sources'); }
+          else { setCategory(null); setFeed('native'); }
         }}
       />
     )}
-    {/* DiscoverScreen.kt L322-341：`sourceId == "aggregate" || rows.isNotEmpty()` 才渲染这个 item；
-        `rows.isEmpty()` 时**只**渲染 trailing（`sourcesOf` 那颗按钮），有结果才出整块头。 */}
-    {rows.length > 0 ? (
-      <WenkuSectionHeader
-        index="01"
-        latin="BROWSE / CATALOGUE"
-        title={tr('浏览结果')}
-        trailing={
-          actualSourceId === 'aggregate' ? (
-            <button type="button" className="discover-source-progress" onClick={() => setSheet('notices')}>
-              {sourcesOfLabel(participantCount, sources.length)}
-            </button>
-          ) : undefined
-        }
-      />
-    ) : actualSourceId === 'aggregate' ? (
-      <button type="button" className="discover-source-progress" onClick={() => setSheet('notices')}>
-        {sourcesOfLabel(participantCount, sources.length)}
-      </button>
-    ) : null}
-    <section className={`discover-results discover-results--${renderedLayout.toLowerCase()}`} aria-label="发现作品">{rows.map((work, index) => {
+    <section className={`discover-results discover-results--${renderedLayout.toLowerCase()}`} aria-label={getAppLanguage() === AppLanguage.EN ? 'Discover results' : '发现作品'} aria-busy={state.loading}>{rows.map((work, index) => {
       const first = work.variants[0]!, book = first.book;
       const followed = favoritesVisible && work.variants.some((entry) => favorites.some((favorite) => favorite.sourceId === entry.book.sourceId && favorite.comicId === entry.book.id));
       /*
@@ -343,7 +500,7 @@ function DiscoverPartitionPage({ runtime, model, partition, onPartition, refresh
       const trendValue = dimension === 'RANKING' ? first.rankChange ?? 0 : first.growth ?? 0;
       const trendTone = first.newEntry ? 'discover-trend-new' : trendValue === 0 ? '' : (trendValue > 0) !== store.flag('green_rise', false) ? 'discover-trend-rise' : 'discover-trend-fall';
       return <GlassCard key={work.key} className="discover-work" padding={0}><button className="discover-work-open" onClick={() => { if (work.variants.length > 1) setChoice(work); else open(book); }} aria-label={`打开 ${book.title}`}>
-        <SourceCover url={book.cover} title={book.title} source={manager.getSource(book.sourceId)} /><div className="discover-work-copy"><h2>{book.title}</h2><p>{isKnownComicAuthor(book.author) ? book.author : tr('作者未提供')}</p><p className="discover-muted">{rank === null ? '' : `No.${String(rank)} · `}{manager.getSource(book.sourceId)?.name ?? book.sourceId} · {serialized}</p>
+        <SourceCover key={coverRevision} entry={first} model={model} url={book.cover} title={book.title} source={manager.getSource(book.sourceId)} /><div className="discover-work-copy"><h2>{book.title}</h2><p>{isKnownComicAuthor(book.author) ? book.author : tr('作者未提供')}</p><p className="discover-muted">{rank === null ? '' : `No.${String(rank)} · `}{manager.getSource(book.sourceId)?.name ?? book.sourceId} · {serialized}</p>
         {(tagRow.visible.length > 0 || tagRow.overflow !== null) && <div className="discover-tags">{[...tagRow.visible, ...(tagRow.overflow === null ? [] : [tagRow.overflow])].map((tag) => <span key={tag}>{tag}</span>)}</div>}
         {dataLine !== '' && <p>{dataLine}</p>}
         {trend !== null && <p className={`discover-trend ${trendTone}`}>{trend}</p>}
@@ -351,7 +508,7 @@ function DiscoverPartitionPage({ runtime, model, partition, onPartition, refresh
         <div className="discover-card-actions"><button aria-label={`${followed ? tr('取消喜欢') : tr('喜欢')} ${book.title}`} aria-pressed={followed} onClick={() => follow(work)}>{followed ? '♥ 已喜欢' : '♡ 喜欢'}</button><button onClick={() => store.block(work)}>屏蔽</button><button onClick={() => { void shareFavorites([{ sourceId: book.sourceId, comicId: book.id, title: book.title }]).catch((error: unknown) => showToast(error instanceof Error ? error.message : '分享失败，请重试')); }}>{tr('分享')}</button></div></GlassCard>;
     })}</section>
     {/* DiscoverScreen.kt L381-383 `items(if (rows.isEmpty()) 6 else 2) { DiscoverSkeleton(if (RANKING) LIST else layout) }`。 */}
-    {state.loading ? (
+    {state.loading && !rows.length ? (
       <DiscoverSkeleton
         layout={discoverSkeletonLayout(dimension, renderedLayout)}
         count={discoverSkeletonCount(rows.length === 0)}
@@ -359,25 +516,41 @@ function DiscoverPartitionPage({ runtime, model, partition, onPartition, refresh
     ) : null}
     {/* DiscoverScreen.kt L384-386 的收尾句原文是「已看完当前书源的可用内容 · 换个维度继续发现」，
         此前写成了自造的「已显示当前可用作品」。 */}
-    <div ref={sentinel} className="discover-load-more">{state.loading ? <p role="status">正在加载原站作品…</p> : state.more.length > 0 ? <button onClick={() => { void model.more(); }}>加载更多</button> : rows.length > 0 ? <p>{tr('已看完当前书源的可用内容 · 换个维度继续发现')}</p> : null}</div>
-    {sheet === 'sources' && <Sheet title="选择发现书源" onClose={closeSheet}><button className="discover-option" onClick={() => chooseSource('aggregate')}>聚合发现{actualSourceId === 'aggregate' ? ' ✓' : ''}</button>{sources.map((source) => <button className="discover-option" key={source.id} onClick={() => chooseSource(source.id)}>{source.name}{source.id === actualSourceId ? ' ✓' : ''}</button>)}<button className="discover-option" onClick={() => setRoute('sourceManagement')}>书源管理</button></Sheet>}
+    <div ref={sentinel} className="discover-load-more">
+      {/* Keep one live region outside the busy grid. Announce the filtered total, not each incoming card. */}
+      <p role="status" aria-live="polite" aria-atomic="true" className={state.loading ? undefined : 'discover-sr-only'}>
+        {discoverResultStatus(state.loading, rows.length, activeSources.length, Object.keys(state.errors).length)}
+      </p>
+      {!state.loading && (state.more.length > 0
+        ? <button type="button" onClick={() => { void model.more(); }}>加载更多</button>
+        : rows.length > 0 ? <p>{tr('已看完当前书源的可用内容 · 换个维度继续发现')}</p> : null)}
+    </div>
+      </div>
+    </div>
+    {sheet === 'sources' && <Sheet title="选择发现书源" onClose={closeSheet}>
+      <input className="discover-source-search" type="search" aria-label="搜索书源" placeholder="搜索书源" value={sourceSearch} onChange={(e) => setSourceSearch(e.target.value)} />
+      <button className="discover-option" onClick={() => chooseSource('aggregate')}>聚合发现{actualSourceId === 'aggregate' ? ' ✓' : ''}</button>{matchingSources.map((source) => <button aria-label={source.name} aria-pressed={source.id === actualSourceId} className="discover-option" key={source.id} onClick={() => chooseSource(source.id)}>{source.name}{source.id === actualSourceId ? ' ✓' : ''}</button>)}<button className="discover-option" onClick={() => setRoute('sourceManagement')}>书源管理</button></Sheet>}
     {sheet === 'categories' && <Sheet title="发现分类" onClose={closeSheet}>{catalog && catalog.categories.length > 0 && <label>原站分类<select aria-label="原站分类" value={category ?? ''} onChange={(event) => { setCategory(event.target.value || null); setFeed(event.target.value ? null : 'native'); }}><option value="">不限原站分类</option>{catalog.categories.map((category) => <option key={category.id} value={category.id}>{category.group ? `${category.group} · ` : ''}{category.label}</option>)}</select></label>}{DISCOVER_CATEGORIES.map((root) => <section key={root.id}><h3>{root.label}</h3>{root.children.map((branch) => <div key={branch.id}><h4>{branch.label}</h4><div className="discover-chips">{[branch, ...branch.children].map((item) => <button key={item.id} aria-pressed={selected.includes(item.id)} onClick={() => { setSelected((values) => values.includes(item.id) ? values.filter((id) => id !== item.id) : [...values, item.id]); setScan(0); }}>{item.label}</button>)}</div></div>)}</section>)}</Sheet>}
-    {sheet === 'settings' && <Sheet title={tr('发现设置')} onClose={closeSheet}><h3>{tr('浏览布局')}</h3><div className="discover-chips">{[['LIST', tr('列表')], ['GRID', tr('双列网格')], ['LARGE', tr('大图')]].map(([value, label]) => <button key={value} aria-pressed={layout === value} onClick={() => store.put('layout', value!)}>{label}</button>)}</div><label><input type="checkbox" checked={store.flag('personalization')} onChange={(event) => store.put('personalization', event.target.checked)} />个性化推荐 · 结合喜欢的作品与阅读记录</label><label><input type="checkbox" checked={store.flag('green_rise', false)} onChange={(event) => store.put('green_rise', event.target.checked)} />{tr('绿涨红跌')}</label><label><input type="checkbox" checked={store.flag('cache')} onChange={(event) => { store.put('cache', event.target.checked); if (!event.target.checked) void store.clearCache(); }} />{tr('离线缓存')}</label><label>缓存有效期<select aria-label="缓存有效期" value={store.string('cache_hours', '24')} onChange={(event) => store.put('cache_hours', event.target.value)}>{[6, 24, 72].map((hours) => <option key={hours} value={hours}>{hours} 小时</option>)}</select></label><button onClick={() => { void store.clearCache().then(() => showToast('离线缓存已清除')); }}>{tr('清除离线缓存')}</button><h3>{tr('屏蔽管理')}</h3>{store.blockedWorks().length === 0 ? <p>{tr('还没有屏蔽作品')}</p> : store.blockedWorks().map((row) => <button className="discover-option" key={row.key} onClick={() => store.unblock(row.key)}>解除 · {row.title}</button>)}</Sheet>}
+    {sheet === 'settings' && <DiscoverPreferences store={store} onClose={closeSheet} />}
     {choice && <Sheet title="选择作品来源" onClose={() => setChoice(null)}>{choice.variants.map((entry) => <button className="discover-option" key={entry.book.sourceId} onClick={() => { setChoice(null); open(entry.book); }}>{manager.getSource(entry.book.sourceId)?.name ?? entry.book.sourceId} · {entry.book.title}</button>)}</Sheet>}
     {/* DiscoverScreen.kt L427 `DiscoverSourceStatusSheet` —— trailing 那颗按钮打开的书源状态面板。 */}
     {sheet === 'notices' ? (
       <Sheet title={tr('查看详情')} onClose={closeSheet}>
-        {Object.entries(state.notices).map(([id, text]) => (
-          <p key={id}>{manager.getSource(id)?.name ?? id}：{text}</p>
-        ))}
-        {Object.keys(state.notices).length === 0 ? (
-          <p className="discover-muted">{Object.keys(state.errors).length === 0 ? '所有书源均正常' : '部分书源暂时无法加载'}</p>
-        ) : null}
+        {activeSources.map(({ id, name }) => {
+          const count = state.entries.filter((entry) => entry.book.sourceId === id).length;
+          const error = state.errors[id];
+          const pending = state.pendingSources.includes(id);
+          return <div key={id} className="discover-source-result">
+            <div><strong>{name}</strong><p>{pending ? '正在加载…' : error
+              ? error.replace(/https?:\/\/\S+/gi, '').slice(0, 110) || '连接失败'
+              : state.notices[id] ?? (count ? '已加载 ' + count + ' 部作品' : '当前条件暂无作品')}</p></div>
+            {error && !pending ? <button onClick={() => void model.retry(id)}>{tr('重试')}</button>
+              : actualSourceId === 'aggregate' && <button onClick={() => chooseSource(id)}>{tr('查看')}</button>}
+          </div>;
+        })}
+        <button className="discover-option" onClick={() => setRoute('sourceManagement')}>{tr('书源管理')}</button>
       </Sheet>
     ) : null}
-    <button type="button" className="discover-download-entry" aria-label={tr('下载任务')} onClick={openDownloadCenter}>
-      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 17v4h14v-4" /></svg>
-    </button>
     {novel && <DiscoverNovelDetails key={`${novel.sourceId}::${novel.id}`} book={novel} runtime={runtime} onDismiss={() => setNovel(null)} />}
   </main>;
 }

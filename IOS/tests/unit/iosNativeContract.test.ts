@@ -765,12 +765,6 @@ const ARG_ORDER_EXCEPTIONS: readonly { plugin: string; method: string; why: stri
  */
 const EXTRA_SWIFT_PAYLOAD_KEYS: readonly { plugin: string; method: string; keys: readonly string[]; why: string }[] = [
   {
-    plugin: 'ReaderDocuments',
-    method: 'shareFile',
-    keys: ['completed'],
-    why: 'bookSharing.ts 只用 presented；Swift 还回 completed（系统分享面板是否真的完成）',
-  },
-  {
     plugin: 'ReaderHttp',
     method: 'fixture',
     keys: ['slowStarted', 'cancelledSlowConnections', 'activeRequests', 'detail'],
@@ -789,6 +783,13 @@ const SWIFT_DELEGATE_ARGS: readonly { plugin: string; method: string; keys: read
     keys: ['allowPartial'],
     evidence: 'let allowsPartial = call.getBool("allowPartial") ?? false',
     why: 'ReaderDocumentsPlugin.swift:501 —— 委托回调里读，方法体本身读不到',
+  },
+  {
+    plugin: 'ReaderDocuments',
+    method: 'pickFile',
+    keys: ['bookHandles'],
+    evidence: 'if allowsPartial && call.getBool("bookHandles") == true',
+    why: '书架多选导入逐本读取；仅该入口在委托回调中启用句柄。',
   },
 ];
 
@@ -1017,7 +1018,8 @@ const rowKey = (row: ContractRow): string => `${row.plugin}.${row.method}`;
 /** Swift 读到的参数键 = 方法体里的读取 + 委托回调里才读的那些（逐条登记）。 */
 const swiftArgKeys = (row: ContractRow): string[] => [
   ...row.swift.args.map((arg) => arg.key),
-  ...(SWIFT_DELEGATE_ARGS.find((entry) => entry.plugin === row.plugin && entry.method === row.method)?.keys ?? []),
+  ...SWIFT_DELEGATE_ARGS.filter((entry) => entry.plugin === row.plugin && entry.method === row.method)
+    .flatMap((entry) => entry.keys),
 ];
 const opaqueEntry = (row: ContractRow): (typeof OPAQUE_PAYLOADS)[number] | undefined =>
   OPAQUE_PAYLOADS.find((entry) => entry.plugin === row.plugin && entry.method === row.method);
@@ -1191,11 +1193,14 @@ describe('iosNativeContract — 一张表、一个循环', () => {
       'ReaderDevice.shareText': 3,
       'ReaderDevice.writeClipboard': 1,
       'ReaderDevice.volumeStats': 2,
+      'ReaderDocuments.claimOpenedBook': 1,
       'ReaderDocuments.digest': 2,
       'ReaderDocuments.openedTransfer': 2,
       'ReaderDocuments.pickFile': 1,
-      'ReaderDocuments.pickTransfer': 1,
+      'ReaderDocuments.pickTransfer': 2, // Invalid session ID and an occupied picker.
+      'ReaderDocuments.readOpenedBook': 2,
       'ReaderDocuments.readRange': 2,
+      'ReaderDocuments.releaseOpenedBook': 1,
       'ReaderDocuments.renderPdf': 6,
       'ReaderDocuments.saveFile': 2,
       'ReaderDocuments.shareFile': 4,
@@ -1216,7 +1221,7 @@ describe('iosNativeContract — 一张表、一个循环', () => {
       'ReaderTransfer.start': 5,
       'ReaderTransfer.write': 3,
       'ReaderTransferArchive.discard': 2,
-      'ReaderTransferArchive.extract': 2,
+      'ReaderTransferArchive.extract': 3, // Invalid path, invalid stage ID, or extraction failure.
       'ReaderTransferArchive.journal': 2,
       'ReaderTransferArchive.journalSelfTest': 3,
       'ReaderTransferArchive.pack': 2,
@@ -1229,6 +1234,7 @@ describe('iosNativeContract — 一张表、一个循环', () => {
       'ReaderTransferArchive.write': 2,
       'ReaderWebsite.verify': 2,
       'Tts.speak': 1,
+      'Tts.synthesize': 1,
     });
   });
 });
@@ -1238,18 +1244,21 @@ describe('iosNativeContract — 一张表、一个循环', () => {
  * ════════════════════════════════════════════════════════════════════════════ */
 
 describe('ReaderDocuments — 文件 / PDF 插件', () => {
-  it('12 个登记方法都在表里；除 cancelTransfer 外每条都有 reject 路径', () => {
+  it('15 个登记方法都在表里；除 cancelTransfer 外每条都有 reject 路径', () => {
     const methods = swiftContracts
       .filter((contract) => contract.jsName === 'ReaderDocuments')
       .map((contract) => contract.method)
       .sort();
     expect(methods).toEqual([
       'cancelTransfer',
+      'claimOpenedBook',
       'digest',
       'openedTransfer',
       'pickFile',
       'pickTransfer',
+      'readOpenedBook',
       'readRange',
+      'releaseOpenedBook',
       'renderPdf',
       'saveFile',
       'shareFile',
@@ -1269,6 +1278,7 @@ describe('ReaderDocuments — 文件 / PDF 插件', () => {
     expect([...share.tsArgs].sort()).toEqual(['fileNames', 'paths', 'title']);
     expect([...swiftArgKeys(share)].sort()).toEqual(['fileNames', 'paths', 'title']);
     expect(share.tsPayloadKeys).toContain('presented');
+    expect(share.tsPayloadKeys).toContain('completed');
   });
 
   it('pickFile 的单文件失败用 error 键回报，TS 侧据此抛错（不给空字节）', () => {
@@ -1278,7 +1288,7 @@ describe('ReaderDocuments — 文件 / PDF 插件', () => {
     const pick = row('ReaderDocuments', 'pickFile');
     expect(pick.swift.payload).toBe('opaque');
     expect(opaqueEntry(pick)?.keys).toEqual(['files']);
-    expect([...swiftArgKeys(pick)].sort()).toEqual(['accept', 'allowPartial', 'multiple']);
+    expect([...swiftArgKeys(pick)].sort()).toEqual(['accept', 'allowPartial', 'bookHandles', 'multiple']);
   });
 
   it('saveFile 只送 Swift 读得到的两个键（mime 留在端口签名里，不进桥）', () => {

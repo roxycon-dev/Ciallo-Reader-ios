@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useContext, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { hsvToHex, withAlpha } from '../../core/glass/color';
 import { mascotMoodOf, type MascotMood } from '../../core/mascot/mascotSpriteSheet';
 import { useRenderQuality } from './GlassQuality';
 import { AppButton } from './AppButton';
+import { useMotion } from './feedback/Motion';
+import { LocalWenkuPaneVisible } from './wenku/WenkuAccessibility';
 
 /**
  * Kotlin → TS map
@@ -52,20 +54,24 @@ export interface MascotEmptyStateProps {
   primary?: string;
 }
 
-export function MascotEmptyState(props: MascotEmptyStateProps) {
+/** Reuse the Android illustration without replacing a page's own title, actions or layout. */
+export function MascotEmptyIllustration(props: Pick<MascotEmptyStateProps, 'mascotSrc' | 'mood' | 'testTagPrefix'>) {
   const quality = useRenderQuality();
+  const { reduceMotion } = useMotion();
   // 极简 / 流畅档：跳过全部装饰性循环动画，静态展示以省电省性能
-  const mascotAnimOn = quality !== 'MINIMAL' && quality !== 'LOW';
+  const paneVisible = useContext(LocalWenkuPaneVisible);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const imgOk = failedSrc !== props.mascotSrc;
+  const mascotAnimOn = imgOk && paneVisible && !reduceMotion && quality !== 'MINIMAL' && quality !== 'LOW';
   // 根据素材情绪选择动效；未给出 mood 时走 mascotMoodOf 的 IDLE 兜底分支
   const mood: MascotMood =
     props.mood ?? mascotMoodOf(mascotAssetKeyFor(props.mascotSrc));
-  const primary = props.primary ?? '#059669';
   const prefix = props.testTagPrefix ?? 'mascot_empty_state';
 
   const phase = useMoodPhase(mascotAnimOn, mood);
 
-  const floatOffset = moodDuration(mood) === 3200 ? range(-6, 6, phase, 3200) : range(-6, 6, phase, 2200);
-  const breath = moodDuration(mood) === 3600 ? range(0.97, 1.04, phase, 3600) : range(0.97, 1.04, phase, 2400);
+  const floatOffset = range(-6, 6, phase, mood === 'SAD' ? 3200 : 2200);
+  const breath = range(0.97, 1.04, phase, mood === 'SAD' ? 3600 : 2400);
   const happyBounce = range(1, 1.08, phase, 500);
   const runJitter = range(-4, 4, phase, 260);
   const sadAlpha = range(0.9, 1, phase, 2000);
@@ -75,7 +81,36 @@ export function MascotEmptyState(props: MascotEmptyStateProps) {
   const shiftX = mood === 'RUN' ? runJitter : 0;
   const alpha = mood === 'SAD' ? sadAlpha : 1;
 
-  const [imgOk, setImgOk] = useState(true);
+  return (
+    <div className="mascot-empty-state__glow">
+      {imgOk ? (
+        <img
+          className="mascot-empty-state__image"
+          src={props.mascotSrc}
+          alt=""
+          data-testid={`${prefix}_mascot_image`}
+          style={mascotAnimOn ? {
+            transform: `translate(${shiftX}px, ${floatOffset}px) scale(${scale})`,
+            opacity: alpha,
+          } : { transform: 'none', opacity: 1 }}
+          onError={() => setFailedSrc(props.mascotSrc)}
+        />
+      ) : (
+        <span
+          className="mascot-empty-state__image mascot-empty-state__image--fallback"
+          data-testid={`${prefix}_mascot_fallback`}
+          aria-hidden="true"
+        >
+          🐾
+        </span>
+      )}
+    </div>
+  );
+}
+
+export function MascotEmptyState(props: MascotEmptyStateProps) {
+  const primary = props.primary ?? '#059669';
+  const prefix = props.testTagPrefix ?? 'mascot_empty_state';
 
   return (
     <div
@@ -84,29 +119,7 @@ export function MascotEmptyState(props: MascotEmptyStateProps) {
       style={props.style}
     >
       <div className="mascot-empty-state__body">
-        <div className="mascot-empty-state__glow">
-          {imgOk ? (
-            <img
-              className="mascot-empty-state__image"
-              src={props.mascotSrc}
-              alt="Mascot Roxy Empty State Illustration"
-              data-testid={`${prefix}_mascot_image`}
-              style={{
-                transform: `translate(${shiftX}px, ${floatOffset}px) scale(${scale})`,
-                opacity: alpha,
-              }}
-              onError={() => setImgOk(false)}
-            />
-          ) : (
-            <span
-              className="mascot-empty-state__image mascot-empty-state__image--fallback"
-              data-testid={`${prefix}_mascot_image`}
-              aria-label="Mascot Roxy Empty State Illustration"
-            >
-              🐾
-            </span>
-          )}
-        </div>
+        <MascotEmptyIllustration {...props} />
 
         <div style={{ height: 20 }} />
 
@@ -149,11 +162,6 @@ export function MascotEmptyState(props: MascotEmptyStateProps) {
   );
 }
 
-/** The per-mood duration tweak for the float / breath tracks. */
-function moodDuration(mood: MascotMood): number {
-  return mood === 'SAD' ? 3200 : 2200;
-}
-
 /**
  * `mascotMoodOf(drawableId)` compared against the R.drawable *keys*; the web only
  * has a URL, so the trailing path segment is matched against the same keys
@@ -183,9 +191,8 @@ function useMoodPhase(enabled: boolean, _mood: MascotMood): number {
     const step = (): void => {
       if (!alive) return;
       const now = typeof performance !== 'undefined' ? performance.now() : 0;
-      // 3600ms is the longest track; wrapping at the LCM keeps all tracks
-      // continuous across the wrap because each uses its own duration divisor.
-      ref.current = (ref.current + (now - last)) % 3600;
+      // Each track wraps independently in range(); 3600 ms is not their common period.
+      ref.current += now - last;
       last = now;
       setT(ref.current);
       raf = requestAnimationFrame(step);

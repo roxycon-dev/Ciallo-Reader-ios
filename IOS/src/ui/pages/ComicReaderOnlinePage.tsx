@@ -493,12 +493,13 @@ export async function createComicImagePipeline(
 
 /** Android L266-280 — a `file:` resolver result already on disk. */
 async function readLocalComicImage(fileUrl: string): Promise<Uint8Array | null> {
-  if (typeof fetch !== 'function') return null;
+  // Only our image resolver's private cache references are valid here.
+  // Never turn an arbitrary file URL from a source script into a filesystem read.
+  const path = /^file:\/\/(cache\/ehimg\/[a-f0-9]{1,8}\.img)$/i.exec(fileUrl)?.[1];
+  if (!path) return null;
   try {
-    const response = await fetch(fileUrl);
-    if (!response.ok) return null;
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    return bytes.length > 0 ? bytes : null;
+    const bytes = await getPlatform().fs.readFile(path);
+    return bytes.length > 0 && bytes.length <= COMIC_MAX_IMAGE_BYTES ? bytes : null;
   } catch {
     return null;
   }
@@ -946,8 +947,8 @@ export interface OnlineComicReaderPageProps {
   onPrevChapter?: (() => void) | null;
   /** Android `onNextChapter: (() -> Unit)? = null`. */
   onNextChapter?: (() => void) | null;
-  /** Android `onPageChanged: (pageIndex, totalPages) -> Unit = { _, _ -> }`. */
-  onPageChanged?: (pageIndex: number, totalPages: number) => void;
+  /** Actual completion can lag the final raw page while slices remain. */
+  onPageChanged?: (pageIndex: number, totalPages: number, finished: boolean) => void;
   /** Android `initialPage: Int = 0` — 起始页：「继续阅读 · 第12话 · 第8页」. */
   initialPage?: number;
   /** Android `godContext: … ? = null` — 神回上下文. */
@@ -1096,10 +1097,10 @@ export function OnlineComicReaderPage(props: OnlineComicReaderPageProps) {
           onPrevChapter={onPrevChapter}
           onNextChapter={onNextChapter}
           onExit={onBack}
-          onPageChanged={(pageIndex) => {
+          onPageChanged={(pageIndex, finished) => {
             // Kotlin L195-198 `currentPageIndex = raw.coerceAtLeast(0); onPageChanged(...)`
             setCurrentPageIndex(Math.max(0, pageIndex));
-            props.onPageChanged?.(Math.max(0, pageIndex), pages.length);
+            props.onPageChanged?.(Math.max(0, pageIndex), pages.length, finished);
           }}
           onGodMoment={
             godContext === null

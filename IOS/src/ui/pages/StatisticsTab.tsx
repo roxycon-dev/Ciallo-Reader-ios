@@ -234,6 +234,7 @@ export function StatisticsTab() {
 
   return (
     <StatisticsPage
+      onGoToShelf={() => useAppStore.getState().setTab('bookshelf')}
       recordCovers={recordCovers}
       recordBooks={recordBooks}
       recordCoverHeaders={recordCoverHeaders}

@@ -9,7 +9,7 @@
  *  - short / long 两种时长。
  *  - `role=status / aria-live=polite` 对应 Compose 的 semantics。
  */
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { create } from 'zustand';
 import { AppErrorSnackbar } from '@ui/components/AppErrorSnackbar';
 import '../styles/components.css';
@@ -31,6 +31,7 @@ export const TOAST_DURATION_SHORT = 4000;
 export const TOAST_DURATION_LONG = 10000;
 
 interface ToastState {
+  errorId: number | null;
   message: string | null;
   kind: ToastKind;
   actionLabel: string | null;
@@ -40,7 +41,9 @@ interface ToastState {
   hide: () => void;
 }
 
+let nextErrorId = 1;
 const useToastStore = create<ToastState>((set) => ({
+  errorId: null,
   message: null,
   kind: 'toast',
   actionLabel: null,
@@ -48,13 +51,15 @@ const useToastStore = create<ToastState>((set) => ({
   durationMs: TOAST_DURATION_SHORT,
   show: (message, options) =>
     set({
+      // Repeated identical errors are separate attempts, not a continuation of a manual copy.
+      errorId: options?.kind === 'error' && options.actionLabel == null ? nextErrorId++ : null,
       message,
       kind: options?.kind ?? 'toast',
       actionLabel: options?.actionLabel ?? null,
       onAction: options?.onAction ?? null,
       durationMs: options?.durationMs ?? TOAST_DURATION_SHORT,
     }),
-  hide: () => set({ message: null, actionLabel: null, onAction: null }),
+  hide: () => set({ errorId: null, message: null, actionLabel: null, onAction: null }),
 }));
 
 export function showToast(message: string, options?: ToastOptions): void {
@@ -72,12 +77,15 @@ export function Toast() {
   const onAction = useToastStore((s) => s.onAction);
   const durationMs = useToastStore((s) => s.durationMs);
   const hide = useToastStore((s) => s.hide);
+  const errorId = useToastStore((s) => s.errorId);
+  const [heldError, setHeldError] = useState<number | null>(null);
+  const held = errorId !== null && heldError === errorId;
 
   useEffect(() => {
-    if (!message) return;
+    if (!message || held) return;
     const timer = window.setTimeout(hide, durationMs);
     return () => window.clearTimeout(timer);
-  }, [message, durationMs, hide]);
+  }, [message, durationMs, hide, errorId, held]);
 
   if (!message) return null;
 
@@ -87,7 +95,12 @@ export function Toast() {
   if (kind === 'error' && actionLabel === null) {
     return (
       <div className="app-error-snackbar-host">
-        <AppErrorSnackbar message={message} onDismissClick={hide} />
+        <AppErrorSnackbar
+          key={errorId}
+          message={message}
+          onDismissClick={hide}
+          onCopyHoldChange={(hold) => setHeldError(hold ? errorId : null)}
+        />
       </div>
     );
   }

@@ -4,12 +4,12 @@ import { isTransferHash, isTransferSessionId, requireTransfer, TRANSFER_MAX_BYTE
 
 export interface PickedTransferArchive { sessionId: string; path: string; name: string; size: number; sha256: string; }
 export interface ArchiveFileNative {
-  pickTransfer(): Promise<{ file: unknown }>;
+  pickTransfer(options?: { sessionId?: string }): Promise<{ file: unknown }>;
   shareTransfer(options: { path: string; name: string }): Promise<{ completed: boolean }>;
   cancelTransfer(): Promise<void>;
 }
 export interface ArchiveFilePort {
-  pick(): Promise<PickedTransferArchive | null>;
+  pick(sessionId?: string): Promise<PickedTransferArchive | null>;
   share(path: string, name: string): Promise<void>;
   cancel(): Promise<void>;
   takeOpened?(): Promise<PickedTransferArchive | null>;
@@ -37,7 +37,16 @@ export function parsePickedTransferArchive(value: unknown): PickedTransferArchiv
 }
 export class NativeArchiveFilePort implements ArchiveFilePort {
   constructor(private readonly native: ArchiveFileNative & Partial<OpenedArchiveNative> = nonThenablePlugin(registerPlugin<ArchiveFileNative & OpenedArchiveNative>('ReaderDocuments'))) {}
-  async pick(): Promise<PickedTransferArchive | null> { const { file } = await this.native.pickTransfer(); return file === null ? null : parsePickedTransferArchive(file); }
+  async pick(sessionId?: string): Promise<PickedTransferArchive | null> {
+    if (sessionId !== undefined) requireTransfer(isTransferSessionId(sessionId), '迁移文件身份无效');
+    const { file } = sessionId === undefined
+      ? await this.native.pickTransfer()
+      : await this.native.pickTransfer({ sessionId });
+    if (file === null) return null;
+    const picked = parsePickedTransferArchive(file);
+    if (sessionId !== undefined) requireTransfer(picked.sessionId === sessionId, '迁移文件身份与预留不一致');
+    return picked;
+  }
   async share(path: string, name: string): Promise<void> {
     const sessionId = path.replace(/^transfer\//, '').replace(/\.outgoing$/, '');
     requireTransfer(isTransferSessionId(sessionId) && path === `transfer/${sessionId}.outgoing` && name.endsWith('.ciallo') && new TextEncoder().encode(name).length <= 255 && !/[\0/\\]/.test(name), '迁移包分享参数无效');

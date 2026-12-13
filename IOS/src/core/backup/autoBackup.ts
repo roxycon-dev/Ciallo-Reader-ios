@@ -116,8 +116,10 @@ export interface AutoBackupOutcome {
  *   返回 Kotlin `ImportResult` 的等价物。
  */
 export interface AutoBackupArchivePort {
-  exportArchive(target: string): Promise<void>;
-  importArchive(target: string, mode: 'REPLACE'): Promise<ArchiveImportResult>;
+  /** The import implementation copies its own input and never moves/removes the snapshot. */
+  readonly readsSnapshotInPlace?: boolean;
+  exportArchive(target: string, signal?: AbortSignal): Promise<void>;
+  importArchive(target: string, mode: 'REPLACE', signal?: AbortSignal): Promise<ArchiveImportResult>;
 }
 
 /** Kotlin 里这些值直接取自 `System.currentTimeMillis()` / `System.nanoTime()` / `filesDir`。 */
@@ -225,7 +227,7 @@ export class AutoBackup {
     const name = AutoBackupStore.fileName(this.now());
     const temp = this.tempPath('auto_backup');
     try {
-      await this.backup.exportArchive(temp);
+      await this.backup.exportArchive(temp, signal);
       // Kotlin L60 `if (temp.length() <= 0L)`。
       if ((await this.fileLength(temp)) <= 0) {
         return { ok: false, message: '备份内容为空，已保留上一份' };
@@ -256,15 +258,31 @@ export class AutoBackup {
    * Kotlin L79-87 —— 「用指定备份覆盖恢复；调用方负责之后的书源重载与界面刷新」。
    * 读不出备份文件时抛 `无法读取备份文件：name`（Kotlin `require(...)` 的原文）。
    */
-  async restore(name: string, signal?: AbortSignal): Promise<ArchiveImportResult> {
+  async restore(name: string, signal?: AbortSignal, expectedModifiedAt?: number): Promise<ArchiveImportResult> {
     return this.runs.withLock(async () => {
+      // 同一秒的备份可能同名，必须等前一次写入完成后再核对。时间未知时仍按名称读取。
+      if (expectedModifiedAt !== undefined && expectedModifiedAt > 0) {
+        const current = (await this.store.snapshots()).find((entry) => entry.name === name);
+        if (!current) throw new Error(`无法读取备份文件：${name}`);
+        if (current.modifiedAt !== expectedModifiedAt) {
+          throw new Error(`备份文件已变化或无法核对，请重新确认：${name}`);
+        }
+      }
+      if (this.backup.readsSnapshotInPlace) {
+        const source = await this.store.snapshotPath(name);
+        if (!source) throw new Error(`无法读取备份文件：${name}`);
+        throwIfAborted(signal);
+        // The native importer reserves a durable receipt before creating its
+        // own incoming copy. Do not create a second, untracked multi-GB temp.
+        return this.backup.importArchive(source, IMPORT_MODE_REPLACE, signal);
+      }
       const temp = this.tempPath('auto_restore');
       try {
         if (!(await this.store.readInto(name, temp))) {
           throw new Error(`无法读取备份文件：${name}`);
         }
         throwIfAborted(signal);
-        return await this.backup.importArchive(temp, IMPORT_MODE_REPLACE);
+        return await this.backup.importArchive(temp, IMPORT_MODE_REPLACE, signal);
       } finally {
         await this.deleteQuietly(temp);
       }

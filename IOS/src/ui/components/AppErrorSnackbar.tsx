@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { withAlpha } from '../../core/glass/color';
 import { showToast } from './Toast';
 import { tr } from '@core/i18n';
@@ -60,22 +60,56 @@ export interface AppErrorSnackbarProps {
   outline?: string;
   /** Injected clipboard — defaults to `navigator.clipboard`. */
   copyToClipboard?: (text: string) => Promise<void> | void;
+  /** Keep a timed host open while writing or offering the manual selection. */
+  onCopyHoldChange?: (held: boolean) => void;
 }
 
 export function AppErrorSnackbar(props: AppErrorSnackbarProps) {
+  // A new error must never inherit the previous log's selection or late write result.
+  return <ErrorCard key={props.message} {...props} />;
+}
+
+function ErrorCard(props: AppErrorSnackbarProps) {
   const error = props.error ?? '#DC2626';
   const onSurface = props.onSurface ?? '#18191C';
   const onSurfaceVariant = props.onSurfaceVariant ?? '#61666D';
-  const outline = props.outline ?? '#E3E5E7';
-  const [copied, setCopied] = useState(false);
+  const outline = props.outline ?? onSurfaceVariant;
+  const [phase, setPhase] = useState<'idle' | 'writing' | 'copied' | 'manual'>('idle');
+  const active = useRef(false);
+  const manualLog = useRef<HTMLTextAreaElement>(null);
   const friendly = friendlyMessage(props.message);
 
-  const copy = props.copyToClipboard ?? defaultCopy;
+  useLayoutEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
+
+  useLayoutEffect(() => {
+    if (phase !== 'manual') return;
+    manualLog.current?.focus({ preventScroll: true });
+    manualLog.current?.select();
+  }, [phase]);
+
+  async function copyLog() {
+    const copy = props.copyToClipboard ?? defaultCopy;
+    setPhase('writing');
+    props.onCopyHoldChange?.(true);
+    try {
+      await copy(props.message);
+    } catch {
+      if (active.current) setPhase('manual');
+      return;
+    }
+    if (!active.current) return;
+    setPhase('copied');
+    props.onCopyHoldChange?.(false);
+    showToast(tr(COPY_LOG_MESSAGE));
+    props.onActionClick?.();
+  }
 
   return (
     <div
       className="app-error-snackbar"
-      role="alert"
       data-testid="app_error_snackbar"
     >
       <div className="app-snackbar__row app-error-snackbar__row">
@@ -84,7 +118,7 @@ export function AppErrorSnackbar(props: AppErrorSnackbarProps) {
             <ErrorOutlineIcon color={error} />
           </span>
           <span className="app-snackbar__spacer" style={{ width: 12 }} />
-          <div className="app-error-snackbar__texts">
+          <div className="app-error-snackbar__texts" role="alert">
             <p className="app-error-snackbar__title" style={{ color: error }}>
               {tr('操作出错')}
             </p>
@@ -100,17 +134,13 @@ export function AppErrorSnackbar(props: AppErrorSnackbarProps) {
             type="button"
             className="app-error-snackbar__copy"
             style={{ color: outline }}
-            onClick={() => {
-              void Promise.resolve(copy(props.message)).then(() => {
-                setCopied(true);
-                showToast(tr(COPY_LOG_MESSAGE));
-                props.onActionClick?.();
-              });
-            }}
+            disabled={phase === 'writing'}
+            aria-busy={phase === 'writing'}
+            onClick={() => { void copyLog(); }}
           >
             <ContentCopyIcon color={outline} />
             <span style={{ width: 4 }} />
-            <span>{tr('复制日志')}</span>
+            <span>{phase === 'copied' ? tr('已复制') : tr('复制日志')}</span>
           </button>
           {props.onDismissClick != null ? (
             <button
@@ -129,15 +159,38 @@ export function AppErrorSnackbar(props: AppErrorSnackbarProps) {
         className="app-snackbar__border app-snackbar__border--error"
         style={{ borderColor: withAlpha(error, 0.9) }}
       />
-      {copied ? <span className="sr-only" role="status">{tr(COPY_LOG_MESSAGE)}</span> : null}
+      <div
+        role="status"
+        aria-atomic="true"
+        className={phase === 'manual' ? undefined : 'sr-only'}
+        style={phase === 'manual' ? { margin: '0 14px 6px', fontSize: 13 } : undefined}
+      >
+        {phase === 'manual' && tr('复制失败，请手动复制下方日志。')}
+        {phase === 'copied' && tr(COPY_LOG_MESSAGE)}
+      </div>
+      {phase === 'manual' && (
+        <textarea
+          ref={manualLog}
+          aria-label={tr('复制日志')}
+          readOnly
+          spellCheck={false}
+          rows={3}
+          value={props.message}
+          style={{
+            display: 'block', width: 'calc(100% - 28px)', boxSizing: 'border-box',
+            margin: '0 14px 12px', fontSize: 16, WebkitUserSelect: 'text', userSelect: 'text',
+          }}
+        />
+      )}
     </div>
   );
 }
 
 async function defaultCopy(text: string): Promise<void> {
-  if (typeof navigator !== 'undefined' && navigator.clipboard !== undefined) {
-    await navigator.clipboard.writeText(text);
+  if (typeof navigator === 'undefined' || typeof navigator.clipboard?.writeText !== 'function') {
+    throw new Error('Clipboard unavailable');
   }
+  await navigator.clipboard.writeText(text);
 }
 
 function ErrorOutlineIcon(props: { color: string }) {

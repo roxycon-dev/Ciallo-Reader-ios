@@ -10,7 +10,7 @@ import { getPlatform } from '@platform/index';
 import { NULL_SOURCE_IO, type ComicSourceImportIo, type SourceManagementIo } from '@ui/pages/SourceManagementPage';
 import type { SourceManager } from '@core/source/sourceManager';
 import type { HttpClient } from '@platform/interfaces';
-import { getAppJsSources } from '@platform/jsSourceAssembly';
+import { getAppJsSources, installAppJsSources } from '@platform/jsSourceAssembly';
 import { importedComicSourcesCanUseNetwork } from '@platform/importedComicSourceRuntime';
 import { JsComicSource } from '@core/source/js/jsComicSource';
 import { isImportedComicSourceId } from '@core/source/js/importedComicSources';
@@ -125,9 +125,15 @@ export function createSourceManagementIo(
       if (result.kind === 'error') throw result.exception;
     },
     refreshJsSources: async () => {
-      const sources = getAppJsSources(manager);
-      if (!sources) throw new Error('JS 书源服务尚未初始化');
-      await sources.refresh((message) => { status = message; });
+      status = null;
+      try {
+        const sources = getAppJsSources(manager) ?? await installAppJsSources(manager,
+          manager === getLibraryRuntime()?.sourceManager ? getPlatform() : undefined);
+        await sources.refresh((message) => { status = message; });
+      } catch (error) {
+        status = null;
+        throw error;
+      }
     },
   };
 }

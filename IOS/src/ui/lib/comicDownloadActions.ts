@@ -33,7 +33,7 @@ export function currentComicDownloads(): ComicDownloadSnapshot {
 }
 export function startComicDownload(target: ComicDetailTarget, chapter: ComicChapter): void {
   const runtime = getLibraryRuntime();
-  const source = runtime?.sourceManager?.getSource(target.sourceId);
+  const source = runtime?.sourceManager?.availableSources.value.find((item) => item.id === target.sourceId);
   const metadata = target.book ?? comicChaptersStore.getSnapshot().book;
   if (!runtime?.comicDownloads || !(source instanceof ComicSource) || !metadata) { showToast('下载服务或书源尚未准备好，请重试'); return; }
   runtime.comicDownloads.start(createSearchBook({ ...metadata, id: target.comicId, sourceId: target.sourceId, novelInfo: null }), chapter, source);
@@ -43,8 +43,7 @@ export function controlComicDownload(action: 'pause' | 'resume' | 'cancel', chap
   if (!runtime?.comicDownloads || !current.target || !current.book) return;
   const book = createSearchBook({ ...current.book, id: current.target.comicId, sourceId: current.target.sourceId, novelInfo: null });
   if (action === 'resume') {
-    const source = runtime.sourceManager?.getSource(current.target.sourceId);
-    if (source instanceof ComicSource) runtime.comicDownloads.start(book, chapter, source);
+    startComicDownload(current.target, chapter);
   } else if (action === 'pause') runtime.comicDownloads.pause(chapter.id, book);
   else runtime.comicDownloads.cancel(chapter.id, book);
 }

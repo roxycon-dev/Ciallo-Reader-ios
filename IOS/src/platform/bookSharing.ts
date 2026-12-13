@@ -4,7 +4,9 @@ import { Zip, ZipPassThrough } from 'fflate';
 import type { BookSharePort } from '@core/library/libraryBookShare';
 import type { FileSystemApi } from '@platform/interfaces';
 
-const nativeDocuments = registerPlugin<{ shareFile(options: { paths: string[]; fileNames: string[]; title: string }): Promise<{ presented: boolean }> }>('ReaderDocuments');
+const nativeDocuments = registerPlugin<{
+  shareFile(options: { paths: string[]; fileNames: string[]; title: string }): Promise<{ presented: boolean; completed?: boolean }>;
+}>('ReaderDocuments');
 const PRIVATE_FILE = 'reader-private:';
 
 export function createBookSharePort(fs: FileSystemApi): BookSharePort {
@@ -13,7 +15,7 @@ export function createBookSharePort(fs: FileSystemApi): BookSharePort {
     async share(target) {
       if (!target.objectUrl.startsWith(PRIVATE_FILE)) throw new Error('分享文件引用无效');
       const path = decodeURIComponent(target.objectUrl.slice(PRIVATE_FILE.length));
-      if (Capacitor.isNativePlatform()) return (await nativeDocuments.shareFile({ paths: [path], fileNames: [target.fileName], title: target.title })).presented;
+      if (Capacitor.isNativePlatform()) return nativeDocuments.shareFile({ paths: [path], fileNames: [target.fileName], title: target.title });
       const bytes = await fs.readFile(path);
       const file = new File([bytes as Uint8Array<ArrayBuffer>], target.fileName, { type: target.mime });
       if (navigator.canShare?.({ files: [file] })) {
@@ -31,7 +33,7 @@ export function createBookSharePort(fs: FileSystemApi): BookSharePort {
         if (!target.objectUrl.startsWith(PRIVATE_FILE)) throw new Error('分享文件引用无效');
         return decodeURIComponent(target.objectUrl.slice(PRIVATE_FILE.length));
       });
-      if (Capacitor.isNativePlatform()) return (await nativeDocuments.shareFile({ paths, fileNames: targets.map((target) => target.fileName), title })).presented;
+      if (Capacitor.isNativePlatform()) return nativeDocuments.shareFile({ paths, fileNames: targets.map((target) => target.fileName), title });
       const files: File[] = [];
       for (let index = 0; index < paths.length; index++) {
         const target = targets[index]!; const bytes = await fs.readFile(paths[index]!);

@@ -1,3 +1,5 @@
+import { useSyncExternalStore, type Ref } from 'react';
+import { shelfChrome } from './shelf/shelfChrome';
 import { tr } from '@core/i18n';
 import { MOTION } from '../theme/tokens';
 import { WenkuIcon, type WenkuSymbol } from './wenku/WenkuIcon';
@@ -32,12 +34,15 @@ const TAB_DEFS: ReadonlyArray<{ key: TabKey; label: string; icon: WenkuSymbol }>
  * 正是「一眼看出不是安卓」的根因，已按 Kotlin 改正。
  */
 export function AppBottomTabBar(props: {
+  shellRef?: Ref<HTMLDivElement>;
   active: TabKey;
   onChange: (k: TabKey) => void;
   collapsed: boolean;
   badges?: Partial<Record<TabKey, number>>;
 }) {
-  const { active, onChange, collapsed, badges } = props;
+  const { active, onChange, collapsed, badges, shellRef } = props;
+  const shelfDockVisible = useSyncExternalStore(shelfChrome.subscribe, () => shelfChrome.tabBarVisible, () => true);
+  if (active === 'bookshelf' && !shelfDockVisible) return null;
   const count = TAB_DEFS.length;
   const activeIndex = Math.max(
     0,
@@ -60,6 +65,7 @@ export function AppBottomTabBar(props: {
 
   return (
     <div
+      ref={shellRef}
       className="app-tabbar-shell"
       style={{
         position: 'fixed',
@@ -71,8 +77,10 @@ export function AppBottomTabBar(props: {
         justifyContent: 'center',
         pointerEvents: 'none',
         /* :204 padding(horizontal = 12.dp, vertical = 10.dp) + 安全区 */
-        padding: '10px 12px',
-        paddingBottom: 'calc(10px + env(safe-area-inset-bottom, 0px))',
+        paddingTop: 10,
+        paddingLeft: 'calc(12px + env(safe-area-inset-left, 0px))',
+        paddingRight: 'calc(12px + env(safe-area-inset-right, 0px))',
+        paddingBottom: 'calc(10px + var(--safe-bottom, env(safe-area-inset-bottom, 0px)))',
       }}
     >
       <div

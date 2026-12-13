@@ -75,6 +75,7 @@ export function buildComicLayoutForReader(
   sizes: Readonly<Record<string, ComicSizeInfo>>,
   config: ComicReaderConfig,
   bookState: ComicBookState,
+  viewport?: { readonly width: number; readonly height: number } | null,
 ): ComicLayout {
   const portedPages = pages.map(toPortedRef)
   const portedSizes = new Map<string, ReturnType<typeof sizeI>>()
@@ -86,6 +87,7 @@ export function buildComicLayoutForReader(
     portedSizes,
     config as PortedConfig,
     bookState as PortedBookState,
+    viewport,
   )
   const byId = new Map(pages.map((ref) => [ref.id, ref] as const))
   const spreads = ported.spreads.map((spread) => {
@@ -93,6 +95,7 @@ export function buildComicLayoutForReader(
       ref: byId.get(slot.ref.id) ?? toReaderRef(slot.ref),
       rawIndex: slot.rawIndex,
       half: slot.half,
+      ...(slot.slice === undefined ? {} : { slice: slot.slice }),
     }))
     return { index: spread.index, slots }
   })

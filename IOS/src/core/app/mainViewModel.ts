@@ -1242,15 +1242,20 @@ export class MainViewModel {
     return this.deps.privacy.changePin(oldPin, newPin);
   }
 
-  /** 仅在隐私模式开启时允许（L968）。 */
-  async setCategoryProtected(categoryId: number, isProtected: boolean): Promise<void> {
+  /** Android 1.6.15: no boolean setter can silently remove protection. */
+  async protectCategory(categoryId: number): Promise<void> {
     if (!this.stateValue.privacyModeEnabled) return;
-    await this.deps.repository.setCategoryProtected(categoryId, isProtected);
-    if (!isProtected) {
-      const next = new Set(this.stateValue.unlockedCategoryIds);
-      next.delete(categoryId);
-      this.setState({ unlockedCategoryIds: next });
-    }
+    await this.deps.repository.setCategoryProtectedFlag(categoryId, true);
+  }
+
+  async removeCategoryProtection(categoryId: number, pin: string): Promise<boolean> {
+    if (!this.stateValue.privacyModeEnabled || !(await this.deps.privacy.verifyPin(pin))) return false;
+    if (!this.stateValue.privacyModeEnabled) return false;
+    await this.deps.repository.setCategoryProtectedFlag(categoryId, false);
+    const next = new Set(this.stateValue.unlockedCategoryIds);
+    next.delete(categoryId);
+    this.setState({ unlockedCategoryIds: next });
+    return true;
   }
 
   /** 进入受保护分类：验证 PIN，成功则本次进程内解锁（L981-986）。 */
@@ -1705,10 +1710,11 @@ export class MainViewModel {
   }
 
   /** 删除分类；默认分类不可删（L937-941）。 */
-  async deleteCategory(category: { name: string }): Promise<boolean> {
+  async deleteCategory(category: { name: string; id?: number }): Promise<boolean> {
     if (category.name === UNDELETABLE_CATEGORY) return false;
-    await this.deps.repository.deleteCategoryRow(category as never);
-    return true;
+    const stored = await this.deps.repository.getCategoryByName(category.name);
+    if (!stored || (category.id !== undefined && category.id !== stored.id)) return false;
+    return this.deps.repository.deleteCategory(stored, this.stateValue.privacyModeEnabled);
   }
 
   /* ══════ 阅读时长（L850-860 / L1021-1048） ══════ */

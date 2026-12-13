@@ -5,6 +5,8 @@ import { BookCompleteAnimation } from './BookCompleteAnimation';
 import { BookmarkHappyAnimation } from './BookmarkHappyAnimation';
 import { DeleteSadAnimation } from './DeleteSadAnimation';
 import { MoveBookAnimation } from './MoveBookAnimation';
+import { useMotion } from '../feedback/Motion';
+import '../../../styles/mascot-popup.css';
 
 /**
  * Kotlin → TS map
@@ -68,6 +70,7 @@ export function MascotOverlay(props: { className?: string }) {
   // `LaunchedEffect`; collapsing them into one observable is the same behaviour
   // without a `setState` inside an effect — React 19 `set-state-in-effect`.)
   const [current, setCurrent] = useState<MascotEventInstance | null>(null);
+  const { reduceMotion } = useMotion();
 
   useEffect(
     () =>
@@ -77,25 +80,32 @@ export function MascotOverlay(props: { className?: string }) {
     [],
   );
 
-  // `key(id) { when (...) }` — one stable closure identity so the remount (not a
-  // prop change) is what restarts the tween.
-  const clear = useCallback((): void => setCurrent(null), []);
-
-  if (current === null) return null;
+  // Never let a finishing frame of the previous event clear its replacement.
+  const currentId = current?.id;
+  const clear = useCallback((): void => {
+    setCurrent((active) => active?.id === currentId ? null : active);
+  }, [currentId]);
 
   return (
-    <div className={['mascot-overlay', props.className ?? ''].filter(Boolean).join(' ')}>
-      {current.event === 'DeleteBook' ? (
-        <DeleteSadAnimation key={current.id} onComplete={clear} />
-      ) : null}
-      {current.event === 'AddBookmark' ? (
-        <BookmarkHappyAnimation key={current.id} onComplete={clear} />
-      ) : null}
-      {current.event === 'MoveBook' ? (
-        <MoveBookAnimation key={current.id} onComplete={clear} />
-      ) : null}
-      {current.event === 'BookComplete' ? (
-        <BookCompleteAnimation key={current.id} onComplete={clear} />
+    <div className="mascot-status" role="status" aria-live="polite" aria-atomic="true">
+      {current !== null ? (
+        <div
+          className={['mascot-overlay', props.className ?? ''].filter(Boolean).join(' ')}
+          data-static={reduceMotion}
+        >
+          {current.event === 'DeleteBook' ? (
+            <DeleteSadAnimation key={current.id} onComplete={clear} />
+          ) : null}
+          {current.event === 'AddBookmark' ? (
+            <BookmarkHappyAnimation key={current.id} onComplete={clear} />
+          ) : null}
+          {current.event === 'MoveBook' ? (
+            <MoveBookAnimation key={current.id} onComplete={clear} />
+          ) : null}
+          {current.event === 'BookComplete' ? (
+            <BookCompleteAnimation key={current.id} onComplete={clear} />
+          ) : null}
+        </div>
       ) : null}
     </div>
   );

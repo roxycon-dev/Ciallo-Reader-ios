@@ -37,6 +37,8 @@ export interface ComicChapterResume {
   readonly scrollPage: number;
   /** Scroll offset inside `scrollPage`. */
   readonly scrollOffset: number;
+  /** Normalized page portion; omitted by older saves and vertical-only entries. */
+  readonly sliceProgress?: number;
 }
 
 export function createComicChapterResume(
@@ -52,11 +54,13 @@ export function comicChapterResumeToJson(resume: ComicChapterResume): {
   page: number;
   scrollPage: number;
   scrollOffset: number;
+  sliceProgress?: number;
 } {
   return {
     page: resume.page,
     scrollPage: resume.scrollPage,
     scrollOffset: resume.scrollOffset,
+    ...(resume.sliceProgress === undefined ? {} : { sliceProgress: resume.sliceProgress }),
   };
 }
 
@@ -100,7 +104,13 @@ export function comicChapterResumeFromJson(json: unknown): ComicChapterResume {
     page: Math.max(0, optInt(obj, 'page', 0)),
     scrollPage: Math.max(-1, optInt(obj, 'scrollPage', -1)),
     scrollOffset: Math.max(0, optInt(obj, 'scrollOffset', 0)),
+    ...(obj.sliceProgress === undefined ? {} : { sliceProgress: parseSliceProgress(obj.sliceProgress) }),
   };
+}
+
+function parseSliceProgress(value: unknown): number {
+  const parsed = typeof value === 'number' || typeof value === 'string' ? Number(value) : 0;
+  return Number.isFinite(parsed) ? Math.min(Math.max(parsed, 0), 1) : 0;
 }
 
 /** Kotlin `JSONObject.optInt(key, fallback)` — missing/non-numeric → fallback. */
