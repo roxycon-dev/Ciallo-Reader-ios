@@ -1,11 +1,16 @@
 """Exercise the actual simulator selection and waiter CLIs without Xcode."""
+from contextlib import redirect_stderr, redirect_stdout
+from importlib.util import module_from_spec, spec_from_file_location
+from io import StringIO
 import json
 from pathlib import Path
 import re
-import subprocess
+import runpy
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 SCRIPTS = Path(__file__).resolve().parent
 PIN = json.loads((SCRIPTS.parent / 'tests/reference/android/manifest.json').read_text(encoding='utf-8'))
@@ -28,13 +33,35 @@ class LaunchTests(unittest.TestCase):
 
     def check_report(self, kind, state, failure=None, launch_id='run-2'):
         self.source.write_text(json.dumps(state), encoding='utf-8')
-        result = subprocess.run(
-            [sys.executable, str(SCRIPTS / f'wait-ios-{kind}.py'), self.source, self.target,
-             '--timeout', '0.05', '--poll', '0.005', '--launch-id', launch_id, '--pid', '1042',
-             '--not-before', '99'], capture_output=True, text=True, timeout=10)
-        self.assertEqual(result.returncode, 1 if failure else 0, result.stderr)
-        if failure:
-            self.assertIn(failure, result.stderr)
+        path = SCRIPTS / f'wait-ios-{kind}.py'
+        spec = spec_from_file_location(f'wait_ios_{kind}', path)
+        waiter = module_from_spec(spec)
+        spec.loader.exec_module(waiter)
+        # Exercise the real CLI parser and polling loop without starting dozens of
+        # Python processes or racing the macOS runner during simulator boot.
+        clock = 0.0
+
+        def sleep(seconds):
+            nonlocal clock
+            clock += seconds
+
+        waiter.time = SimpleNamespace(monotonic=lambda: clock, sleep=sleep)
+        argv = [str(path), str(self.source), str(self.target), '--timeout', '0.05',
+                '--poll', '0.005', '--launch-id', launch_id, '--pid', '1042',
+                '--not-before', '99']
+        stdout, stderr = StringIO(), StringIO()
+        with patch.object(sys, 'argv', argv), redirect_stdout(stdout), redirect_stderr(stderr):
+            if failure:
+                with self.assertRaises(SystemExit) as exit:
+                    waiter.main()
+                result = exit.exception.code
+                if isinstance(result, str):
+                    self.assertIn(failure, result)
+                else:
+                    self.assertEqual(result, 1, stderr.getvalue())
+                    self.assertIn(failure, stderr.getvalue())
+            else:
+                self.assertIn(waiter.main(), (None, 0), stderr.getvalue())
         self.assertEqual(self.source.read_bytes(), self.target.read_bytes())
 
     def test_both_reports_must_match_real_launch(self):
@@ -98,16 +125,24 @@ class LaunchTests(unittest.TestCase):
 
     def test_latest_supported_available_iphone(self):
         devices = {'com.apple.CoreSimulator.SimRuntime.iOS-15-5': [dict(name='iPhone 16e', udid='old')]}
-        args = [sys.executable, str(SCRIPTS / 'select-ios-simulator.py'), '--metadata', self.target]
+        path = SCRIPTS / 'select-ios-simulator.py'
+        argv = [str(path), '--metadata', str(self.target)]
+
         def select():
-            return subprocess.run(args, input=json.dumps(dict(devices=devices)),
-                                  capture_output=True, text=True, timeout=10)
-        self.assertNotEqual(select().returncode, 0)
+            stdout = StringIO()
+            with patch.object(sys, 'argv', argv), \
+                    patch.object(sys, 'stdin', StringIO(json.dumps(dict(devices=devices)))), \
+                    redirect_stdout(stdout):
+                runpy.run_path(str(path), run_name='__main__')
+            return stdout.getvalue().strip()
+
+        with self.assertRaisesRegex(SystemExit, 'No available iPhone simulator'):
+            select()
         devices['com.apple.CoreSimulator.SimRuntime.iOS-18-3'] = [dict(name='iPhone 16e', udid='older')]
         runtime = 'com.apple.CoreSimulator.SimRuntime.iOS-26-1'
         devices[runtime] = [dict(name='iPhone 16e', udid='broken', isAvailable=False),
                             dict(name='iPhone 17', udid='selected'), dict(name='iPad', udid='skip')]
-        self.assertEqual(select().stdout.strip(), 'selected')
+        self.assertEqual(select(), 'selected')
         self.assertEqual(json.loads(self.target.read_text()),
                          dict(name='iPhone 17', udid='selected', runtime=runtime))
 
