@@ -59,14 +59,15 @@ jobs:
           set -euo pipefail
           device_id="$CIALLO_SIMULATOR_ID"
           bundle=com.aistudio.ciallo.reader
+          app='native-build/Build/Products/Debug-iphonesimulator/App.app'
           python3 scripts/run-bounded.py 480 xcrun simctl bootstatus "$device_id" -b
-          python3 scripts/run-bounded.py 120 xcrun simctl install "$device_id" native-build/Build/Products/Debug-iphonesimulator/App.app
+          python3 scripts/run-bounded.py 120 xcrun simctl install "$device_id" "$app"
           launch_id="$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-smoke"
           launch_epoch=$(python3 -c 'import time; print(int(time.time()))')
           SIMCTL_CHILD_CIALLO_LAUNCH_ID="$launch_id" python3 scripts/run-bounded.py 60 xcrun simctl launch "$device_id" "$bundle" | tee native-smoke.log
           pid=$(awk -v bundle="$bundle:" '$1 == bundle {print $2}' native-smoke.log)
           container=$(python3 scripts/run-bounded.py 20 xcrun simctl get_app_container "$device_id" "$bundle" data)
-          python3 scripts/run-bounded.py 150 python3 scripts/wait-ios-startup.py "$container/Library/Caches/reader-startup.json" native-smoke.json --timeout 120 --not-before "$launch_epoch" --launch-id "$launch_id" --pid "$pid"
+          python3 scripts/run-bounded.py 150 python3 scripts/wait-ios-startup.py "$container/Library/Caches/reader-startup.json" native-smoke.json --timeout 120 --not-before "$launch_epoch" --launch-id "$launch_id" --pid "$pid" --app-info "$app/Info.plist"
           python3 scripts/run-bounded.py 30 xcrun simctl io "$device_id" screenshot native-smoke.png
           test -s native-smoke.png
           python3 scripts/run-bounded.py 30 xcrun simctl terminate "$device_id" "$bundle"
@@ -104,12 +105,12 @@ jobs:
           container=$(python3 scripts/run-bounded.py 20 xcrun simctl get_app_container "$device_id" com.aistudio.ciallo.reader data)
           state="$container/Library/Caches/reader-startup.json"
           # ready follows the native probes in bootstrapLibrary, not the reverse.
-          python3 scripts/run-bounded.py 350 python3 scripts/wait-ios-startup.py "$state" native-startup-state.json --timeout 330 --not-before "$launch_epoch" --launch-id "$launch_id" --pid "$pid"
+          python3 scripts/run-bounded.py 350 python3 scripts/wait-ios-startup.py "$state" native-startup-state.json --timeout 330 --not-before "$launch_epoch" --launch-id "$launch_id" --pid "$pid" --app-info 'native-build/Build/Products/Debug-iphonesimulator/App.app/Info.plist'
           # 报告是增量原子写入的：等到应用自己发布 `complete: true` 的终态，再校验每条记录。
           # `--not-before` 取本次 launch **之前**的墙钟时刻：上面已经 rm 掉旧报告，这里再加
           # 一道时间下界，确保等到的终态不可能来自上一次运行（时间戳读不出来也算不合格）。
           # 外层 run-bounded 320 > waiter 300，超时路径不会先被外层掐死。
-          python3 scripts/run-bounded.py 320 python3 scripts/wait-ios-capabilities.py "$container/Library/Caches/reader-capabilities.json" native-capabilities.json --timeout 300 --not-before "$launch_epoch" --launch-id "$launch_id" --pid "$pid"
+          python3 scripts/run-bounded.py 320 python3 scripts/wait-ios-capabilities.py "$container/Library/Caches/reader-capabilities.json" native-capabilities.json --timeout 300 --not-before "$launch_epoch" --launch-id "$launch_id" --pid "$pid" --app-info 'native-build/Build/Products/Debug-iphonesimulator/App.app/Info.plist'
           python3 -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1])),ensure_ascii=False,indent=2))' native-capabilities.json
           cp "$container/Library/Caches/reader-transfer-stored.zip" native-transfer-stored.zip
           java scripts/VerifyTransferZip.java native-transfer-stored.zip
